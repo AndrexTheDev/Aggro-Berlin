@@ -58,7 +58,9 @@ func equip(w: WeaponResource) -> void:
 		_fp_weapon.queue_free()
 	if _tp_weapon != null:
 		_tp_weapon.queue_free()
-	_fp_weapon = WeaponMeshAssembler.assemble(w)
+	# Phase 33: Low-Poly-Waffen-Skin (CC0-GLB) für FP/TP, mit Muzzle-Marker.
+	# Nicht gemappte Waffen (Manipulator …) → prozeduraler Assembler.
+	_fp_weapon = _weapon_visual(w)
 	_camera.add_child(_fp_weapon)
 	_fp_weapon.position = _fp_base_pos
 	_muzzle = _fp_weapon.get_node("Muzzle") as Marker3D
@@ -68,13 +70,25 @@ func equip(w: WeaponResource) -> void:
 		_hand_marker = Marker3D.new()
 		_hand_marker.position = Vector3(0, -0.28, 0)
 		rig.bones["forearm_r"].add_child(_hand_marker)
-	_tp_weapon = WeaponMeshAssembler.assemble(w)
+	_tp_weapon = _weapon_visual(w)
 	_tp_weapon.rotation_degrees = Vector3(-90, 0, 0)
 	_hand_marker.add_child(_tp_weapon)
 	set_first_person(_player.is_first_person())
 	weapon_changed.emit(w)
 	Game.store_weapon(w)   # Phase 10: jede ausgerüstete Waffe wandert ins Rad.
 	Game.show_hint(w.display_name + " ausgerüstet", 1.5)
+
+
+## Phase 33: Waffen-Visual — Low-Poly-GLB-Skin, wenn verfügbar, sonst
+## prozeduraler Modul-Assembler. Beide liefern einen "Muzzle"-Marker.
+func _weapon_visual(w: WeaponResource) -> Node3D:
+	if has_node("/root/SkinLib"):
+		var wtype: String = SkinLib.weapon_type_for(w)
+		if wtype != "":
+			var skin: Node3D = SkinLib.build_weapon_skin(wtype)
+			if skin != null:
+				return skin
+	return WeaponMeshAssembler.assemble(w)
 
 
 ## Phase 10: Fäuste — Waffe ablegen (Waffenrad-Slot 0). Tritt bleibt.

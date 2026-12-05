@@ -33,7 +33,7 @@ func _ready() -> void:
 		WorldStreamer.street_signs_enabled = false
 		print("[PERF] BASELINE: Phase-12-Deko AUS")
 	else:
-		print("[PERF] PHASE 28: Deko + Wasser + Kampf + Luft + Straße + Rennen/Garage/Rettung/Feuerwehr + Terrain/Vegetation/Parks + Nebenjobs/Seasons + Panzer/Bug-MG/Immobilien/Feuer-Spread + Tram/Sperren/Abschleppen + Heli/Kurier/Heist + SEK/Drift/Anhänger/Safehouse + Gas/Neon/Boots-Trailer/Innenraum + Verhaftung/Xenon/Kennzeichen/Kleiderschrank/TV/Drehleiter + Verwahrstelle/Hydraulik/Seilwinde/Deko + Profil/Asservatenkammer/Ergeben + Bewährung/Widerstand/Sozialstunden + Börse/Ammu-Nation/Straßen-Detail/Leben + CC0-Texturen AN")
+		print("[PERF] PHASE 28: Deko + Wasser + Kampf + Luft + Straße + Rennen/Garage/Rettung/Feuerwehr + Terrain/Vegetation/Parks + Nebenjobs/Seasons + Panzer/Bug-MG/Immobilien/Feuer-Spread + Tram/Sperren/Abschleppen + Heli/Kurier/Heist + SEK/Drift/Anhänger/Safehouse + Gas/Neon/Boots-Trailer/Innenraum + Verhaftung/Xenon/Kennzeichen/Kleiderschrank/TV/Drehleiter + Verwahrstelle/Hydraulik/Seilwinde/Deko + Profil/Asservatenkammer/Ergeben + Bewährung/Widerstand/Sozialstunden + Börse/Ammu-Nation/Straßen-Detail/Leben + CC0-Texturen + Low-Poly-Skins AN")
 	_world = load("res://scenes/world/world.tscn").instantiate()
 	add_child(_world)
 
@@ -70,7 +70,7 @@ func _report() -> void:
 		surfaces += mi.mesh.get_surface_count()
 		tris += _mesh_tris(mi.mesh)
 	var colliders := _world.find_children("*", "CollisionShape3D", true, false).size()
-	var mode := "BASELINE (P11-Deko)" if _baseline else "PHASE 32"
+	var mode := "BASELINE (P11-Deko)" if _baseline else "PHASE 33"
 	print("[PERF] --- %s ---" % mode)
 	print("[PERF] Mesh-Instanzen : %d" % visible_mi)
 	print("[PERF] Surfaces       : %d   <- Draw-Call-Obergrenze" % surfaces)
@@ -275,6 +275,20 @@ func _report() -> void:
 			tex_bytes += int(FileAccess.get_size("res://assets/textures/" + f))
 	print("[PERF] P32 Texturen: %d CC0-Maps geladen, Repo %.1f KB, Albedo 256/Normal 128, 0 neue Draw Calls" % [
 		int(ml.call("loaded_texture_count")) if ml != null else 0, tex_bytes / 1024.0])
+	# Phase 33: Low-Poly-Skins — CC0-GLBs (Menschen/Waffen/Fahrzeuge), Runtime
+	# -Load + Vertex-Color-Baking (1 Mesh/Draw Call), normalisiert aufs Spiel.
+	var sl := get_node_or_null("/root/SkinLib")
+	var glb_bytes := 0
+	for sub in ["vehicles", "weapons", "characters"]:
+		for f in DirAccess.get_files_at("res://assets/models/" + sub):
+			if f.ends_with(".glb"):
+				glb_bytes += int(FileAccess.get_size("res://assets/models/" + sub + "/" + f))
+	var skinned_cars := 0
+	for v in get_tree().get_nodes_in_group("vehicle"):
+		if v.get("_skinned") == true:
+			skinned_cars += 1
+	print("[PERF] P33 Skins: %d GLB-Modelle, Repo %.1f KB, geskinnte Wagen=%d, Crowd=Mensch-Mesh, 1 Draw Call/Modell" % [
+		int(sl.call("loaded_model_count")) if sl != null else 0, glb_bytes / 1024.0, skinned_cars])
 	# Phase 16: Straße & Zufall — Motorrad/Busse immer da, Taxi/Event nur bei Bedarf.
 	var bikes := get_tree().get_nodes_in_group("bike").size()
 	var taxi := get_tree().get_first_node_in_group("taxi_service")

@@ -33,23 +33,32 @@ func _ready() -> void:
 	_rebuild(_last_center)
 
 
-## Einfacher 3-Box-Humanoid (Beine/Rumpf/Kopf), weiß → Instanz-Farbe färbt.
+## Phase 33: Low-Poly-Mensch (CC0-GLB, 1 Mesh + Atlas) für die Fern-Crowd.
+## Fallback: einfacher 3-Box-Humanoid (weiß → Instanz-Farbe färbt).
 func _build_mesh() -> void:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_box(st, Vector3(0.34, 0.8, 0.24), Vector3(0, 0.4, 0))     # Beine
-	_append_box(st, Vector3(0.46, 0.7, 0.28), Vector3(0, 1.15, 0))    # Rumpf
-	_append_box(st, Vector3(0.24, 0.24, 0.24), Vector3(0, 1.66, 0))   # Kopf
-	st.generate_normals()
+	var human: Dictionary = SkinLib.get_human_skin() if has_node("/root/SkinLib") else {}
 	_mm = MultiMesh.new()
 	_mm.transform_format = MultiMesh.TRANSFORM_3D
 	_mm.use_colors = true
-	_mm.mesh = st.commit()
+	var mat: Material = null
+	if not human.is_empty():
+		_mm.mesh = human["mesh"]
+		mat = human["material"]
+	else:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_append_box(st, Vector3(0.34, 0.8, 0.24), Vector3(0, 0.4, 0))     # Beine
+		_append_box(st, Vector3(0.46, 0.7, 0.28), Vector3(0, 1.15, 0))    # Rumpf
+		_append_box(st, Vector3(0.24, 0.24, 0.24), Vector3(0, 1.66, 0))   # Kopf
+		st.generate_normals()
+		_mm.mesh = st.commit()
+	if mat == null:
+		var fm := StandardMaterial3D.new()
+		fm.albedo_color = Color.WHITE
+		fm.roughness = 0.9
+		mat = fm
 	_mmi = MultiMeshInstance3D.new()
 	_mmi.multimesh = _mm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color.WHITE
-	mat.roughness = 0.9
 	_mmi.material_override = mat
 	_mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mmi)

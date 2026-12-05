@@ -1,4 +1,4 @@
-# GTA5-Abgleich — SPREE-SANDBOX (Stand Phase 32)
+# GTA5-Abgleich — SPREE-SANDBOX (Stand Phase 33)
 
 Systematischer Soll/Ist-Abgleich: jedes GTA5-Kernsystem, wie es sich in
 **Berlin** wiederfindet. Ziel: ein vollwertiger GTA-Klon, nur halt Berlin.
@@ -137,6 +137,8 @@ Legende: ✅ umgesetzt · 🟡 teilweise · ⬜ geplant (Folgephase).
 | Texturierte Fassaden | Fenster-Raster + Normal-Maps + Nacht-Emission (Altbau/Platte) | ✅ |
 | Materialien mit Tiefe | Normal-Maps auf Beton/Asphalt/Backstein/Putz. **Phase 32: echte CC0-Albedo+Normal-Maps (256²/128²) auf allen natürlichen Oberflächen (Asphalt/Beton/Backstein/Putz/Holz/Metall/Rost/Gras/Dach/Flussbett/Boot/Waffen/Vegetation), geteilt, Runtime-Load, ~391 KB Repo, 0 neue Draw Calls** | ✅ |
 | Freie Textur-Assets (CC0) | **Phase 32: 14 kachelbare CC0-1.0-Maps aus `andrewnakas/skate-base-cc0-pack` fest im Repo (`assets/textures/` + CREDITS.md), Colour 256² (128-Farb-Palette, kein Dithering) + Normal 128², Budget < 420 KB; GDScript bleibt 100 % eigen** | ✅ |
+| Low-Poly-Modelle (Menschen/Waffen/Fahrzeuge) | **Phase 33: 8 CC0-1.0-GLBs (Kenney/Quaternius, `Touhid-HZ/shooter-asset-library`) fest im Repo (`assets/models/` + CREDITS.md, ~825 KB). SkinLib lädt zur Laufzeit (GLTFDocument), merged zu 1 Mesh + Vertex-Color-Baking (1 Draw Call/Modell), normalisiert aufs Spiel. Fahrzeuge: Karosserie-Skin (Sedan/Polizei/Taxi), Collider/Räder/Physik/Paint bleiben. Menschen: Crowd-MultiMesh-Mesh (120 Passanten). Waffen: FP/TP-Skin mit Muzzle (Pistole/MP/Pump/AK), Werkbank bleibt modular** | ✅ |
+| Fahrzeug-Modelle (Karosserie) | **Phase 33: echte Low-Poly-Karosserien statt 2-Box-Körper; Wunsch-Lack tönt das Vertex-Material, Standard-Lack zeigt die Modell-Lackierung; Polizei-Livery im Modell** | ✅ |
 | Himmel + Sonne | ProceduralSkyMaterial, Tag/Nacht-Farben | ✅ |
 | Kantenglättung | 2× MSAA + 4× Aniso + lineare Mipmaps | ✅ |
 | Straßendetails | Mittelstrich-Dashes + Laternen (emissiv). **Phase 31: Bordsteine (Concrete, 1 Mesh/Chunk), weiße Spurkanten, Zebrastreifen an Kreuzungen, Street-Props (Hydrant/Bank/Mülleimer/Fahrradständer/Kübel) — statische Merge-Geometrie, 0 Per-Frame-Kosten** | ✅ |

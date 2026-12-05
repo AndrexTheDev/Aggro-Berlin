@@ -39,6 +39,9 @@ var engine_level: int = 0
 var armor_level: int = 0
 var paint_color: Color = Color(0, 0, 0)   # (0,0,0) = Standard-Lack (Metal/Polizei)
 var _chassis_mi: MeshInstance3D = null
+# Phase 33: Low-Poly-Karosserie-Skin (CC0-GLB). _skin_mat = Atlas-Material.
+var _skinned: bool = false
+var _skin_mat: Material = null
 var cruise_speed: float = 9.0
 ## Phase 23: Nagelstreifen platzt Reifen → Tempo ×0,45 + Lenk-Zug.
 var tires_burst: bool = false
@@ -110,12 +113,25 @@ func _build_chassis() -> void:
 	_append_box(st, Transform3D(Basis(), Vector3(0, 0.35, 0)), Vector3(1.8, 0.5, 3.6))
 	_append_box(st, Transform3D(Basis(), Vector3(0, 0.85, 0.2)), Vector3(1.5, 0.55, 1.8))
 	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
+	# Phase 33: Low-Poly-Karosserie (CC0-GLB) statt 2-Box-Körper; Collider/
+	# Räder/Physik bleiben unverändert. Fallback: prozedurales Mesh.
+	var role := "sedan"
+	if is_police_car:
+		role = "police"
+	elif vehicle_id.contains("taxi"):
+		role = "taxi"
+	var skin: Dictionary = SkinLib.get_vehicle_skin(role) if has_node("/root/SkinLib") else {}
+	if not skin.is_empty():
+		mi.mesh = skin["mesh"]
+		_skin_mat = skin["material"]
+		_skinned = true
+	else:
+		mi.mesh = st.commit()
 	mi.material_override = MatLib.get_mat("police" if is_police_car else "metal")
 	add_child(mi)
 	_chassis_mi = mi
 	_apply_paint()
-	if is_police_car:
+	if is_police_car and not _skinned:
 		# Blaues Lichtdach (1 kleines Mesh, geteiltes Polizei-Material).
 		var bar := MeshInstance3D.new()
 		var bb := BoxMesh.new()
@@ -634,6 +650,17 @@ func set_paint(color: Color) -> void:
 
 func _apply_paint() -> void:
 	if _chassis_mi == null:
+		return
+	# Phase 33: Skin-Karosserie — Atlas-Material behalten (Standard-Lack zeigt
+	# die Modell-Lackierung), Wunsch-Lack tönt das Atlas-Material ein.
+	if _skinned and _skin_mat != null:
+		if paint_color == Color(0, 0, 0):
+			_chassis_mi.material_override = _skin_mat
+		else:
+			var sm := _skin_mat.duplicate() as StandardMaterial3D
+			if sm != null:
+				sm.albedo_color = paint_color
+				_chassis_mi.material_override = sm
 		return
 	if paint_color == Color(0, 0, 0):
 		_chassis_mi.material_override = MatLib.get_mat("police" if is_police_car else "metal")
