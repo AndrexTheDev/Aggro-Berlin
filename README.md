@@ -10,7 +10,7 @@ komprimierten Karte von **Berlin & Brandenburger Umland**. Arbeitstitel: **SPREE
 
 ---
 
-## Status: Phase 1–31 (spielbar)
+## Status: Phase 1–32 (spielbar)
 
 **Phase 1** (Fundament), **Phase 2** (Animation/Gore), **Phase 3**
 (Waffen-Werkbank), **Phase 4** (Open-World-Streaming), **Phase 5**
@@ -218,7 +218,7 @@ vollständig und direkt ausführbar:
 - **GitHub-Recherche** (`docs/GITHUB_RESEARCH.md`): freie MIT/ODbL-Quellen
   geprüft und **Architektur-Muster adaptiert** (PedAI-Pooling,
   building-generator-Mesh-Merge, OpenCity-Ökonomie) — alles als eigener,
-  getesteter GDScript-Code, **keine Asset-Imports** (100 % prozedural).
+  getesteter GDScript-Code, **100 % eigener Code** (kein Fremdcode). Textur-Bilder: prozedurale Noise-Maps plus seit **Phase 32** kleine **CC0-Maps** (~391 KB, Runtime-Load, siehe `assets/textures/CREDITS.md`).
 
 **Phase 10 — neu (GTA5-Vollausbau, „Berlin HD"):**
 
@@ -474,21 +474,26 @@ godot --headless --path . res://tests/phase30_test.tscn
 # CrowdSystem (120 Fern-Passanten in 1 MultiMesh), Pool-Cap 16 / Traffic-Cap 10
 godot --headless --path . res://tests/phase31_test.tscn
 
+# Phase 32: Textur-Upgrade — kleine CC0-Maps (Albedo 256 + Normal 128) auf allen Oberflächen —
+# MatLib._upgrade_textures (Runtime-Load via FileAccess, geteilt, Fallback prozedural),
+# assets/textures/ (14 PNGs ~391 KB, CC0-1.0), Repo-Budget < 420 KB, 0 neue Draw Calls
+godot --headless --path . res://tests/phase32_test.tscn
+
 # Budget-Messung (geladene Geometrie; -- p11 schaltet die P12-Deko ab)
 godot --headless --path . res://tests/perf_probe.tscn
 godot --headless --path . res://tests/perf_probe.tscn -- p11
 
-# Voll-Regression P1–P31 (alle Phasen, 0 Errors/0 Warnungen erwartet):
+# Voll-Regression P1–P32 (alle Phasen, 0 Errors/0 Warnungen erwartet):
 for t in smoke_test phase2_test phase3_test phase4_test phase5_test \
          phase6_test phase7_test phase8_test phase9_test phase10_test \
          phase11_test phase12_test phase13_test phase14_test phase15_test \
          phase16_test phase17_test phase18_test phase19_test phase20_test \
-         phase21_test phase22_test phase23_test phase24_test phase25_test phase26_test phase27_test phase28_test phase29_test phase30_test phase31_test; do
+         phase21_test phase22_test phase23_test phase24_test phase25_test phase26_test phase27_test phase28_test phase29_test phase30_test phase31_test phase32_test; do
   godot --headless --path . res://tests/$t.tscn
 done
 ```
 
-Alle einunddreißig Tests: **PASS**, 0 Fehler / 0 Warnungen (Phase 12 = 28, Phase 13 = 39, Phase 14 = 33, Phase 15 = 35, Phase 16 = 22, Phase 17 = 13, Phase 18 = 12, Phase 19 = 16, Phase 20 = 15, Phase 21 = 19, Phase 22 = 19, Phase 23 = 19, Phase 24 = 20, Phase 25 = 24, Phase 26 = 23, Phase 27 = 17, Phase 28 = 16, Phase 29 = 24, Phase 30 = 21, Phase 31 = 20 Checks). Die gemergte Geometrie nutzt
+Alle zweiunddreißig Tests: **PASS**, 0 Fehler / 0 Warnungen (Phase 12 = 28, Phase 13 = 39, Phase 14 = 33, Phase 15 = 35, Phase 16 = 22, Phase 17 = 13, Phase 18 = 12, Phase 19 = 16, Phase 20 = 15, Phase 21 = 19, Phase 22 = 19, Phase 23 = 19, Phase 24 = 20, Phase 25 = 24, Phase 26 = 23, Phase 27 = 17, Phase 28 = 16, Phase 29 = 24, Phase 30 = 21, Phase 31 = 20, Phase 32 = 12 Checks). Die gemergte Geometrie nutzt
 Godots Clockwise-Winding (identisch zu `BoxMesh`, Normalen korrekt nach außen).
 
 > Beim ersten Öffnen im Editor erzeugt Godot den globalen Klassen-Cache
@@ -972,6 +977,8 @@ Mülleimer, Fahrradständer, Pflanzkübel) — alles statische Merge-Geometrie
 ohne Per-Frame-Kosten. Das iGPU-Gesetz bleibt: keine neuen echten Lichter,
 kein GI/SSR, keine GPU-Partikel.
 
+**Echte Oberflächentexturen (Phase 32):** Straßen, Gehwege, Fassaden, Holz, Metall, Vegetation und Wasserbetten tragen jetzt **realistische CC0-Texturen** (Albedo + Normal-Maps) statt reinem Noise — Asphalt-Aggregat, Backstein-Fugen, Beton-Poren, Holzmaserung, Grasnarbe. Die Maps sind winzig (~391 KB im Repo, 256²/128²), werden geteilt und zur Laufzeit geladen (kein Editor-Import, Fallback auf prozedural). **0 neue Draw Calls**, iGPU-Gesetz bleibt. Lizenz CC0 1.0, Herkunft in `assets/textures/CREDITS.md`.
+
 **Rettungsdienst (Phase 18):** Im KiezFon die **Rettungsleitstelle** anrufen →
 ein Krankenwagen (RTW, weiß + rotes Kreuz) spawnt und du steigst ein. Fahr
 zum **Patienten** (blau markiert, auf einer Straße), hol ihn ab (Nähe gibt
@@ -1188,7 +1195,7 @@ tests/phase11_test.gd/.tscn    # Headless-Validierung Phase 11
 | **Schatten** | 1 direktionales Licht, 2048²-Atlas, 16-bit, 2 Cascades, max. 70 m |
 | **Draw Calls** | Statische Geometrie pro Material gemergt (~10 für die ganze Hütte); Props teilen sich Meshes |
 | **Physik** | Jolt, 60 Hz, `allow_sleep`, kleine Buffer, Convex-Primitive statt Trimesh |
-| **RAM/VRAM** | Prozedurale 256²-Texturen (~0,3 MB/Textur), keine Asset-Imports |
+| **RAM/VRAM** | Prozedurale 256²-Texturen + kleine CC0-Maps (Phase 32: 14 Maps ~391 KB Repo, Albedo 256/Normal 128, geteilt, Runtime-Load) |
 | **Animation** | 100 % prozedural (Sinus/Lerp), keine Animations-Dateien |
 | **GC** | Query-Objekte gecacht, HUD 4 Hz, keine Allokationen im 60-FPS-Hot-Path |
 
@@ -1323,7 +1330,7 @@ tests/phase11_test.gd/.tscn    # Headless-Validierung Phase 11
 
 | System | Budget | Umsetzung |
 |---|---|---|
-| **Grafik-Upgrade** | +~3 MB VRAM | 256²-Texturen (Fassade Albedo/Normal/Emission + 4 Normal-Maps), keine Asset-Imports; Weltmaß-UVs auf bestehender Merge-Geometrie (0 extra Draw Calls für Fassaden) |
+| **Grafik-Upgrade** | +~3 MB VRAM | 256²-Texturen (Fassade Albedo/Normal/Emission + 4 Normal-Maps), keine Asset-Imports; Weltmaß-UVs auf bestehender Merge-Geometrie (0 extra Draw Calls für Fassaden); **Phase 32: echte CC0-Albedo/Normal-Maps auf allen Oberflächen, 0 neue Draw Calls** |
 | **MSAA/Aniso** | 2× MSAA, 4× Aniso | iGPU-verträglich bei <500 Draw Calls; lineare Mipmaps gegen Flimmern |
 | **Tag/Nacht** | 1 Transform/Frame | Sonnen-Rotation pro Frame, Farb-Lerp nur 2 Hz; ProceduralSky = 1 Draw Call; Nacht-Emission über geteiltes Material (1 Update für alle Häuser) |
 | **Straßendetails** | +3 Meshes/Straßen-Chunk | Dashes + Laternen-Mast + Glow-Kopf gemergt; emissive Köpfe statt echter Lichter |
@@ -1403,15 +1410,17 @@ tests/phase11_test.gd/.tscn    # Headless-Validierung Phase 11
 
 **Gemessener Delta** gegenüber Phase 12 (gleiche Szene, 277 aktive Chunks):
 
-| Kennzahl | Phase 12 | Phase 13 | Phase 14 | Phase 15 | Phase 16 | Phase 17 | Phase 18 | Phase 19 | Phase 20 | Phase 21 | Phase 22 | Phase 23 | Phase 24 | Phase 25 | Phase 26 | Phase 27 | Phase 28 | Phase 29 | Phase 30 | Phase 31 | Delta P30→P31 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Surfaces (Draw-Call-Obergrenze) | 563 | 565 | 565 | 569 | 577 | 579 | 580 | 580 | 580 | 582 | 582 | 587 | **587** | **587** | **587** | **587** | **587** | **587** | **587** | **705** | **+118** |
-| Dreiecke | 24.284 | 33.346 | 33.346 | 33.514 | 34.006 | 34.078 | 34.102 | 34.102 | 34.228 | 34.276 | 34.276 | 34.924 | **34.924** | **34.924** | **34.924** | **34.924** | **34.924** | **34.924** | **34.924** | **43.564** | **+8.640** |
-| CollisionShapes | 301 | 347 | 347 | 344 | 347 | 349 | 350 | 350 | 350 | 352 | 352 | 354 | **354** | **354** | **354** | **354** | **354** | **354** | **354** | **366** | **+12** |
-| Statischer RAM | 70,0 MB | 71,9 MB | 73,6 MB | 74,9 MB | 75,6 MB | 76,0 MB | 76,5 MB | 76,8 MB | 77,3 MB | 78,0 MB | 78,5 MB | 79,1 MB | **80,0 MB** | **80,4 MB** | **80,9 MB** | **81,3 MB** | **81,5 MB** | **81,7 MB** | **81,8 MB** | **83,3 MB** | +1,5 MB |
-| Nodes | — | 1.842 | 1.861 | 1.868 | 1.894 | 1.903 | 1.924 | 1.926 | 1.929 | 1.947 | 1.955 | 1.972 | **1.996** | **2.003** | **2.007** | **2.010** | **2.013** | **2.017** | **2.018** | **2.271** | +253 |
+| Kennzahl | Phase 12 | Phase 13 | Phase 14 | Phase 15 | Phase 16 | Phase 17 | Phase 18 | Phase 19 | Phase 20 | Phase 21 | Phase 22 | Phase 23 | Phase 24 | Phase 25 | Phase 26 | Phase 27 | Phase 28 | Phase 29 | Phase 30 | Phase 31 | Phase 32 | Delta P31→P32 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Surfaces (Draw-Call-Obergrenze) | 563 | 565 | 565 | 569 | 577 | 579 | 580 | 580 | 580 | 582 | 582 | 587 | **587** | **587** | **587** | **587** | **587** | **587** | **587** | **705** | **705** | ±0 |
+| Dreiecke | 24.284 | 33.346 | 33.346 | 33.514 | 34.006 | 34.078 | 34.102 | 34.102 | 34.228 | 34.276 | 34.276 | 34.924 | **34.924** | **34.924** | **34.924** | **34.924** | **34.924** | **34.924** | **34.924** | **43.564** | **43.564** | ±0 |
+| CollisionShapes | 301 | 347 | 347 | 344 | 347 | 349 | 350 | 350 | 350 | 352 | 352 | 354 | **354** | **354** | **354** | **354** | **354** | **354** | **354** | **366** | **366** | ±0 |
+| Statischer RAM | 70,0 MB | 71,9 MB | 73,6 MB | 74,9 MB | 75,6 MB | 76,0 MB | 76,5 MB | 76,8 MB | 77,3 MB | 78,0 MB | 78,5 MB | 79,1 MB | **80,0 MB** | **80,4 MB** | **80,9 MB** | **81,3 MB** | **81,5 MB** | **81,7 MB** | **81,8 MB** | **83,3 MB** | **83,1 MB** | −0,2 MB |
+| Nodes | — | 1.842 | 1.861 | 1.868 | 1.894 | 1.903 | 1.924 | 1.926 | 1.929 | 1.947 | 1.955 | 1.972 | **1.996** | **2.003** | **2.007** | **2.010** | **2.013** | **2.017** | **2.018** | **2.271** | **2.271** | ±0 |
 
 **Phase 31 hebt das Grafik-Budget bewusst an** (Nutzerwunsch „sämtliche Grafikdetails erhöhen"): +118 Surfaces / +8.640 Dreiecke / +12 Shapes / +253 Nodes gegenüber P30. Quelle: Bordsteine + Spurkanten + Zebrastreifen + Street-Props (Hydrant/Bank/Mülleimer/Fahrradständer/Kübel) pro ROAD-Chunk (Bordstein = 1 neues Concrete-Mesh/Chunk, Props gemergt ins bestehende Laternen-Mesh), zwei Ammu-Nation-Interiors, und **120 Fern-Passanten in genau einem MultiMesh** (Schatten aus, 1 Material, 4 Hz Transform-Update). Das iGPU-Gesetz bleibt unangetastet: **keine** neuen echten Lichter, kein GI/SSR/SDFGI, keine GPU-Partikel, kein Render-Target. Die Straßen-Details sind statische Merge-Geometrie ohne Per-Frame-Kosten; die Crowd ist ein einziger Draw Call.
+
+**Phase 32 wertet die Grafik ohne Geometrie-Kosten auf** (Nutzerwunsch „kleine freie Texturen, fest ins Repo, alle Grafikdetails systematisch verbessern"): 14 **CC0-Maps** (7 Oberflächen × Albedo 256² + Normal 128², ~391 KB Repo) ersetzen die Noise-Texturen auf **allen natürlichen Oberflächen** (Asphalt/Beton/Backstein/Putz/Holz/Metall/Rost/Gras/Dach/Flussbett/Bootsdeck/Rumpf/Waffen + Vegetation). Fassaden behalten Fenster-Albedo + Nacht-Emission und bekommen echtes Backstein-/Beton-Relief. Die Maps werden zur Laufzeit per `FileAccess` geladen und **geteilt** → **0 neue Draw Calls / 0 neue Nodes** (Surfaces/Dreiecke/Shapes/Nodes identisch zu P31, RAM −0,2 MB). iGPU-Gesetz unangetastet (kein SSR/SDFGI/SSAO, keine neuen Lichter/GPU-Partikel). Lizenz: CC0 1.0 (`andrewnakas/skate-base-cc0-pack`), Provenienz in `assets/textures/CREDITS.md`.
 
 Phase 14 fügte **keine einzige** Surface hinzu (Deckung/Ziel-Assist/Wurf
 sind reine Logik). Phase 15 legt nur **4 Surfaces / 168 Dreiecke** drauf:

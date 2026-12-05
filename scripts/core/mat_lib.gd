@@ -16,6 +16,10 @@ const TEX_SIZE := 256
 var _materials: Dictionary = {}
 var _noise: FastNoiseLite
 var _blood_tex: ImageTexture
+## Phase 32: CC0-Textur-Cache (Dateiname -> ImageTexture, einmal geladen,
+## von allen Materialien geteilt). Roh-PNGs unter res://assets/textures/.
+const TEX_DIR := "res://assets/textures/"
+var _tex_cache: Dictionary = {}
 ## Phase 13: Wasser ist ein ShaderMaterial (Wellen + Kräuselung), kein
 ## StandardMaterial3D — deshalb NICHT in _materials (get_mat ist typisiert).
 var _water_shader_mat: ShaderMaterial = null
@@ -166,6 +170,10 @@ func _build_all() -> void:
 	_materials["neon"] = neon   # Späti-Neonreklame ("Bier hier")
 	# Blut-Splat-Textur einmalig erzeugen (Ring-Buffer-Decals teilen sie).
 	_blood_tex = _make_blood_texture()
+	# Phase 32: Echte CC0-Texturen (Albedo + Normal) systematisch auf die
+	# Oberflächen legen — ersetzt Noise durch realistisches Material, ohne
+	# neue Draw Calls (Materialien bleiben geteilt). Fallback: prozedural.
+	_upgrade_textures()
 
 
 func _make_flat_mat(mat_name: String, color: Color, rough: float) -> void:
@@ -397,3 +405,99 @@ func _make_hazard_mat() -> void:
 	m.roughness = 0.7
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_materials["hazard"] = m
+
+
+# ------------------------------------------------------------
+# Phase 32: Echte CC0-Texturen (assets/textures/, siehe CREDITS.md)
+# ------------------------------------------------------------
+
+## Lädt eine Roh-PNG zur Laufzeit (kein Editor-Import nötig) und erzeugt
+## eine mipmapped ImageTexture. Gecacht + geteilt. Null bei fehlender Datei
+## -> Aufrufer behält die prozedurale Textur (graceful fallback).
+func _load_tex(file: String) -> ImageTexture:
+	if _tex_cache.has(file):
+		return _tex_cache[file]
+	var path := TEX_DIR + file
+	if not FileAccess.file_exists(path):
+		return null
+	var bytes := FileAccess.get_file_as_bytes(path)
+	if bytes.is_empty():
+		return null
+	var img := Image.new()
+	if img.load_png_from_buffer(bytes) != OK:
+		return null
+	img.generate_mipmaps()
+	var t := ImageTexture.create_from_image(img)
+	_tex_cache[file] = t
+	return t
+
+
+## Legt Albedo + Normal einer CC0-Oberfläche auf ein bestehendes Material.
+## tint moduliert die Texturfarbe (hält die Berlin-Palette), uv = Weltmaß-
+## Kachelung, nstrength = Normal-Intensität. Ohne Dateien bleibt das Material
+## prozedural (Fallback). Roughness/Metallic bleiben wie gesetzt.
+func _apply_surface(mat_name: String, tex_id: String, tint: Color, nstrength: float, uv: Vector3) -> void:
+	if not _materials.has(mat_name):
+		return
+	var alb := _load_tex(tex_id + "_c.png")
+	if alb == null:
+		return
+	var m: StandardMaterial3D = _materials[mat_name]
+	m.albedo_texture = alb
+	m.albedo_color = tint
+	m.uv1_scale = uv
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var nrm := _load_tex(tex_id + "_n.png")
+	if nrm != null:
+		m.normal_enabled = true
+		m.normal_texture = nrm
+		m.normal_scale = nstrength
+
+
+## Fassaden behalten ihr prozedurales Fenster-Albedo + Nacht-Emission,
+## bekommen aber die echte Normal-Map (Backstein/Beton) für tieferes Relief.
+func _upgrade_facade_normal(mat_name: String, tex_id: String, nstrength: float) -> void:
+	if not _materials.has(mat_name):
+		return
+	var nrm := _load_tex(tex_id + "_n.png")
+	if nrm == null:
+		return
+	var m: StandardMaterial3D = _materials[mat_name]
+	m.normal_enabled = true
+	m.normal_texture = nrm
+	m.normal_scale = nstrength
+
+
+## Systematischer Textur-Upgrade über ALLE natürlichen Oberflächen.
+## Reihenfolge: erst die Noise-/Flach-Materialien aus _build_all, dann
+## echte Maps. POI-/Emissive-/Gore-/Humanoid-Materialien bleiben flach.
+func _upgrade_textures() -> void:
+	# Straßen / Gehwege / Boden.
+	_apply_surface("asphalt", "asphalt", Color(0.92, 0.92, 0.95), 0.8, Vector3(2, 2, 2))
+	_apply_surface("concrete", "concrete", Color(1, 1, 1), 0.6, Vector3(2, 2, 2))
+	_apply_surface("park_path", "concrete", Color(0.80, 0.74, 0.62), 0.5, Vector3(3, 3, 3))
+	_apply_surface("riverbed", "rock", Color(0.58, 0.54, 0.42), 0.5, Vector3(3, 3, 3))
+	_apply_surface("roof", "rock", Color(0.46, 0.39, 0.35), 0.6, Vector3(2, 2, 2))
+	# Gebäude / Holz / Metall.
+	_apply_surface("brick", "brick", Color(1, 1, 1), 0.7, Vector3(2, 2, 2))
+	_apply_surface("plaster", "concrete", Color(0.80, 0.73, 0.60), 0.4, Vector3(2, 2, 2))
+	_apply_surface("wood", "wood", Color(1, 1, 1), 0.6, Vector3(1.5, 1.5, 1.5))
+	_apply_surface("deck", "wood", Color(0.86, 0.73, 0.56), 0.6, Vector3(2, 2, 2))
+	_apply_surface("metal", "metal", Color(1, 1, 1), 0.5, Vector3(2, 2, 2))
+	_apply_surface("rust", "metal", Color(0.56, 0.31, 0.17), 0.5, Vector3(2, 2, 2))
+	_apply_surface("hull", "metal", Color(0.32, 0.42, 0.54), 0.4, Vector3(2, 2, 2))
+	_apply_surface("gunmetal", "metal", Color(0.42, 0.44, 0.47), 0.4, Vector3(1, 1, 1))
+	# Vegetation / Rasen (Gras-Map grün getönt für Laub/Busch/Kiefer).
+	_apply_surface("grass", "grass", Color(0.92, 1.0, 0.86), 0.5, Vector3(3, 3, 3))
+	_apply_surface("park_lawn", "grass", Color(0.92, 1.0, 0.86), 0.5, Vector3(4, 4, 4))
+	_apply_surface("leaf", "grass", Color(0.55, 0.85, 0.45), 0.4, Vector3(2, 2, 2))
+	_apply_surface("bush", "grass", Color(0.46, 0.76, 0.40), 0.4, Vector3(2, 2, 2))
+	_apply_surface("pine", "grass", Color(0.36, 0.62, 0.36), 0.4, Vector3(2, 2, 2))
+	# Fassaden: echtes Relief unter den prozeduralen Fenstern.
+	_upgrade_facade_normal("facade_alt", "brick", 0.9)
+	_upgrade_facade_normal("facade_platte", "concrete", 0.8)
+
+
+## Anzahl erfolgreich geladener CC0-Texturen (für Test/Perf).
+func loaded_texture_count() -> int:
+	return _tex_cache.size()
