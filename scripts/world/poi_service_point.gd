@@ -62,4 +62,5 @@ func get_interact_hint() -> String:
 		BerlinPOI.Type.KRANKENHAUS: return "[E] Charité — Behandlung"
 		BerlinPOI.Type.WERKSTATT: return "[E] Kiez-Customs — Motor / Lack / Panzerung"
 		BerlinPOI.Type.REEDEREI: return "[E] Reederei — Boot mieten / Charter / Lieferung"
+		BerlinPOI.Type.WAFFENLADEN: return "[E] Ammu-Nation — Waffen / Munition / Schutzweste"
 	return "[E] Benutzen"

@@ -163,6 +163,20 @@ func _ready() -> void:
 	var impound := ImpoundService.new()
 	impound.name = "ImpoundService"
 	add_child(impound)
+	# Phase 29: Gewahrsam & Profil — Asservatenkammer + Criminal-Profile.
+	var confiscation := ConfiscationService.new()
+	confiscation.name = "ConfiscationService"
+	add_child(confiscation)
+	var profile_sys := ProfileSystem.new()
+	profile_sys.name = "ProfileSystem"
+	add_child(profile_sys)
+	# Phase 31: Metropole — Börse (LCN/BAWSAQ) + belebte Fern-Crowd.
+	var stocks := StockService.new()
+	stocks.name = "StockService"
+	add_child(stocks)
+	var crowd := CrowdSystem.new()
+	crowd.name = "CrowdSystem"
+	add_child(crowd)
 	# Phase 11: Vollkarte/Telefon/Story/Tuning sind Autoloads (überall da).
 	# Gespeicherte Fahrzeug-Upgrades auf die Kiez-Wagen anwenden.
 	Game.apply_vehicle_upgrades()

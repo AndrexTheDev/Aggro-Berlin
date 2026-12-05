@@ -351,6 +351,38 @@ func _add_road(root: Node3D, origin: Vector3, data: WorldChunk) -> void:
 		var base := origin + off
 		pole_st.append_from(pole, 0, Transform3D(Basis(), base + Vector3(0, 2.5, 0)))
 		_append_box(head_st, Transform3D(Basis(), base + Vector3(0, 5.1, 0)), Vector3(0.7, 0.2, 0.4))
+	# Phase 31: Straßen-Detail — Bordsteine, Spurkanten, Zebrastreifen, Props.
+	var curb_st := SurfaceTool.new()
+	curb_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half := WorldChunk.CHUNK_SIZE * 0.5
+	for s in [-1.0, 1.0]:
+		# Bordstein (erhöhter Gehweg-Rand) + weiße Spurkante innen.
+		var curb_pos := origin + (Vector3(4.3 * s, RoadDetailLib.CURB_H * 0.5, 0) if along_z else Vector3(0, RoadDetailLib.CURB_H * 0.5, 4.3 * s))
+		var curb_size := Vector3(RoadDetailLib.CURB_W, RoadDetailLib.CURB_H, WorldChunk.CHUNK_SIZE) if along_z else Vector3(WorldChunk.CHUNK_SIZE, RoadDetailLib.CURB_H, RoadDetailLib.CURB_W)
+		_append_box(curb_st, Transform3D(Basis(), curb_pos), curb_size)
+		var edge_pos := origin + (Vector3(3.8 * s, 0.06, 0) if along_z else Vector3(0, 0.06, 3.8 * s))
+		var edge_size := Vector3(0.15, 0.02, WorldChunk.CHUNK_SIZE) if along_z else Vector3(WorldChunk.CHUNK_SIZE, 0.02, 0.15)
+		_append_box(dash_st, Transform3D(Basis(), edge_pos), edge_size)
+	# Zebrastreifen an Kreuzungen (Füßgänger-Querung).
+	if RoadDetailLib.is_intersection(data.coord):
+		for i in RoadDetailLib.CROSSWALK_N:
+			var o := RoadDetailLib.stripe_offset(i)
+			var zp := origin + (Vector3(o, 0.07, -half + 4.0) if along_z else Vector3(-half + 4.0, 0.07, o))
+			var zs := Vector3(RoadDetailLib.STRIPE_W, 0.02, 4.0) if along_z else Vector3(4.0, 0.02, RoadDetailLib.STRIPE_W)
+			_append_box(dash_st, Transform3D(Basis(), zp), zs)
+	# Street-Props am Gehweg-Rand (Hydrant/Bank/Mülleimer/Fahrradständer).
+	var prng := RandomNumberGenerator.new()
+	prng.seed = hash(data.coord)
+	for s in [-1.0, 1.0]:
+		var kind := RoadDetailLib.pick_prop(prng)
+		var pz := prng.randf_range(-half * 0.6, half * 0.6)
+		var pp := origin + (Vector3(5.3 * s, 0, pz) if along_z else Vector3(pz, 0, 5.3 * s))
+		_append_prop(pole_st, kind, pp)
+	var curb_mi := MeshInstance3D.new()
+	curb_mi.mesh = curb_st.commit()
+	curb_mi.material_override = MatLib.get_mat("concrete")
+	curb_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(curb_mi)
 	var dash_mi := MeshInstance3D.new()
 	dash_mi.mesh = dash_st.commit()
 	dash_mi.material_override = MatLib.get_mat("poi_white")
@@ -743,6 +775,30 @@ static func _append_box(st: SurfaceTool, xf: Transform3D, size: Vector3) -> void
 			var lv: Vector3 = verts[vi]
 			st.set_uv(Vector2((lv - v0).dot(u_axis), (lv - v0).dot(v_axis)) * 0.25)
 			st.add_vertex(xf * lv)
+
+
+## Phase 31: Street-Prop (Hydrant/Bank/Mülleimer/Fahrradständer/Kübel),
+## gemergt in ein Metall-Mesh (1 Draw Call mit den Laternenmasten).
+static func _append_prop(st: SurfaceTool, kind: int, pos: Vector3) -> void:
+	match kind:
+		RoadDetailLib.Prop.HYDRANT:
+			_append_box(st, Transform3D(Basis(), pos + Vector3(0, 0.4, 0)), Vector3(0.3, 0.8, 0.3))
+			_append_box(st, Transform3D(Basis(), pos + Vector3(0, 0.85, 0)), Vector3(0.4, 0.15, 0.4))
+		RoadDetailLib.Prop.BENCH:
+			_append_box(st, Transform3D(Basis(), pos + Vector3(0, 0.45, 0)), Vector3(1.8, 0.08, 0.5))
+			_append_box(st, Transform3D(Basis(), pos + Vector3(0, 0.75, -0.22)), Vector3(1.8, 0.5, 0.08))
+			_append_box(st, Transform3D(Basis(), pos + Vector3(-0.8, 0.22, 0)), Vector3(0.1, 0.44, 0.4))
+			_append_box(st, Transform3D(Basis(), pos + Vector3(0.8, 0.22, 0)), Vector3(0.1, 0.44, 0.4))
+		RoadDetailLib.Prop.BIN:
+			_append_box(st, Transform3D(Basis(), pos + Vector3(0, 0.45, 0)), Vector3(0.5, 0.9, 0.5))
+			_append_box(st, Transform3D(Basis(), pos + Vector3(0, 0.92, 0)), Vector3(0.55, 0.08, 0.55))
+		RoadDetailLib.Prop.BIKE_RACK:
+			_append_box(st, Transform3D(Basis(), pos + Vector3(-0.4, 0.4, 0)), Vector3(0.06, 0.8, 0.06))
+			_append_box(st, Transform3D(Basis(), pos + Vector3(0.4, 0.4, 0)), Vector3(0.06, 0.8, 0.06))
+			_append_box(st, Transform3D(Basis(), pos + Vector3(0, 0.8, 0)), Vector3(0.86, 0.06, 0.06))
+		RoadDetailLib.Prop.PLANTER:
+			_append_box(st, Transform3D(Basis(), pos + Vector3(0, 0.3, 0)), Vector3(1.0, 0.6, 1.0))
+			_append_box(st, Transform3D(Basis(), pos + Vector3(0, 0.65, 0)), Vector3(0.8, 0.2, 0.8))
 
 
 # ------------------------------------------------------------

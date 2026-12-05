@@ -22,6 +22,7 @@ enum State { ALLTAG, PANIK, FLUCHT, ANGRIFF, FOLLOW }
 func apply_damage(amount: float, hit_pos: Vector3, dir: Vector3, type: String = "bullet", can_dismember: bool = false) -> void:
 	if is_police and not _dead and amount > 0.0:
 		Game.police_hurt.emit()
+		Game.add_profile(ProfileLib.COP_HURT)   # Phase 29: Cop verletzt → Profil
 	super.apply_damage(amount, hit_pos, dir, type, can_dismember)
 
 # Phase 10: Gang-Mitglied (rekrutiert) — folgt dem Spieler, kämpft für ihn.
@@ -165,9 +166,10 @@ func _tick_angriff(delta: float) -> void:
 	_gravity_move(delta)
 	_rig.aim_head(_player.global_position + Vector3.UP * 1.5, delta * 8.0)
 	var engage := NooseLib.ENGAGE_DIST if is_noose else 25.0
-	# Phase 27: 1★-Cops halten nur an (GTA "hold at gunpoint") — sie
-	# schießen erst ab 2★. NOOSE schießt immer. Verhaftung: ArrestService.
-	var hold_only := is_police and not is_noose and Game.wanted_level <= 1
+	# Phase 27/29: Cops halten an unterhalb der Tödlichkeits-Schwelle —
+	# Professional/Hardened ab 2★, Violent/Psycho schon ab 1★ (Profil).
+	# NOOSE schießt immer. Verhaftung: ArrestService.
+	var hold_only := is_police and not is_noose and Game.wanted_level < ProfileLib.lethal_star(Game.profile_tier())
 	if d < engage and _attack_cooldown <= 0.0 and not hold_only:
 		_attack_cooldown = NooseLib.FIRE_INTERVAL if is_noose else 0.8
 		_shoot_player()

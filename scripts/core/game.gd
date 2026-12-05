@@ -58,6 +58,18 @@ signal wanted_changed(level: int)
 ## Phase 27: Cop verletzt → setzt die Verhaftungs-Verfolgungszeit zurück
 ## (GTA: Fahrzeug-Verhaftung nur "without hurting any cop").
 signal police_hurt
+## Phase 29: Criminal-Profile (GTA VI) — separat vom Wanted, persistent.
+signal profile_changed(tier: int)
+var profile_points: float = 0.0
+var profile_irredeemable: bool = false
+var _last_crime_time: float = -100.0
+## Phase 30: Bewährung nach Busted — sauber bleiben = Profil-Bonus,
+## Rückfall (Wanted >0) = Widerruf. Separat vom Wanted, persistiert.
+signal probation_changed(active: bool)
+var probation_active: bool = false
+var probation_remaining: float = 0.0
+## Phase 31: Schutzweste (Ammu-Nation) — Rüstungspunkte, schlucken Schaden.
+var armor: float = 0.0
 # Phase 5: Gefahren-Event (Schuss/Explosion) — NPCs hören/sehen es.
 signal danger_event(pos: Vector3, loud: bool)
 # Phase 7: Persistenz — Berlin bleibt Berlin, Spielstand bleibt erhalten.
@@ -77,6 +89,7 @@ func add_shake(amount: float) -> void:
 
 ## Phase 5: Verbrechen meldet "Heat" (NPC-Tod, Explosion, Polizei-Angriff).
 func add_crime(amount: float) -> void:
+	_last_crime_time = float(Time.get_ticks_msec()) / 1000.0
 	wanted_heat = clampf(wanted_heat + amount, 0.0, 100.0)
 	var lvl := clampi(int(wanted_heat / 20.0), 0, 5)
 	if lvl != wanted_level:
@@ -111,6 +124,81 @@ func clear_wanted() -> void:
 	if wanted_level != 0:
 		wanted_level = 0
 		wanted_changed.emit(0)
+
+
+# ------------------------------------------------------------
+# Phase 29: Criminal-Profile (GTA VI) — misst WIE man Verbrechen
+# begeht. Separat vom Wanted, überlebt Busted/Flucht (kein Reset
+# in clear_wanted). Steuert Polizei-Tödlichkeit + Ergeben/Verhaftung.
+# ------------------------------------------------------------
+
+## Aktuelle Profil-Stufe (ProfileLib.Tier).
+func profile_tier() -> int:
+	return ProfileLib.tier_for_points(profile_points, profile_irredeemable)
+
+
+## Profil-Punkte ändern (Kills/Cop-Treffer hoch, sauberer Decay runter).
+## Irredeemable ist permanent — danach keine Änderung mehr.
+func add_profile(amount: float) -> void:
+	if profile_irredeemable:
+		return
+	var old_tier := profile_tier()
+	profile_points = maxf(0.0, profile_points + amount)
+	if ProfileLib.reaches_irredeemable(profile_points):
+		profile_irredeemable = true
+		show_hint("⚠️ PROFIL: IRREDEEMABLE — die Polizei schießt jetzt sofort. Kein Zurück.", 5.0)
+	var new_tier := profile_tier()
+	if new_tier != old_tier:
+		profile_changed.emit(new_tier)
+		if new_tier > old_tier:
+			show_hint("Criminal-Profile: %s" % ProfileLib.tier_name(new_tier), 2.5)
+
+
+## Kill melden (NpcDummy.die): Cop- oder Zivilisten-Tod → Profil-Punkte.
+func report_kill(is_police: bool) -> void:
+	add_profile(ProfileLib.COP_KILL if is_police else ProfileLib.CIV_KILL)
+
+
+## Sauberer Abstieg (wanted 0 + Karenz vorbei): driftet Richtung Professional.
+func _tick_profile_decay(delta: float) -> void:
+	if profile_irredeemable or profile_points <= 0.0 or wanted_level > 0:
+		return
+	var now := float(Time.get_ticks_msec()) / 1000.0
+	if now - _last_crime_time < ProfileLib.CLEAN_GRACE:
+		return
+	add_profile(-ProfileLib.CLEAN_DECAY * delta)
+
+
+# ------------------------------------------------------------
+# Phase 30: Bewährung (Probation) — nach Busted eine Frist sauber
+# bleiben. Erfolg = Profil-Bonus; Rückfall (Wanted >0) = Widerruf.
+# Kein Heat-/Bail-Multiplikator (hält P27/P29-Regression stabil).
+# ------------------------------------------------------------
+
+## Bewährung starten (nach Busted). Läuft bereits eine, wird sie neu gesetzt.
+func start_probation() -> void:
+	probation_active = true
+	probation_remaining = ProbationLib.DURATION
+	probation_changed.emit(true)
+
+
+## Bewährung pro Frame: Rückfall widerruft, sauber bleiben zählt herunter.
+func _tick_probation(delta: float) -> void:
+	if not probation_active:
+		return
+	if ProbationLib.is_violation(wanted_level):
+		probation_active = false
+		probation_remaining = 0.0
+		probation_changed.emit(false)
+		show_hint("Bewährung widerrufen — rückfällig geworden!", 3.0)
+		return
+	probation_remaining -= delta
+	if probation_remaining <= 0.0:
+		probation_active = false
+		probation_remaining = 0.0
+		probation_changed.emit(false)
+		add_profile(-ProbationLib.CLEAN_BONUS)
+		show_hint("Bewährung erfolgreich — Criminal-Profile gesunken.", 3.0)
 
 
 ## Phase 9: Geld gutschreiben (Auftragsbelohnung, Verkauf).
@@ -330,6 +418,10 @@ func _process(delta: float) -> void:
 		if lvl != wanted_level:
 			wanted_level = lvl
 			wanted_changed.emit(lvl)
+	# Phase 29: Criminal-Profile driftet bei sauberer Zeit zurück.
+	_tick_profile_decay(delta)
+	# Phase 30: Bewährung herunterzählen / bei Rückfall widerrufen.
+	_tick_probation(delta)
 	# Perf-HUD: 4 Hz statt 60 Hz -> spart ~90 % der HUD-Kosten.
 	if perf_visible:
 		_perf_timer += delta
@@ -485,6 +577,9 @@ func save_game() -> void:
 		"phase26": get_phase26_save_data(),
 		"phase27": get_phase27_save_data(),
 		"phase28": get_phase28_save_data(),
+		"phase29": get_phase29_save_data(),
+		"phase30": get_phase30_save_data(),
+		"phase31": get_phase31_save_data(),
 	}
 	var spb := StreamPeerBuffer.new()
 	spb.put_var(data)
@@ -545,6 +640,9 @@ func load_game() -> bool:
 	apply_phase26_save_data(data.get("phase26", {}))
 	apply_phase27_save_data(data.get("phase27", {}))
 	apply_phase28_save_data(data.get("phase28", {}))
+	apply_phase29_save_data(data.get("phase29", {}))
+	apply_phase30_save_data(data.get("phase30", {}))
+	apply_phase31_save_data(data.get("phase31", {}))
 	return true
 
 
@@ -789,6 +887,53 @@ func apply_phase28_save_data(data: Dictionary) -> void:
 	var imp := get_tree().get_first_node_in_group("impound_service")
 	if imp != null and imp.has_method("load_save_data"):
 		imp.call("load_save_data", data.get("impound", {}))
+
+
+## Phase 29: Criminal-Profile + konfiszierte Waffe persistieren.
+func get_phase29_save_data() -> Dictionary:
+	var out := {"profile": {"points": profile_points, "irredeemable": profile_irredeemable}, "confiscation": {}}
+	var cf := get_tree().get_first_node_in_group("confiscation_service")
+	if cf != null and cf.has_method("get_save_data"):
+		out["confiscation"] = cf.call("get_save_data")
+	return out
+
+
+func apply_phase29_save_data(data: Dictionary) -> void:
+	var prof: Dictionary = data.get("profile", {})
+	profile_points = float(prof.get("points", 0.0))
+	profile_irredeemable = bool(prof.get("irredeemable", false))
+	profile_changed.emit(profile_tier())   # HUD nach Load auffrischen
+	var cf := get_tree().get_first_node_in_group("confiscation_service")
+	if cf != null and cf.has_method("load_save_data"):
+		cf.call("load_save_data", data.get("confiscation", {}))
+
+
+## Phase 30: Bewährung persistieren (aktiv + Restzeit).
+func get_phase30_save_data() -> Dictionary:
+	return {"probation": {"active": probation_active, "remaining": probation_remaining}}
+
+
+func apply_phase30_save_data(data: Dictionary) -> void:
+	var prob: Dictionary = data.get("probation", {})
+	probation_active = bool(prob.get("active", false))
+	probation_remaining = float(prob.get("remaining", 0.0))
+	probation_changed.emit(probation_active)   # HUD nach Load auffrischen
+
+
+## Phase 31: Rüstung + Börse (Kurse/Portfolio) persistieren.
+func get_phase31_save_data() -> Dictionary:
+	var out := {"armor": armor, "stocks": {}}
+	var ss := get_tree().get_first_node_in_group("stock_service")
+	if ss != null and ss.has_method("get_save_data"):
+		out["stocks"] = ss.call("get_save_data")
+	return out
+
+
+func apply_phase31_save_data(data: Dictionary) -> void:
+	armor = clampf(float(data.get("armor", 0.0)), 0.0, AmmuLib.ARMOR_MAX)
+	var ss := get_tree().get_first_node_in_group("stock_service")
+	if ss != null and ss.has_method("load_save_data"):
+		ss.call("load_save_data", data.get("stocks", {}))
 
 
 ## Phase 11: Gespeicherte Upgrades auf Personal-Wagen anwenden (vehicle_id).

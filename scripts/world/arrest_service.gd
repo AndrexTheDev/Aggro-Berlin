@@ -19,6 +19,8 @@ const TICK := 0.5
 var _pursuit: float = 0.0          # s Verfolgung ohne Cop-Treffer
 var _tick_acc: float = 0.0         # Akkumulator für den 0,5-s-Check
 var _countdown: float = 0.0        # s laufende Festnahme
+var _cop_hurt: bool = false        # Phase 29: Cop-Treffer blockiert Ergeben
+var _resist_cooldown: float = 0.0  # Phase 30: Sperre nach Widerstand
 var _times: int = 0
 var _fines: int = 0
 var _player: PlayerController = null
@@ -49,20 +51,28 @@ func _build_hud() -> void:
 func _on_police_hurt() -> void:
 	_pursuit = 0.0
 	_countdown = 0.0
+	_cop_hurt = true
 	_label.visible = false
 
 
 func _physics_process(delta: float) -> void:
 	if Game.wanted_level < 1:
-		if _pursuit > 0.0 or _countdown > 0.0:
+		if _pursuit > 0.0 or _countdown > 0.0 or _cop_hurt:
 			_pursuit = 0.0
 			_countdown = 0.0
+			_cop_hurt = false
 			_label.visible = false
 		return
 	if _player == null or not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player") as PlayerController
 	if _player == null or _player.is_dead():
 		return
+	_resist_cooldown = maxf(0.0, _resist_cooldown - delta)
+	# Phase 29: Ergeben (Y) — sofort Busted ohne Countdown/Eskalation.
+	if Input.is_action_just_pressed("surrender"):
+		try_surrender()
+		if Game.wanted_level < 1:
+			return
 	_pursuit += delta
 	_tick_acc += delta
 	if _tick_acc < TICK:
@@ -72,8 +82,45 @@ func _physics_process(delta: float) -> void:
 	_evaluate(step)
 
 
+## Phase 29: Ergeben (Y) — on foot + Fäuste + Stillstand + Officer nah
+## + 1–2★ + Profil ≤ Violent + kein Cop-Treffer → sofort Busted.
+func try_surrender() -> bool:
+	if _player == null or _player.is_dead() or _driven_car() != null:
+		return false
+	var ws := _player.get_weapon_system()
+	if ws != null and ws.weapon != null:
+		Game.show_hint("Ergeben: erst Waffe holstern (Fäuste)", 2.0)
+		return false
+	var dist := _nearest_officer_dist(_player.global_position)
+	var sp := Vector2(_player.velocity.x, _player.velocity.z).length()
+	if not ArrestLib.can_surrender(Game.wanted_level, Game.profile_tier(), dist, sp, _cop_hurt):
+		if Game.wanted_level >= 1:
+			Game.show_hint("Ergeben nicht möglich — zu weit weg, zu viel Heat oder Cop getroffen", 2.5)
+		return false
+	Game.show_hint("Du ergibst dich …", 1.5)
+	_busted(null)
+	return true
+
+
+## Phase 30: Widerstand — losreißen während der Festnahme. Bricht den
+## Countdown ab und erhöht das Wanted um 1 Stern (GTA: resist → +1★).
+func _resist_arrest() -> void:
+	_countdown = 0.0
+	_pursuit = 0.0
+	_resist_cooldown = ArrestLib.RESIST_COOLDOWN
+	_label.visible = false
+	var target := ArrestLib.resist_heat(Game.wanted_level)
+	Game.add_crime(maxf(0.0, target - Game.wanted_heat))
+	Game.show_hint("Widerstand! Losgerissen — Fahndung +1★.", 2.5)
+
+
 ## Ein 0,5-s-Schritt: Bedingungen prüfen, Countdown führen, ggf. Busted.
 func _evaluate(step: float) -> void:
+	# Phase 29: ab Psycho verhaftet die Polizei nicht mehr (schießt tödlich).
+	if not ProfileLib.can_arrest(Game.profile_tier()):
+		_countdown = 0.0
+		_label.visible = false
+		return
 	var car := _driven_car()
 	var ok := false
 	if car != null:
@@ -85,6 +132,11 @@ func _evaluate(step: float) -> void:
 		var pd := _nearest_officer_dist(_player.global_position)
 		var sp := Vector2(_player.velocity.x, _player.velocity.z).length()
 		ok = ArrestLib.can_arrest_foot(Game.wanted_level, pd, sp)
+		# Phase 30: Widerstand (GTA IV/V/VI) — loslaufen während laufender
+		# Festnahme reißt los, kostet aber +1★. Nur zu Fuß, mit Cooldown.
+		if not ok and _countdown > 0.0 and sp > ArrestLib.STOP_SPEED and _resist_cooldown <= 0.0:
+			_resist_arrest()
+			return
 	if ok:
 		_countdown += step
 		if _countdown >= ArrestLib.COUNTDOWN:
@@ -100,6 +152,13 @@ func _evaluate(step: float) -> void:
 func _busted(car: SandboxVehicle) -> void:
 	var fine := ArrestLib.fine_for(Game.wanted_level, Game.money)
 	Game.spend_money(fine)
+	# Phase 29: Waffe in der Hand → Asservatenkammer (vor dem Respawn,
+	# damit serialize noch die echte Waffe sieht).
+	var cf := get_tree().get_first_node_in_group("confiscation_service")
+	var confiscated := false
+	if cf != null and cf.has_method("confiscate"):
+		cf.call("confiscate", _player)
+		confiscated = cf.has_method("has_weapon") and bool(cf.call("has_weapon"))
 	var station := ArrestLib.nearest_station(_player.global_position)
 	if car != null:
 		car._exit()
@@ -109,12 +168,17 @@ func _busted(car: SandboxVehicle) -> void:
 			imp.call("impound", car)
 	_player.arrest_respawn(station)
 	Game.clear_wanted()
+	Game.start_probation()   # Phase 30: Bewährung nach Busted
 	_times += 1
 	_fines += fine
 	_pursuit = 0.0
 	_countdown = 0.0
+	_cop_hurt = false
 	_label.visible = false
-	Game.show_hint("VERHAFTET — Kaution €%d, Munition konfisziert. Nächste Wache." % fine, 4.0)
+	if confiscated:
+		Game.show_hint("VERHAFTET — Kaution €%d, Waffe beschlagnahmt (Asservatenkammer). Nächste Wache." % fine, 4.0)
+	else:
+		Game.show_hint("VERHAFTET — Kaution €%d, Munition konfisziert. Nächste Wache." % fine, 4.0)
 
 
 func _driven_car() -> SandboxVehicle:

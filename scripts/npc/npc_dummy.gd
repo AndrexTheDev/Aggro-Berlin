@@ -190,6 +190,10 @@ func die(dir: Vector3, hit_pos: Vector3) -> void:
 	_death_impulse = dir * 7.0 + Vector3.UP * 2.5
 	_death_hit = hit_pos
 	Game.add_crime(25.0)   # Phase 5: NPC-Tod erhöht Wanted-Level.
+	# Phase 29: Criminal-Profile — Cop-Tod wiegt schwerer als Zivilist.
+	# is_police lebt in NpcAI (Subklasse); nackte NpcDummys liefern null.
+	var pol: Variant = get("is_police")
+	Game.report_kill(pol != null and bool(pol))
 	Gore.register_corpse(self)
 	var d := 1e9
 	if _player != null and is_instance_valid(_player):

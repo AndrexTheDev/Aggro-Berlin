@@ -1,4 +1,4 @@
-# GTA5-Abgleich — SPREE-SANDBOX (Stand Phase 28)
+# GTA5-Abgleich — SPREE-SANDBOX (Stand Phase 31)
 
 Systematischer Soll/Ist-Abgleich: jedes GTA5-Kernsystem, wie es sich in
 **Berlin** wiederfindet. Ziel: ein vollwertiger GTA-Klon, nur halt Berlin.
@@ -41,6 +41,7 @@ Legende: ✅ umgesetzt · 🟡 teilweise · ⬜ geplant (Folgephase).
 | Waffenrad (Tab halten) | Radiales Waffenrad, Mauswahl, Loslassen rüstet | ✅ |
 | Waffen-Inventar | Waffen-Locker (max 8), serialisiert + persistiert | ✅ |
 | Waffen anpassen | Werkbank: 7 Slots, 24 Module, Tuning, Cross-Crafting | ✅ |
+| Ammu-Nation (Waffenladen) | **Phase 31: 2 Filialen (Mitte, Neukölln), E-Menü mit 4 Waffen (Pistole €550 / MP €1200 / Pump €1500 / AK €2500), Munition €24 (füllt Magazin), Schutzweste €250. Gekaufte Waffen = „owned" → Weapon-Locker (recoverbar). Rüstung absorbiert 50 % des Schadens (100 → 0.5), bei Busted/Wasted konfisziert (GTA Ammu-Nation)** | ✅ |
 | Munition/Nachladen | Magazin + `R`, Ammo-HUD oben rechts | ✅ |
 | Fäuste | Slot 0 im Rad (Waffe ablegen) | ✅ |
 | Deckungssystem | `Q` andocken, entlanggleiten, niedrige Deckung ducken, Peek/Blindfeuer, Übersteigen, Cover-to-Cover — **zerstörbar** (Vanquish) | ✅ |
@@ -51,7 +52,7 @@ Legende: ✅ umgesetzt · 🟡 teilweise · ⬜ geplant (Folgephase).
 | GTA5 | SPREE-SANDBOX | Status |
 |---|---|---|
 | 5-Sterne-Wanted | 5 Sterne (aktiv gold/rot, inaktiv grau), Heat-System | ✅ |
-| Polizei-Eskalation | NpcPool-Polizei + TrafficManager-Verfolgung/Ramm/Sperren. **Phase 23: Sperren GTA-getreu ab 3★, Chance 12/18/30 % je Stufe (Wurf alle 6 s), 2 quer gestellte Polizeiautos bei 3★ / 4 bei 4–5★ + 3 Barrieren + Nagelstreifen; Reifen platzen → Tempo ×0,45 + Lenk-Zug, Panzer/Tram immun**. **Phase 24: Polizei-Heli (Police Maverick) ab 3★ — kreist 26 m/40 m über Spieler, nachts Suchscheinwerfer, Feuer nach 2,5 s Spotlight-Lock (Bewegen bricht Lock), 2 Schützen à 7 Schaden, 2. Heli ab 5★, abschießbar (RPG=1 Treffer) → Trudeln + Explosion + Wanted, Rückzug bei <3★/Transit/unter Wasser**. **Phase 25: SEK/NOOSE ab 4★ — 1 dunkelgrüner SEK-Wagen + 2 gepanzerte Officer (Body Armor ×0.4 Schaden = 2.5× HP, Taktik-Helm), Carbine 12 Schaden/0.6 s/28 m, ab 5★ 2 Teams (2 Wagen + 4 Officer), Ersatz für Gefallene, Rückzug bei <4★/Transit/unter Wasser (GTA NOOSE TRU)**. **Phase 26: Tränengas bei Verschanzung — Spieler in Deckung + Officer ≤20 m + 8 s Cooldown → Wolke (0.5 s Zünder, 4 m Radius, 6 s Leben, 3 Schaden/0.5 s, Deckung wird zwangsweise verlassen), max 2 Wolken à 1 Mesh, Rückzug räumt ab (GTA Tear Gas)**. **Phase 27: Verhaftung/Busted — 1★-Cops schießen nicht mehr (halten an, „hold at gunpoint"); zu Fuß 1–2★ + Officer ≤3 m + Stillstand → 3-s-Countdown → Busted; im Wagen nach 60 s Verfolgung OHNE Cop-Treffer + Streifenwagen ≤10 m + Stillstand → Busted; jeder Cop-Treffer resettet die Verfolgungsuhr (Game.police_hurt). Busted = Kaution €100×Level (gedeckelt), Munition konfisziert, Respawn nächstes Revier, HP 100, Wanted weg; NOOSE verhaftet nie (GTA Busted)**. **Phase 28: Verwahrstelle/Impound — bei Busted wird der gefahrene Wagen zur Verwahrstelle (Hof neben Wache Mitte) gebracht + eingefroren; Auslösen am Schalter €250 (kein Wanted) oder selbst klauen (ins Auto steigen) → sofort 2★ (GTA-Online-LSPD-Impound-Regel); 1 Wagen gleichzeitig, Snapshot persistiert** | ✅ |
+| Polizei-Eskalation | NpcPool-Polizei + TrafficManager-Verfolgung/Ramm/Sperren. **Phase 23: Sperren GTA-getreu ab 3★, Chance 12/18/30 % je Stufe (Wurf alle 6 s), 2 quer gestellte Polizeiautos bei 3★ / 4 bei 4–5★ + 3 Barrieren + Nagelstreifen; Reifen platzen → Tempo ×0,45 + Lenk-Zug, Panzer/Tram immun**. **Phase 24: Polizei-Heli (Police Maverick) ab 3★ — kreist 26 m/40 m über Spieler, nachts Suchscheinwerfer, Feuer nach 2,5 s Spotlight-Lock (Bewegen bricht Lock), 2 Schützen à 7 Schaden, 2. Heli ab 5★, abschießbar (RPG=1 Treffer) → Trudeln + Explosion + Wanted, Rückzug bei <3★/Transit/unter Wasser**. **Phase 25: SEK/NOOSE ab 4★ — 1 dunkelgrüner SEK-Wagen + 2 gepanzerte Officer (Body Armor ×0.4 Schaden = 2.5× HP, Taktik-Helm), Carbine 12 Schaden/0.6 s/28 m, ab 5★ 2 Teams (2 Wagen + 4 Officer), Ersatz für Gefallene, Rückzug bei <4★/Transit/unter Wasser (GTA NOOSE TRU)**. **Phase 26: Tränengas bei Verschanzung — Spieler in Deckung + Officer ≤20 m + 8 s Cooldown → Wolke (0.5 s Zünder, 4 m Radius, 6 s Leben, 3 Schaden/0.5 s, Deckung wird zwangsweise verlassen), max 2 Wolken à 1 Mesh, Rückzug räumt ab (GTA Tear Gas)**. **Phase 27: Verhaftung/Busted — 1★-Cops schießen nicht mehr (halten an, „hold at gunpoint"); zu Fuß 1–2★ + Officer ≤3 m + Stillstand → 3-s-Countdown → Busted; im Wagen nach 60 s Verfolgung OHNE Cop-Treffer + Streifenwagen ≤10 m + Stillstand → Busted; jeder Cop-Treffer resettet die Verfolgungsuhr (Game.police_hurt). Busted = Kaution €100×Level (gedeckelt), Munition konfisziert, Respawn nächstes Revier, HP 100, Wanted weg; NOOSE verhaftet nie (GTA Busted)**. **Phase 28: Verwahrstelle/Impound — bei Busted wird der gefahrene Wagen zur Verwahrstelle (Hof neben Wache Mitte) gebracht + eingefroren; Auslösen am Schalter €250 (kein Wanted) oder selbst klauen (ins Auto steigen) → sofort 2★ (GTA-Online-LSPD-Impound-Regel); 1 Wagen gleichzeitig, Snapshot persistiert**. **Phase 29: Criminal-Profile (GTA VI) — 5 Stufen Professional/Hardened/Violent/Psycho/Irredeemable (Schwellen 0/40/90/150/220), misst WIE Verbrechen begangen werden (Cop-Kill +15, Zivilist +10, Cop-Treffer +2), separat vom Wanted + persistent (überlebt Busted), sauberer Decay −1/s nach 10 s Karenz, ab 220 Irredeemable permanent; steuert Polizei-Tödlichkeit (Prof/Hard schießt ab 2★, Violent+ ab 1★) und Verhaftbarkeit (ab Psycho keine Verhaftung/kein Ergeben, Polizei schießt sofort). Busted konfisziert die Waffe in der Hand → Asservatenkammer der nächsten Wache (E, €150, Ammo bleibt weg). Ergeben (Y): Fäuste + Stillstand + Officer ≤4 m + 1–2★ + ≤Violent + kein Cop-Treffer → sofort Busted ohne Eskalation (GTA VI Surrender)**. **Phase 30: Justiz & Bewährung — Bewährung nach Busted (90 s sauber bleiben → Criminal-Profile −10; Rückfall/Wanted >0 widerruft sofort, HUD Slot 690, persistiert; kein Heat-/Bail-Malus). Widerstand/Resisting Arrest (GTA IV/V/VI): loslaufen während des Festnahme-Countdowns bricht ihn ab, erhöht aber die Fahndung um +1★ (Bandmitte, decay-robust, 2-s-Cooldown, nur zu Fuß). Rehabilitation/Sozialstunden auf der Wache (E-Menü, €80): Criminal-Profile −20 + 2 Spielstunden; Irredeemable permanent → verweigert** | ✅ |
 | Wanted abbauen | **Phase 23: stufenabhängiger Decay 30/45/60/75/90 s pro Stern (GTA-V-Tabelle)**, Flucht-Auftrag, Polizei-Bestechung (€300) | ✅ |
 | Verhaftung (Busted) | **Phase 27: ArrestService** — Stillstand-Verhaftung zu Fuß (1–2★, Officer ≤3 m) und im Wagen (60 s Verfolgung ohne Cop-Treffer + ≤10 m), 3-s-Countdown mit HUD, Kaution €100×Level, Munition weg, Revier-Respawn (3 Berliner Wachen), Statistik persistiert (GTA: Busted = nächste Station + Bail + Ammo/Armor konfisziert) | ✅ |
 | Verbrechen melden | NPC-Tod/Explosion/Schuss → Heat + danger_event | ✅ |
@@ -120,6 +121,7 @@ Legende: ✅ umgesetzt · 🟡 teilweise · ⬜ geplant (Folgephase).
 |---|---|---|
 | Minimap unten links | ✅ mit Health-Balken (grün) + Gang-Icons | ✅ |
 | Geld oben rechts (grün) | €-Anzeige, Signal-aktualisiert | ✅ |
+| Börse / Aktienmarkt (LCN/BAWSAQ) | **Phase 31: KiezFon-Tab „Börse" — 8 Ticker an 2 Börsen (LCN offline/missionsgetrieben, BAWSAQ volatiler), Mean-Reversion + Noise, Missions-Schock (Gewinner +18 % / Verlierer −14 %, GTA-Lester-Rezept), Kauf/Verkauf (+1/−1 je Ticker), Depot-Wert-Kopf, Kurse + Portfolio persistiert (GTA V LCN/BAWSAQ)** | ✅ |
 | Wanted-Sterne oben rechts | 5 Sterne, Farb-Eskalation | ✅ |
 | Waffe + Munition oben rechts | Waffenname + Ammo/Zellen | ✅ |
 | Gebietsname unten rechts | Bezirks-Popup, blendet bei Wechsel ein/aus | ✅ |
@@ -136,7 +138,8 @@ Legende: ✅ umgesetzt · 🟡 teilweise · ⬜ geplant (Folgephase).
 | Materialien mit Tiefe | Normal-Maps auf Beton/Asphalt/Backstein/Putz | ✅ |
 | Himmel + Sonne | ProceduralSkyMaterial, Tag/Nacht-Farben | ✅ |
 | Kantenglättung | 2× MSAA + 4× Aniso + lineare Mipmaps | ✅ |
-| Straßendetails | Mittelstrich-Dashes + Laternen (emissiv) | ✅ |
+| Straßendetails | Mittelstrich-Dashes + Laternen (emissiv). **Phase 31: Bordsteine (Concrete, 1 Mesh/Chunk), weiße Spurkanten, Zebrastreifen an Kreuzungen, Street-Props (Hydrant/Bank/Mülleimer/Fahrradständer/Kübel) — statische Merge-Geometrie, 0 Per-Frame-Kosten** | ✅ |
+| Fußgänger-Belebung | **Phase 31: Tagesplan-Dichte (Nacht 0.30 / Tag 0.80 / Rush 1.00, Rush 7–10 + 16–19 Uhr) für NpcPool (Cap 16) + TrafficManager (Cap 10); 120 Fern-Passanten in genau einem MultiMesh (Schatten aus, 1 Material, 4 Hz, Ring 40–120 m). Berlin füllt sich zur Rush-Hour, leert sich nachts** | ✅ |
 | Farb-Punch | Tonemap FILMIC + Sättigung 1.12 / Kontrast 1.05 | ✅ |
 | Echte GI/SSR | ⬜ (auf iGPU verboten — bewusste Stil-Entscheidung) | ⬜ |
 
@@ -388,11 +391,53 @@ Interior erst freigeben, da `_refresh_interior` bei gleichem property_id
 early-returnt. **P27-Korrektur:** Die Drehleiter-Taste ist **L**
 (landing_gear), nicht G — Doku/Code-Kommentare berichtigt.
 
-**Offene GTA5-Details für Phase 29:** weitere Fahrzeuggattungen (Flak,
+**Phase 29 hat geschlossen:** Gewahrsam & Profil — **Criminal-Profile**
+(GTA VI: 5 Stufen, persistent, Irredeemable ab 220 permanent, steuert
+Polizei-Tödlichkeit + Verhaftbarkeit), **Waffen-Beschlagnahmung +
+Asservatenkammer** (Busted → Waffe in der Hand weg, €150 an der nächsten
+Wache, 1 Waffe, persistiert) und **Ergeben/Surrender** (Y: Fäuste +
+Stillstand + Officer ≤4 m + 1–2★ + ≤Violent + kein Cop-Treffer → sofort
+Busted). Kosmetik (Metallic/Flip-Lack, Reifendruck, Garage-Umbau, mehr
+Deko) bewusst zurückgestellt. Tests: phase29_test **PASS (24 Checks,
+0 Errors)**, Voll-Regression **29/29**, Welt-Smoke EXIT 0. Leerlauf-Delta:
+**±0 Surfaces/Dreiecke/Shapes**, +4 Nodes/+0,2 MB (2 Services + HUD,
+EvidenceSpot nur bei konfiszierter Waffe). Details in
+`docs/PHASE29_RESEARCH.md`.
+
+**Wichtigster Technik-Fund (Phase 29):** `is_police` ist ein
+NpcAI-Export, nicht im Basis-NpcDummy — `bool(get("is_police"))` crasht
+bei nackten Dummys mit „Nonexistent 'bool' constructor" und bricht
+`die()` still ab (kein Ragdoll). Null-sicher lesen: `var pol: Variant =
+get("is_police"); pol != null and bool(pol)`. Und: der Clean-Decay läuft
+auch zwischen Test-Frames — exakte Punkte-Asserts brauchen deterministische
+Unterdrückung (`_last_crime_time` in die Zukunft setzen), sonst driften
+65 → 64.8.
+
+**Phase 30 hat geschlossen:** Justiz & Bewährung — **Bewährung** (nach
+Busted 90 s sauber bleiben → Profil −10; Rückfall widerruft sofort, HUD,
+persistiert; kein Heat-/Bail-Malus → keine Regression), **Widerstand/
+Resisting Arrest** (loslaufen im Festnahme-Countdown → +1★, 2-s-Cooldown,
+nur zu Fuß) und **Rehabilitation/Sozialstunden** (Wache-Menü €80 → Profil
+−20 + 2 h; Irredeemable gesperrt). GTA-getreu: Gefängnis bleibt ein Ort,
+kein erzwungenes Jail-Interior [2]; Bewährung/Widerstand/Sozialstunden als
+Spielsystem. Tests: phase30_test **PASS (21 Checks, 0 Errors, erster Lauf)**,
+Voll-Regression **30/30**, Welt-Smoke EXIT 0. Leerlauf-Delta: **±0 Surfaces/
+Dreiecke/Shapes**, +1 Node/+0,1 MB (Bewährungs-HUD-Label). Details in
+`docs/PHASE30_RESEARCH.md`.
+
+**Wichtigster Technik-Fund (Phase 30):** Bewährung darf **keinen Heat-/
+Bail-Multiplikator** haben — P27/P29-Tests prüfen zwei Verhaftungen
+hintereinander mit exakten Heat-/Geld-Asserts; ein Multiplikator würde sie
+brechen. Deshalb ist Bewährung eine reine Status-/Bonus-Mechanik (Profil
+−10 bei Erfolg, Widerruf bei Rückfall). Der Profil-Decay muss in exakten
+Tests deterministisch unterdrückt bleiben (`_last_crime_time` in die
+Zukunft), und Widerstand wird über die **horizontale** Speed erkannt
+(Federungs-/Gravitations-Bounce zählt nicht, wie schon bei der Festnahme).
+
+**Offene GTA5-Details für Phase 31:** weitere Fahrzeuggattungen (Flak,
 Zug-Waggons, Boot-Anhänger-Rampe), Story-Ausbau (mehr Kontakte/Kapitel),
 Tuning-Vertiefung (Reifendruck, Lack-Metallic/Flip, Neon-Animation),
 Immobilien-Vertiefung (mehr Deko-Stufen, Garage-Umbau, Safehouse-
-Erweiterung), Polizei-Vertiefung (Durchsuchung/Beschlagnahmung von
-Waffen, Gefängnis-Interior, Bewährung/Criminal-Profile), echte GI/SSR
-bleibt auf iGPU bewusst ⬜.
+Erweiterung), Justiz-Vertiefung (Gefängnis-Interior als Ort, Durchsuchung
+zu Fuß), echte GI/SSR bleibt auf iGPU bewusst ⬜.
 Bewusst nicht umgesetzt (iGPU-Gesetz): echte GI/SSR/SDFGI.

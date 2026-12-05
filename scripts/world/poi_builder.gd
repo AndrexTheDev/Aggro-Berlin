@@ -149,6 +149,7 @@ static func build_interior(p: Dictionary) -> Node3D:
 		BerlinPOI.Type.FLUGHAFEN: floor_mat = "facade_platte"
 		BerlinPOI.Type.WERKSTATT: floor_mat = "concrete"
 		BerlinPOI.Type.REEDEREI: floor_mat = "deck"
+		BerlinPOI.Type.WAFFENLADEN: floor_mat = "wood"
 	_box(buckets, floor_mat, Transform3D(Basis(), Vector3(0, 0.05, 0)), Vector3(size.x - WALL_T * 2, 0.1, size.z - WALL_T * 2))
 	var keeper := Vector3.ZERO
 	var spots: Array[Vector3] = []
@@ -191,6 +192,9 @@ static func build_interior(p: Dictionary) -> Node3D:
 		BerlinPOI.Type.FLUGPLATZ:
 			keeper = _flugplatz(buckets, size)
 			spots = [Vector3(-6.0, 0, 2.0), Vector3(0.0, 0, 3.0), Vector3(6.0, 0, 2.0)]
+		BerlinPOI.Type.WAFFENLADEN:
+			keeper = _waffenladen(buckets, size)
+			spots = [Vector3(-3.0, 0, 1.0), Vector3(3.0, 0, 1.0)]
 	# Buckets committen: 1 Mesh + 1 Material pro Bucket (wenige Draw Calls).
 	for mat_name in buckets:
 		var st: SurfaceTool = buckets[mat_name]
@@ -351,6 +355,30 @@ static func _polizei(b: Dictionary, size: Vector3) -> Vector3:
 	_box(b, "metal", Transform3D(Basis(), Vector3(-size.x * 0.5 + 0.8, 1.0, 0)), Vector3(0.8, 2.0, 1.6))
 	# Blaulicht-Streifen über dem Empfang (emissive-Look via lamp).
 	_box(b, "poi_blue", Transform3D(Basis(), desk + Vector3(0, 2.8, 0)), Vector3(3.0, 0.15, 0.15))
+	return desk
+
+
+## Phase 31: Ammu-Nation — Verkaufstresen + Waffenregale an den Wänden,
+## Munitionskisten, Schutzwesten-Ständer. Alles gemergt (wenige Draw Calls).
+static func _waffenladen(b: Dictionary, size: Vector3) -> Vector3:
+	var desk := Vector3(0, 0, -size.z * 0.2)
+	_box(b, "wood", Transform3D(Basis(), desk + Vector3(0, 0.6, 0)), Vector3(4.5, 1.2, 1.0))
+	_box(b, "poi_dark", Transform3D(Basis(), desk + Vector3(0, 1.25, 0)), Vector3(4.5, 0.1, 1.1))
+	# Waffenregale links/rechts (vertikale Bretter + ausgestellte Waffen).
+	for side in [-1.0, 1.0]:
+		var wx: float = side * (size.x * 0.5 - 0.7)
+		_box(b, "wood", Transform3D(Basis(), Vector3(wx, 1.3, 0)), Vector3(0.3, 2.4, size.z * 0.7))
+		for i in 4:
+			var wz := -size.z * 0.25 + float(i) * size.z * 0.16
+			_box(b, "poi_dark", Transform3D(Basis(), Vector3(wx - side * 0.25, 1.4, wz)), Vector3(0.12, 0.12, 0.9))
+	# Munitionskisten hinter dem Tresen.
+	for i in 3:
+		var bx := -1.5 + float(i) * 1.5
+		_box(b, "rust", Transform3D(Basis(), Vector3(bx, 0.35, -size.z * 0.5 + 1.0)), Vector3(0.9, 0.7, 0.7))
+	# Schutzwesten-Ständer (2 Torso-Formen) vorne.
+	for side in [-1.0, 1.0]:
+		_box(b, "poi_dark", Transform3D(Basis(), Vector3(side * 3.0, 1.0, size.z * 0.25)), Vector3(0.6, 1.2, 0.35))
+		_box(b, "metal", Transform3D(Basis(), Vector3(side * 3.0, 0.3, size.z * 0.25)), Vector3(0.15, 0.6, 0.15))
 	return desk
 
 

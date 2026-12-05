@@ -14,7 +14,7 @@ extends Node3D
 ##    zur Straße, einmalig pro Eskalation; bei Level < 4 wieder frei.
 ## ============================================================
 
-const MAX_TRAFFIC := 6
+const MAX_TRAFFIC := 10
 const MAX_POLICE_CARS := 2
 const SPAWN_MIN := 40.0
 const SPAWN_MAX := 90.0
@@ -114,8 +114,14 @@ func _activate(v: SandboxVehicle, pos: Vector3, rot_y: float) -> void:
 # ------------------------------------------------------------
 
 func _spawn_traffic(ppos: Vector3) -> void:
+	# Phase 31: Tagesplan — Rush-Hour voll, nachts weniger Verkehr.
+	var target := LifeLib.traffic_target(MAX_TRAFFIC, _current_hour())
+	# Überschüssige Autos (Nacht) despawnen.
+	while _traffic.size() > target:
+		var excess: SandboxVehicle = _traffic.pop_back()
+		_deactivate(excess)
 	var guard := 0
-	while _traffic.size() < MAX_TRAFFIC and guard < 24:
+	while _traffic.size() < target and guard < 60:
 		guard += 1
 		var row := _pick_road_row(ppos)
 		if row == 999999:
@@ -149,6 +155,15 @@ func _pick_road_row(ppos: Vector3) -> int:
 	if candidates.is_empty():
 		return 999999
 	return candidates[_rng.randi_range(0, candidates.size() - 1)]
+
+
+## Phase 31: Spielstunde für den Tagesplan (Default 8 Uhr = Rush, wenn
+## keine DayNight im Baum ist — hält Tests deterministisch bei voller Dichte).
+func _current_hour() -> float:
+	var dn := get_tree().get_first_node_in_group("day_night")
+	if dn != null and dn.has_method("get_hour"):
+		return float(dn.call("get_hour"))
+	return 8.0
 
 
 # ------------------------------------------------------------

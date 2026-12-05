@@ -116,10 +116,16 @@ func _rebuild() -> void:
 			_rob_button(250)
 		BerlinPOI.Type.POLIZEI:
 			_action_button("Bestechen — Akten verschwinden (€ 300)", _bribe)
+			_action_button("Sozialstunden — Criminal-Profile senken (€ %d)" % RehabLib.COST, _rehab)
 			_action_button("Asservatenkammer: 4× Schrott (€ 20)", _buy_scrap)
 			_action_button("Asservatenkammer: 2× Elektronik (€ 45)", _buy_electronics)
 			_action_button("Asservatenkammer: 2× Granate (€ 60)", _buy_grenade.bind(2, 60))
 			_action_button("Zeugenaussage verweigern (gratis, +Wanted)", _refuse)
+		BerlinPOI.Type.WAFFENLADEN:
+			for w in AmmuLib.WEAPONS:
+				_action_button("%s (€ %d)" % [str(w["name"]), int(w["price"])], _buy_weapon.bind(str(w["id"])))
+			_action_button("Munition — aktuelle Waffe voll (€ %d)" % AmmuLib.AMMO_PRICE, _buy_ammo)
+			_action_button("Schutzweste — Rüstung %d (€ %d)" % [int(AmmuLib.ARMOR_MAX), AmmuLib.ARMOR_PRICE], _buy_armor)
 		BerlinPOI.Type.KRANKENHAUS:
 			_action_button("Notaufnahme — +50 HP (€ 40)", _heal.bind(50, 40))
 			_action_button("Komplettbehandlung — volle HP (€ 120)", _heal.bind(100, 120))
@@ -289,6 +295,68 @@ func _bribe() -> void:
 		_rebuild()
 	else:
 		Game.show_hint("Bestechung kostet € 300 — zu wenig Geld", 1.8)
+
+
+## Phase 30: Sozialstunden — aktiver Criminal-Profile-Abbau (Geld + Zeit).
+## Irredeemable ist permanent (P29) → dort nicht möglich.
+func _rehab() -> void:
+	if not RehabLib.can_rehab(Game.profile_irredeemable):
+		Game.show_hint("Irredeemable — Sozialstunden wirken nicht mehr. Permanent.", 2.5)
+		return
+	if not Game.spend_money(RehabLib.rehab_cost()):
+		Game.show_hint("Sozialstunden kosten € %d — zu wenig Geld" % RehabLib.COST, 1.8)
+		return
+	Game.add_profile(-RehabLib.PROFILE_REDUCE)
+	var dn := get_tree().get_first_node_in_group("day_night")
+	if dn != null and dn.has_method("advance_hours"):
+		dn.call("advance_hours", RehabLib.HOURS)
+	Game.show_hint("Sozialstunden abgeleistet — Profil gesunken, %.0f h vergangen." % RehabLib.HOURS, 2.5)
+	_rebuild()
+
+
+## Phase 31: Ammu-Nation — Waffe kaufen (owned → Locker + ausrüsten).
+func _buy_weapon(id: String) -> void:
+	var d := AmmuLib.weapon_by_id(id)
+	if d.is_empty():
+		return
+	if not Game.spend_money(int(d["price"])):
+		Game.show_hint("%s kostet € %d — zu wenig Geld" % [str(d["name"]), int(d["price"])], 1.8)
+		return
+	var w := AmmuLib.build_weapon(id)
+	var player := get_tree().get_first_node_in_group("player") as PlayerController
+	if player != null:
+		var ws := player.get_weapon_system()
+		if ws != null:
+			ws.equip(w)   # equip speichert bereits in den Waffen-Locker (owned)
+	Game.show_hint("%s gekauft — ausgerüstet (€ %d)" % [str(d["name"]), int(d["price"])], 2.2)
+	_rebuild()
+
+
+## Phase 31: Munitions-Pack — füllt die aktuelle Waffe auf (GTA Ammo).
+func _buy_ammo() -> void:
+	var player := get_tree().get_first_node_in_group("player") as PlayerController
+	if player == null:
+		return
+	var ws := player.get_weapon_system()
+	if ws == null or ws.weapon == null:
+		Game.show_hint("Keine Waffe ausgerüstet — erst eine kaufen", 1.8)
+		return
+	if not Game.spend_money(AmmuLib.AMMO_PRICE):
+		Game.show_hint("Munition kostet € %d — zu wenig Geld" % AmmuLib.AMMO_PRICE, 1.8)
+		return
+	ws.weapon.current_ammo = ws.weapon.get_magazine_size()
+	Game.show_hint("Munition aufgefüllt — Magazin voll (€ %d)" % AmmuLib.AMMO_PRICE, 2.0)
+	_rebuild()
+
+
+## Phase 31: Schutzweste — Rüstungspunkte (schlucken Schaden, GTA Armor).
+func _buy_armor() -> void:
+	if not Game.spend_money(AmmuLib.ARMOR_PRICE):
+		Game.show_hint("Schutzweste kostet € %d — zu wenig Geld" % AmmuLib.ARMOR_PRICE, 1.8)
+		return
+	Game.armor = AmmuLib.ARMOR_MAX
+	Game.show_hint("Schutzweste angelegt — Rüstung %d (€ %d)" % [int(AmmuLib.ARMOR_MAX), AmmuLib.ARMOR_PRICE], 2.2)
+	_rebuild()
 
 
 ## Phase 14: Wurfobjekte nachkaufen.

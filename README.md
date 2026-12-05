@@ -10,7 +10,7 @@ komprimierten Karte von **Berlin & Brandenburger Umland**. Arbeitstitel: **SPREE
 
 ---
 
-## Status: Phase 1–28 (spielbar)
+## Status: Phase 1–31 (spielbar)
 
 **Phase 1** (Fundament), **Phase 2** (Animation/Gore), **Phase 3**
 (Waffen-Werkbank), **Phase 4** (Open-World-Streaming), **Phase 5**
@@ -454,21 +454,41 @@ godot --headless --path . res://tests/phase27_test.tscn
 # mit 4 m/s heranziehen), DecorLib (Deko-Paket €4500: Bilder/Pflanzen/Lampe)
 godot --headless --path . res://tests/phase28_test.tscn
 
+# Phase 29: Gewahrsam & Profil — Criminal-Profile, Asservatenkammer & Ergeben —
+# ProfileLib (5 Stufen Professional→Irredeemable, Schwellen 0/40/90/150/220,
+# Cop-Kill +15 / Zivilist +10 / Cop-Treffer +2, sauberer Decay −1/s, ab 220
+# permanent), ConfiscationLib (Busted → Waffe in der Hand weg, €150 auslösen),
+# ArrestLib.can_surrender (Y: Fäuste + still + Officer ≤4 m + 1–2★ + ≤Violent)
+godot --headless --path . res://tests/phase29_test.tscn
+
+# Phase 30: Justiz & Bewährung — Bewährung, Widerstand & Sozialstunden —
+# ProbationLib (90 s sauber bleiben nach Busted → Profil −10; Rückfall widerruft),
+# ArrestLib.resist_heat (loslaufen im Festnahme-Countdown → +1★, 2-s-Cooldown),
+# RehabLib (Sozialstunden €80 → Profil −20 + 2 h; Irredeemable gesperrt)
+godot --headless --path . res://tests/phase30_test.tscn
+
+# Phase 31: Metropole — Börse (LCN/BAWSAQ), Ammu-Nation, Straßen-Detail, Leben —
+# StockLib/StockService (8 Ticker, Mean-Reversion + Missions-Schock, KiezFon-Tab Börse),
+# AmmuLib (4 Waffen + Munition €24 + Schutzweste €250, Rüstung absorbiert 50 %),
+# RoadDetailLib (Bordsteine/Zebrastreifen/Spurkanten/Street-Props), LifeLib (Tagesplan),
+# CrowdSystem (120 Fern-Passanten in 1 MultiMesh), Pool-Cap 16 / Traffic-Cap 10
+godot --headless --path . res://tests/phase31_test.tscn
+
 # Budget-Messung (geladene Geometrie; -- p11 schaltet die P12-Deko ab)
 godot --headless --path . res://tests/perf_probe.tscn
 godot --headless --path . res://tests/perf_probe.tscn -- p11
 
-# Voll-Regression P1–P28 (alle Phasen, 0 Errors/0 Warnungen erwartet):
+# Voll-Regression P1–P31 (alle Phasen, 0 Errors/0 Warnungen erwartet):
 for t in smoke_test phase2_test phase3_test phase4_test phase5_test \
          phase6_test phase7_test phase8_test phase9_test phase10_test \
          phase11_test phase12_test phase13_test phase14_test phase15_test \
          phase16_test phase17_test phase18_test phase19_test phase20_test \
-         phase21_test phase22_test phase23_test phase24_test phase25_test phase26_test phase27_test phase28_test; do
+         phase21_test phase22_test phase23_test phase24_test phase25_test phase26_test phase27_test phase28_test phase29_test phase30_test phase31_test; do
   godot --headless --path . res://tests/$t.tscn
 done
 ```
 
-Alle achtundzwanzig Tests: **PASS**, 0 Fehler / 0 Warnungen (Phase 12 = 28, Phase 13 = 39, Phase 14 = 33, Phase 15 = 35, Phase 16 = 22, Phase 17 = 13, Phase 18 = 12, Phase 19 = 16, Phase 20 = 15, Phase 21 = 19, Phase 22 = 19, Phase 23 = 19, Phase 24 = 20, Phase 25 = 24, Phase 26 = 23, Phase 27 = 17, Phase 28 = 16 Checks). Die gemergte Geometrie nutzt
+Alle einunddreißig Tests: **PASS**, 0 Fehler / 0 Warnungen (Phase 12 = 28, Phase 13 = 39, Phase 14 = 33, Phase 15 = 35, Phase 16 = 22, Phase 17 = 13, Phase 18 = 12, Phase 19 = 16, Phase 20 = 15, Phase 21 = 19, Phase 22 = 19, Phase 23 = 19, Phase 24 = 20, Phase 25 = 24, Phase 26 = 23, Phase 27 = 17, Phase 28 = 16, Phase 29 = 24, Phase 30 = 21, Phase 31 = 20 Checks). Die gemergte Geometrie nutzt
 Godots Clockwise-Winding (identisch zu `BoxMesh`, Normalen korrekt nach außen).
 
 > Beim ersten Öffnen im Editor erzeugt Godot den globalen Klassen-Cache
@@ -887,6 +907,71 @@ Interior-Stil) — Wandbilder, Topfpflanzen, Teppich + **Stehlampe** (emissiv,
 *kein echtes Licht*). Wird im möblierten Safehouse-Innenraum ergänzt, nur
 bei Besitz + aktivem Safehouse, persistiert.
 
+**Criminal-Profile (Phase 29):** GTA-VI-System — misst **WIE** du Verbrechen
+begehst, getrennt vom Wanted und **persistent** (überlebt Busted/Flucht).
+5 Stufen: **Professional → Hardened (40) → Violent (90) → Psycho (150) →
+Irredeemable (220, permanent)**. Cop-Kill +15, Zivilisten-Kill +10,
+Cop-Treffer +2; bei sauberer Zeit (kein Wanted, 10 s Karenz) driftet das
+Profil mit −1/s zurück. Wirkung: Professional/Hardened → Polizei hält bei
+1★ nur an (schießt ab 2★), ab Violent tödlich schon ab 1★; **ab Psycho
+keine Verhaftung und kein Ergeben mehr** — die Polizei schießt sofort.
+HUD-Zeile ab Hardened (Slot 660), gespeichert im Spielstand.
+
+**Asservatenkammer (Phase 29):** Busted konfisziert jetzt die **Waffe in
+der Hand** (GTA V: Waffe + Munition weg) — sie landet in der Asservatenkammer
+der **nächsten Wache**. Am Schalter (E) für **€150** auslösen → Waffe
+zurück (Munition bleibt konfisziert, GTA-Regel). Eine Waffe gleichzeitig,
+persistiert; der Schalter existiert nur, solange eine Waffe verwahrt wird.
+
+**Ergeben / Surrender (Phase 29):** Mit **Y** ergibst du dich — sofortige
+Verhaftung ohne Countdown/Eskalation (GTA VI). Bedingungen: zu Fuß,
+**Fäuste** (Waffe holstern), **Stillstand**, Officer ≤4 m, **1–2★**,
+Profil ≤ Violent und **kein Cop-Treffer** in dieser Verfolgung. Es gelten
+die normalen Busted-Folgen (Kaution, Waffe/Munition weg, nächste Wache).
+
+**Bewährung (Phase 30):** Nach jeder Verhaftung stehst du **90 s unter
+Bewährung** (HUD-Zeile). Bleibst du sauber (kein Wanted), sinkt dein
+**Criminal-Profile um 10** („Bewährung erfolgreich"). Wirst du rückfällig
+(Wanted >0), wird die Bewährung **widerrufen** — kein Bonus. GTA-VI-Regel:
+Busted/Ergeben schaden dem Profil nicht, sauber bleiben ist der sichere Weg.
+
+**Widerstand / Resisting Arrest (Phase 30):** Läuft der Festnahme-Countdown
+und du **läufst los** (statt stehen zu bleiben), reißt du dich los — der
+Countdown bricht ab, aber die **Fahndung steigt um 1★** (GTA IV/V/VI:
+Widerstand eskaliert). 2 s Sperre gegen Spam; im Wagen = einfach weiterfahren.
+
+**Sozialstunden / Rehabilitation (Phase 30):** Auf der **Wache** (E-Menü)
+kannst du **Sozialstunden ableisten (€80)** → dein **Criminal-Profile sinkt
+um 20** und **2 Spielstunden** vergehen. Aktiver Profil-Abbau (GTA VI:
+saubere Aktionen senken das Profil). **Irredeemable** ist permanent — dort
+wirken Sozialstunden nicht.
+
+**Börse / Aktienmarkt (Phase 31):** Im **KiezFon** der Tab **„Börse"** —
+**8 Aktien** an **2 Börsen**: **LCN** (offline, missionsgetrieben, ruhiger)
+und **BAWSAQ** (volatiler, schnell). Kurse schwanken pro Tick (Mean-Reversion
+zum Basispreis + Noise). **Aufträge bewegen den Markt** (GTA-Lester-Rezept):
+ein erfolgreicher Coup lässt den Gewinner **+18 %** steigen und den Verlierer
+**−14 %** fallen — vorher beim Gewinner kaufen, danach beim Verlierer auf den
+Rebound setzen. **+1/−1** kauft/verkauft je Ticker, der Depot-Wert steht im
+Kopf. Kurse + Portfolio werden gespeichert.
+
+**Ammu-Nation (Phase 31):** Zwei **Waffenläden** (Mitte, Neukölln), `E` am
+Tresen: **4 Waffen** (Pistole €550 / MP €1200 / Pumpgun €1500 / AK €2500),
+**Munition €24** (füllt das Magazin), **Schutzweste €250**. Gekaufte Waffen
+sind **„owned"** und landen im **Weapon-Locker** (nach Busted wiederholbar).
+Die **Rüstung absorbiert 50 %** des eingehenden Schadens (volle Weste halbiert
+ihn); bei **Busted/Wasted** wird sie konfisziert.
+
+**Leben & Straßen-Detail (Phase 31):** Berlin folgt einem **Tagesplan** —
+zur **Rush-Hour (7–10, 16–19 Uhr)** sind Gehwege und Straßen voll (Pool-Cap
+**16** Passanten, **10** Autos), **nachts** leert sich die Stadt (Faktor 0.30).
+**120 Fern-Passanten** bevölkern den Horizont in **einem einzigen MultiMesh**
+(kein Draw-Call-Overhead). Straßen haben jetzt **Bordsteine, weiße Spurkanten,
+Zebrastreifen an Kreuzungen** und **Street-Props** (Hydranten, Bänke,
+Mülleimer, Fahrradständer, Pflanzkübel) — alles statische Merge-Geometrie
+ohne Per-Frame-Kosten. Das iGPU-Gesetz bleibt: keine neuen echten Lichter,
+kein GI/SSR, keine GPU-Partikel.
+
 **Rettungsdienst (Phase 18):** Im KiezFon die **Rettungsleitstelle** anrufen →
 ein Krankenwagen (RTW, weiß + rotes Kreuz) spawnt und du steigst ein. Fahr
 zum **Patienten** (blau markiert, auf einer Straße), hol ihn ab (Nähe gibt
@@ -940,6 +1025,8 @@ Standort. Es gilt das Tempolimit der Wasserstraße — zu schnell kostet Geld.
 | `B` (im Wagen mit Hydraulik) | **Lowrider-Hop** (tippen) / **Tilt** (halten + WASD neigen) (Phase 28) |
 | `LMB` halten (im Abschleppwagen) | **Seilwinde** — Pannenwagen aus ≤15 m heranziehen, bis Haken greift (Phase 28) |
 | `E` (an der Verwahrstelle) | Eingezogenen Wagen **auslösen (€250)** — oder ins Auto steigen = **klauen (2★)** (Phase 28) |
+| `Y` (zu Fuß, Fäuste, 1–2★) | **Ergeben** — sofortige Verhaftung ohne Eskalation, Officer ≤4 m, Profil ≤ Violent, kein Cop-Treffer (Phase 29) |
+| `E` (an der Asservatenkammer) | Konfiszierte Waffe **auslösen (€150)** — Schalter an der nächsten Wache, nur bei beschlagnahmter Waffe (Phase 29) |
 | `E` (im Safehouse) | **Bett** (schlafen/speichern) / **Kleiderschrank** (Look) / **TV** (1 h) / **Waffenschrank** (Phase 26/27) |
 | `F3` | Perf-HUD (FPS / Draw Calls / VRAM / RAM / Gore) |
 | `M` | **Auftragsmenü** (Phase 8, Minimap unten links) |
@@ -1316,13 +1403,15 @@ tests/phase11_test.gd/.tscn    # Headless-Validierung Phase 11
 
 **Gemessener Delta** gegenüber Phase 12 (gleiche Szene, 277 aktive Chunks):
 
-| Kennzahl | Phase 12 | Phase 13 | Phase 14 | Phase 15 | Phase 16 | Phase 17 | Phase 18 | Phase 19 | Phase 20 | Phase 21 | Phase 22 | Phase 23 | Phase 24 | Phase 25 | Phase 26 | Phase 27 | Phase 28 | Delta P27→P28 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Surfaces (Draw-Call-Obergrenze) | 563 | 565 | 565 | 569 | 577 | 579 | 580 | 580 | 580 | 582 | 582 | 587 | **587** | **587** | **587** | **587** | **587** | ±0 |
-| Dreiecke | 24.284 | 33.346 | 33.346 | 33.514 | 34.006 | 34.078 | 34.102 | 34.102 | 34.228 | 34.276 | 34.276 | 34.924 | **34.924** | **34.924** | **34.924** | **34.924** | **34.924** | ±0 |
-| CollisionShapes | 301 | 347 | 347 | 344 | 347 | 349 | 350 | 350 | 350 | 352 | 352 | 354 | **354** | **354** | **354** | **354** | **354** | ±0 |
-| Statischer RAM | 70,0 MB | 71,9 MB | 73,6 MB | 74,9 MB | 75,6 MB | 76,0 MB | 76,5 MB | 76,8 MB | 77,3 MB | 78,0 MB | 78,5 MB | 79,1 MB | **80,0 MB** | **80,4 MB** | **80,9 MB** | **81,3 MB** | **81,5 MB** | +0,2 MB |
-| Nodes | — | 1.842 | 1.861 | 1.868 | 1.894 | 1.903 | 1.924 | 1.926 | 1.929 | 1.947 | 1.955 | 1.972 | **1.996** | **2.003** | **2.007** | **2.010** | **2.013** | +3 |
+| Kennzahl | Phase 12 | Phase 13 | Phase 14 | Phase 15 | Phase 16 | Phase 17 | Phase 18 | Phase 19 | Phase 20 | Phase 21 | Phase 22 | Phase 23 | Phase 24 | Phase 25 | Phase 26 | Phase 27 | Phase 28 | Phase 29 | Phase 30 | Phase 31 | Delta P30→P31 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Surfaces (Draw-Call-Obergrenze) | 563 | 565 | 565 | 569 | 577 | 579 | 580 | 580 | 580 | 582 | 582 | 587 | **587** | **587** | **587** | **587** | **587** | **587** | **587** | **705** | **+118** |
+| Dreiecke | 24.284 | 33.346 | 33.346 | 33.514 | 34.006 | 34.078 | 34.102 | 34.102 | 34.228 | 34.276 | 34.276 | 34.924 | **34.924** | **34.924** | **34.924** | **34.924** | **34.924** | **34.924** | **34.924** | **43.564** | **+8.640** |
+| CollisionShapes | 301 | 347 | 347 | 344 | 347 | 349 | 350 | 350 | 350 | 352 | 352 | 354 | **354** | **354** | **354** | **354** | **354** | **354** | **354** | **366** | **+12** |
+| Statischer RAM | 70,0 MB | 71,9 MB | 73,6 MB | 74,9 MB | 75,6 MB | 76,0 MB | 76,5 MB | 76,8 MB | 77,3 MB | 78,0 MB | 78,5 MB | 79,1 MB | **80,0 MB** | **80,4 MB** | **80,9 MB** | **81,3 MB** | **81,5 MB** | **81,7 MB** | **81,8 MB** | **83,3 MB** | +1,5 MB |
+| Nodes | — | 1.842 | 1.861 | 1.868 | 1.894 | 1.903 | 1.924 | 1.926 | 1.929 | 1.947 | 1.955 | 1.972 | **1.996** | **2.003** | **2.007** | **2.010** | **2.013** | **2.017** | **2.018** | **2.271** | +253 |
+
+**Phase 31 hebt das Grafik-Budget bewusst an** (Nutzerwunsch „sämtliche Grafikdetails erhöhen"): +118 Surfaces / +8.640 Dreiecke / +12 Shapes / +253 Nodes gegenüber P30. Quelle: Bordsteine + Spurkanten + Zebrastreifen + Street-Props (Hydrant/Bank/Mülleimer/Fahrradständer/Kübel) pro ROAD-Chunk (Bordstein = 1 neues Concrete-Mesh/Chunk, Props gemergt ins bestehende Laternen-Mesh), zwei Ammu-Nation-Interiors, und **120 Fern-Passanten in genau einem MultiMesh** (Schatten aus, 1 Material, 4 Hz Transform-Update). Das iGPU-Gesetz bleibt unangetastet: **keine** neuen echten Lichter, kein GI/SSR/SDFGI, keine GPU-Partikel, kein Render-Target. Die Straßen-Details sind statische Merge-Geometrie ohne Per-Frame-Kosten; die Crowd ist ein einziger Draw Call.
 
 Phase 14 fügte **keine einzige** Surface hinzu (Deckung/Ziel-Assist/Wurf
 sind reine Logik). Phase 15 legt nur **4 Surfaces / 168 Dreiecke** drauf:
@@ -1384,6 +1473,19 @@ das Winden-Kabel nur im Abschlepp-Job beim Ziehen (1 dünne Box), Deko
 nur im besessenen Safehouse (bestehende Buckets + 1 emissiver Lampen-
 Quad). Die +3 Nodes / +0,2 MB sind der ImpoundService + HUD (CanvasLayer
 + Label). Gemessen mit **sauberem Save** (Default-Spawn).
+
+Phase 29 legt **0 Surfaces / 0 Dreiecke / 0 Shapes** drauf (idle):
+Criminal-Profile ist reine Mathematik + 1 HUD-Label (Update nur per
+Signal), die Asservatenkammer (EvidenceSpot, 1 Box-Shape) existiert
+**nur bei konfiszierter Waffe**, Ergeben ist Logik im bestehenden
+ArrestService-Tick. Die +4 Nodes / +0,2 MB sind ConfiscationService +
+ProfileSystem (CanvasLayer + Label). Gemessen mit **sauberem Save**.
+
+Phase 30 legt **0 Surfaces / 0 Dreiecke / 0 Shapes** drauf (idle):
+Bewährung ist reine Game-Logik + 1 HUD-Label (Tick nur bei aktiv),
+Widerstand ist Logik im bestehenden ArrestService-Tick, Sozialstunden
+sind eine Menü-Aktion. Das +1 Node / +0,1 MB ist das Bewährungs-HUD-Label
+(im bestehenden ProfileSystem-Canvas). Gemessen mit **sauberem Save**.
 
 ---
 
@@ -1474,6 +1576,40 @@ Die +3 Nodes und +0,5 MB sind das `ParkSystem`-Logik/HUD; Terrain/Vegetation
 streamen mit den Chunks und tauchen im Budget nur auf, wenn der Spieler dort ist.
 
 ---
+
+## Performance-Architektur (Phase 30)
+
+**Warum Bewährung, Widerstand und Sozialstunden idle nichts kosten:**
+
+- **Bewährung:** 2 Game-Felder + reine Lib-Mathematik. Der Tick läuft im
+  bestehenden Game-`_physics_process` und **nur bei aktiver Bewährung**;
+  Widerruf/Erfolg sind je ein einmaliger Call. HUD = 1 Label (Slot 690) im
+  bestehenden ProfileSystem-Canvas, Update gedrosselt (0,25 s) + Signal.
+  0 neue Bodies/Meshes.
+- **Widerstand:** eine zusätzliche Verzweigung im bestehenden
+  ArrestService-Fuß-Tick (Countdown >0 + Bewegung). Kein neuer Timer/Body —
+  bricht den Countdown ab und hebt das Wanted um 1★ (Lib-Mathematik).
+- **Sozialstunden:** reine Menü-Aktion im bestehenden POIService (Wache).
+  Geld + Profil-Abbau + `advance_hours(2)`. Kein neuer Node, kein Tick.
+
+## Performance-Architektur (Phase 29)
+
+**Warum Criminal-Profile, Asservatenkammer und Ergeben idle nichts kosten:**
+
+- **Criminal-Profile:** 2 Game-Felder + reine Lib-Mathematik (5 Stufen).
+  Kills/Cop-Treffer melden sich per Call (kein Polling), der Decay läuft
+  im bestehenden Game-Tick und nur bei Wanted 0 + abgelaufener Karenz.
+  HUD = 1 Label (Slot 660), Update **nur bei `profile_changed`-Signal**,
+  ab Hardened sichtbar. 0 neue Bodies/Meshes.
+- **Asservatenkammer:** ConfiscationService = 1 Node, **kein Prozess-Tick**.
+  EvidenceSpot (1 Box-Shape, Layer 32, kein Mesh) wird **nur bei
+  konfiszierter Waffe** an der nächsten Wache gebaut und beim Auslösen
+  entfernt. Waffe = 1 serialisiertes Dict im Save (kein Waffen-Duplikat).
+- **Ergeben:** 1 Input-Abfrage im bestehenden ArrestService-Tick (nur bei
+  Wanted ≥1), Bedingungen als reine Lib-Mathematik (`can_surrender`).
+  Kein neuer Timer, kein neuer Body — sofortiges `_busted`.
+- **Polizei-Aggressivität:** `hold_only` liest `lethal_star(tier)` — eine
+  Verzweigung mehr im bestehenden AI-Tick, keine zusätzlichen Scans.
 
 ## Performance-Architektur (Phase 28)
 

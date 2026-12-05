@@ -68,6 +68,11 @@ func _build() -> void:
 	b_jobs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_jobs.pressed.connect(func() -> void: _set_tab(1))
 	tabs.add_child(b_jobs)
+	var b_stocks := Button.new()
+	b_stocks.text = "Börse"
+	b_stocks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_stocks.pressed.connect(func() -> void: _set_tab(2))
+	tabs.add_child(b_stocks)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -102,7 +107,7 @@ func _rebuild() -> void:
 			b.custom_minimum_size = Vector2(0, 44)
 			b.pressed.connect(_on_call.bind(str(c["id"])))
 			_list.add_child(b)
-	else:
+	elif _tab == 1:
 		if not has_node("/root/Missions"):
 			return
 		var ms := get_node("/root/Missions")
@@ -113,6 +118,61 @@ func _rebuild() -> void:
 			b.custom_minimum_size = Vector2(0, 44)
 			b.pressed.connect(_on_accept.bind(str(m["id"])))
 			_list.add_child(b)
+	else:
+		_rebuild_stocks()
+
+
+## Phase 31: Börse-Tab (LCN/BAWSAQ) — Kurse, Bestand, Kauf/Verkauf.
+func _rebuild_stocks() -> void:
+	var ss := get_tree().get_first_node_in_group("stock_service")
+	if ss == null:
+		var info := Label.new()
+		info.text = "Börse nicht verfügbar."
+		_list.add_child(info)
+		return
+	var head := Label.new()
+	head.text = "Geld: € %d  •  Depot: € %d" % [Game.money, int(ss.call("portfolio_value"))]
+	head.add_theme_color_override("font_color", Color(0.5, 0.95, 0.6))
+	_list.add_child(head)
+	for ex in StockLib.EXCHANGES:
+		var exl := Label.new()
+		exl.text = "— %s —" % ex
+		exl.add_theme_color_override("font_color", Color(0.7, 0.8, 0.95))
+		_list.add_child(exl)
+		for s in StockLib.STOCKS[ex]:
+			var id := str(s["id"])
+			var row := HBoxContainer.new()
+			var lbl := Label.new()
+			lbl.text = "%s  €%.2f  (%d)" % [id, float(ss.call("get_price", id)), int(ss.call("get_shares", id))]
+			lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(lbl)
+			var buy := Button.new()
+			buy.text = "+1"
+			buy.pressed.connect(_on_buy_stock.bind(id))
+			row.add_child(buy)
+			var sell := Button.new()
+			sell.text = "−1"
+			sell.pressed.connect(_on_sell_stock.bind(id))
+			row.add_child(sell)
+			_list.add_child(row)
+
+
+func _on_buy_stock(id: String) -> void:
+	var ss := get_tree().get_first_node_in_group("stock_service")
+	if ss != null and ss.call("buy", id, 1):
+		Game.show_hint("1× %s gekauft" % id, 1.2)
+	else:
+		Game.show_hint("Zu wenig Geld für %s" % id, 1.5)
+	_rebuild()
+
+
+func _on_sell_stock(id: String) -> void:
+	var ss := get_tree().get_first_node_in_group("stock_service")
+	if ss != null and ss.call("sell", id, 1):
+		Game.show_hint("1× %s verkauft" % id, 1.2)
+	else:
+		Game.show_hint("Kein Bestand von %s" % id, 1.5)
+	_rebuild()
 
 
 func _on_call(id: String) -> void:

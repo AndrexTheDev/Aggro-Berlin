@@ -13,7 +13,7 @@ extends Node3D
 ##  * Polizei-Aggro über Game.wanted_level (kein permanenter Scan).
 ## ============================================================
 
-const MAX_CIV := 8
+const MAX_CIV := 16
 const MAX_POL := 5
 const SPAWN_MIN := 25.0
 const SPAWN_MAX := 55.0
@@ -60,9 +60,20 @@ func _manage() -> void:
 			pol += 1
 		else:
 			civ += 1
-	while civ < MAX_CIV:
+	# Phase 31: Tagesplan — nachts weniger Passanten, Rush-Hour voll.
+	var target_civ := LifeLib.civ_target(MAX_CIV, _current_hour())
+	while civ < target_civ:
 		_spawn(false, ppos)
 		civ += 1
+	if civ > target_civ:
+		for i in range(_active.size() - 1, -1, -1):
+			if civ <= target_civ:
+				break
+			var nc := _active[i]
+			if not nc.is_police:
+				_despawn(nc)
+				_active.remove_at(i)
+				civ -= 1
 	var target_pol := clampi(Game.wanted_level - 1, 0, MAX_POL)
 	while pol < target_pol:
 		_spawn(true, ppos)
@@ -112,6 +123,15 @@ func _get_free(police: bool) -> NpcAI:
 	npc.is_police = police
 	add_child(npc)
 	return npc
+
+
+## Phase 31: Spielstunde für den Tagesplan (Default 8 Uhr = Rush, wenn
+## keine DayNight im Baum ist — hält Tests deterministisch bei voller Dichte).
+func _current_hour() -> float:
+	var dn := get_tree().get_first_node_in_group("day_night")
+	if dn != null and dn.has_method("get_hour"):
+		return float(dn.call("get_hour"))
+	return 8.0
 
 
 ## Öffentlicher Spawn für Tests/gezielte Platzierung.

@@ -755,12 +755,18 @@ func arrest_respawn(station_pos: Vector3) -> void:
 	var ws := get_weapon_system()
 	if ws != null and ws.weapon != null:
 		ws.weapon.current_ammo = 0
+	Game.armor = 0.0   # Phase 31: Schutzweste bei Busted konfisziert (GTA)
 
 
 ## Phase 5: Schaden durch Polizei/NPCs. Bei 0 HP -> kurzer Tod + Respawn.
 func apply_damage(amount: float, _hit_pos: Vector3, dir: Vector3, _type: String = "bullet", _can_dismember: bool = false) -> void:
 	if _player_dead:
 		return
+	# Phase 31: Schutzweste schluckt einen Teil des Schadens (GTA Armor).
+	if Game.armor > 0.0:
+		var absorb := amount * AmmuLib.armor_reduction(Game.armor)
+		Game.armor = maxf(0.0, Game.armor - absorb)
+		amount -= absorb
 	health -= amount
 	Game.add_shake(0.25)
 	velocity += dir * amount * 0.03
@@ -774,6 +780,7 @@ func apply_damage(amount: float, _hit_pos: Vector3, dir: Vector3, _type: String 
 func _respawn() -> void:
 	_player_dead = false
 	health = 100.0
+	Game.armor = 0.0   # Phase 31: Schutzweste bei Wasted weg (GTA)
 	# Phase 15: gekauftes Safehouse wird zum Startpunkt (GTA5-Regel).
 	var target := _spawn_pos
 	var ps := get_tree().get_first_node_in_group("property_system")

@@ -16,7 +16,7 @@ extends RefCounted
 ##    distanz-basiertes Streaming, 1 Material pro Mesh-Gruppe.
 ## ============================================================
 
-enum Type { SPAETI, DOENER, SUPERMARKT, POLIZEI, BAHNHOF, UBAHNHOF, FLUGHAFEN, KRANKENHAUS, WERKSTATT, REEDEREI, IMMOBILIEN, FLUGPLATZ }
+enum Type { SPAETI, DOENER, SUPERMARKT, POLIZEI, BAHNHOF, UBAHNHOF, FLUGHAFEN, KRANKENHAUS, WERKSTATT, REEDEREI, IMMOBILIEN, FLUGPLATZ, WAFFENLADEN }
 
 ## Feste POIs: id, Name (überspitzt), Typ, Position, Größe (w,h,d), Bezirk.
 ## Tür zeigt nach -Z (wie die Gebäude-Hüllen des Streamers).
@@ -214,6 +214,17 @@ static var CATALOG: Array[Dictionary] = [
 		"type": Type.IMMOBILIEN, "pos": Vector3(1036, 0, -180), "size": Vector3(16, 6, 12),
 		"district": "Marzahn",
 	},
+	# Phase 31: Ammu-Nation (Waffenladen) — 2 Filialen, GTA-Waffenkette.
+	{
+		"id": "ammu_mitte", "name": "Ammu-Nation Mitte — Eisen & Argumente",
+		"type": Type.WAFFENLADEN, "pos": Vector3(400, 0, 400), "size": Vector3(14, 5, 12),
+		"district": "Mitte",
+	},
+	{
+		"id": "ammu_neukoelln", "name": "Ammu-Nation Neukölln — Zielwasser seit 1990",
+		"type": Type.WAFFENLADEN, "pos": Vector3(-400, 0, 380), "size": Vector3(14, 5, 12),
+		"district": "Neukölln",
+	},
 ]
 
 ## Schild-/Kartenfarbe pro Typ (Minimap + Schildband an der Fassade).
@@ -231,6 +242,7 @@ static func color_for(type: int) -> Color:
 		Type.REEDEREI: return Color(0.25, 0.6, 0.85)
 		Type.IMMOBILIEN: return Color(0.95, 0.55, 0.15)
 		Type.FLUGPLATZ: return Color(0.7, 0.8, 0.95)
+		Type.WAFFENLADEN: return Color(0.85, 0.3, 0.5)
 	return Color(0.8, 0.8, 0.8)
 
 
@@ -248,6 +260,7 @@ static func type_name(type: int) -> String:
 		Type.REEDEREI: return "Reederei / Bootsverleih"
 		Type.IMMOBILIEN: return "Immobilie"
 		Type.FLUGPLATZ: return "Flugplatz"
+		Type.WAFFENLADEN: return "Ammu-Nation"
 	return "Ort"
 
 
@@ -265,6 +278,7 @@ static func sign_mat(type: int) -> String:
 		Type.WERKSTATT: return "poi_cyan"
 		Type.IMMOBILIEN: return "poi_yellow"
 		Type.FLUGPLATZ: return "poi_white"
+		Type.WAFFENLADEN: return "poi_red"
 	return "poi_white"
 
 

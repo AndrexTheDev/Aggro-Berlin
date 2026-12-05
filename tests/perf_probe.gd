@@ -33,7 +33,7 @@ func _ready() -> void:
 		WorldStreamer.street_signs_enabled = false
 		print("[PERF] BASELINE: Phase-12-Deko AUS")
 	else:
-		print("[PERF] PHASE 28: Deko + Wasser + Kampf + Luft + Straße + Rennen/Garage/Rettung/Feuerwehr + Terrain/Vegetation/Parks + Nebenjobs/Seasons + Panzer/Bug-MG/Immobilien/Feuer-Spread + Tram/Sperren/Abschleppen + Heli/Kurier/Heist + SEK/Drift/Anhänger/Safehouse + Gas/Neon/Boots-Trailer/Innenraum + Verhaftung/Xenon/Kennzeichen/Kleiderschrank/TV/Drehleiter + Verwahrstelle/Hydraulik/Seilwinde/Deko AN")
+		print("[PERF] PHASE 28: Deko + Wasser + Kampf + Luft + Straße + Rennen/Garage/Rettung/Feuerwehr + Terrain/Vegetation/Parks + Nebenjobs/Seasons + Panzer/Bug-MG/Immobilien/Feuer-Spread + Tram/Sperren/Abschleppen + Heli/Kurier/Heist + SEK/Drift/Anhänger/Safehouse + Gas/Neon/Boots-Trailer/Innenraum + Verhaftung/Xenon/Kennzeichen/Kleiderschrank/TV/Drehleiter + Verwahrstelle/Hydraulik/Seilwinde/Deko + Profil/Asservatenkammer/Ergeben + Bewährung/Widerstand/Sozialstunden + Börse/Ammu-Nation/Straßen-Detail/Leben AN")
 	_world = load("res://scenes/world/world.tscn").instantiate()
 	add_child(_world)
 
@@ -70,7 +70,7 @@ func _report() -> void:
 		surfaces += mi.mesh.get_surface_count()
 		tris += _mesh_tris(mi.mesh)
 	var colliders := _world.find_children("*", "CollisionShape3D", true, false).size()
-	var mode := "BASELINE (P11-Deko)" if _baseline else "PHASE 28"
+	var mode := "BASELINE (P11-Deko)" if _baseline else "PHASE 31"
 	print("[PERF] --- %s ---" % mode)
 	print("[PERF] Mesh-Instanzen : %d" % visible_mi)
 	print("[PERF] Surfaces       : %d   <- Draw-Call-Obergrenze" % surfaces)
@@ -244,6 +244,28 @@ func _report() -> void:
 		str(ims != null),
 		str(ims != null and ims.call("has_car")),
 		HydraulicLib.MAX_LEVEL, int(WinchLib.WINCH_RANGE), DecorLib.PRICE])
+	# Phase 29: Gewahrsam & Profil — Criminal-Profile/Asservatenkammer/Ergeben.
+	var cfs := get_tree().get_first_node_in_group("confiscation_service")
+	print("[PERF] P29 Gewahrsam/Profil: Profil=%s (Stufe=%d), Kammer da=%s (Waffe=%s), Ergeben=%s, Gebühr=%d" % [
+		str(Game.profile_points > 0.0 or Game.profile_irredeemable),
+		Game.profile_tier(),
+		str(cfs != null),
+		str(cfs != null and cfs.call("has_weapon")),
+		str(InputMap.has_action("surrender")),
+		ConfiscationLib.FEE])
+	# Phase 30: Justiz & Bewährung — Bewährung/Widerstand/Sozialstunden.
+	print("[PERF] P30 Justiz/Bewährung: Bewährung=%s (Rest=%.0f s), Widerstand=+%d★ (Cooldown %.0f s), Sozialstunden €%d → −%.0f Profil" % [
+		str(Game.probation_active), Game.probation_remaining,
+		1, ArrestLib.RESIST_COOLDOWN, RehabLib.COST, RehabLib.PROFILE_REDUCE])
+	# Phase 31: Metropole — Börse/Ammu-Nation/Straßen-Detail/Leben.
+	var stk := get_tree().get_first_node_in_group("stock_service")
+	var crw := get_tree().get_first_node_in_group("crowd_system")
+	print("[PERF] P31 Metropole: Börse=%s (Depot €%d), Ammu-Westen €%d (Rüstung %.0f), Fern-Crowd=%d, Pool-Cap=%d, Traffic-Cap=%d" % [
+		str(stk != null),
+		int(stk.call("portfolio_value")) if stk != null else 0,
+		AmmuLib.ARMOR_PRICE, Game.armor,
+		int(crw.call("get_count")) if crw != null else 0,
+		NpcPool.MAX_CIV, TrafficManager.MAX_TRAFFIC])
 	# Phase 16: Straße & Zufall — Motorrad/Busse immer da, Taxi/Event nur bei Bedarf.
 	var bikes := get_tree().get_nodes_in_group("bike").size()
 	var taxi := get_tree().get_first_node_in_group("taxi_service")
