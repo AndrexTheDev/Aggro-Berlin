@@ -1,0 +1,1243 @@
+extends Node
+## ============================================================
+## Game — Autoload: Maus-Capture, Pause, Perf-HUD, Hinweis-Labels
+## ------------------------------------------------------------
+## PERFORMANCE:
+##  * HUD wird nur 4x pro Sekunde aktualisiert (nicht pro Frame!)
+##    -> keine String-Allokationen im 60-FPS-Hot-Path.
+##  * Perf-HUD (F3) zeigt FPS, Draw Calls, VRAM, RAM live gegen
+##    die Budgets (300-500 Draw Calls, 2.5-3.5 GB RAM).
+##  * Pause stoppt die gesamte Szene (process_mode), der Baum
+##    läuft nicht weiter -> 0 % CPU im Pause-Menü.
+## ============================================================
+
+signal hint_changed(text: String)
+
+var mouse_sensitivity: float = 0.0022
+var invert_y: bool = false
+var paused: bool = false
+var perf_visible: bool = false
+# Kamera-Shake-Trauma (0..1), klingt quadratisch ab. Explosionen/Tritte speisen es.
+var shake_trauma: float = 0.0
+# Phase 3: Werkbank-Modus (Spieler-Bewegung/Kamera dann aus) + Komponenten-Inventar.
+var workbench_active: bool = false
+# Phase 8: Auftragsmenü blockiert Spieler/Waffe/Fahrzeug (wie Werkbank).
+var mission_menu_active: bool = false
+# Phase 9: Schnellreise-Menü (Bahnhof/Metro/Flughafen) blockiert wie Werkbank.
+var travel_menu_active: bool = false
+# Phase 10: Bahn-Fahrt (Spieler im Zug) + Waffenrad blockieren wie Menüs.
+var transit_riding: bool = false
+var weapon_wheel_active: bool = false
+# Phase 11: Telefon/Karte/Tuning/Cutscene blockieren den Spieler wie Menüs.
+var phone_active: bool = false
+var map_active: bool = false
+var tuning_active: bool = false
+var cutscene_active: bool = false
+# Phase 11: Fahrzeug-Upgrades persistiert pro Personal-Wagen (vehicle_id).
+var vehicle_upgrades: Dictionary = {}
+# Phase 11: Story-Fortschritt (contact_id -> abgeschlossene Kapitel).
+var story_progress: Dictionary = {}
+# Phase 10: Waffen-Locker (GTA5-Waffenrad-Inventar), serialisiert im Save.
+var weapon_locker: Array[Dictionary] = []
+# Phase 10: Letztes vom Spieler angegriffenes Ziel (Gang fokussiert es).
+var last_enemy: Node3D = null
+var _last_enemy_ms: int = 0
+var playtime: float = 0.0
+var components: Dictionary = {}
+# Phase 9: GTA5-orientierte Ökonomie — Geld verdienen (Aufträge) + ausgeben (POI-Shops).
+var money: int = 500
+signal money_changed(amount: int)
+# Phase 5: Polizei-Wanted-Level (0..5) aus "Heat", klingt langsam ab.
+var wanted_level: int = 0
+var wanted_heat: float = 0.0
+## Phase 13: Charterbescheinigung (darf >15 PS fahren).
+var charter_license: bool = false
+# Phase 14: Ziel-Assist-Stärke (0 aus / 1 sanft / 2 stark), persistiert.
+var aim_assist_strength: int = 1
+signal wanted_changed(level: int)
+## Phase 27: Cop verletzt → setzt die Verhaftungs-Verfolgungszeit zurück
+## (GTA: Fahrzeug-Verhaftung nur "without hurting any cop").
+signal police_hurt
+# Phase 5: Gefahren-Event (Schuss/Explosion) — NPCs hören/sehen es.
+signal danger_event(pos: Vector3, loud: bool)
+# Phase 7: Persistenz — Berlin bleibt Berlin, Spielstand bleibt erhalten.
+const SAVE_PATH := "user://save.bin"
+const SAVE_VERSION := 1
+const AUTOSAVE_INTERVAL := 30.0
+
+
+func emit_danger(pos: Vector3, loud: bool = true) -> void:
+	danger_event.emit(pos, loud)
+
+
+## Fügt Kamera-Shake hinzu (geclampt). Wird vom PlayerController konsumiert.
+func add_shake(amount: float) -> void:
+	shake_trauma = clampf(shake_trauma + amount, 0.0, 1.0)
+
+
+## Phase 5: Verbrechen meldet "Heat" (NPC-Tod, Explosion, Polizei-Angriff).
+func add_crime(amount: float) -> void:
+	wanted_heat = clampf(wanted_heat + amount, 0.0, 100.0)
+	var lvl := clampi(int(wanted_heat / 20.0), 0, 5)
+	if lvl != wanted_level:
+		wanted_level = lvl
+		wanted_changed.emit(lvl)
+
+
+## Phase 11: Zentraler Block-Check — Spieler/Waffe/Fahrzeug eingefroren,
+## sobald irgendein Menü/Telefon/Karte/Tuning/Cutscene/Fahrt aktiv ist.
+## ignore_own: ein Menü darf sich selbst schließen (M-Toggle im Missionsmenü),
+## ohne dass die eigene Sperre den Toggle verschluckt.
+func input_blocked(ignore_mission_menu: bool = false) -> bool:
+	var mission_block := mission_menu_active and not ignore_mission_menu
+	return paused or workbench_active or mission_block or travel_menu_active \
+		or weapon_wheel_active or transit_riding or phone_active or map_active \
+		or tuning_active or cutscene_active
+
+
+## Phase 11: Einstellungen (Maus) — werden im Spielstand persistiert.
+func get_settings() -> Dictionary:
+	return {"mouse_sensitivity": mouse_sensitivity, "invert_y": invert_y}
+
+
+func apply_settings(d: Dictionary) -> void:
+	mouse_sensitivity = clampf(float(d.get("mouse_sensitivity", 0.0022)), 0.0005, 0.006)
+	invert_y = bool(d.get("invert_y", false))
+
+
+## Phase 9: Wanted komplett löschen (Polizei-Bestechung am POI).
+func clear_wanted() -> void:
+	wanted_heat = 0.0
+	if wanted_level != 0:
+		wanted_level = 0
+		wanted_changed.emit(0)
+
+
+## Phase 9: Geld gutschreiben (Auftragsbelohnung, Verkauf).
+func add_money(amount: int) -> void:
+	money = maxi(0, money + amount)
+	money_changed.emit(money)
+
+
+## Phase 9: Geld ausgeben (POI-Shops/Bestechung). False, wenn zu wenig da ist.
+func spend_money(amount: int) -> bool:
+	if money < amount:
+		return false
+	money -= amount
+	money_changed.emit(money)
+	return true
+
+
+## Phase 10: Spieler hat ein Ziel angegriffen — Gang fokussiert es (6 s).
+func notify_enemy(target: Node3D) -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	last_enemy = target
+	_last_enemy_ms = Time.get_ticks_msec()
+
+
+func get_recent_enemy() -> Node3D:
+	if last_enemy != null and is_instance_valid(last_enemy) and Time.get_ticks_msec() - _last_enemy_ms < 6000:
+		return last_enemy
+	return null
+
+
+## Phase 10: Waffe serialisieren (Module als IDs) für Locker/Save.
+func serialize_weapon(w: WeaponResource) -> Dictionary:
+	var mods: Dictionary = {}
+	for slot in w.modules:
+		var m: AttachmentModule = w.modules[slot]
+		if m != null:
+			mods[str(slot)] = m.id
+	return {"name": w.display_name, "tuning": w.tuning, "modules": mods, "ammo": w.current_ammo, "durability": w.durability}
+
+
+func deserialize_weapon(d: Dictionary) -> WeaponResource:
+	var w := ModuleLibrary.build_default_pistol()
+	w.display_name = str(d.get("name", "Waffe"))
+	w.tuning = float(d.get("tuning", 0.0))
+	w.modules.clear()
+	var mods: Dictionary = d.get("modules", {})
+	for slot in mods:
+		var m := ModuleLibrary.get_module(str(mods[slot]))
+		if m != null:
+			w.modules[int(slot)] = m
+	w.current_ammo = int(d.get("ammo", w.get_magazine_size()))
+	w.durability = float(d.get("durability", 100.0))
+	return w
+
+
+## Waffe im Locker ablegen (upsert nach Name, max 8 — GTA5-Rad-Größe).
+func store_weapon(w: WeaponResource) -> void:
+	if w == null:
+		return
+	var data := serialize_weapon(w)
+	for i in weapon_locker.size():
+		if str(weapon_locker[i].get("name", "")) == w.display_name:
+			weapon_locker[i] = data
+			return
+	if weapon_locker.size() >= 8:
+		weapon_locker.pop_front()
+	weapon_locker.append(data)
+
+
+## Komponenten-Inventar (Phase 3 Werkbank).
+func add_component(id: String, amount: int = 1) -> void:
+	components[id] = int(components.get(id, 0)) + amount
+
+
+func has_components(recipe: Dictionary) -> bool:
+	for id in recipe:
+		if int(components.get(id, 0)) < int(recipe[id]):
+			return false
+	return true
+
+
+func consume_components(recipe: Dictionary) -> bool:
+	if not has_components(recipe):
+		return false
+	for id in recipe:
+		components[id] = int(components.get(id, 0)) - int(recipe[id])
+	return true
+
+
+func component_name(id: String) -> String:
+	return ModuleLibrary.COMPONENT_NAMES.get(id, id)
+
+var _hint_label: Label
+var _perf_label: RichTextLabel
+var _wanted_label: Label
+var _money_label: Label
+var _weapon_label: Label
+var _air_label: Label
+var _weapon_hud_timer: float = 0.0
+var _area_label: Label
+var _area_fade: float = 0.0
+var _last_district: String = ""
+var _passed_layer: CanvasLayer
+var _passed_root: Control
+var _passed_title: Label
+var _passed_sub: Label
+var _passed_timer: float = 0.0
+var _district_label: Label
+var _pause_stats: Label
+var _pause_tabs: TabContainer
+var _full_map: BerlinFullMap
+var _sens_slider: HSlider
+var _invert_check: CheckBox
+var _crosshair: Control
+var _save_timer: float = 0.0
+var _district_timer: float = 0.0
+var _hud_layer: CanvasLayer
+var _water_tint: ColorRect = null
+var _pause_layer: CanvasLayer
+var _perf_timer: float = 0.0
+var _hint_timer: float = 0.0
+var _current_hint: String = ""
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_build_hud()
+	_build_pause_menu()
+	# Wanted-HUD nur bei Level-Wechsel aktualisieren (Signal, kein Per-Frame-String).
+	wanted_changed.connect(_on_wanted_changed)
+	# Phase 9: Geld-HUD nur bei Änderung (Signal).
+	money_changed.connect(_on_money_changed)
+	_on_money_changed(money)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	# Start-Inventar für die Werkbank (genug für mehrere Module + Manipulator).
+	components = {"scrap_metal": 12, "spring": 6, "gear": 4, "electronics": 5, "fuel_tank": 2, "chain": 2, "barrel_scrap": 5, "lens": 3, "cell": 4}
+
+
+## Phase 7: Beim Schließen des Fensters den Spielstand sichern.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		save_game()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("pause"):
+		if mission_menu_active:
+			mission_menu_active = false   # Esc schließt erst das Auftragsmenü.
+		elif travel_menu_active:
+			travel_menu_active = false    # Phase 9: dann das Schnellreise-Menü.
+		# Phase 11: Esc schließt das oberste Overlay, statt zusätzlich zu pausieren.
+		elif phone_active and has_node("/root/Phone"):
+			get_node("/root/Phone").close()
+		elif map_active and has_node("/root/FullMap"):
+			get_node("/root/FullMap").close()
+		elif tuning_active and has_node("/root/Tuning"):
+			get_node("/root/Tuning").close()
+		elif cutscene_active and has_node("/root/Story"):
+			get_node("/root/Story").end_cutscene()   # Cutscene überspringen
+		else:
+			set_paused(not paused)
+	elif event.is_action_pressed("perf_hud"):
+		perf_visible = not perf_visible
+		_perf_label.visible = perf_visible
+	elif event is InputEventKey and event.pressed and not event.echo:
+		var key := event as InputEventKey
+		if key.keycode == KEY_F5:
+			save_game()
+			show_hint("Spielstand gespeichert (F5)", 1.2)
+		elif key.keycode == KEY_F9:
+			if load_game():
+				show_hint("Spielstand geladen (F9)", 1.2)
+			else:
+				show_hint("Kein Spielstand vorhanden", 1.2)
+
+
+func _process(delta: float) -> void:
+	if not paused:
+		playtime += delta
+	# Shake-Trauma klingt ab (quadratisch in der Wirkung, linear im Abbau).
+	if shake_trauma > 0.0:
+		shake_trauma = maxf(0.0, shake_trauma - delta * 1.6)
+	# Phase 10: Waffen-/Munitions-HUD (4 Hz) + Gebiets-Popup abklingen lassen.
+	_weapon_hud_timer += delta
+	if _weapon_hud_timer >= 0.25:
+		_weapon_hud_timer = 0.0
+		_update_weapon_hud()
+		_update_air_hud()
+	if _area_fade > 0.0:
+		_area_fade = maxf(0.0, _area_fade - delta)
+		_area_label.modulate.a = clampf(_area_fade, 0.0, 1.0)
+	# "Mission Passed"-Screen: 0,5 s einblenden, halten, 1 s ausblenden.
+	if _passed_timer > 0.0:
+		_passed_timer = maxf(0.0, _passed_timer - delta)
+		var a := 1.0
+		if _passed_timer > 4.0:
+			a = (4.5 - _passed_timer) / 0.5
+		elif _passed_timer < 1.0:
+			a = _passed_timer
+		_passed_root.modulate.a = clampf(a, 0.0, 1.0)
+		if _passed_timer <= 0.0:
+			_passed_layer.visible = false
+	# Wanted-Heat klingt ab (3/s); Level = Heat/20, gecacht (kein Signal-Spam).
+	# Phase 13: Wasser bricht die Verfolgung (GTA5: unter Brücken tauchen).
+	var hidden_under := false
+	var pc := get_tree().get_first_node_in_group("player") as PlayerController
+	if pc != null:
+		hidden_under = pc.is_underwater()
+		if _water_tint != null:
+			_water_tint.visible = hidden_under
+	if wanted_heat > 0.0:
+		# Phase 23: stufenabhängiger Abbau (GTA5: 30/45/60/75/90 s je Stern).
+		var decay := 9.0 if hidden_under else PoliceLib.decay_rate(wanted_level)
+		wanted_heat = maxf(0.0, wanted_heat - delta * decay)
+		var lvl := clampi(int(wanted_heat / 20.0), 0, 5)
+		if lvl != wanted_level:
+			wanted_level = lvl
+			wanted_changed.emit(lvl)
+	# Perf-HUD: 4 Hz statt 60 Hz -> spart ~90 % der HUD-Kosten.
+	if perf_visible:
+		_perf_timer += delta
+		if _perf_timer >= 0.25:
+			_perf_timer = 0.0
+			_update_perf_label()
+	# Hinweis-Label automatisch ausblenden.
+	if _hint_timer > 0.0:
+		_hint_timer -= delta
+		if _hint_timer <= 0.0:
+			_current_hint = ""
+			_hint_label.text = ""
+			hint_changed.emit("")
+	# Phase 7: Autosave (30 s) + Bezirks-HUD (2 Hz) — billige, gedrosselte Writes.
+	_save_timer += delta
+	if _save_timer >= AUTOSAVE_INTERVAL:
+		_save_timer = 0.0
+		save_game()
+	_district_timer += delta
+	if _district_timer >= 0.5:
+		_district_timer = 0.0
+		_update_district_label()
+
+
+## Liefert einen billigen Shake-Offset (Sinus-Rauschen, keine Noise-Allokation).
+## trauma^2 sorgt für "viel bei Explosion, kaum bei kleinem Stoß".
+func get_shake_offset(time: float) -> Vector3:
+	var t := shake_trauma * shake_trauma
+	if t <= 0.0001:
+		return Vector3.ZERO
+	return Vector3(
+		sin(time * 47.0) * 0.06 * t,
+		sin(time * 61.0 + 1.7) * 0.05 * t,
+		sin(time * 39.0 + 4.2) * 0.03 * t)
+
+
+## Zeigt einen kontextsensitiven Hinweis (z. B. "[E] Aufheben").
+func show_hint(text: String, duration: float = 0.15) -> void:
+	if text == _current_hint:
+		_hint_timer = duration
+		return
+	_current_hint = text
+	_hint_label.text = text
+	_hint_timer = duration
+	hint_changed.emit(text)
+
+
+func set_paused(value: bool) -> void:
+	if value:
+		save_game()   # Phase 7: beim Pausieren sichern (Berlin bleibt erhalten).
+		_update_pause_stats()
+		# Phase 11: Vollkarte + Einstellungen beim Öffnen aktualisieren.
+		if _full_map != null:
+			_full_map.refresh()
+		if _sens_slider != null:
+			_sens_slider.value = mouse_sensitivity
+		if _invert_check != null:
+			_invert_check.button_pressed = invert_y
+	paused = value
+	get_tree().paused = value
+	_pause_layer.visible = value
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if value else Input.MOUSE_MODE_CAPTURED
+
+
+## Phase 10: GTA5-Wanted — immer 5 Sterne, aktive gold/rot, inaktive grau.
+## Nur bei Level-Wechsel aufgerufen -> keine Frame-Kosten.
+func _on_wanted_changed(level: int) -> void:
+	var stars := ""
+	for i in 5:
+		stars += "★" if i < level else "☆"
+	_wanted_label.text = stars
+	_wanted_label.visible = true
+	var col := Color(1.0, 0.85, 0.2) if level <= 2 else Color(1.0, 0.4, 0.25)
+	if level <= 0:
+		col = Color(0.4, 0.4, 0.45, 0.6)
+	_wanted_label.add_theme_color_override("font_color", col)
+
+
+## Phase 10: "Mission Passed"-Overlay (GTA5-Look: goldener Titel + Belohnung).
+func _build_mission_passed() -> void:
+	_passed_layer = CanvasLayer.new()
+	_passed_layer.layer = 15
+	_passed_layer.visible = false
+	add_child(_passed_layer)
+	_passed_root = Control.new()
+	_passed_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_passed_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_passed_layer.add_child(_passed_root)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.45)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_passed_root.add_child(dim)
+	_passed_title = Label.new()
+	_passed_title.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_passed_title.position = Vector2(-300, 220)
+	_passed_title.size = Vector2(600, 60)
+	_passed_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_passed_title.add_theme_color_override("font_color", Color(1.0, 0.85, 0.25))
+	_passed_title.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	_passed_title.add_theme_constant_override("outline_size", 6)
+	_passed_title.add_theme_font_size_override("font_size", 44)
+	_passed_root.add_child(_passed_title)
+	_passed_sub = Label.new()
+	_passed_sub.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_passed_sub.position = Vector2(-300, 290)
+	_passed_sub.size = Vector2(600, 120)
+	_passed_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_passed_sub.add_theme_color_override("font_color", Color(0.95, 0.95, 0.95))
+	_passed_sub.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	_passed_sub.add_theme_constant_override("outline_size", 4)
+	_passed_sub.add_theme_font_size_override("font_size", 22)
+	_passed_root.add_child(_passed_sub)
+
+
+## Phase 9: Geld-HUD ("€ 500") — GTA5-Cash oben rechts.
+func _on_money_changed(amount: int) -> void:
+	_money_label.text = "€ %d" % amount
+
+
+## Phase 7: Spielstand speichern (Position/HP/Kamera/Inventar/Wanted).
+## Binär via StreamPeerBuffer.put_var — kompakt, keine JSON-Allocations.
+func save_game() -> void:
+	var player := get_tree().get_first_node_in_group("player") as PlayerController
+	if player == null:
+		return
+	var data := {
+		"version": SAVE_VERSION,
+		"pos": player.global_position,
+		"health": player.health,
+		"cam_mode": int(player.cam_mode),
+		"components": components,
+		"wanted_heat": wanted_heat,
+		"money": money,
+		"weapon_locker": weapon_locker,
+		"playtime": playtime,
+		"settings": get_settings(),
+		"vehicle_upgrades": vehicle_upgrades,
+		"destruction": get_node("/root/Destruction").get_save_data() if has_node("/root/Destruction") else {},
+		"water": get_water_save_data(),
+		"air": get_air_save_data(),
+		"story": get_node("/root/Story").get_save_data() if has_node("/root/Story") else {"progress": story_progress},
+		"missions": get_node("/root/Missions").get_save_data() if has_node("/root/Missions") else {},
+		"events": get_events_save_data(),
+		"flight_school": get_flight_school_save_data(),
+		"phase18": get_phase18_save_data(),
+		"phase19": get_phase19_save_data(),
+		"phase20": get_phase20_save_data(),
+		"phase21": get_phase21_save_data(),
+		"phase22": get_phase22_save_data(),
+		"phase23": get_phase23_save_data(),
+		"phase24": get_phase24_save_data(),
+		"phase25": get_phase25_save_data(),
+		"phase26": get_phase26_save_data(),
+		"phase27": get_phase27_save_data(),
+		"phase28": get_phase28_save_data(),
+	}
+	var spb := StreamPeerBuffer.new()
+	spb.put_var(data)
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f != null:
+		f.store_buffer(spb.data_array)
+		f.close()
+
+
+## Spielstand laden (beim Start). Liefert false, wenn keiner existiert.
+func load_game() -> bool:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return false
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return false
+	var spb := StreamPeerBuffer.new()
+	spb.data_array = f.get_buffer(f.get_length())
+	f.close()
+	var data: Variant = spb.get_var()
+	if typeof(data) != TYPE_DICTIONARY or int(data.get("version", 0)) != SAVE_VERSION:
+		return false
+	var player := get_tree().get_first_node_in_group("player") as PlayerController
+	if player == null:
+		return false
+	player.global_position = data.get("pos", player.global_position)
+	player.velocity = Vector3.ZERO
+	player.health = float(data.get("health", 100.0))
+	player.cam_mode = int(data.get("cam_mode", 0)) as PlayerController.CamMode
+	components = data.get("components", components)
+	wanted_heat = float(data.get("wanted_heat", 0.0))
+	apply_water_save_data(data.get("water", {}))
+	apply_air_save_data(data.get("air", {}))
+	wanted_level = clampi(int(wanted_heat / 20.0), 0, 5)
+	money = int(data.get("money", 500))
+	money_changed.emit(money)
+	weapon_locker = data.get("weapon_locker", [])
+	playtime = float(data.get("playtime", 0.0))
+	apply_settings(data.get("settings", {}))
+	vehicle_upgrades = data.get("vehicle_upgrades", {})
+	apply_vehicle_upgrades()
+	if has_node("/root/Destruction"):
+		get_node("/root/Destruction").load_save_data(data.get("destruction", {}))
+	var story: Dictionary = data.get("story", {})
+	story_progress = story.get("progress", {})
+	if has_node("/root/Missions"):
+		get_node("/root/Missions").load_save_data(data.get("missions", {}))
+	apply_events_save_data(data.get("events", {}))
+	apply_flight_school_save_data(data.get("flight_school", {}))
+	apply_phase18_save_data(data.get("phase18", {}))
+	apply_phase19_save_data(data.get("phase19", {}))
+	apply_phase20_save_data(data.get("phase20", {}))
+	apply_phase21_save_data(data.get("phase21", {}))
+	apply_phase22_save_data(data.get("phase22", {}))
+	apply_phase23_save_data(data.get("phase23", {}))
+	apply_phase24_save_data(data.get("phase24", {}))
+	apply_phase25_save_data(data.get("phase25", {}))
+	apply_phase26_save_data(data.get("phase26", {}))
+	apply_phase27_save_data(data.get("phase27", {}))
+	apply_phase28_save_data(data.get("phase28", {}))
+	return true
+
+
+## Phase 16: Erledigte Zufalls-Events persistieren (Einweg pro Typ).
+func get_events_save_data() -> Dictionary:
+	var es := get_tree().get_first_node_in_group("random_event_system")
+	if es != null and es.has_method("get_save_data"):
+		return es.call("get_save_data")
+	return {}
+
+
+func apply_events_save_data(data: Dictionary) -> void:
+	var es := get_tree().get_first_node_in_group("random_event_system")
+	if es != null and es.has_method("load_save_data"):
+		es.call("load_save_data", data)
+
+
+## Phase 17: Flugschul-Fortschritt persistieren (bestandene Prüfungen).
+func get_flight_school_save_data() -> Dictionary:
+	var fs := get_tree().get_first_node_in_group("flight_school")
+	if fs != null and fs.has_method("get_save_data"):
+		return fs.call("get_save_data")
+	return {}
+
+
+func apply_flight_school_save_data(data: Dictionary) -> void:
+	var fs := get_tree().get_first_node_in_group("flight_school")
+	if fs != null and fs.has_method("load_save_data"):
+		fs.call("load_save_data", data)
+
+
+## Phase 18: Rennen (Bestzeit), Garage (Roster), Rettungsdienst (Statistik).
+func get_phase18_save_data() -> Dictionary:
+	var out := {"race": {}, "garage": {}, "medic": {}}
+	var race := get_tree().get_first_node_in_group("race_system")
+	if race != null and race.has_method("get_save_data"):
+		out["race"] = race.call("get_save_data")
+	var garage := get_tree().get_first_node_in_group("garage_system")
+	if garage != null and garage.has_method("get_save_data"):
+		out["garage"] = garage.call("get_save_data")
+	var medic := get_tree().get_first_node_in_group("medic_service")
+	if medic != null and medic.has_method("get_save_data"):
+		out["medic"] = medic.call("get_save_data")
+	return out
+
+
+func apply_phase18_save_data(data: Dictionary) -> void:
+	var race := get_tree().get_first_node_in_group("race_system")
+	if race != null and race.has_method("load_save_data"):
+		race.call("load_save_data", data.get("race", {}))
+	var garage := get_tree().get_first_node_in_group("garage_system")
+	if garage != null and garage.has_method("load_save_data"):
+		garage.call("load_save_data", data.get("garage", {}))
+	var medic := get_tree().get_first_node_in_group("medic_service")
+	if medic != null and medic.has_method("load_save_data"):
+		medic.call("load_save_data", data.get("medic", {}))
+
+
+## Phase 19: Feuerwehr-Statistik (gelöschte Feuer, beste Stufe).
+func get_phase19_save_data() -> Dictionary:
+	var out := {"fire": {}}
+	var fire := get_tree().get_first_node_in_group("fire_service")
+	if fire != null and fire.has_method("get_save_data"):
+		out["fire"] = fire.call("get_save_data")
+	return out
+
+
+func apply_phase19_save_data(data: Dictionary) -> void:
+	var fire := get_tree().get_first_node_in_group("fire_service")
+	if fire != null and fire.has_method("load_save_data"):
+		fire.call("load_save_data", data.get("fire", {}))
+
+
+## Phase 20: Parks (besuchte Parks + vereitelte Überfälle).
+func get_phase20_save_data() -> Dictionary:
+	var out := {"parks": {}}
+	var parks := get_tree().get_first_node_in_group("park_system")
+	if parks != null and parks.has_method("get_save_data"):
+		out["parks"] = parks.call("get_save_data")
+	return out
+
+
+func apply_phase20_save_data(data: Dictionary) -> void:
+	var parks := get_tree().get_first_node_in_group("park_system")
+	if parks != null and parks.has_method("load_save_data"):
+		parks.call("load_save_data", data.get("parks", {}))
+
+
+## Phase 21: Nebenjobs (Vigilante/Taxi-Schicht) + Spieltag (Jahreszeiten).
+## Renn-Serien persistieren bereits über den P18-Race-Block (get_save_data).
+func get_phase21_save_data() -> Dictionary:
+	var out := {"vigilante": {}, "taxi": {}, "day": 0}
+	var vs := get_tree().get_first_node_in_group("vigilante_service")
+	if vs != null and vs.has_method("get_save_data"):
+		out["vigilante"] = vs.call("get_save_data")
+	var tj := get_tree().get_first_node_in_group("taxi_job")
+	if tj != null and tj.has_method("get_save_data"):
+		out["taxi"] = tj.call("get_save_data")
+	var dn := get_tree().get_first_node_in_group("day_night")
+	if dn != null and dn.has_method("get_day"):
+		out["day"] = dn.call("get_day")
+	return out
+
+
+func apply_phase21_save_data(data: Dictionary) -> void:
+	var vs := get_tree().get_first_node_in_group("vigilante_service")
+	if vs != null and vs.has_method("load_save_data"):
+		vs.call("load_save_data", data.get("vigilante", {}))
+	var tj := get_tree().get_first_node_in_group("taxi_job")
+	if tj != null and tj.has_method("load_save_data"):
+		tj.call("load_save_data", data.get("taxi", {}))
+	var dn := get_tree().get_first_node_in_group("day_night")
+	if dn != null and dn.has_method("set_day"):
+		dn.call("set_day", int(data.get("day", 0)))
+
+
+## Phase 22: WarStock-Besitz (Panzer/bewaffnetes Boot) persistieren.
+func get_phase22_save_data() -> Dictionary:
+	var out := {"warstock": {}}
+	var ws := get_tree().get_first_node_in_group("warstock")
+	if ws != null and ws.has_method("get_save_data"):
+		out["warstock"] = ws.call("get_save_data")
+	return out
+
+
+func apply_phase22_save_data(data: Dictionary) -> void:
+	var ws := get_tree().get_first_node_in_group("warstock")
+	if ws != null and ws.has_method("load_save_data"):
+		ws.call("load_save_data", data.get("warstock", {}))
+
+
+## Phase 23: Abschleppdienst-Statistik persistieren.
+func get_phase23_save_data() -> Dictionary:
+	var out := {"tow": {}}
+	var ts := get_tree().get_first_node_in_group("tow_service")
+	if ts != null and ts.has_method("get_save_data"):
+		out["tow"] = ts.call("get_save_data")
+	return out
+
+
+func apply_phase23_save_data(data: Dictionary) -> void:
+	var ts := get_tree().get_first_node_in_group("tow_service")
+	if ts != null and ts.has_method("load_save_data"):
+		ts.call("load_save_data", data.get("tow", {}))
+
+
+## Phase 24: Kurier-Statistik + Heist-Fortschritt persistieren.
+func get_phase24_save_data() -> Dictionary:
+	var out := {"courier": {}, "heist": {}}
+	var cs := get_tree().get_first_node_in_group("courier_service")
+	if cs != null and cs.has_method("get_save_data"):
+		out["courier"] = cs.call("get_save_data")
+	var hs := get_tree().get_first_node_in_group("heist_service")
+	if hs != null and hs.has_method("get_save_data"):
+		out["heist"] = hs.call("get_save_data")
+	return out
+
+
+func apply_phase24_save_data(data: Dictionary) -> void:
+	var cs := get_tree().get_first_node_in_group("courier_service")
+	if cs != null and cs.has_method("load_save_data"):
+		cs.call("load_save_data", data.get("courier", {}))
+	var hs := get_tree().get_first_node_in_group("heist_service")
+	if hs != null and hs.has_method("load_save_data"):
+		hs.call("load_save_data", data.get("heist", {}))
+
+
+## Phase 25: Speditions-Statistik persistieren. (Safehouse-Upgrades
+## liegen im Property-Save, Drift-Upgrades in Game.vehicle_upgrades.)
+func get_phase25_save_data() -> Dictionary:
+	var out := {"trailer": {}}
+	var ts := get_tree().get_first_node_in_group("trailer_service")
+	if ts != null and ts.has_method("get_save_data"):
+		out["trailer"] = ts.call("get_save_data")
+	return out
+
+
+func apply_phase25_save_data(data: Dictionary) -> void:
+	var ts := get_tree().get_first_node_in_group("trailer_service")
+	if ts != null and ts.has_method("load_save_data"):
+		ts.call("load_save_data", data.get("trailer", {}))
+
+
+## Phase 26: Boots-Speditions-Statistik persistieren. (Neon/Felgen
+## liegen im vehicle_upgrades-Block, Innenraum am Besitz.)
+func get_phase26_save_data() -> Dictionary:
+	var out := {"boat_haul": {}}
+	var bhs := get_tree().get_first_node_in_group("boat_haul_service")
+	if bhs != null and bhs.has_method("get_save_data"):
+		out["boat_haul"] = bhs.call("get_save_data")
+	return out
+
+
+func apply_phase26_save_data(data: Dictionary) -> void:
+	var bhs := get_tree().get_first_node_in_group("boat_haul_service")
+	if bhs != null and bhs.has_method("load_save_data"):
+		bhs.call("load_save_data", data.get("boat_haul", {}))
+
+
+## Phase 27: Verhaftungs-Statistik + Outfit persistieren. (Xenon/Kennzeichen
+## liegen im vehicle_upgrades-Block, Kleiderschrank/TV am Besitz.)
+var outfit_id: String = ""
+
+
+func get_phase27_save_data() -> Dictionary:
+	var out := {"arrest": {}, "outfit": outfit_id}
+	var ars := get_tree().get_first_node_in_group("arrest_service")
+	if ars != null and ars.has_method("get_save_data"):
+		out["arrest"] = ars.call("get_save_data")
+	return out
+
+
+func apply_phase27_save_data(data: Dictionary) -> void:
+	var ars := get_tree().get_first_node_in_group("arrest_service")
+	if ars != null and ars.has_method("load_save_data"):
+		ars.call("load_save_data", data.get("arrest", {}))
+	set_outfit(str(data.get("outfit", "")))
+
+
+## Phase 27: Outfit setzen + auf den Player-Rig anwenden (Kleiderschrank).
+func set_outfit(id: String) -> void:
+	outfit_id = id
+	var p := get_tree().get_first_node_in_group("player") as PlayerController
+	if p == null:
+		return
+	var body := p.get_body_mesh()
+	if body != null and body.get_rig() != null:
+		body.get_rig().apply_outfit(OutfitLib.material_for(id))
+
+
+## Phase 28: Verwahrstelle persistieren (eingezogener Wagen-Snapshot).
+## (Hydraulik liegt im vehicle_upgrades-Block, Deko am PropertySystem.)
+func get_phase28_save_data() -> Dictionary:
+	var out := {"impound": {}}
+	var imp := get_tree().get_first_node_in_group("impound_service")
+	if imp != null and imp.has_method("get_save_data"):
+		out["impound"] = imp.call("get_save_data")
+	return out
+
+
+func apply_phase28_save_data(data: Dictionary) -> void:
+	var imp := get_tree().get_first_node_in_group("impound_service")
+	if imp != null and imp.has_method("load_save_data"):
+		imp.call("load_save_data", data.get("impound", {}))
+
+
+## Phase 11: Gespeicherte Upgrades auf Personal-Wagen anwenden (vehicle_id).
+func apply_vehicle_upgrades() -> void:
+	for v in get_tree().get_nodes_in_group("vehicle"):
+		var car := v as SandboxVehicle
+		if car != null and car.vehicle_id != "" and vehicle_upgrades.has(car.vehicle_id):
+			car.apply_upgrade_data(vehicle_upgrades[car.vehicle_id])
+
+
+## Phase 10: GTA5-Gebiets-Popup unten rechts — erscheint beim Bezirkswechsel
+## und blendet nach 5 s ab (wie die Straßennamen-Einblendung in GTA5).
+func _update_district_label() -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null or _area_label == null:
+		return
+	var district := BerlinMap.district_name(player.global_position)
+	if district == _last_district:
+		return
+	_last_district = district
+	var lm := BerlinMap.nearest_landmark(player.global_position)
+	var txt := district
+	if not lm.is_empty() and lm["dist"] < 600.0:
+		txt += "\n%s" % lm["name"]
+	_area_label.text = txt
+	_area_fade = 5.0
+	_area_label.modulate.a = 1.0
+
+
+## Phase 10: Waffen-/Munitions-Anzeige oben rechts (GTA5: Waffe + Ammo).
+## Phase 13: Lungenkapazität + Boot-Zustand wandern in den Spielstand.
+func get_water_save_data() -> Dictionary:
+	var out := {"lung_capacity": 0.0, "charter": false, "boat": {}, "combat": {}}
+	var p := get_tree().get_first_node_in_group("player") as PlayerController
+	if p != null:
+		out["lung_capacity"] = p.lung_capacity
+	out["charter"] = charter_license
+	out["combat"] = get_combat_save_data()
+	var bs := get_tree().get_first_node_in_group("boat_service")
+	if bs != null and bs.has_method("get_save_data"):
+		out["boat"] = bs.call("get_save_data")
+	return out
+
+
+func apply_water_save_data(data: Dictionary) -> void:
+	charter_license = bool(data.get("charter", false))
+	apply_combat_save_data(data.get("combat", {}))
+	var p := get_tree().get_first_node_in_group("player") as PlayerController
+	if p != null:
+		p.lung_capacity = clampf(float(data.get("lung_capacity", 0.0)), 0.0, 1.0)
+	var bs := get_tree().get_first_node_in_group("boat_service")
+	if bs != null and bs.has_method("load_save_data"):
+		bs.call("load_save_data", data.get("boat", {}))
+
+
+## Phase 14: Granaten + Ziel-Assist-Einstellung im Spielstand.
+## Phase 15: Fallschirm, Immobilien und Flugzeug im Spielstand.
+## Phase 17: Hubschrauber dazu (alter Stand ohne "heli" bleibt ladbar).
+func get_air_save_data() -> Dictionary:
+	var out := {"chute": {}, "property": {}, "plane": {}, "heli": {}}
+	var p := get_tree().get_first_node_in_group("player") as PlayerController
+	var ch := p.get_parachute() if p != null else null
+	if ch != null:
+		out["chute"] = ch.get_save_data()
+	var ps := get_tree().get_first_node_in_group("property_system")
+	if ps != null and ps.has_method("get_save_data"):
+		out["property"] = ps.call("get_save_data")
+	var af := get_tree().get_first_node_in_group("airfield")
+	if af != null and af.has_method("get_save_data"):
+		out["plane"] = af.call("get_save_data")
+	if af != null and af.has_method("get_heli_save_data"):
+		out["heli"] = af.call("get_heli_save_data")
+	return out
+
+
+func apply_air_save_data(data: Dictionary) -> void:
+	var p := get_tree().get_first_node_in_group("player") as PlayerController
+	var ch := p.get_parachute() if p != null else null
+	if ch != null:
+		ch.load_save_data(data.get("chute", {}))
+	var ps := get_tree().get_first_node_in_group("property_system")
+	if ps != null and ps.has_method("load_save_data"):
+		ps.call("load_save_data", data.get("property", {}))
+	var af := get_tree().get_first_node_in_group("airfield")
+	if af != null and af.has_method("load_save_data"):
+		af.call("load_save_data", data.get("plane", {}))
+	if af != null and af.has_method("load_heli_save_data"):
+		af.call("load_heli_save_data", data.get("heli", {}))
+
+
+func get_combat_save_data() -> Dictionary:
+	var out := {"aim_assist": aim_assist_strength, "grenades": {}}
+	var p := get_tree().get_first_node_in_group("player") as PlayerController
+	var gs := p.get_grenades() if p != null else null
+	if gs != null:
+		out["grenades"] = gs.get_save_data()
+	return out
+
+
+func apply_combat_save_data(data: Dictionary) -> void:
+	aim_assist_strength = clampi(int(data.get("aim_assist", 1)), 0, 2)
+	var p := get_tree().get_first_node_in_group("player") as PlayerController
+	if p == null:
+		return
+	var gs := p.get_grenades()
+	if gs != null:
+		gs.load_save_data(data.get("grenades", {}))
+	var assist := p.get_aim_assist()
+	if assist != null:
+		assist.strength = aim_assist_strength
+
+
+## Phase 15: Luft-HUD — Höhe, Fahrt, Schirm, Landeprognose.
+## Ein Label, nur in der Luft/im Flugzeug aktualisiert.
+func _update_air_hud() -> void:
+	if _air_label == null:
+		return
+	var p := get_tree().get_first_node_in_group("player") as PlayerController
+	if p == null:
+		_air_label.text = ""
+		return
+	var plane := get_tree().get_first_node_in_group("plane") as SandboxPlane
+	var heli := get_tree().get_first_node_in_group("heli") as SandboxHeli
+	var text := ""
+	if plane != null and plane.is_driven():
+		text = "HÖHE %.0f m   FAHRT %.0f km/h   GAS %.0f %%   AoA %.1f°%s" % [
+			plane.get_altitude(), plane.get_airspeed_kmh(), plane.get_throttle() * 100.0,
+			rad_to_deg(plane.get_aoa()), "  STRÖMUNGSABRISS" if plane.is_stalled() else ""]
+	elif heli != null and heli.is_driven():
+		# Phase 17: Heli-HUD — Kollektiv statt Gas, Höhe über Grund dazu.
+		text = "HÖHE %.0f m   FAHRT %.0f km/h   KOLLEKTIV %.0f %%   ÜBER GRUND %.0f m%s" % [
+			heli.get_altitude(), heli.get_speed_kmh(), heli.get_collective() * 100.0,
+			heli.get_height_above_ground(), "  SCHWEBEFLUG" if absf(heli.get_collective() - HeliLib.hover_collective()) < 0.05 else ""]
+	else:
+		var ch := p.get_parachute()
+		if ch != null and ch.is_airborne():
+			text = "HÖHE %.0f m   SINKEN %.1f m/s   SCHIRM %.0f %%" % [
+				ch.get_height(), ch.get_peak_sink(), ch.open_fraction() * 100.0]
+			if ch.has_prediction():
+				var d := Vector2(ch.get_predicted_landing().x - p.global_position.x,
+					ch.get_predicted_landing().z - p.global_position.z).length()
+				text += "   LANDUNG in %.0f m" % d
+		elif ch != null and ch.has_chute:
+			text = "Fallschirm bereit — [F] in der Luft"
+	_air_label.text = text
+
+
+func _update_weapon_hud() -> void:
+	if _weapon_label == null:
+		return
+	var player := get_tree().get_first_node_in_group("player") as PlayerController
+	var ws := player.get_weapon_system() if player != null else null
+	var w := ws.get_weapon() if ws != null else null
+	if w == null:
+		_weapon_label.text = ""
+		return
+	if w.is_manipulator:
+		_weapon_label.text = "%s  ·  %d Zellen" % [w.display_name, w.current_ammo]
+	else:
+		_weapon_label.text = "%s  ·  %d / %d" % [w.display_name, w.current_ammo, w.get_magazine_size()]
+
+
+## Phase 10: Pause-Statistiken (GTA5-Style: Geld/Aufträge/Gang/Zeit/Ort).
+func _update_pause_stats() -> void:
+	if _pause_stats == null:
+		return
+	var done := 0
+	if has_node("/root/Missions"):
+		done = get_node("/root/Missions").get_completed_count()
+	var gang := 0
+	var gs := get_tree().get_first_node_in_group("gang_system")
+	if gs != null and gs.has_method("get_member_count"):
+		gang = gs.call("get_member_count")
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	var ort := BerlinMap.district_name(player.global_position) if player != null else "—"
+	var mins := int(playtime) / 60
+	var secs := int(playtime) % 60
+	_pause_stats.text = "Geld: € %d\nAufträge: %d / 6\nGang: %d / 3\nSpielzeit: %02d:%02d\nOrt: %s" % [money, done, gang, mins, secs, ort]
+
+
+## Phase 10: GTA5-"Mission Passed"-Screen (Titel + Belohnung, blendet ab).
+func show_mission_passed(title: String, reward: String) -> void:
+	if _passed_layer == null:
+		return
+	_passed_title.text = "AUFTRAG ERLEDIGT"
+	_passed_sub.text = "%s\n%s\nRESPEKT +" % [title, reward]
+	_passed_layer.visible = true
+	_passed_timer = 4.5
+	_passed_root.modulate.a = 0.0
+
+
+func _build_hud() -> void:
+	_hud_layer = CanvasLayer.new()
+	_hud_layer.layer = 10
+	add_child(_hud_layer)
+
+	# Phase 13: Unterwasser-Tönung — ein ColorRect, kein Post-Prozess.
+	_water_tint = ColorRect.new()
+	_water_tint.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_water_tint.color = Color(0.05, 0.18, 0.28, 0.34)
+	_water_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_water_tint.visible = false
+	_hud_layer.add_child(_water_tint)
+
+	# Fadenkreuz: 4 kleine Linien, rein prozedural (kein Textur-Asset).
+	_crosshair = Control.new()
+	_crosshair.set_anchors_preset(Control.PRESET_CENTER)
+	_crosshair.draw.connect(_draw_crosshair)
+	_hud_layer.add_child(_crosshair)
+
+	_hint_label = Label.new()
+	# Phase 15: Luft-HUD oben Mitte (Höhe/Fahrt/Schirm/Landeprognose).
+	_air_label = Label.new()
+	_air_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_air_label.position = Vector2(-320, 14)
+	_air_label.size = Vector2(640, 26)
+	_air_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_air_label.add_theme_color_override("font_color", Color(0.8, 0.92, 1.0))
+	_air_label.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	_air_label.add_theme_constant_override("outline_size", 4)
+	_air_label.add_theme_font_size_override("font_size", 16)
+	_hud_layer.add_child(_air_label)
+	_hint_label.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_hint_label.position = Vector2(-200, -90)
+	_hint_label.size = Vector2(400, 30)
+	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint_label.add_theme_color_override("font_color", Color(0.9, 0.9, 0.85))
+	_hint_label.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	_hint_label.add_theme_constant_override("outline_size", 4)
+	_hint_label.add_theme_font_size_override("font_size", 18)
+	_hud_layer.add_child(_hint_label)
+
+	# RichTextLabel statt Label: BBCode-Farben für FPS/Draw-Call-Ampel.
+	_perf_label = RichTextLabel.new()
+	_perf_label.position = Vector2(12, 12)
+	_perf_label.size = Vector2(760, 64)
+	_perf_label.bbcode_enabled = true
+	_perf_label.fit_content = true
+	_perf_label.scroll_active = false
+	_perf_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_perf_label.add_theme_color_override("default_color", Color(0.5, 1.0, 0.6))
+	_perf_label.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	_perf_label.add_theme_constant_override("outline_size", 3)
+	_perf_label.add_theme_font_size_override("normal_font_size", 14)
+	_perf_label.visible = false
+	_hud_layer.add_child(_perf_label)
+
+	# Wanted-Anzeige oben rechts (Sterne). Wird nur per Signal aktualisiert.
+	_wanted_label = Label.new()
+	_wanted_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_wanted_label.position = Vector2(-220, 14)
+	_wanted_label.size = Vector2(208, 32)
+	_wanted_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_wanted_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.2))
+	_wanted_label.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	_wanted_label.add_theme_constant_override("outline_size", 4)
+	_wanted_label.add_theme_font_size_override("font_size", 24)
+	_wanted_label.visible = true   # GTA5: 5 Sterne immer sichtbar (inaktive grau).
+	_hud_layer.add_child(_wanted_label)
+	_on_wanted_changed(0)
+
+	# Phase 9: Geld-Anzeige unter den Wanted-Sternen (nur per Signal aktualisiert).
+	_money_label = Label.new()
+	_money_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_money_label.position = Vector2(-220, 48)
+	_money_label.size = Vector2(208, 28)
+	_money_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_money_label.add_theme_color_override("font_color", Color(0.45, 0.95, 0.55))
+	_money_label.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	_money_label.add_theme_constant_override("outline_size", 4)
+	_money_label.add_theme_font_size_override("font_size", 20)
+	_hud_layer.add_child(_money_label)
+
+	# Phase 10: Waffen-/Munitions-HUD unter dem Geld (GTA5-Position).
+	_weapon_label = Label.new()
+	_weapon_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_weapon_label.position = Vector2(-300, 78)
+	_weapon_label.size = Vector2(288, 26)
+	_weapon_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_weapon_label.add_theme_color_override("font_color", Color(0.9, 0.9, 0.95))
+	_weapon_label.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	_weapon_label.add_theme_constant_override("outline_size", 4)
+	_weapon_label.add_theme_font_size_override("font_size", 16)
+	_hud_layer.add_child(_weapon_label)
+
+	# Phase 10: GTA5-Gebiets-Popup unten rechts (blendet bei Bezirkswechsel ein).
+	_area_label = Label.new()
+	_area_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_area_label.position = Vector2(-340, -110)
+	_area_label.size = Vector2(320, 80)
+	_area_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_area_label.add_theme_color_override("font_color", Color(0.95, 0.95, 1.0))
+	_area_label.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	_area_label.add_theme_constant_override("outline_size", 5)
+	_area_label.add_theme_font_size_override("font_size", 26)
+	_area_label.modulate.a = 0.0
+	_hud_layer.add_child(_area_label)
+	_district_label = _area_label   # Kompatibilität: _update_district_label nutzt es.
+
+	# Steuerungs-Legende oben links unter dem Auftrags-HUD (Minimap ist unten links).
+	var help := Label.new()
+	help.position = Vector2(12, 120)
+	help.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7, 0.75))
+	help.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	help.add_theme_constant_override("outline_size", 3)
+	help.add_theme_font_size_override("font_size", 11)
+	help.text = "WASD+Shift | Space Springen | F Tritt | E Greifen/Shop | LMB Feuern/Werfen\nTab Waffenrad | G Gang | M Aufträge | V Kamera | F5/F9 Save | F3 Perf | Esc Pause"
+	_hud_layer.add_child(help)
+
+	_build_mission_passed()
+
+
+func _draw_crosshair() -> void:
+	var c := Vector2(0, 0)
+	var col := Color(0.9, 0.9, 0.9, 0.8)
+	var p := get_tree().get_first_node_in_group("player") as PlayerController
+	if p != null:
+		# Deckung: gelbes Fadenkreuz, beim Herauslehnen grün.
+		var cv := p.get_cover()
+		if cv != null and cv.is_in_cover():
+			col = Color(0.35, 0.9, 0.45, 0.9) if cv.is_peeking() else Color(0.95, 0.78, 0.1, 0.9)
+		# Ziel-Assist: roter Ring um das eingerastete Ziel.
+		var aa := p.get_aim_assist()
+		if aa != null and aa.has_target():
+			_crosshair.draw_arc(c, 12.0, 0.0, TAU, 16, Color(0.9, 0.25, 0.2, 0.85), 1.5)
+		var gs := p.get_grenades()
+		if gs != null and gs.is_holding():
+			_crosshair.draw_arc(c, 18.0, 0.0, TAU, 20, Color(0.95, 0.78, 0.1, 0.8), 1.5)
+	_crosshair.draw_line(c + Vector2(-7, 0), c + Vector2(-3, 0), col, 1.5)
+	_crosshair.draw_line(c + Vector2(3, 0), c + Vector2(7, 0), col, 1.5)
+	_crosshair.draw_line(c + Vector2(0, -7), c + Vector2(0, -3), col, 1.5)
+	_crosshair.draw_line(c + Vector2(0, 3), c + Vector2(0, 7), col, 1.5)
+
+
+func _build_pause_menu() -> void:
+	_pause_layer = CanvasLayer.new()
+	_pause_layer.layer = 20
+	_pause_layer.visible = false
+	add_child(_pause_layer)
+
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.6)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause_layer.add_child(dim)
+
+	# Phase 11: GTA5-Pause-Menü mit Tabs (Karte / Statistik / Einstellungen).
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_CENTER)
+	panel.position = Vector2(-390, -300)
+	panel.custom_minimum_size = Vector2(780, 600)
+	_pause_layer.add_child(panel)
+
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 8)
+	panel.add_child(box)
+
+	var title := Label.new()
+	title.text = "SPREE-SANDBOX — PAUSE"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 20)
+	box.add_child(title)
+
+	_pause_tabs = TabContainer.new()
+	_pause_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	box.add_child(_pause_tabs)
+
+	# Tab 1: Vollkarte.
+	var map_tab := VBoxContainer.new()
+	map_tab.name = "Karte"
+	_pause_tabs.add_child(map_tab)
+	_full_map = BerlinFullMap.new()
+	_full_map.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	map_tab.add_child(_full_map)
+
+	# Tab 2: Statistik.
+	var stats_tab := VBoxContainer.new()
+	stats_tab.name = "Statistik"
+	_pause_tabs.add_child(stats_tab)
+	_pause_stats = Label.new()
+	_pause_stats.add_theme_color_override("font_color", Color(0.75, 0.85, 0.95))
+	_pause_stats.add_theme_font_size_override("font_size", 16)
+	stats_tab.add_child(_pause_stats)
+
+	# Tab 3: Einstellungen (Maus-Sensitivität + Invert-Y, persistiert).
+	var set_tab := VBoxContainer.new()
+	set_tab.name = "Einstellungen"
+	set_tab.add_theme_constant_override("separation", 10)
+	_pause_tabs.add_child(set_tab)
+	var sens_label := Label.new()
+	sens_label.text = "Maus-Sensitivität"
+	set_tab.add_child(sens_label)
+	_sens_slider = HSlider.new()
+	_sens_slider.min_value = 0.0005
+	_sens_slider.max_value = 0.006
+	_sens_slider.step = 0.0001
+	_sens_slider.value = mouse_sensitivity
+	_sens_slider.value_changed.connect(func(v: float) -> void: mouse_sensitivity = v)
+	set_tab.add_child(_sens_slider)
+	_invert_check = CheckBox.new()
+	_invert_check.text = "Maus Y invertieren"
+	_invert_check.button_pressed = invert_y
+	_invert_check.toggled.connect(func(on: bool) -> void: invert_y = on)
+	set_tab.add_child(_invert_check)
+	# Phase 14: Ziel-Assist-Stärke.
+	var assist_label := Label.new()
+	assist_label.text = "Ziel-Assist"
+	set_tab.add_child(assist_label)
+	var assist_opt := OptionButton.new()
+	for s in 3:
+		assist_opt.add_item(AimAssist.strength_name(s), s)
+	assist_opt.select(aim_assist_strength)
+	assist_opt.item_selected.connect(func(idx: int) -> void:
+		aim_assist_strength = idx
+		var p := get_tree().get_first_node_in_group("player") as PlayerController
+		var aa := p.get_aim_assist() if p != null else null
+		if aa != null:
+			aa.strength = idx)
+	set_tab.add_child(assist_opt)
+	var hint := Label.new()
+	hint.text = "Einstellungen werden im Spielstand gespeichert (F5/Autosave)."
+	hint.add_theme_color_override("font_color", Color(0.6, 0.65, 0.7))
+	hint.add_theme_font_size_override("font_size", 12)
+	set_tab.add_child(hint)
+
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 12)
+	box.add_child(buttons)
+	var resume := Button.new()
+	resume.text = "Weiter"
+	resume.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	resume.pressed.connect(func() -> void: set_paused(false))
+	buttons.add_child(resume)
+	var quit := Button.new()
+	quit.text = "Beenden"
+	quit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	quit.pressed.connect(func() -> void: get_tree().quit())
+	buttons.add_child(quit)
+
+
+func _update_perf_label() -> void:
+	var fps := Performance.get_monitor(Performance.TIME_FPS)
+	var draw_calls := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	var tris := int(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME))
+	var vram := float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TEXTURE_MEM_USED)) / 1048576.0
+	var ram := float(OS.get_static_memory_usage()) / 1048576.0
+	var bodies := int(Performance.get_monitor(Performance.PHYSICS_3D_ACTIVE_OBJECTS))
+	var fps_col := "00ff66" if fps >= 58.0 else ("ffcc00" if fps >= 45.0 else "ff3333")
+	var dc_col := "00ff66" if draw_calls <= 500 else "ff3333"
+	var gore_info := ""
+	if has_node("/root/Gore"):
+		gore_info = get_node("/root/Gore").get_perf_line()
+	_perf_label.text = "[color=#%s]FPS %d[/color]  |  Draw Calls [color=#%s]%d[/color]/500  |  Tris %d\nVRAM %.1f MB  |  RAM %.0f MB / 3500  |  Aktive Physik-Bodies %d%s" % [fps_col, fps, dc_col, draw_calls, tris, vram, ram, bodies, gore_info]

@@ -1,0 +1,130 @@
+class_name BerlinFullMap
+extends Control
+## ============================================================
+## BerlinFullMap — GTA5-Vollkarte für das Pause-Menü (Phase 11)
+## ------------------------------------------------------------
+## Reines Control.draw (keine Textur/VRAM): Bezirke + Namen, Spree/
+## Kanal, Wahrzeichen (gold), POIs (Typfarben + Hover-Name), Spieler-
+## pfeil, Auftragsziel, Legende. Muster: open-theft-auto (MIT) Map.
+## ------------------------------------------------------------
+## PERFORMANCE: nur redraw bei Öffnung/Hover (queue_redraw), keine
+## Per-Frame-Kosten im Pause-Menü (Spiel pausiert).
+## ============================================================
+
+const EXTENT := 1700.0
+
+var _hover_name: String = ""
+
+
+func _ready() -> void:
+	# Passt in den Pause-Tab (780×600-Panel); das N-Overlay setzt eigene Offsets.
+	custom_minimum_size = Vector2(700, 430)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	gui_input.connect(_on_gui_input)
+
+
+## Control hat kein mouse_moved-Signal -> gui_input mit MouseMotion.
+func _on_gui_input(event: InputEvent) -> void:
+	var mm := event as InputEventMouseMotion
+	if mm != null:
+		_on_mouse_moved(mm.position)
+
+
+func _on_mouse_moved(pos: Vector2) -> void:
+	var scale := minf(size.x, size.y - 40.0) / (2.0 * EXTENT)
+	var center := Vector2(size.x * 0.5, (size.y - 40.0) * 0.5 + 20.0)
+	var best := ""
+	var best_d := 14.0
+	for p in BerlinPOI.CATALOG:
+		var pp: Vector3 = p["pos"]
+		var c := center + Vector2(pp.x, pp.z) * scale
+		var d := c.distance_to(pos)
+		if d < best_d:
+			best_d = d
+			best = str(p["name"])
+	if best != _hover_name:
+		_hover_name = best
+		queue_redraw()
+
+
+func refresh() -> void:
+	queue_redraw()
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.04, 0.07, 0.97), true)
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.3, 0.35, 0.4, 0.9), false, 2.0)
+	var scale := minf(size.x, size.y - 40.0) / (2.0 * EXTENT)
+	var center := Vector2(size.x * 0.5, (size.y - 40.0) * 0.5 + 20.0)
+	var font := ThemeDB.fallback_font
+	# Titel.
+	draw_string(font, Vector2(14, 20), "BERLIN & UMLAND — VOLLKARTE", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.9, 0.92, 1.0))
+	# Bezirke + Namen.
+	for d in BerlinMap.DISTRICTS:
+		var c := center + Vector2(d[0], d[1]) * scale
+		var s := Vector2(d[2] * 2.0 * scale, d[3] * 2.0 * scale)
+		draw_rect(Rect2(c - s * 0.5, s), _zone_color(d[4]), true)
+		draw_string(font, c + Vector2(-s.x * 0.4, 0), str(d[5]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.85, 0.88, 0.95, 0.8))
+	# Gewässer.
+	draw_polyline(_poly(BerlinMap.SPREE, center, scale), Color(0.25, 0.55, 0.95, 0.95), 2.5)
+	draw_polyline(_poly(BerlinMap.KANAL, center, scale), Color(0.25, 0.55, 0.95, 0.8), 2.0)
+	# Wahrzeichen (goldene Punkte + Name).
+	for lm in BerlinMap.LANDMARKS:
+		var c := center + Vector2(lm[0], lm[1]) * scale
+		draw_circle(c, 3.0, Color(1.0, 0.85, 0.2, 0.95))
+		draw_string(font, c + Vector2(5, -3), str(lm[4]), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1.0, 0.9, 0.5, 0.85))
+	# POIs (Typfarben-Quadrate).
+	for p in BerlinPOI.CATALOG:
+		var pp: Vector3 = p["pos"]
+		var c := center + Vector2(pp.x, pp.z) * scale
+		draw_rect(Rect2(c - Vector2(3, 3), Vector2(6, 6)), BerlinPOI.color_for(int(p["type"])), true)
+	# Auftragsziel (grüner Ring).
+	if has_node("/root/Missions"):
+		var ms := get_node("/root/Missions")
+		if ms.get_active_id() != "" and ms._active.has("pos"):
+			var op: Vector3 = ms._active["pos"]
+			var c := center + Vector2(op.x, op.z) * scale
+			draw_arc(c, 8.0, 0.0, TAU, 24, Color(0.2, 1.0, 0.45, 0.9), 2.0)
+	# Spieler (weiße Spitze).
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player != null:
+		var c := center + Vector2(player.global_position.x, player.global_position.z) * scale
+		var dir := Vector2(-sin(player.rotation.y), -cos(player.rotation.y))
+		var right := Vector2(-dir.y, dir.x)
+		draw_colored_polygon(PackedVector2Array([c + dir * 9.0, c - dir * 5.0 + right * 5.0, c - dir * 5.0 - right * 5.0]), Color(1, 1, 1, 0.95))
+	# Hover-Name eines POI.
+	if _hover_name != "":
+		draw_string(font, Vector2(14, size.y - 46), "▸ " + _hover_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(1, 1, 1))
+	# Legende (POI-Typen).
+	var lx := 14.0
+	var ly := size.y - 18.0
+	var types := [
+		[BerlinPOI.Type.SPAETI, "Späti"], [BerlinPOI.Type.DOENER, "Döner"],
+		[BerlinPOI.Type.SUPERMARKT, "Supermarkt"], [BerlinPOI.Type.POLIZEI, "Polizei"],
+		[BerlinPOI.Type.BAHNHOF, "Bahnhof"], [BerlinPOI.Type.UBAHNHOF, "U-Bahn"],
+		[BerlinPOI.Type.FLUGHAFEN, "BER"], [BerlinPOI.Type.KRANKENHAUS, "Klinik"],
+	]
+	for t in types:
+		draw_rect(Rect2(Vector2(lx, ly - 8), Vector2(8, 8)), BerlinPOI.color_for(int(t[0])), true)
+		draw_string(font, Vector2(lx + 12, ly), str(t[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.8, 0.85, 0.9))
+		lx += 12.0 + float(str(t[1]).length()) * 6.0 + 14.0
+
+
+func _poly(line: PackedVector2Array, center: Vector2, scale: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for p in line:
+		out.append(center + p * scale)
+	return out
+
+
+func _zone_color(zone: int) -> Color:
+	match zone:
+		WorldChunk.Zone.ALTBAU: return Color(0.45, 0.38, 0.32, 0.5)
+		WorldChunk.Zone.PLATTENBAU: return Color(0.5, 0.5, 0.55, 0.5)
+		WorldChunk.Zone.INDUSTRIAL: return Color(0.55, 0.4, 0.25, 0.5)
+		WorldChunk.Zone.PARK: return Color(0.2, 0.45, 0.25, 0.5)
+		WorldChunk.Zone.FOREST: return Color(0.1, 0.3, 0.15, 0.55)
+		WorldChunk.Zone.LAKE: return Color(0.15, 0.35, 0.6, 0.6)
+		WorldChunk.Zone.WATER: return Color(0.2, 0.5, 0.95, 0.65)
+		WorldChunk.Zone.ROAD: return Color(0.25, 0.25, 0.28, 0.55)
+	return Color(0.3, 0.3, 0.3, 0.5)

@@ -1,0 +1,261 @@
+class_name NpcAI
+extends NpcDummy
+## ============================================================
+## NpcAI — Gepoolte KI-FSM (Phase 5): Alltag/Panik/Flucht/Angriff.
+## ------------------------------------------------------------
+## PERFORMANCE:
+##  * Erbt Rig/Gore/Ragdoll/LOD von NpcDummy (kein doppelter Code).
+##  * FSM = 1 match pro Physik-Tick, keine Behavior-Trees/Assets.
+##  * Wahrnehmung über Game.danger_event (Signal, kein Dauer-Polling);
+##    Polizei-Aggro nur bei Wanted-Level (1 Vergleich).
+##  * Schuss = 1 Raycast pro Angriff (Cooldown 0.8 s), kein Projektil-Body.
+##  * Respawn/Pool reuse der Node (NpcDummy.respawn) -> keine GC-Spikes.
+## ============================================================
+
+enum State { ALLTAG, PANIK, FLUCHT, ANGRIFF, FOLLOW }
+
+@export var is_police: bool = false
+
+
+## Phase 27: Jeder Cop-Treffer meldet sich bei Game (Verhaftungs-Reset —
+## GTA: Fahrzeug-Verhaftung nur "without hurting any cop").
+func apply_damage(amount: float, hit_pos: Vector3, dir: Vector3, type: String = "bullet", can_dismember: bool = false) -> void:
+	if is_police and not _dead and amount > 0.0:
+		Game.police_hurt.emit()
+	super.apply_damage(amount, hit_pos, dir, type, can_dismember)
+
+# Phase 10: Gang-Mitglied (rekrutiert) — folgt dem Spieler, kämpft für ihn.
+var is_gang: bool = false
+var gang_target: Node3D = null
+var gang_offset_x: float = 0.0
+# Phase 16: sitzt im Fahrzeug des Spielers (Crew) — keine eigene Physik.
+var in_vehicle: bool = false
+# Phase 25: SEK/NOOSE-Operator (Body Armor, Carbine, aggressiver).
+var is_noose: bool = false
+
+var state: State = State.ALLTAG
+var _threat_pos: Vector3 = Vector3.ZERO
+var _state_timer: float = 0.0
+var _attack_cooldown: float = 0.0
+var _shoot_ray: PhysicsRayQueryParameters3D
+
+
+func _ready() -> void:
+	super._ready()
+	Game.danger_event.connect(_on_danger)
+	_shoot_ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1 | 2)
+	_shoot_ray.exclude = [get_rid()]
+	if is_police:
+		# Blaue Mütze als Polizei-Marker (1 kleines Mesh, geteiltes Material).
+		var hat := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.24, 0.08, 0.24)
+		hat.mesh = bm
+		hat.material_override = MatLib.get_mat("police")
+		hat.position = Vector3(0, 0.30, 0)
+		_rig.bones["head"].add_child(hat)
+
+
+## Phase 25: SEK/NOOSE-Operator — Body Armor (damage_scale), Carbine,
+## Taktik-Helm (1 kleines Mesh, geteiltes Material). Wird nach dem
+## Pool-Spawn gerufen (Zivil-Pool → kein Polizei-Mützen-Doppel).
+func mark_noose() -> void:
+	is_noose = true
+	is_police = true
+	damage_scale = NooseLib.ARMOR_SCALE
+	state = State.ANGRIFF
+	if _rig != null and _rig.bones.has("head"):
+		var helm := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.27, 0.15, 0.27)
+		helm.mesh = bm
+		helm.material_override = MatLib.get_mat("gunmetal")
+		helm.position = Vector3(0, 0.29, 0)
+		_rig.bones["head"].add_child(helm)
+
+
+func _on_danger(pos: Vector3, _loud: bool) -> void:
+	# Despawned (Pool-Free-List) oder tot: nicht reagieren (spart Signal-Arbeit).
+	if _dead or process_mode == Node.PROCESS_MODE_DISABLED:
+		return
+	if is_gang:
+		return   # Gang-Mitglieder geraten nicht in Panik (sie kämpfen mit).
+	var d := global_position.distance_to(pos)
+	if is_police:
+		if Game.wanted_level >= 1 and d < 90.0:
+			state = State.ANGRIFF
+	elif d < 45.0:
+		_threat_pos = pos
+		state = State.PANIK
+		_state_timer = 0.8
+
+
+func _physics_process(delta: float) -> void:
+	if _dead:
+		return
+	if in_vehicle:
+		return   # Phase 16: sitzt im Fahrzeug — GangSystem koppelt die Position.
+	if is_gang:
+		_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
+		_tick_gang(delta)
+		return
+	_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
+	if is_police and Game.wanted_level >= 2 and state != State.ANGRIFF:
+		state = State.ANGRIFF
+	match state:
+		State.ALLTAG:
+			super._physics_process(delta)   # Wander-Verhalten aus NpcDummy.
+		State.PANIK:
+			_tick_panik(delta)
+		State.FLUCHT:
+			_tick_flucht(delta)
+		State.ANGRIFF:
+			_tick_angriff(delta)
+
+
+func _tick_panik(delta: float) -> void:
+	velocity.x = move_toward(velocity.x, 0.0, 8.0 * delta)
+	velocity.z = move_toward(velocity.z, 0.0, 8.0 * delta)
+	_gravity_move(delta)
+	_rig.update_locomotion(delta, 0.0)
+	_rig.aim_head(_threat_pos + Vector3.UP * 1.5, delta * 6.0)
+	_state_timer -= delta
+	if _state_timer <= 0.0:
+		state = State.FLUCHT
+		_state_timer = 4.0
+
+
+func _tick_flucht(delta: float) -> void:
+	var away := global_position - _threat_pos
+	away.y = 0.0
+	if away.length() < 0.1:
+		away = Vector3.FORWARD
+	away = away.normalized()
+	velocity.x = away.x * 4.5
+	velocity.z = away.z * 4.5
+	rotation.y = ProcAnim.damp_angle(rotation.y, atan2(away.x, away.z), 8.0, delta)
+	_gravity_move(delta)
+	_rig.update_locomotion(delta, 4.5)
+	_state_timer -= delta
+	if _state_timer <= 0.0 or global_position.distance_to(_threat_pos) > 40.0:
+		state = State.ALLTAG
+		_pick_target()
+
+
+func _tick_angriff(delta: float) -> void:
+	if _player == null or not is_instance_valid(_player):
+		_player = get_tree().get_first_node_in_group("player") as Node3D
+	if _player == null:
+		state = State.ALLTAG
+		return
+	var to := _player.global_position - global_position
+	to.y = 0.0
+	var d := to.length()
+	var move_speed := NooseLib.SPEED if is_noose else 3.2
+	if d > 10.0:
+		var dir := to / d
+		velocity.x = dir.x * move_speed
+		velocity.z = dir.z * move_speed
+		rotation.y = ProcAnim.damp_angle(rotation.y, atan2(dir.x, dir.z), 8.0, delta)
+		_rig.update_locomotion(delta, move_speed)
+	else:
+		velocity.x = move_toward(velocity.x, 0.0, 8.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 8.0 * delta)
+		_rig.update_locomotion(delta, 0.0)
+	_gravity_move(delta)
+	_rig.aim_head(_player.global_position + Vector3.UP * 1.5, delta * 8.0)
+	var engage := NooseLib.ENGAGE_DIST if is_noose else 25.0
+	# Phase 27: 1★-Cops halten nur an (GTA "hold at gunpoint") — sie
+	# schießen erst ab 2★. NOOSE schießt immer. Verhaftung: ArrestService.
+	var hold_only := is_police and not is_noose and Game.wanted_level <= 1
+	if d < engage and _attack_cooldown <= 0.0 and not hold_only:
+		_attack_cooldown = NooseLib.FIRE_INTERVAL if is_noose else 0.8
+		_shoot_player()
+
+
+func _shoot_player() -> void:
+	var from := global_position + Vector3.UP * 1.5
+	var to := _player.global_position + Vector3.UP * 1.2
+	_shoot_ray.from = from
+	_shoot_ray.to = to
+	var hit := get_world_3d().direct_space_state.intersect_ray(_shoot_ray)
+	Gore.burst_spark(from, (to - from).normalized())
+	if not hit.is_empty() and hit.get("collider") == _player:
+		var dmg := NooseLib.DAMAGE if is_noose else 8.0
+		_player.apply_damage(dmg, hit["position"], (to - from).normalized(), "bullet", false)
+
+
+func _gravity_move(delta: float) -> void:
+	if not is_on_floor():
+		velocity.y -= _gravity * delta
+	else:
+		velocity.y = maxf(velocity.y, 0.0)
+	move_and_slide()
+
+
+func get_state() -> State:
+	return state
+
+
+## Phase 10: Gang-Verhalten — Ziel angreifen, sonst dem Spieler folgen.
+func _tick_gang(delta: float) -> void:
+	if _player == null or not is_instance_valid(_player):
+		_player = get_tree().get_first_node_in_group("player") as Node3D
+	if _player == null:
+		return
+	var enemy := gang_target
+	if enemy != null and (not is_instance_valid(enemy) or (enemy is NpcDummy and (enemy as NpcDummy).is_dead())):
+		enemy = null
+		gang_target = null
+	if enemy != null:
+		var to := enemy.global_position - global_position
+		to.y = 0.0
+		var d := to.length()
+		if d > 9.0:
+			var dir := to / d
+			velocity.x = dir.x * 3.6
+			velocity.z = dir.z * 3.6
+			rotation.y = ProcAnim.damp_angle(rotation.y, atan2(dir.x, dir.z), 8.0, delta)
+			_rig.update_locomotion(delta, 3.6)
+		else:
+			velocity.x = move_toward(velocity.x, 0.0, 8.0 * delta)
+			velocity.z = move_toward(velocity.z, 0.0, 8.0 * delta)
+			_rig.update_locomotion(delta, 0.0)
+		_gravity_move(delta)
+		_rig.aim_head(enemy.global_position + Vector3.UP * 1.5, delta * 8.0)
+		if d < 28.0 and _attack_cooldown <= 0.0:
+			_attack_cooldown = 0.8
+			_shoot_target(enemy)
+	else:
+		# Formation hinter dem Spieler (Offset pro Mitglied).
+		var off := Basis(Vector3.UP, _player.rotation.y) * Vector3(gang_offset_x, 0, 2.6)
+		var target := _player.global_position + off
+		var to2 := target - global_position
+		to2.y = 0.0
+		var d2 := to2.length()
+		if d2 > 2.0:
+			var dir2 := to2 / d2
+			var spd := minf(5.0, d2 * 2.0)
+			velocity.x = dir2.x * spd
+			velocity.z = dir2.z * spd
+			rotation.y = ProcAnim.damp_angle(rotation.y, atan2(dir2.x, dir2.z), 8.0, delta)
+			_rig.update_locomotion(delta, spd)
+		else:
+			velocity.x = move_toward(velocity.x, 0.0, 8.0 * delta)
+			velocity.z = move_toward(velocity.z, 0.0, 8.0 * delta)
+			_rig.update_locomotion(delta, 0.0)
+		_gravity_move(delta)
+
+
+## Gang-Schuss auf ein Ziel (Polizei/Feind), 8 Schaden wie Polizei-Schuss.
+func _shoot_target(target: Node3D) -> void:
+	var from := global_position + Vector3.UP * 1.5
+	var to := target.global_position + Vector3.UP * 1.2
+	_shoot_ray.from = from
+	_shoot_ray.to = to
+	var hit := get_world_3d().direct_space_state.intersect_ray(_shoot_ray)
+	Gore.burst_spark(from, (to - from).normalized())
+	if not hit.is_empty():
+		var col: Object = hit.get("collider")
+		if col is Node and col.has_method("apply_damage"):
+			col.call("apply_damage", 8.0, hit["position"], (to - from).normalized(), "bullet", false)

@@ -1,0 +1,260 @@
+class_name NpcDummy
+extends CharacterBody3D
+## ============================================================
+## NpcDummy — Phase-2-Testfahrzeug für Animation/Gore/Ragdoll.
+## ------------------------------------------------------------
+## HINWEIS: Die volle KI-FSM (Alltag/Panik/Flucht/Angriff) kommt in
+## Phase 5. Dieser Dummy wandert nur prozedural und dient als Ziel für
+## das Gore-System. Die Damage-Schnittstelle (apply_damage/on_kicked)
+## ist bereits die, die Phase-5-NPCs und Waffen (Phase 3) benutzen.
+## ------------------------------------------------------------
+## PERFORMANCE:
+##  * EIN CharacterBody3D + 10-Bone-Rig (Bone-Anim, keine Physik am Leben).
+##  * Tod: Ragdoll aus Gore-Pool (max 25), LOD 25 m -> Bone-Anim statt Physik.
+##  * Respawn reused dieselbe Node (Pooling, kein queue_free -> keine GC-Spikes).
+##  * Blut-Decal-Raycast nur pro Treffer (Event), nicht pro Frame.
+##  * Kopf-Aim nur wenn Spieler < 8 m (1 gewichteter Slerp).
+## ============================================================
+
+const WALK_SPEED := 1.6
+const MAX_HEALTH := 100.0
+const LIMBS := ["head", "arm_l", "forearm_l", "arm_r", "forearm_r", "thigh_l", "shin_l", "thigh_r", "shin_r"]
+
+@export var wander_radius: float = 5.0
+
+var health: float = MAX_HEALTH
+var corpse_age: float = 0.0
+## Phase 25: Schadens-Skalierung (SEK/NOOSE Body Armor = 0.4 → hält 2.5× aus).
+var damage_scale: float = 1.0
+
+var _dead: bool = false
+var _rig: HumanoidRig
+var _ragdoll: Ragdoll = null
+var _target: Vector3 = Vector3.ZERO
+var _idle_timer: float = 0.0
+var _gravity: float = 9.8
+var _spawn_pos: Vector3 = Vector3.ZERO
+var _wander_center: Vector3 = Vector3.ZERO
+var _death_impulse: Vector3 = Vector3.ZERO
+var _death_hit: Vector3 = Vector3.ZERO
+var _impulse_applied: bool = false
+var _player: Node3D = null
+var _rng := RandomNumberGenerator.new()
+var _collision: CollisionShape3D
+
+
+func _ready() -> void:
+	_rng.randomize()
+	_gravity = ProjectSettings.get_setting("physics/3d/default_gravity")
+	collision_layer = 8                 # NPC
+	collision_mask = 1 | 2 | 4          # Welt, Spieler, Props
+	floor_max_angle = deg_to_rad(50.0)
+	_collision = CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.35
+	cap.height = 1.8
+	_collision.shape = cap
+	_collision.position.y = 0.9
+	add_child(_collision)
+	_rig = HumanoidRig.new()
+	add_child(_rig)
+	add_to_group("npc")
+	_spawn_pos = global_position
+	_wander_center = global_position
+	_pick_target()
+
+
+func _physics_process(delta: float) -> void:
+	if _dead:
+		return
+	# --- Minimaler Wander-AI (Phase 5 ersetzt dies durch die volle FSM) ---
+	var to_target := _target - global_position
+	to_target.y = 0.0
+	var dist := to_target.length()
+	if _idle_timer > 0.0:
+		_idle_timer -= delta
+		velocity.x = move_toward(velocity.x, 0.0, 8.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 8.0 * delta)
+	elif dist < 0.35:
+		_idle_timer = _rng.randf_range(1.0, 3.0)
+		_pick_target()
+	else:
+		var dir := to_target / dist
+		velocity.x = dir.x * WALK_SPEED
+		velocity.z = dir.z * WALK_SPEED
+		rotation.y = ProcAnim.damp_angle(rotation.y, atan2(dir.x, dir.z), 6.0, delta)
+	if not is_on_floor():
+		velocity.y -= _gravity * delta
+	else:
+		velocity.y = maxf(velocity.y, 0.0)
+	move_and_slide()
+	# Wenn gegen Wand gelaufen: neues Ziel.
+	if get_slide_collision_count() > 0 and Vector2(velocity.x, velocity.z).length() < 0.3 and _idle_timer <= 0.0:
+		_pick_target()
+	var h_speed := Vector2(velocity.x, velocity.z).length()
+	_rig.update_locomotion(delta, h_speed)
+	# Kopf folgt Spieler, wenn nah (Curiosity-Aim, gewichtet).
+	if _player == null or not is_instance_valid(_player):
+		_player = get_tree().get_first_node_in_group("player") as Node3D
+	if _player != null and global_position.distance_squared_to(_player.global_position) < 64.0:
+		_rig.aim_head(_player.global_position + Vector3.UP * 1.6, delta * 4.0)
+
+
+func _pick_target() -> void:
+	var ang := _rng.randf() * TAU
+	var rad := _rng.randf_range(0.5, wander_radius)
+	_target = _wander_center + Vector3(cos(ang) * rad, 0.0, sin(ang) * rad)
+	_target.y = global_position.y
+
+
+## Zentrale Damage-Schnittstelle (auch von Waffen/Explosionen in P3/P5 genutzt).
+func apply_damage(amount: float, hit_pos: Vector3, dir: Vector3, type: String = "bullet", can_dismember: bool = false) -> void:
+	if _dead:
+		return
+	health -= amount * damage_scale
+	# Wunde in Rig-lokalen Koordinaten (klebt am Körper).
+	_rig.add_wound(_rig.to_local(hit_pos), 0.10)
+	Gore.burst_blood(hit_pos, dir)
+	_spawn_ground_decal(hit_pos)
+	velocity += dir * amount * 0.04
+	# Dismemberment: nur bei scharfen/explosiven Treffern >= 35 Schaden.
+	if can_dismember and amount >= 35.0:
+		var limb := _nearest_limb(hit_pos)
+		if limb != "":
+			_sever_limb(limb, hit_pos, dir)
+			if limb == "head":
+				health = 0.0
+	if health <= 0.0:
+		die(dir, hit_pos)
+
+
+## Glied abtrennen: Rig-Pivot aus, Chunk aus Pool, Blutfontäne.
+func _sever_limb(limb: String, hit_pos: Vector3, dir: Vector3) -> void:
+	var info := _rig.sever(limb)
+	if info.is_empty():
+		return
+	var chunk_xf: Transform3D = _rig.bones[limb].global_transform
+	var impulse := dir * 5.0 + Vector3.UP * 3.0
+	Gore.spawn_chunk(limb, chunk_xf, impulse * _chunk_mass_hint(limb))
+	Gore.burst_blood(info["pos"], dir)
+	Gore.burst_blood(info["pos"], Vector3.UP)
+	_rig.add_wound(_rig.to_local(info["pos"]), 0.14)
+
+
+func _chunk_mass_hint(limb: String) -> float:
+	match limb:
+		"head": return 6.0
+		"thigh_l", "thigh_r": return 10.0
+		"shin_l", "shin_r": return 6.0
+	return 4.0
+
+
+func _nearest_limb(hit_pos: Vector3) -> String:
+	var best := ""
+	var best_d := 0.45
+	for limb in LIMBS:
+		if _rig.is_severed(limb):
+			continue
+		var d: float = _rig.bones[limb].global_position.distance_to(hit_pos)
+		if d < best_d:
+			best_d = d
+			best = limb
+	return best
+
+
+func _spawn_ground_decal(hit_pos: Vector3) -> void:
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(hit_pos + Vector3.UP * 0.1, hit_pos + Vector3.DOWN * 3.0, 1, [get_rid()])
+	var res := space.intersect_ray(q)
+	if not res.is_empty():
+		Gore.spawn_decal(res["position"], res["normal"], randf_range(0.7, 1.2))
+
+
+## Vom PlayerController-Tritt aufgerufen.
+func on_kicked(from_pos: Vector3) -> void:
+	var dir := (global_position - from_pos).normalized()
+	apply_damage(30.0, global_position + Vector3.UP * 1.0 + dir * 0.3, dir, "kick", false)
+	velocity += dir * 4.0 + Vector3.UP * 1.5
+	Game.show_hint("Tritt!", 0.4)
+
+
+func die(dir: Vector3, hit_pos: Vector3) -> void:
+	if _dead:
+		return
+	_dead = true
+	corpse_age = 0.0
+	_impulse_applied = false
+	collision_layer = 0
+	collision_mask = 0
+	velocity = Vector3.ZERO
+	_death_impulse = dir * 7.0 + Vector3.UP * 2.5
+	_death_hit = hit_pos
+	Game.add_crime(25.0)   # Phase 5: NPC-Tod erhöht Wanted-Level.
+	Gore.register_corpse(self)
+	var d := 1e9
+	if _player != null and is_instance_valid(_player):
+		d = global_position.distance_to(_player.global_position)
+	set_corpse_lod(d)
+	if _ragdoll == null:
+		# Ferne: reine Bone-Animation statt Physik (LOD-Vorgabe).
+		_rig.start_death_fall(1.0 if dir.z >= 0.0 else -1.0)
+	Game.show_hint("NPC ausgeschaltet", 1.0)
+
+
+## LOD-Umschaltung (von Gore 4 Hz aufgerufen): Nähe=Physik, Ferne=Bone-Anim.
+func set_corpse_lod(dist: float) -> void:
+	if not _dead:
+		return
+	if dist <= Gore.RAGDOLL_LOD_DIST:
+		if _ragdoll == null:
+			_ragdoll = Gore.acquire_ragdoll()
+			_ragdoll.sync_from_rig(_rig)
+			_ragdoll.activate()
+			_rig.visible = false
+			if not _impulse_applied:
+				_ragdoll.apply_impulse_at(_death_hit, _death_impulse)
+				_impulse_applied = true
+		elif not _ragdoll.active:
+			_ragdoll.sync_from_rig(_rig)
+			_ragdoll.activate()
+			_rig.visible = false
+	elif dist <= Gore.CORPSE_HIDE_DIST:
+		if _ragdoll != null:
+			_ragdoll.copy_to_rig(_rig)
+			Gore.release_ragdoll(_ragdoll)
+			_ragdoll = null
+		_rig.visible = true
+	else:
+		if _ragdoll != null:
+			_ragdoll.copy_to_rig(_rig)
+			Gore.release_ragdoll(_ragdoll)
+			_ragdoll = null
+		_rig.visible = false
+
+
+## Pool-Reuse: dieselbe Node wird wiederbelebt (kein queue_free).
+func respawn() -> void:
+	if _ragdoll != null:
+		Gore.release_ragdoll(_ragdoll)
+		_ragdoll = null
+	Gore.unregister_corpse(self)
+	_rig.reset_bind_pose()
+	_rig.visible = true
+	health = MAX_HEALTH
+	damage_scale = 1.0
+	_dead = false
+	corpse_age = 0.0
+	_impulse_applied = false
+	collision_layer = 8
+	collision_mask = 1 | 2 | 4
+	global_position = _spawn_pos
+	velocity = Vector3.ZERO
+	_pick_target()
+
+
+func is_dead() -> bool:
+	return _dead
+
+
+func get_rig() -> HumanoidRig:
+	return _rig

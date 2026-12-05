@@ -1,1 +1,1887 @@
-# Aggro-Berlin
+# SPREE-SANDBOX (Aggro Berlin)
+
+Prozedurale Open-World-Action-Sandbox (18+), angesiedelt in einer stilisierten,
+komprimierten Karte von **Berlin & Brandenburger Umland**. Arbeitstitel: **SPREE-SANDBOX**.
+
+> **Hartes Performance-Gesetz:** stabile **60 FPS** auf Laptop-iGPU
+> (Intel UHD / AMD Vega) mit **max. 8 GB DDR4 Shared RAM**.
+> Aktiver Spiel-Speicher: **2,5–3,5 GB**. Draw Calls: **300–500**.
+> Physik: **Jolt, 60 Hz**, aggressives Sleeping, **≤ 25 aktive Ragdolls**.
+
+---
+
+## Status: Phase 1–28 (spielbar)
+
+**Phase 1** (Fundament), **Phase 2** (Animation/Gore), **Phase 3**
+(Waffen-Werkbank), **Phase 4** (Open-World-Streaming), **Phase 5**
+(KI-FSM / Polizei / Fahrzeuge), **Phase 6** (Verkehr & Polizei-Eskalation),
+**Phase 7** (fest authorte Berlin-Karte + Persistenz), **Phase 8**
+(Aufträge & Berlin-Minimap) und **Phase 9** (Lebendiges Berlin: begehbare
+Spätis, Dönerläden, Supermärkte, Polizeistationen, Bahnhöfe, U-Bahn, BER,
+Charité — mit Innenräumen, Leben und GTA5-orientierten Services) und
+**Phase 10** (GTA5-Vollausbau: „Berlin HD"-Grafik, Tag/Nacht, GTA5-HUD,
+Waffenrad, **benutzbare Bahnen**, **Gang-Rekrutierung bis 3**) und
+**Phase 11** (GTA5-Frontend & Story: **Vollkarte**, **KiezFon-Telefon**,
+**Pause-Menü mit Tabs + Einstellungen**, **Kiez-Bosse mit Auftragsketten
+und Cutscene-Kamera**, **Fahrzeug-Tuning/Werkstätten**) sind
+vollständig und direkt ausführbar:
+
+- Low-Spec-`project.godot` (gl_compatibility, Jolt, 720p-Viewport-Budget)
+- Hybrid-**1st/3rd-Person-Player-Controller** (`V` zum Umschalten)
+- **HL2-Physik-Greifer** (`E` greifen, `LMB` werfen, `RMB` drehen, Mausrad Distanz)
+- Prozedurale **Hinterhof-Werkstatt (Safehouse)** als testbare Szene
+- Perf-HUD (`F3`) gegen die Budgets, Pause-Menü (`Esc`)
+
+**Phase 2 — neu:**
+
+- **Prozedurale Animation + IK**: Feder-Dämpfer (`ProcAnim.Spring`), analytische
+  **Two-Bone-IK** (Kosinussatz, O(1)), gewichteter Look-At. Laufzyklus aus
+  Sinus-Schwüngen, Kopf-Aim, Arm-IK zum Greifer-Haltepunkt (Third Person).
+- **10-Bone-HumanoidRig** (geteilte, vertex-gefärbte Meshes) für Spieler, NPCs
+  und Ragdolls — 1 Material, kein Skin-Import, kein AnimationPlayer.
+- **LOD-gesteuerte Active Ragdolls**: Tod in ≤ 25 m = 10-Bone-Physik-Ragdoll
+  (Generic6DOF, Box-Collider, kein Self-Collision); > 25 m = reine Bone-Animation
+  (Pose wird nahtlos zurückgeschrieben). Pool **max. 25**, aggressives Sleeping.
+- **Gore**: Wund-Shader mit **12 Treffer-Sphären als `vec4`-Uniform-Array**
+  (keine Render-Targets), **Dismemberment** mit gepoolten RigidBody3D-Chunks
+  (**max. 20**, Ring-Reuse, Fleisch-/Knochen-Caps), **Blut-Decal-Ring-Buffer**
+  (**max. 150**, 1 MultiMesh = 1 Draw Call), **GPU-Partikel** (gepoolt,
+  Transform-Feedback im Compatibility-Renderer, `one_shot` + `restart()`).
+- **Zerstörbare Welt**: Gasflaschen-Explosion mit radialem Impuls + Schaden +
+  Kamera-Shake; Tritte verursachen Schaden an NPCs.
+- 3 Test-NPCs im Hof (Wander-Dummy; die volle KI-FSM liefert Phase 5).
+
+**Phase 3 — neu:**
+
+- **3D-Waffen-Werkbank** (`E` am Tisch): 360°-Inspektion (Maus), Zoom (Rad),
+  **Zerlegung** (`Tab`, Teile gleiten auseinander), Slot-System **1–7**
+  (Receiver / Lauf / Unterlauf / Magazin-Tank / Visier / Mündung / Spezial),
+  Modulwahl `Q`/`E`, Einbau/Craften `F`, **Tuning** `T`/`G`.
+- **WeaponResource + AttachmentModule**: reine Daten-Resources, geteilte
+  Modul-Definitionen. Tuning (ein Skalar) verschiebt Feuerrate/Streuung/
+  Rückstoß/Schaden als Trade-off; Module ändern Impuls/Feuerrate/Streuung/
+  Rückstoß/Gewicht/Haltbarkeit/Munitionstyp/Magazin/Reichweite.
+- **Cross-Crafting**: Unterlauf-**Kettensäge** (Kette+Zahnrad+Schrott) und
+  Unterlauf-**Flammenwerfer** (Tank+Elektronik, Fuel-Munition, kurze Reichweite);
+  **Gravitations-Manipulator** (`M`, Elektronik+Federn+Schrott+Zellen).
+- **Prozeduraler Mesh-Assembler**: baut die Waffe aus Modulen, **identisch in
+  FP und TP** (geteilte Meshes/Materialien), ~7–9 Draw Calls.
+- **Waffenhandling**: Hitscan-Feuer (`LMB`, Streuungs-Kegel, Rückstoß-Feder,
+  Kamera-Shake), Nachladen (`R`), Haltbarkeits-Verschleiß, Munitionstypen.
+  Schaden koppelt an das Phase-2-Gore-System (Wunden/Dismemberment/Ragdoll).
+- **Gravitations-Manipulator**: Pull/Hold ohne Massenlimit, Launch (`RMB`)
+  mit riesigem Impuls + radialer Gore-/Zerstörungs-Kopplung.
+
+**Phase 4 — neu (Open World):**
+
+- **Prozedurale Karte Berlin/Brandenburg**: Spree-Mäander + Landwehrkanal,
+  Landstraßen-Raster, Stadtkern (**Altbau**/**Plattenbau**), Industrie-Brachen,
+  Parks, **Kiefernwälder** und **Seen** — deterministisch aus Seed + Noise.
+- **4-Stufen-Chunk-Streaming** (64-m-Chunks, Update 4 Hz):
+  - **0–80 m**: volle Geometrie, begehbare Gebäude-Hüllen, Props, Bäume
+  - **80–250 m**: Merged-Static (**1 Draw Call/Chunk**) + Box-Collider
+  - **250–600 m**: Impostor-Silhouette (1 Draw Call, keine Kollision)
+  - **> 600 m**: entladen, Fog-Horizont verdeckt die Grenze
+- **Binäre Chunks** (`PackedByteArray` via `StreamPeerBuffer`) mit Platten-Cache
+  (`user://chunks/*.bin`): einmal generieren, danach nur laden.
+- **MultiMesh-Fassaden/Bäume**: hunderte Kiefern = 1 Draw Call pro Chunk.
+- **On-Demand-Innenräume**: erst bei Tür-Nähe (< 7 m) instanziiert (Pool max 6),
+  beim Verlassen (> 11 m) freigegeben.
+- Hauptszene ist jetzt `world.tscn` (Safehouse als Ort in der gestreamten Welt).
+
+**Phase 5 — neu (KI, Polizei & Fahrzeuge):**
+
+- **Gepoolte NPC-KI-FSM** (`NpcAI`, erbt Rig/Gore/Ragdoll von `NpcDummy`):
+  Zustände **Alltag → Panik → Flucht → Angriff**. Wahrnehmung über das
+  `Game.danger_event`-Signal (Schuss/Explosion), kein Dauer-Polling.
+  Zivilisten geraten bei Gefahr < 45 m in Panik (0,8 s) und fliehen dann
+  4 s mit 4,5 m/s; ein `match` pro Physik-Tick, keine Behavior-Trees/Assets.
+- **Polizei-Wanted-Level** (0–5) aus „Heat": NPC-Tod +25, Explosion +15,
+  Schuss/Manipulator meldet Gefahr. Heat klingt mit 3/s ab, Level = Heat/20.
+  **Wanted-Sterne-HUD** oben rechts, nur per `wanted_changed`-Signal aktualisiert.
+  Polizei (blaue Mütze) spawnt ab Level 2, verfolgt den Spieler und feuert
+  ab < 25 m (1 Raycast/Schuss, Cooldown 0,8 s, 8 Schaden).
+- **NPC-Pool** (`NpcPool`): hartes Budget **max. 8 Zivilisten + max. 5 Polizei**
+  (Polizei-Ziel = Wanted-Level − 1). Spawn 25–55 m um den Spieler, Despawn
+  > 140 m zurück in die **Free-List** (Node deaktivieren statt `queue_free`,
+  keine GC-Spikes); Verwaltung nur **1 Hz**. `respawn()` stellt Kollisions-Layer
+  wieder her, recycelte NPCs bleiben für Rays sichtbar.
+- **Raycast-Wheel-Fahrzeuge** (`SandboxVehicle`, `VehicleBody3D` + 4
+  `VehicleWheel3D`): Federung/Dämpfung, **Drift** via Handbremse (`Space`,
+  Rear-`wheel_friction_slip` senken), geschwindigkeitsabhängiger Antrieb.
+  **Crash** ab 10 m/s wirft ein **Karosserie-Panel** aus dem Gore-Pool
+  (max. 12, Ring-Reuse) mit radialem Impuls ab + Kamera-Shake.
+  **Einstieg** (`E` am Fahrzeug): Spieler wird deaktiviert, eigene Kamera;
+  Ausstieg (`E`) reaktiviert den Spieler neben dem Fahrzeug.
+- **Spieler-Gesundheit** (100 HP) mit `apply_damage()` und **2-s-Respawn**
+  zum Spawn-Punkt bei Tod (Polizei/NPC-Angriffe koppeln daran).
+
+**Phase 6 — neu (Verkehr & Polizei-Eskalation):**
+
+- **Ambient-Verkehr** (`TrafficManager`): gepoolte Autos (**max. 6**) fahren
+  auf den echten **ROAD-Chunks** der prozeduralen Karte (Spurfolge ±X,
+  Rechtsverkehr mit zwei Spur-Mittenlinien). Spawn nur auf verifizierten
+  ROAD-Zonen (`ChunkGenerator.zone_at`), Despawn > 170 m zurück in die
+  **Free-List** (Reuse statt `queue_free`), Verwaltung **1 Hz**.
+- **KI-Fahrmodi** im `SandboxVehicle` (`DriveMode`): **TRAFFIC** folgt der
+  Spur per Seek-Servo + **1 Hindernis-Raycast** (bremst vor Hindernissen),
+  **POLICE** verfolgt den Spieler (Seek, rammt bei Kontakt > 4 m/s für
+  12 Schaden). Vorwärts = +Z (Godot-VehicleBody-Konvention), Verfolgerkamera
+  sitzt hinter dem Wagen.
+- **Polizei-Verfolgungswagen** ab **Wanted-Level 3** (Ziel = Level − 2,
+  **max. 2**), spawnen 30–50 m um den Spieler, gleich auf ihn ausgerichtet,
+  blaues Lichtdach. Bei Level-Abbau werden sie despawnt.
+- **Straßensperren ab Wanted-Level 4**: 3 Beton-Barrieren (StaticBody,
+  Layer 1, Hazard-Material) quer über die nächste Straße (~42 m voraus);
+  bei Level < 4 wieder entfernt, bei Spieler-Entfernung neu gesetzt.
+- **Eskalations-HUD**: Wanted-Sterne werden ab Level 3 rötlich; Sperren
+  und Verfolgung koppeln direkt an das Phase-5-Wanted-System.
+
+**Phase 7 — neu („Berlin bleibt Berlin" — feste Karte + Persistenz):**
+
+- **Fest authorte Berlin-Karte** (`BerlinMap`): Die Stadt ist **kein
+  Zufalls-Noise** mehr, sondern eine feste, in Code geschriebene Datenkarte.
+  Jeder Chunk holt seine Zone aus dieser Karte → **identisch über jede
+  Session hinweg**. Komprimierter Maßstab (Stadt ~2,8 km), stilisiert.
+- **20 feste Bezirke** mit echten Namen: Mitte, Kreuzberg, Prenzlauer Berg,
+  Friedrichshain, Neukölln, Charlottenburg, Moabit, Wedding, Schöneberg,
+  Treptow, Marzahn, Hellersdorf, Gropiusstadt, Oberschöneweide, Tiergarten,
+  Grunewald, Wannsee, Müggelsee, Köpenicker Forst, Spandau.
+- **Feste Gewässer**: Spree-Mäander (Ost→West) + Landwehrkanal als feste
+  Polylinien; **9 Wahrzeichen** als reine Code-Modelle (`BerlinLandmarks`):
+  Fernsehturm, Brandenburger Tor, Reichstag (Glaskuppel), Berliner Dom,
+  Siegessäule, Funkturm, Rotes Rathaus, Oberbaumbrücke, Checkpoint Charlie.
+  Jede Landmarke = 1–2 gemergte Meshes + Box-Collider; LOD1/2 = Silhouette
+  (1 Draw Call), damit die **Skyline auch aus der Ferne Berlin bleibt**.
+- **Bezirks-HUD** oben Mitte: aktueller Bezirk + nächste Landmarke mit
+  Distanz (2 Hz) — Navigation durch das feste Berlin.
+- **Persistenz** (`Game.save_game/load_game`): Spielstand (Position, HP,
+  Kamera, Inventar, Wanted) als Binärdatei `user://save.bin`. **Autosave
+  alle 30 s**, beim Pausieren, beim Fenster-Schließen; **F5 speichern /
+  F9 laden**; Load beim Start. Die Welt generiert sich nicht neu — Berlin
+  und dein Fortschritt bleiben erhalten.
+- **Karten-Version** (`MAP_VERSION`) im Cache-Seed: alte Binär-Chunks
+  werden bei Karten-Änderung automatisch verworfen, neue einmalig erzeugt
+  und danach nur noch geladen (`user://chunks/*.bin`).
+
+**Phase 8 — neu (Aufträge & Berlin-Minimap):**
+
+- **MissionSystem** (Autoload `Missions`): **6 feste Aufträge** an festen
+  Berlin-Orten, **4 Typen**: Lieferung (mit Fahrzeug zum Ziel), Ziel
+  ausschalten (markierter NPC), Sabotage (3 Gasflaschen sprengen), Flucht
+  (Wanted abbauen + Safehouse erreichen). Objektive werden **4 Hz** geprüft,
+  Belohnungen als Werkbank-Komponenten, Abschluss/Abbruch mit HUD-Hinweis.
+- **Auftragsmenü** (`M`): Liste aller Aufträge mit Bezirk/Typ/Belohnung,
+  erledigte markiert, aktiven Auftrag abbrechen, `Esc` schließt. Spieler,
+  Waffe, Greifer und Fahrzeug sind im Menü eingefroren (`mission_menu_active`).
+- **Berlin-Minimap** (`BerlinMinimap`): reine `Control.draw`-Karte (keine
+  Textur/VRAM) unten rechts — Bezirke, Spree/Kanal, Wahrzeichen, Spieler-
+  Richtungspfeil und grünes Auftragsziel. Redraw **4 Hz**.
+- **Auftrags-Marker**: 1 prozedurales Beam-Mesh (1 Draw Call, kein Licht)
+  am Ziel; Ziel-NPC/Gasflaschen werden **gepoolt** (1 NPC + 3 Flaschen,
+  Reset statt `queue_free`). Lieferungen nutzen existierende Welt-Fahrzeuge.
+- **Persistenz**: aktiver Auftrag + erledigte Aufträge wandern in
+  `Game.save_game`/`load_game` (`user://save.bin`) — Berlin bleibt Berlin,
+  Fortschritt bleibt erhalten.
+
+**Phase 9 — neu (Lebendiges Berlin, GTA5-orientierte Services):**
+
+- **16 feste, extrem überspitzte Berliner Orte** (`BerlinPOI`), 8 Typen:
+  **Späti** (Kotti/Wedding/Fhain), **Döner** (Mustafas Gemüsekebab, „mit allem
+  und scharf"), **Supermarkt** (Kaiser's Ruine, EDEKA Über-alles),
+  **Polizeistation** (Abschnitt 53, Formular A38), **Bahnhof** (Zoo,
+  Hauptbahnhof-Glasmonster, Ostbahnhof), **U-Bahn** (U8 Kotti „Ersatzverkehr
+  seit 1987", U2 Rosa-Luxemburg-Platz), **Flughafen BER** („Baustelle seit
+  2006, Eröffnung morgen") und **Charité** („Wartezimmer des Grauens").
+- **Begehbare Innenräume** (`POIBuilder`): pro Typ eigene Möbel aus Code —
+  Regale, Theken, Kühlschränke, Döner-Spieß, Zellen mit Gitterstäben,
+  Bahnsteige + Gleise, Check-in/Security-Gates, Betten, rotes Kreuz.
+  Statische Möbel pro Material in **ein Mesh gemergt** (~6–9 Draw Calls).
+- **Leben** (`POIManager`, Muster: PedAI MIT): Keeper am Tresen + Kunden/
+  Polizei/Reisende (eigener NPC-Pool, max 6, fern = deaktiviert). Nur der
+  nächste Ort ist „lebendig" (34/42 m Hysterese). **Züge fahren ein/aus**
+  (BVG-gelbe U-Bahn, rote S-Bahn, reine Transform-Animation). Der BER hat
+  Runway + geparktes Code-Flugzeug.
+- **GTA5-orientierte Services** (`POIService`, `E` am Tresen):
+  **Einkaufen** (Sternburg/Club-Mate/Döner heilen), **Kasse knacken**
+  (+Geld, +Wanted — Store-Robbery mit 90-s-Cooldown), **Polizei bestechen**
+  (€300 → Wanted 0) + Asservatenkammer, **Charité-Behandlung**,
+  **Schnellreise** per U-Bahn (€4)/Bahn (€5)/BER-Flug (€89) zu jedem Ort —
+  bei Fahndung Stufe 4+ gesperrt.
+- **Ökonomie** (`Game.money`, GTA-Cash-HUD oben rechts): Aufträge zahlen
+  jetzt zusätzlich **Cash** (€300–650), Shops/Services kosten Geld.
+  Geld wird im Spielstand persistiert.
+- **Streaming-LOD**: ≤260 m begehbare Hülle + Leuchtschild, ≤600 m
+  Typfarben-Silhouette (1 Draw Call), ≤34 m Innenraum + Leben. Die
+  Minimap zeigt alle Orte als Typfarben-Quadrate. `MAP_VERSION 8` räumt
+  POI-Flächen im Chunk-Generator frei (alte Caches werden verworfen).
+- **GitHub-Recherche** (`docs/GITHUB_RESEARCH.md`): freie MIT/ODbL-Quellen
+  geprüft und **Architektur-Muster adaptiert** (PedAI-Pooling,
+  building-generator-Mesh-Merge, OpenCity-Ökonomie) — alles als eigener,
+  getesteter GDScript-Code, **keine Asset-Imports** (100 % prozedural).
+
+**Phase 10 — neu (GTA5-Vollausbau, „Berlin HD"):**
+
+- **Grafik-Upgrade** (100 % prozedural, iGPU-Budget): Fassaden-Texturen mit
+  **Fensterraster + Normal-Maps + Nacht-Emission** (Altbau/Platte, Weltmaß-UVs
+  1 Kachel = 4 m), Normal-Maps für Beton/Asphalt/Backstein/Putz, **2× MSAA +
+  4× Aniso + lineare Mipmaps**, FILMIC-Tonemap + Sättigung/Kontrast,
+  Straßen-Mittelstriche + emissive Laternen.
+- **Tag/Nacht-Zyklus** (`DayNight`): 48 Echtminuten = 24 Spielstunden (wie GTA5),
+  wandernde Sonne, **prozeduraler Himmel** (`ProceduralSkyMaterial`), Farb-Keyframes
+  für Himmel/Ambient/Fog, nachts leuchten ~40 % der Fenster.
+- **GTA5-HUD**: Minimap **unten links** mit grünem Health-Balken + Gang-Icons,
+  **5 Wanted-Sterne** (aktiv gold/rot, inaktiv grau), Geld + **Waffe/Munition**
+  oben rechts, **Gebiets-Popup unten rechts** (blendet bei Bezirkswechsel),
+  Auftragsziel über der Minimap, **„Mission Passed"-Screen** (goldener Titel +
+  Belohnung + RESPEKT), Pause-Menü mit Statistiken (Geld/Aufträge/Gang/Zeit/Ort).
+- **Waffenrad** (`Tab` halten, `weapon_wheel.gd`): radiale Sektoren (Muster:
+  godot-radial-menu MIT), Mauswahl, Loslassen rüstet. Slot 0 = Fäuste, danach
+  **Waffen-Locker** (max 8, serialisiert + persistiert). Jede Werkbank-Waffe
+  wandert automatisch ins Rad.
+- **Benutzbare öffentliche Verkehrsmittel** (`TransitSystem`): **U8** (gelb,
+  Kotti ↔ Rosa-Luxemburg-Platz) und **S-Bahn** (rot, Zoo ↔ Hbf ↔ Ostbahnhof)
+  fahren echte Linien, halten 8 s, Türen öffnen. **`E` Einsteigen** (Fahrpreis
+  €4/€5), Spieler wird an den Zug gekoppelt und fährt mit (Welt streamt mit),
+  **`E` Aussteigen** am nächsten Halt. Muster: Road-Generator (MIT) Lane-Following.
+- **Gang-Rekrutierung** (`GangSystem`, bis zu **3 Mitglieder**): Zivilist mit
+  **`G` anvisieren + rekrutieren** → folgt in Formation, kämpft gegen Polizei
+  (bei Wanted) und vom Spieler markierte Feinde (Schuss/Tritt). `G` erneut =
+  entlassen. Gang-Icons an der Minimap. Muster: gamespice npc-ai (MIT) Squad-Taktik.
+- **GTA5-Abgleich** (`docs/GTA5_AUDIT.md`): systematischer Soll/Ist-Katalog
+  aller GTA5-Kernsysteme (World, Kampf, Polizei, Missionen, Gang, Transit,
+  HUD, Grafik, Ökonomie) mit Berlin-Umsetzung und offenen Folgephasen-Details.
+
+**Phase 11 — neu (Vollkarte, KiezFon, Story & Tuning):**
+
+- **Vollkarte** (`berlin_full_map.gd`): GTA5-Pause-Karte als reines
+  `Control.draw` (**keine Kartentextur, kein VRAM**) — alle **20 Bezirke mit
+  Namen**, Spree/Landwehrkanal, **9 Wahrzeichen** (gold + Name), **18 POIs**
+  in Typfarben, Spieler-Richtungspfeil, grüner Ring am Auftragsziel, Legende.
+  **Maus über einen Ort zeigt dessen Namen.** Zwei Zugänge: Pause-Tab „Karte"
+  und **`N` als Schnellkarten-Overlay** (Welt läuft weiter, Spieler eingefroren).
+- **GTA5-Pause-Menü mit Tabs** (`Esc`): **Karte / Statistik / Einstellungen**.
+  Einstellungen-Panel mit **Maus-Sensitivitäts-Slider** und **Invert-Y**,
+  beide werden im Spielstand persistiert (`Game.get_settings`/`apply_settings`).
+- **KiezFon** (`P`, `kiez_phone.gd`): GTA5-Smartphone unten rechts mit
+  **Spielzeit-Uhr** (aus dem Tag/Nacht-Zyklus), Tab **Kontakte** (5 Einträge)
+  und Tab **Aufträge** — **Aufträge direkt vom Handy annehmen**, ohne zum
+  Boss laufen zu müssen. Anruf → Cutscene oder Service.
+- **Story-Charaktere & Auftragsketten** (`story_system.gd`, Autoload `Story`):
+  **3 Kiez-Bosse** — **Murat** (Späti-Imperium, Kreuzberg), **Ronny**
+  (Plattenbau-Kombinat, Marzahn), **Jenny** (Checkpoint-Crew, Mitte) — mit
+  je **2 Kapiteln**, die die 6 Aufträge zur Story verbinden. Abschluss eines
+  Kapitels schaltet das nächste frei („Murat hat ein neues Kapitel — P → Anrufen").
+  Fortschritt wird persistiert. Zwei Service-Kontakte: **Kalle** (liefert den
+  Personal-Wagen zum Spieler, €200) und **BVG-Leitstelle** (nächster Halt).
+- **Cutscene-Kamera**: **Letterbox-Kinobalken**, Sprecher (gold) + Untertitel,
+  **Kamerafahrt** über die Shots *wide → close → low* (smooth lerp),
+  **`E` weiter** oder Auto-Advance nach 4 s, Zeilenzähler „2/4". Nach dem
+  Briefing wird der Auftrag automatisch angenommen und die **vorherige
+  Kamera wiederhergestellt** (auch beim Sitzen im Fahrzeug).
+- **Fahrzeug-Upgrades — Kiez-Customs** (`vehicle_tuning.gd`): **2 neue
+  Tuning-Werkstätten** (Kreuzberg „Lack & Lügen", Marzahn „Tieferlegung
+  inklusive") mit prozeduralem Innenraum (Hebebühne, Werkzeugwagen,
+  Reifenstapel, Lackierkabine — **8 gemergte Meshes**). `E` am Tresen:
+  - **Motor** 3 Stufen, **+25 % Schub pro Stufe** (€400 / €900 / €1800)
+  - **Panzerung** 2 Stufen, **+250 kg Masse pro Stufe** (€600 / €1400)
+  - **8 Lackfarben** (Kotti-Rot, BVG-Gelb, Spree-Blau, Platten-Grau,
+    Tannengrün, Nachtschwarz, Weißwal, Kiez-Türkis) für €150, Original gratis
+  - **Personal-Wagen liefern lassen** (€200), wenn kein Wagen in Reichweite ist
+  Upgrades werden **pro `vehicle_id` gespeichert** und beim Laden wieder
+  aufgetragen; Käufe scheitern sauber bei zu wenig Geld.
+- **Zentrale Eingabesperre** (`Game.input_blocked()`): ein einziger Check für
+  Pause/Werkbank/Mission/Shop/Waffenrad/Bahnfahrt/Telefon/Karte/Tuning/Cutscene
+  statt acht verteilter Bedingungen — mit Ausnahme-Parameter, damit ein Menü
+  sich selbst wieder schließen kann.
+- `MAP_VERSION 9` räumt die Werkstatt-Flächen im Chunk-Generator frei
+  (alte Chunk-Caches werden verworfen).
+
+---
+
+## Ausführen
+
+Voraussetzung: **Godot 4.7+** (Standard-Build, kein Mono nötig).
+
+```bash
+godot --path .            # Spiel starten (Hauptszene = gestreamte Open World)
+```
+
+Headless-Tests (gegen einen aus den Quellen gebauten Godot **4.7.2** verifiziert):
+
+```bash
+# Phase 1: Laden, Greifen, Werfen, Physik, Kamera, Tritt, Ducken
+godot --headless --path . res://tests/smoke_test.tscn
+
+# Phase 2: IK, Gore, Dismemberment, Ragdoll-LOD, Decal-Ring, Partikel, Explosion
+godot --headless --path . res://tests/phase2_test.tscn
+
+# Phase 3: Resource/Module, Assembler, Werkbank, Feuer, Manipulator
+godot --headless --path . res://tests/phase3_test.tscn
+
+# Phase 4: Chunk-Daten/Binär-Cache, Zonen, 4-LOD-Streaming, Innenräume
+godot --headless --path . res://tests/phase4_test.tscn
+
+# Phase 5: Wanted-Level, NPC-FSM, Polizei-Angriff, Pool-Budget, Fahrzeug/Drift/Crash
+godot --headless --path . res://tests/phase5_test.tscn
+
+# Phase 6: Verkehr/Spurfolge/Despawn, Polizei-Verfolgung/Ramm, Straßensperre
+godot --headless --path . res://tests/phase6_test.tscn
+
+# Phase 7: Feste Berlin-Karte/Landmarken, Streaming, Spielstand-Persistenz
+godot --headless --path . res://tests/phase7_test.tscn
+
+# Phase 8: Auftragskatalog, Menü/Minimap, 4 Auftragstypen, Persistenz
+godot --headless --path . res://tests/phase8_test.tscn
+
+# Phase 9: POI-Katalog, Hüllen/Innenräume (8 Typen), Streaming+Leben,
+# Shop/Raub/Bestechung/Schnellreise, Zug, Geld-Persistenz
+godot --headless --path . res://tests/phase9_test.tscn
+
+# Phase 10: Grafik/Tag-Nacht, GTA5-HUD, Waffenrad+Locker, benutzbare
+# Bahnen (Einsteigen/Fahrt/Aussteigen), Gang (3), Persistenz
+godot --headless --path . res://tests/phase10_test.tscn
+
+# Phase 11: Vollkarte/Pause-Tabs/Einstellungen, KiezFon (Kontakte/Aufträge/Uhr),
+# Story-Ketten + Cutscene-Kamera, Werkstatt-POI + Tuning (Motor/Lack/Panzerung),
+# Wagenlieferung, Persistenz (Story/Upgrades/Einstellungen)
+godot --headless --path . res://tests/phase11_test.tscn
+
+# Phase 12: Berlin-Detail (Ortsteile/benannte Straßen/Fassaden/Dächer/Straßenmöbel,
+# 6 neue Wahrzeichen, 8 neue POIs) + Kiez-Mod-Zerstörung (Lazy Fracture,
+# Zellen-Schnitt, Stützlogik/Einsturz, Trümmer-Physik, Crush, Persistenz)
+godot --headless --path . res://tests/phase12_test.tscn
+
+# Phase 13: Spree & Boote — Boden-Kollision der offenen Welt, Schwimmen/Tauchen
+# (Luft/Lunge/Ertrinken), Ponton-Auftrieb, Boot steuern/einsteigen, Berliner
+# Schifffahrtsregeln, Reederei/Charter, treibende Trümmer, Shader-Validierung
+godot --headless --path . res://tests/phase13_test.tscn
+
+# Phase 14: Kampf-Feel — Deckung (andocken/gleiten/peek/blindfire/übersteigen/
+# Cover-to-Cover/zerstörbare Deckung), Ziel-Assist (Kegel, Sichtstrahl,
+# Zielwechsel, Stärke), Granaten (Bogen-Parität, Wurf, Abbruch, Explosion)
+godot --headless --path . res://tests/phase14_test.tscn
+
+# Phase 15: Luft & Eigentum — Flugrechnung (Auftrieb/Stall/Selbstaufrichtung),
+# echter Startlauf + Abheben, Fahrwerk, Absprung/Freifall, Fallschirm
+# (Öffnungszeit/Mindesthöhe/Flare/Einweg/Kappen), Fallschaden, Landeprognose-
+# Parität, Immobilien (Kauf/Wochenmiete/Verfall/Safehouse/Persistenz)
+godot --headless --path . res://tests/phase15_test.tscn
+
+# Phase 16: Straße & Zufall — Motorrad (Lean-Formel/Wheelie/Fahrt), BVG-Bus
+# (Route/Fahrpreis/Tür-Interlock/board/alight), Taxi (rufen/Skip-Trip/
+# Distanz-Fahrpreis/Pleite-Sperre), Zufalls-Events (Überfall zurückgeben/
+# behalten, Tramper, Panne, Einweg, Persistenz), Crew im Fahrzeug
+godot --headless --path . res://tests/phase16_test.tscn
+
+# Phase 17: Hubschrauber & Luftmissionen — Heli (Schweben=Kollektiv, Auftrieb,
+# Zyklisch-Nicken, Landung/Crash, Ein-/Ausstieg), Flugschule (Rundflug-Ringe,
+# Präzisionssprung mit Gold/Silber/Bronze), neue Zufalls-Events (Bike-Diebstahl,
+# Geldtransporter), Heli-Save + Helipad-Freihaltung
+godot --headless --path . res://tests/phase17_test.tscn
+
+# Phase 18: Rennen, Garagen & Rettungsdienst — Rennen (Medaillen/Start-Sprung/
+# Countdown/geordnete Tore/Bestzeit), Garage (einlagern/herausholen/Upgrades/
+# Persistenz), Rettungsdienst (Patient abholen → Krankenhaus, 50×Level²,
+# Timeout-Fehlschlag), KiezFon-Kontakte + P18-Save-Block
+godot --headless --path . res://tests/phase18_test.tscn
+
+# Phase 19: Feuerwehr, KI-Rennen & Hangar-Garage — Feuerwehr (Stufen-Mathe
+# 50×(L+1)², Wasserkanone LMB, Zeitbonus, Timeout-Fail), KI-Rennen (2 Runden,
+# 2 Gegner, Platzierung/Sieg-Bonus), Hangar (Heli/Flugzeug einlagern/herausholen),
+# Werkstatt-Rabatt (−25 % bei Immobilien-Besitz), P19-Save-Block
+godot --headless --path . res://tests/phase19_test.tscn
+
+# Phase 20: Maßstab, Terrain, Vegetation & Parks — ScaleLib (1:4/1:2.6,
+# Landmarken-Audit), TerrainLib (flacher Kern, Hügel, Kantenglättung),
+# VegetationLib (MultiMesh), ParkLib (12+1 Parks, PKS-Kriminal-Index),
+# ParkSystem (Leben, Überfall, Görli nachts, Persistenz), P20-Save-Block
+godot --headless --path . res://tests/phase20_test.tscn
+
+# Phase 21: Nebenjobs, Renn-Serien, Jahreszeiten & neue Parks — SeasonLib
+# (32-Tage-Jahr, Laubwechsel, Wasserfall/Karaoke/Flohmarkt-Regeln), Vigilante
+# (50×n², Fang/Fail), Taxi-Schicht (Sterne/Serie/Trinkgeld), RaceLib (3 Kurse,
+# Championat), Mauerpark/Viktoriapark-Specials, P21-Save-Block
+godot --headless --path . res://tests/phase21_test.tscn
+
+# Phase 22: Panzer, bewaffnetes Boot, Immobilien-Ausbau & Feuer-Ausbreitung —
+# TankLib (95 % Kugelschutz, Explosivgranate, Ketten-Crush), BoatGunLib
+# (Bug-MG, Überhitzung), Hangar-Kauf spawnt Heli + Flieger, 2 neue Werkstätten,
+# FireLib-Spread (Fahrzeug-Brände, Rauch-Mesh, Budget 12), WarStock + P22-Save
+godot --headless --path . res://tests/phase22_test.tscn
+
+# Phase 23: Tram M10, Polizei-Vertiefung & Abschleppdienst — TramLib
+# (3072-m-Schleife, 8 M10-Stationen, KI-Bremsen + 4 s Halt, kapern mit E),
+# PoliceLib (Decay 30–90 s/Stern, Sperren ab 3★ mit 12/18/30 % Chance,
+# 2/4 Polizeiautos, Nagelstreifen → Reifen platzen, Panzer immun),
+# TowLib/TowService (Pannenwagen haken, Werkstatt-Abgabe, 50×(L+1)²)
+godot --headless --path . res://tests/phase23_test.tscn
+
+# Phase 24: Polizei-Heli, panzerfeste Reifen, Kurier & Kiez-Coup —
+# PoliceHeliLib (Deploy ab 3★/2 ab 5★, Orbit 26 m/40 m, Spotlight-Lock 2,5 s,
+# abschießbar + Trudeln), Bulletproof Tires (€4000, Nagelstreifen-immun),
+# CourierLib (4 Level GTA-SA, Asset €2000/Tag), HeistLib (3 Setups → Finale,
+# Crew-Cut 15 %, Payout €42500 + Elite €5000, Unlock 6 Story-Aufträge)
+godot --headless --path . res://tests/phase24_test.tscn
+
+# Phase 25: SEK/NOOSE, Drift-Tuning, Anhänger & Safehouse-Upgrades —
+# NooseLib/NooseManager (ab 4★ 1 Team/5★ 2 Teams, Body Armor ×0.4 Schaden,
+# Carbine 12/0.6 s, Rückzug <4★), DriftLib (Low-Grip €500 halbiert Haftung,
+# Reifenrauch 9 Farben €1000–2500, 1 Mesh), TrailerLib/TrailerService
+# (Hängen ≤4 m/≤3 m/s, Folgen 5,5 m, Abgabe 40×(L+1)²), SafehouseLib
+# (Garage €8000/Waffenkammer €12000/Sanitätsstation €6000, Radius 8 m)
+godot --headless --path . res://tests/phase25_test.tscn
+
+# Phase 26: Tränengas, Neon/Felgen, Boots-Spedition & Safehouse-Innenraum —
+# TearGasLib (Wurf ≤20 m + Deckung + 8 s Cooldown, Wolke 4 m/6 s, 3 DoT/0.5 s),
+# NeonLib (Kit €1500 + Farbe €650, 8 Farben, 1 Quad kein Licht), WheelLib
+# (5 Stile €800–1200), BoatTrailerLib/BoatHaulService (Launch 14/2, Laden 7/2,
+# Depot Reederei Treptow, 60×(L+1)²), SafehouseLib-Innenraum (Bett 6 h +
+# Speichern bei Fahndung blockiert, Waffenschrank)
+godot --headless --path . res://tests/phase26_test.tscn
+
+# Phase 27: Verhaftung/Busted, Xenon/Kennzeichen, Kleiderschrank/TV & Drehleiter —
+# ArrestLib (Fuß 1–2★/3 m + Stillstand, Auto 60 s/10 m + Stillstand, Kaution
+# 100×L, nächstes Revier, Munition weg), XenonLib (€650 = Neon-Farben, 2
+# Emissive-Quads kein Licht), PlateLib (€600, A–Z/0–9/Space max 8, Label3D),
+# OutfitLib (4 Kiez-Looks, geteiltes Material), LadderLib (3 Stufen, +2.5 m
+# Höhe/+4 m Reichweite), SafehouseLib (Kleiderschrank + TV 1 h)
+godot --headless --path . res://tests/phase27_test.tscn
+
+# Phase 28: Verwahrstelle, Lowrider-Hydraulik, Abschlepp-Seilwinde & Safehouse-Deko —
+# ImpoundLib (€250 auslösen / Klauen = 2★, Hof neben Wache Mitte), HydraulicLib
+# (3 Stufen €3000/7000/15000, Hop + Tilt per B), WinchLib (Pannenwagen aus ≤15 m
+# mit 4 m/s heranziehen), DecorLib (Deko-Paket €4500: Bilder/Pflanzen/Lampe)
+godot --headless --path . res://tests/phase28_test.tscn
+
+# Budget-Messung (geladene Geometrie; -- p11 schaltet die P12-Deko ab)
+godot --headless --path . res://tests/perf_probe.tscn
+godot --headless --path . res://tests/perf_probe.tscn -- p11
+
+# Voll-Regression P1–P28 (alle Phasen, 0 Errors/0 Warnungen erwartet):
+for t in smoke_test phase2_test phase3_test phase4_test phase5_test \
+         phase6_test phase7_test phase8_test phase9_test phase10_test \
+         phase11_test phase12_test phase13_test phase14_test phase15_test \
+         phase16_test phase17_test phase18_test phase19_test phase20_test \
+         phase21_test phase22_test phase23_test phase24_test phase25_test phase26_test phase27_test phase28_test; do
+  godot --headless --path . res://tests/$t.tscn
+done
+```
+
+Alle achtundzwanzig Tests: **PASS**, 0 Fehler / 0 Warnungen (Phase 12 = 28, Phase 13 = 39, Phase 14 = 33, Phase 15 = 35, Phase 16 = 22, Phase 17 = 13, Phase 18 = 12, Phase 19 = 16, Phase 20 = 15, Phase 21 = 19, Phase 22 = 19, Phase 23 = 19, Phase 24 = 20, Phase 25 = 24, Phase 26 = 23, Phase 27 = 17, Phase 28 = 16 Checks). Die gemergte Geometrie nutzt
+Godots Clockwise-Winding (identisch zu `BoxMesh`, Normalen korrekt nach außen).
+
+> Beim ersten Öffnen im Editor erzeugt Godot den globalen Klassen-Cache
+> (`.godot/`) automatisch. In einem reinen Template-Build (ohne Editor) muss
+> die Datei `.godot/global_script_class_cache.cfg` manuell gepflegt werden.
+> **Wichtig:** Jeder Eintrag braucht die Felder `base`, `class`, `icon`,
+> `is_abstract`, `is_tool`, `language`, `path` — fehlen `is_abstract`/`is_tool`,
+> überspringt `ScriptServer::init_languages()` den Eintrag still und die
+> Klasse fehlt im Parser („Identifier X not declared"), obwohl
+> `get_global_class_list()` sie anzeigt. Format: `list=[{ "base": &"Node3D",
+> "class": &"Foo", "icon": "", "is_abstract": false, "is_tool": false,
+> "language": &"GDScript", "path": "res://…" }]`.
+
+---
+
+## Steuerung
+
+**Wasser (Phase 13):** Schwimmen beginnt automatisch, sobald das Wasser zu
+tief zum Stehen ist. `Shift` schwimmt schneller (Ausdauer), `C` taucht ab
+und wieder auf, unter Wasser ist die Steuerung invertiert (`W` tiefer,
+`S` auftauchen), `Space` klettert ans Ufer. Die blaue Luftleiste sitzt über
+der Gesundheit; ist sie leer, ertrinkt man. Schusswaffen funktionieren
+unter Wasser nicht, und Untertauchen baut die Fahndung schneller ab.
+
+**Kampf (Phase 14):** `Q` geht an der nächsten Wand in Deckung und wieder
+heraus. In Deckung gleitet `A`/`D` an der Wand entlang, bei **niedriger**
+Deckung duckt man sich automatisch. **Rechte Maustaste halten** lehnt
+heraus (Peek, präzise); ohne Zielen ist es **Blindfeuer** mit deutlich
+höherer Streuung. `Q` erneut springt zur nächsten Deckung in Blickrichtung
+(Cover-to-Cover), `Space` steigt über niedrige Deckung. Deckung ist
+**zerstörbar** — wird die Wand zerschossen, steht man frei.
+Ziel-Assist rastet beim Zielen weich auf das nächste sichtbare Ziel ein
+(`X` wechselt das Ziel, Stärke im Pause-Menü → Einstellungen).
+`H` **halten** zeigt die Flugbahn einer Granate, **Loslassen** wirft,
+rechte Maustaste bricht ab (verbraucht nichts). Nachkaufen im Späti
+(Polenböller, € 45) oder in der Asservatenkammer (2 für € 60).
+
+**Flugzeug (Phase 15):** Am Flugplatz Tempelhofer Feld steht eine Maschine
+am Anfang der Startbahn 09. `E` steigt ein (dabei gibt es automatisch einen
+Fallschirm). `Shift`/`Strg` Gas, `W`/`S` Nicken (**S = Nase hoch**),
+`A`/`D` Rollen, `Q`/`X` Seitenruder, `L` Fahrwerk. Vollgas bis etwa
+100 km/h, dann `S` zum Rotieren. `E` in der Luft springt ab — man landet
+im Freifall, nicht auf dem Boden. Zu harter Aufschlag oder Frontalflug in
+ein Gebäude ist ein Crash.
+
+**Fallschirm (Phase 15):** `F` öffnet in der Luft (am Boden bleibt `F` der
+Tritt — Kontext-Regel statt Doppelbelegung). Der Schirm braucht **0,9 s**
+zum Öffnen und unter **12 m** Resthöhe rettet er nicht mehr. `W` sinkt
+schneller, `S` langsamer, `A`/`D` lenken, `C` macht scharfe Turns,
+**`Shift` ist die Präzisionslandung** (Flare). `F` unter offener Kappe
+kappt den Schirm. Beschuss/Explosion zerstört ihn ebenfalls. Der Schirm
+ist **Einweg** — nach der Landung weg, Nachkaufen im Späti oder am
+Flugplatz (€ 350). Wasserlandungen sind gnädiger. **Ohne Schirm tut jeder
+Sturz weh** — Fallschaden gab es vorher nicht.
+
+**Immobilien (Phase 15):** Sechs Objekte stehen mit „Zu verkaufen"-Schild
+in der Stadt. `E` am Schild zeigt Kaufpreis, Wochenrate und Break-even in
+Wochen. Gekaufte Objekte zahlen **einmal pro Spielwoche** (168 Spielstunden
+über DayNight) automatisch Miete. Ohne Instandhaltung verwahrlosen sie
+nach 3 Tagen und die Rate sinkt bis auf 35 % — Auffrischen am Schild für
+€ 400. Jedes Objekt kann als **Safehouse** gesetzt werden und wird dann
+zum Respawn-Punkt. Verkauf gibt 60 % zurück.
+
+**Motorrad (Phase 16):** Im Kiez steht ein Bike. `E` steigt auf (der Fahrer
+ist sichtbar), `W`/`S` Gas, `A`/`D` lenken. Bei Tempo **neigt sich das
+Motorrad in die Kurve** (θ = atan(v²/(g·r)), aus der Lenkung berechnet),
+richtet sich aber von selbst wieder auf — kein Umkippen. Hartes Gas bei
+Tempo macht einen **Wheelie** (Vorderrad hoch, begrenzt). `Space` bremst,
+`E` steigt ab. Ein harter Aufprall wirft den Fahrer ab.
+
+**BVG-Bus (Phase 16):** Zwei Linien (M41, 100) fahren feste Haltestellen
+ab. Am Halt ist die Tür offen — `E` steigt ein (Fahrkarte € 2), der Bus
+fährt weiter und man wird mitgenommen, am nächsten Halt `E` zum Aussteigen.
+Nur am Halt ein-/aussteigen (Tür-Interlock), Pleite = kein Einstieg.
+
+**Taxi (Phase 16):** Im KiezFon (`P`) die **Taxi-Zentrale** anrufen → ein
+Taxi fährt vor. `E` einsteigen wählt „Skip Trip": sofort ans nächste POI,
+Fahrpreis **proportional zur Distanz** (Grundpreis € 3 + € 2/km). Pleite
+wird abgelehnt.
+
+**Zufalls-Events (Phase 16/17):** Auf den Straßen tauchen Events auf (blauer
+Blip = Hilfe, roter = Feind). Näherkommen löst sie aus: **Überfall**
+(`E` Brieftasche zurückgeben = € 120 ohne Fahndung, `F` behalten = € 600
+mit Fahndung), **Tramper** (`E` mitnehmen = € 90), **Panne** (`E` reparieren
+= € 150), **Bike-Diebstahl** (Phase 17, `E` Dieb stellen = € 200 ohne
+Fahndung), **Geldtransporter** (Phase 17, `E` ausrauben = € 1500 + Fahndung 2).
+Jedes Event ist **Einweg pro Typ** und wird im Spielstand gespeichert — kein Farmen.
+
+**Crew im Fahrzeug (Phase 16):** Rekrutierte Gangmitglieder (`G`) steigen
+mit ins Fahrzeug, wenn der Spieler einsteigt — sie sitzen sichtbar dabei,
+fahren mit und steigen beim Ausstieg wieder aus und folgen.
+
+**Hubschrauber (Phase 17):** Am Helipad neben der Startbahn in Tempelhof
+steht ein Heli (nur geladen, wenn man nah genug ist). `E` steigt ein.
+**`Shift`/`Strg` ist das Kollektiv** (Auftrieb rauf/runter) — bei etwa
+**53 % Kollektiv schwebt** der Heli (Auftrieb = Gewicht). `W`/`S`/`A`/`D`
+ist **zyklisch**: neigt den Heli für Horizontalflug (Vorwärts = Nase runter).
+`Q`/`X` ist der **Heckrotor** (Gieren). Ohne zyklischen Input richtet sich
+der Heli von selbst waagerecht auf (Schwebeflug-Hilfe). `E` in der Luft
+springt ab (Freifall + Schirm). Weiche Landung auf den Kufen ist sicher,
+ein harter Aufschlag (> 5 m/s Sinken) kostet HP, > 18 m/s ist ein Crash.
+Auftrieb wirkt **zentral** (`apply_central_force`), Neigung nur über
+Drehmomente — sonst rollt der Heli unkontrolliert (die klassische Falle).
+
+**Flugschule (Phase 17):** Das Schild am Helipad (`E`) startet die nächste
+offene Prüfung. **Rundflug:** 5 Ringe in der Luft über dem Flugplatz der
+Reihe nach durchfliegen (Flugzeug **oder** Heli) → € 800. **Präzisionssprung:**
+man wird über dem Ziel in den Freifall versetzt, öffnet den Schirm (`F`) und
+landet auf der Matte — **Gold/Silber/Bronze** nach Distanz zum Zentrum
+(≤ 3 m / ≤ 8 m / ≤ 20 m → € 600/400/200). Bestandene Prüfungen werden gespeichert.
+
+**Rennen (Phase 18, KI + Runden in Phase 19):** Am Kiez (Ursprung) steht das
+AVUS-Schild. Fahr im **Auto oder Motorrad ins Startfeld** — der Countdown
+(3…2…1…LOS) startet automatisch. Dann die **8 Tore der Reihe nach** über
+**2 Runden** durchfahren (Abkürzen zählt nicht, nur das nächste Tor). Wer vor
+„GO" rollt, bekommt **+5 s Strafe**. **2 KI-Gegner** fahren den Kurs mit
+(Transform-animiert, kein Physik-Body); am Ziel zählt die **Platzierung** —
+**Platz 1 gibt +€ 500 Sieg-Bonus**. Medaille nach Gesamtzeit für 2 Runden
+(Gold ≤ 95 s / Silber ≤ 120 s / Bronze ≤ 150 s → € 1000/600/300),
+**Bestzeit + Siege werden gespeichert**. Aussteigen oder Zeitlimit (300 s)
+bricht das Rennen ab. Kein Renn-Start, während Feuerwehr/Rettung im Einsatz
+sind (deren Dienstwagen stehen sonst im Startfeld).
+
+**Garage / Hangar (Phase 18, Heli + Flugzeug in Phase 19):** Im KiezFon (`P`)
+die **Kiez-Garage** anrufen → Menü. „Nächstes Fahrzeug einlagern" snapshotet
+das parkende Fahrzeug in der Nähe (Typ + ID + Upgrades + Lack bzw. Zustand)
+und despawnt es; „Herausholen" stellt es mit vollem Zustand vor dir wieder
+hin. **6 Slots**, eigene **Autos, Motorräder, Hubschrauber und Flugzeuge**
+(kein KI-Verkehr). Die Garage durchsucht auch die Gruppe `plane` (Flugzeuge
+hängen nur dort, nicht in `vehicle`). Roster wird im Spielstand gespeichert.
+
+**Feuerwehr (Phase 19):** Im KiezFon die **Feuerwehr-Leitstelle** anrufen →
+ein roter Feuerwehrwagen (mit Leiter) spawnt und du steigst ein. Fahr zu den
+**Bränden** (prozedurale emissive Flammen-Kegel auf einer Straßenzeile) und
+**halte die linke Maustaste** = Wasserkanone: das nächste Feuer in Reichweite
+(20 m) wird gelöscht, ein dünner blauer Wasserstrahl zeigt das Ziel. Pro
+gelöschtem Feuer **+12 s Zeitbonus**. Sind alle Feuer aus, steigt die **Stufe**
+(mehr Feuer, mehr Zeit) und die Belohnung **50 × (Stufe+1)²** wird kassiert
+(Stufe 1 = € 200, Stufe 2 = € 450, Stufe 3 = € 800, … Stufe 12 = € 8450).
+**Zeit abgelaufen oder ausgestiegen = Fehlschlag**, zurück auf Stufe 1.
+Gelöschte Feuer + beste Stufe werden gespeichert. Keine GPU-Partikel, keine
+Licht-Quellen — die Flammen sind emissive Meshes mit Sinus-Flackern.
+
+**Werkstatt-Rabatt (Phase 19):** Besitz du eine **Werkstatt-Immobilie**
+(z. B. die Schrauberhalle Neukölln, über das Immobilienbüro kaufbar), gibt
+**Kiez-Customs −25 % auf alle Umbauten** (Motor, Panzerung, Lackierung). Der
+Rabatt wird im Tuning-Menü angezeigt und beim Kauf automatisch abgezogen
+(z. B. Motor Stufe 1 statt € 400 nur € 300).
+
+**Maßstab, Terrain & Vegetation (Phase 20):** Die gesamte Karte folgt einem
+**dokumentierten, realistischen Maßstab** (`ScaleLib`): **1:4 horizontal**
+(1 Spiel-Meter = 4 reale Meter, der ~3 km Kern entspricht ~12 km realer
+Innenstadt) und **1:2,6 vertikal** (Höhen = real ÷ 2,6). Die Wahrzeichen sind
+maßstäblich korrigiert (Fernsehturm 368 m → 141 m, Funkturm 147 m → 56 m,
+Dom 114 m → 44 m, Siegessäule 67 m → 26 m); kleine Strukturen bleiben
+lebensgroß 1:1. **Terrain:** Berlin ist flach (~34 m üNN) — der Kern
+(Straßen/Häuser/Wasser/Startbahn) bleibt eben, nur **Wald und Parks** bekommen
+maßstäbliche Hügel (Teufelsberg 120 m → 33 m, Müggelberg 115 m → 31 m,
+Kreuzberg 66 m → 12 m) als begehbare/fahrbare Heightmap mit Kantenglättung
+(keine Klippen zur Stadt). **Vegetation:** Kiefern, Laubbäume, Büsche und
+Grasbüschel als **MultiMesh** (1 Draw Call für hunderte Instanzen), dichter
+im Wald, gemischt in Parks.
+
+**Parks & Kriminalität (Phase 20):** Die **12 größten Berliner Parks** sind
+eingebaut — Tempelhofer Feld (300 ha), Großer Tiergarten (210 ha), Volkspark
+Wuhlheide (166 ha), Gärten der Welt (100 ha), Britzer Garten (90 ha),
+Treptower Park (88 ha), Volkspark Rehberge (78 ha), Schlosspark
+Charlottenburg (55 ha), Volkspark Friedrichshain (52 ha), Volkspark
+Hasenheide (50 ha), Botanischer Garten (43 ha), Volkspark Schönholzer Heide
+(35 ha) — **plus Görlitzer Park** als Kriminalitäts-Hotspot. Jeder Park hat
+Rasen, Wege, Bänke, Laternen, Teiche, ein Schild und **echte PKS-Kriminalität
+2024** (`ParkLib`): der Kriminal-Index ist aus den realen Taten pro Hektar
+normiert (Görlitzer Park 936 Taten = Index 100, Großer Tiergarten 48 = sehr
+niedrig). **Alle Parks sind belebt:** Jogger, Gassigeher, Familien und
+Radfahrer (Tageszeit steuert die Mischung), in Parks mit erhöhtem Index
+zusätzlich **Dealer und Polizei** sowie **Überfall-Events**, die du vereiteln
+kannst (+€ 80). Der Görlitzer Park ist als **kbO** markiert und **nachts
+(22–6 Uhr) geschlossen** — dann kontrolliert die Polizei. Beim Betreten
+zeigt das HUD Parkname + Kriminalitätsstufe; besuchte Parks und vereitelte
+Überfälle werden gespeichert.
+
+**Nebenjobs (Phase 21):** Zwei neue GTA-Nebenjobs über das KiezFon:
+- **Vigilante (Polizei-Revier):** Ein Polizeiwagen spawnt, du steigst ein und
+  jagst ein **fliehendes Verbrecher-Auto** (rot). Halte es im Fang-Radius
+  (10 m, 2 s) → verhaftet. **12 Stufen**, Belohnung **50 × n²** (Stufe 1 = € 50,
+  Stufe 12 = € 7.200 + € 2.000 Legend-Bonus), Zeitlimit sinkt, Tempo steigt.
+  **Aussteigen = Abbruch**, Fail → Reset auf Stufe 1 (wie GTA Vice City).
+- **Taxi-Schicht (Taxi-Zentrale):** Du **fährst** das Taxi (beige), holst
+  Fahrgäste ab und lieferst sie zum Ziel. Fahrpreis nach Distanz, **Trinkgeld
+  wächst mit der Serie** (Deckel nach 10 Fahrten). Bewertung **1–5 Sterne** aus
+  Restzeit + Schaden (Crashes); gute Fahrt (≥4 Sterne) hält die Serie, schlechte
+  (≤2) bricht sie. Aussteigen beendet die Schicht (Statistik bleibt).
+
+**Renn-Serien (Phase 21):** Über das KiezFon („Renn-Serie") startest du ein
+**Championat über 3 Kurse** — AVUS-Kiez-Ring, Tempelhof-Sprint und Tiergarten-
+Runde (alle auf dem Straßenraster). Pro Platz gibt es Punkte (10/6/3), nach
+3 Rennen wird abgerechnet: **Champion** (≥20 Punkte) = € 1.500, sonst € 300
+Teilnahme. Ohne Serie bleibt der Kiez-Rundkurs wie gehabt (Einfahrt ins
+Startfeld). Jedes Kurs-Startfeld hat ein Schild.
+
+**Jahreszeiten & neue Parks (Phase 21):** Ein **32-Tage-Jahr** (8 Tage je
+Jahreszeit, Tag 0 = Frühling/Montag) färbt Laub/Busch/Gras/Rasen über die
+geteilten Materialien — **Frühling** frisches Grün, **Sommer** satt, **Herbst**
+Orange/Braun (Laubwechsel), **Winter** kahl/bereift (Kiefern bleiben immergrün).
+Die Uhr im KiezFon zeigt Tag + Jahreszeit. Zwei neue Parks mit **echter PKS 2024**:
+- **Mauerpark** (15 ha, 207 Taten → Index 21): **Flohmarkt jeden Sonntag 10–18 Uhr**
+  (bunte Stände, ganzjährig), **Bearpit-Karaoke** im Amphitheater (Sommer-Sonntag
+  ab 15 Uhr) und die **Hinterlandmauer** mit Graffiti. Flohmarkt/Karaoke ziehen
+  extra Besucher an; die Marktverwaltung warnt real vor Taschendieben.
+- **Viktoriapark** (12,8 ha, 25 Taten → Index 3): begehbare **Kreuzberg-Kuppel**
+  (10 m) mit **künstlichem Wasserfall** (real 24 m → 9 m, Betrieb April–Oktober
+  9–21 Uhr, **im Winter aus**) samt Felsen und Teich, dazu das **Schinkel-
+  Nationaldenkmal** auf dem Gipfel. Bäume/Bänke sitzen auf der Kuppel.
+
+**Panzer & bewaffnetes Boot (Phase 22):** Neuer KiezFon-Kontakt **„Kiez-Warstock"**
+(Militär-Surplus, GTA-Online-Warstock-Rezept):
+- **Rhino-Panzer (€ 250.000):** Lieferung vor den Spieler, `E` einsteigen.
+  WASD fahren (langsam, ~43 km/h), **Maus zielt** (Turm + Rohr folgen der Kamera,
+  konvergent auf 80 m), **LMB = 120-mm-Explosivgranate** (gerade Linie, 70 m/s,
+  Radius 8 m — ein Treffer zerlegt ungeschützte Fahrzeuge, Nachladen 2,5 s).
+  **Ketten zermalmen Autos** (Impuls + Brand, der nach 30 s ausbrennt) und
+  plätten Fußgänger. **95 % Kugelschutz**, Explosionen wirken voll → 2–4 Treffer
+  bis zum Aus (GTA-Parität). Besitz persistiert; erneuter Anruf = kostenlose
+  Ersatzlieferung.
+- **Bewaffnetes Boot (€ 90.000, Charter nötig):** Bug-MG-Turm (±45° Schwenk),
+  **LMB = Hitscan-MG** aus der Helm-Kamera, **Überhitzung nach 13 Schüssen**
+  (3 s Sperre, Predator-Rezept). Fahrleistung identisch zum 40-PS-Boot.
+  Auch an der **Reederei mietbar (€ 650)**.
+
+**Immobilien-Ausbau (Phase 22):** Der **Hangar-Kauf** (Hangar 3, Tempelhof)
+stellt jetzt **persönlichen Heli + Flieger direkt vor das Tor** (außerhalb
+von Startbahn/Helipad); Verkauf entfernt sie, Besitz wird geladen. Zwei neue
+kaufbare Werkstätten — **Havel-Schrauber Spandau** (€ 58.000) und **Platten-
+Schmiede Marzahn** (€ 54.000) — neben den bestehenden Tuning-Buden; Besitz
+gibt automatisch den P19-Rabatt (−25 %). Katalog jetzt **8 Objekte**.
+
+**Feuer-Ausbreitung (Phase 22):** Während des Feuerwehr-Einsatzes breiten
+sich Brände **alle 8 s** aus — bevorzugt auf **nahe Fahrzeuge** (Brand wandert
+mit, brennt nach 30 s aus → kleine Explosion), sonst auf einen Bodenpunkt im
+18-m-Ring. Hart budgetiert: **max. 2 Generationen, 12 Feuer total**. Jedes
+Feuer hat jetzt eine **Rauch-Säule** (3 Quads in einem Mesh, transparent,
+keine GPU-Partikel/Lichter). Wasser löscht auch Fahrzeug-Brände.
+
+**Tram M10 (Phase 23):** Die **BVG-Tram M10** fährt als feste 3.072-m-Schleife
+durch den Norden der Karte (Naturkundemuseum → **S+U Hauptbahnhof** →
+Eberswalder Str. → Frankfurter Tor → Warschauer Str. → Bersarinplatz →
+Nordbahnhof → Gedenkstätte Berliner Mauer, **8 Stationen**, Vorbild: reale
+M10 Turmstraße ↔ Warschauer Straße). Schienen + Unterstände sind **2 gemergte
+Meshes**; die Tram streamed in Nähe (350 m) und despawnt bei 450 m. Die KI
+bremst vor Stationen (Bremsweg v²/2a) und vor Hindernissen (1 Ray), hält
+**4 s** und fährt weiter — wie die GTA-Metro. **`E` kapert die Tram** und
+fährt selbst (`W`/`S` Gas/Bremse entlang der Schiene, Ausstieg → KI übernimmt).
+Die Tram ist **unzerstörbar** (GTA-Parität) und **zermalmt** Fußgänger/Autos
+bei Tempo ≥ 3 m/s über eine Crush-Area. HUD-Hinweis bei Nähe (Slot 390).
+
+**Polizei-Vertiefung (Phase 23):** Straßensperren jetzt **GTA-getreu**:
+ab **3 ★**, Chance **12/18/30 %** je Sternstufe (Wurf alle 6 s), **2 quer
+gestellte Polizeiautos bei 3 ★, 4 bei 4–5 ★** plus 3 Absperr-Barrieren und
+**Nagelstreifen**. Wer über den Streifen fährt, dem **platzen die Reifen**:
+Tempo ×0,45 + permanenter Lenk-Zug zur Seite — Werkstatt/Reifenwechsel
+(`repair_tires`) hilft. **Panzer (Ketten) und Tram sind immun.** Der
+Wanted-Abbau ist jetzt stufenabhängig: **30/45/60/75/90 s pro Stern**
+(5 ★ brauchen 75 s je Stern — GTA-V-Rezept), statt fixer Rate.
+
+**Abschleppdienst (Phase 23):** Neuer KiezFon-Kontakt **„Abschleppdienst
+Kreuzberg"**: Ein oranger Abschleppwagen spawnt, `E` einsteigen, rückwärts
+an den markierten **Pannenwagen** (≤ 6,5 m, langsam) → er wird eingehakt
+(folgt eingefroren hinter dem Wagen). Zur **Werkstatt Kreuzberg** bringen
+und **stillstehen** in der Abgabezone → Belohnung **50 × (Stufe+1)²**
+(Stufe 1 = € 200, Stufe 3 = € 800), nächster Pannenwagen weiter weg.
+Hartes Bremsen/Rammen (> 12 m/s) löst den Haken. Aussteigen = Abbruch,
+Statistik (Abgeschleppt / Verdienst / beste Stufe) wird gespeichert.
+
+**Polizei-Heli (Phase 24):** Ab **3★** kreist ein **Polizei-Heli** (Police
+Maverick) über dir — nachts mit **Suchscheinwerfer**. Feuer frei erst, wenn
+der Spotlight dich **2,5 s** erfasst hat: ständiges Bewegen bricht den
+Ziel-Lock (GTA-Rezept). Zwei Schützen feuern aus den Türen (7 Schaden/Salve).
+Ab **5★** kommt ein zweiter Heli. Der Heli ist **abschießbar** (MG braucht
+viele Treffer, RPG/Granate einen) — er trudelt ab, explodiert am Boden, und
+der Abschied **erhöht die Fahndung**. Rückzug bei <3★ oder wenn du in Bahn /
+unter Wasser tauchst. Reine Transform-Animation (kein Flug-Solver), ~4 Draw
+Calls, emissiver Kegel statt Licht (iGPU).
+
+**Panzerfeste Reifen (Phase 24):** Neues Tuning-Upgrade bei Kiez-Customs —
+**Bulletproof Tires für €4.000** (GTA-V-Preis, −25 % bei eigener Werkstatt).
+Damit sind deine Reifen **immun gegen Nagelstreifen** (und Kugeln/Feuer):
+die P23-Sperren platzen sie nicht mehr. Geplatzte Reifen kannst du günstig
+**reparieren (€150)**. Besitz wird im Fahrzeug-Upgrade gespeichert.
+
+**Kiez-Kurier (Phase 24):** Neuer KiezFon-Kontakt **„Kiez-Kurier"** (GTA-SA-
+Courier-Rezept): Ein gelbes Kurier-Moped spawnt, du lieferst Pakete in **gelbe
+Ringe** (einfahren = abgegeben, nicht durchrasen). **4 Level** mit steigenden
+Zielen (3/4/5/6) und Zeitlimits (3/5/5/10 min). Absteigen = **20-s-Karenz**,
+dann Abbruch. Zahlung = **Zeitbonus + €100 je übrigem Paket**. Nach Level 4
+wird das Depot (Späti Alex) zum **Asset: €2.000/Tag**, am grünen Ring abholen.
+
+**Der Große Kiez-Coup (Phase 24):** Endgame-Heist nach GTA-V-Struktur. Neuer
+KiezFon-Kontakt **„Lasse"** (Planungsbüro), freigeschaltet nach **allen 6
+Story-Aufträgen**. Planungsbrett → **3 Setups** (Fluchtwagen ins Versteck
+stellen, Bohrer & Masken an der Werkstatt, KaDeWe ausgucken) → **Finale**:
+zum KaDeWe (Juwelier-Etage = „Jewel Store Job"), Tresor anbohren (6 s in der
+Zone), Beute secured → **4★ Alarm** → Flucht ins Versteck. Payout **€50.000 ×
+85 %** (Lasse/Fahrer/Schütze je 5 % Crew-Cut) = **€42.500**, **Elite-Bonus
++€5.000** unter 5 min + lebendig. Fahndung verfällt, Crew taucht unter.
+Replay nach 1 Tag Cooldown (Setups zurückgesetzt).
+
+**SEK/NOOSE-Eskalation (Phase 25):** Ab **4★** rückt das **SEK** an (GTA5
+NOOSE TRU): ein dunkelgrüner SEK-Wagen rammt aggressiv, **2 gepanzerte
+Officer** (Taktik-Helm, Body Armor — halten **2.5×** so viel aus) feuern
+**Carbine** (12 Schaden, 0.6 s Takt, Reichweite 28 m). Ab **5★** zwei Teams
+(2 Wagen + 4 Officer). Rückzug bei <4★, in Transit oder unter Wasser.
+Gefallene Officer werden ersetzt, Leichen nach 20 s abgeräumt.
+
+**Drift-Tuning (Phase 25):** Bei Kiez-Customs gibt es **Low-Grip-Reifen**
+(€500, GTA Online LS Car Meet) — halbiert die Hinterachs-Haftung, der Wagen
+geht quer. Dazu **Reifenrauch** in 9 Farben (Weiß €1000 … Pink €2500):
+Handbremse bei Tempo = Burnout-Wolke, mit Low-Grip + Lenkung = Drift-Rauch.
+Rauch ist **1 Mesh pro Wagen** (kein GPU-Partikel), nur sichtbar beim
+Rauchen. Beide Upgrades persistieren im Fahrzeug-Upgrade-Block.
+
+**Kiez-Spedition (Phase 25):** Neuer KiezFon-Kontakt **„Kiez-Spedition"** —
+ein **Cargo-Anhänger** (neue Fahrzeuggattung) spawnt neben dir. Beliebigen
+Wagen nehmen, **rückwärts ≤4 m bei ≤3 m/s** → automatisch eingehängt
+(GTA Tow Hitch). Der Anhänger folgt kinematisch (5,5 m), Fracht zur
+**blauen Zone** liefern (Stillstand ≤2 m/s) → **40 × (L+1)²** (Stufe 1 =
+€160). Aussteigen hängt ab (Job läuft weiter), harter Ruck >16 m/s reißt
+den Haken ab. Zeitlimit 120 s + 20 s je Stufe. Statistik wird gespeichert.
+
+**Safehouse-Upgrades (Phase 25):** Jedes besessene Objekt kann am Makler
+aufgerüstet werden (GTA-Online-Mansion-Rezept): **Garage €8000** (Personal-
+wagen steht am Safehouse, zieht beim Safehouse-Wechsel mit), **Waffenkammer
+€12000** (Magazin wird am Safehouse aufgefüllt), **Sanitätsstation €6000**
+(volle Heilung). Benefits wirken in **8 m** Nähe mit **30 s** Cooldown.
+Upgrades verfallen beim Verkauf und werden gespeichert.
+
+**SEK-Tränengas (Phase 26):** Verschanzt du dich bei **4★+ in Deckung**,
+wirft das SEK **Tränengas** (GTA-NOOSE-Rezept): Officer ≤20 m + 8 s Cooldown
+→ Wolke an deiner Position (0.5 s Zünder, **4 m Radius, 6 s Leben**).
+In der Wolke: **3 Schaden/0.5 s** + deine Deckung wird zwangsweise
+verlassen — rauslaufen! Max 2 Wolken gleichzeitig, 1 Mesh pro Wolke
+(kein GPU-Partikel). Rückzug des SEK räumt die Wolken ab.
+
+**Neon & Felgen (Phase 26):** Bei Kiez-Customs: **Neon-Unterboden** —
+Kit €1500 einmalig + Farbe €650 (8 Farben, GTA-V-Preise). Ein emissives
+Quad unter dem Wagen, **kein echtes Licht** (iGPU-Gesetz). Dazu
+**Felgen-Kategorien**: Sport €800, Chrome €1200, Offroad €1000 (größere
+Räder), Lowrider/Whitewall €900, Serie gratis. Beide Upgrades persistieren
+im Fahrzeug-Upgrade-Block, Werkstatt-Rabatt gilt.
+
+**Boots-Spedition (Phase 26):** Neuer KiezFon-Kontakt **„Boots-Spedition"**
+(GTA-6-Hitch-Rezept): Trailer mit Boot spawnt — das Boot kann **nicht vom
+Trailer besteigen** werden. Wagen nehmen, Trailer hängen (≤4 m/≤3 m/s),
+zur **blauen Wasserzone** an der Spree (≤14 m, Stillstand) → Boot wird zu
+Wasser gelassen und ist frei fahrbar. Zurück an den Trailer (≤7 m,
+langsam) = **aufgeladen** (Zwei-Wege-System), dann zur **gelben Depotzone**
+an der Reederei Treptow → **60 × (L+1)²** (Stufe 1 = €240). Zeitlimit
+150 s + 25 s je Stufe, Aussteigen hängt ab (Job läuft weiter). Statistik
+wird gespeichert.
+
+**Safehouse-Innenräume (Phase 26):** Dein aktives Safehouse wird im
+begehbaren POI-Innenraum **möbliert**: **Bett** (E) = heilen + speichern +
+**6 h Zeit vorspulen** (GTA-Michael-Rezept) — aber **bei Fahndung
+blockiert** („erst die Polizei abschütteln"). **Waffenschrank** (E) =
+Magazin auffüllen. Die Zeit läuft echt vor (Miete/Wochen bleiben korrekt).
+Safehouse-Wechsel oder Verkauf räumt die Möbel ab, Besitz wird geladen.
+
+**Verhaftung / Busted (Phase 27):** Die Polizei nimmt dich jetzt **fest**
+statt nur zu schießen. **Zu Fuß** bei **1–2★**: steht ein Officer ≤3 m neben
+dir und du **bleibst stehen**, läuft ein 3-s-Countdown → **Busted**. **Im
+Wagen**: erst nach **~1 min Verfolgung ohne einen Cop zu verletzen** +
+Streifenwagen ≤10 m + **Stillstand** (GTA-Regel). Jeder Cop-Treffer wirft
+die Verfolgungsuhr zurück. **Busted** = Kaution **€100 × Level** (gedeckelt
+auf dein Konto), **Munition konfisziert**, Respawn an der **nächsten
+Polizeiwache**, Fahndung weg, HP 100. **1★-Cops schießen nicht** — sie
+halten dich nur an („hold at gunpoint"), ab 2★ wird geschossen, NOOSE
+(≥4★) verhaftet nie.
+
+**Xenon & Kennzeichen (Phase 27):** Bei Kiez-Customs: **Xenon-Scheinwerfer**
+in **8 Farben** (€650, geteilt mit Neon) — 2 emissive Quads vorn, **kein
+echtes Licht** (iGPU). **Wunschkennzeichen** (€600): Text eingeben
+(**A–Z/0–9/Leerzeichen, max 8 Zeichen**, GTA-Online-Regel), wird als
+**Label3D** auf weiße Platte hinten montiert. Beide werden am Fahrzeug
+gespeichert und bei jedem Laden wieder angelegt.
+
+**Kleiderschrank & TV (Phase 27):** Im möblierten Safehouse: **Kleiderschrank**
+(E) wechselt den **Kiez-Look** (Standard → Blau → Rot → Grau → Grün, als
+geteiltes Material auf dem Player-Rig — NPCs bleiben unberührt), wird
+gespeichert. **TV** (E) = **1 h Zeitvertreib** (Zeit läuft echt vor, Miete/
+Wochen bleiben korrekt).
+
+**Feuerwehr-Drehleiter (Phase 27):** Im Feuerwehrwagen schaltet **L** die
+**Drehleiter** durch (Stufe 0–3, telescoping Mesh). Jede Stufe hebt den
+Sprüh-Ursprung **+2.5 m** und die Wasserkanonen-Reichweite **+4 m** (20 →
+24 → 28 → 32 m) — so löschst du weiter entfernte oder höher gelegene Herde.
+
+**Verwahrstelle / Impound (Phase 28):** Wirst du **verhaftet (Busted)**,
+wandert dein gefahrener Wagen zur **Verwahrstelle** (Hof neben der Wache
+Mitte) und wird eingefroren. Zurückholen: am Schalter **€250** zahlen
+(freie Fahrt, kein Wanted) — oder über den Zaun steigen und **selbst
+klauen** (ins Auto steigen) → sofort **2★ Fahndung** (GTA-Online-Regel).
+Der Wagen bleibt in der Verwahrstelle, bis er ausgelöst oder geklaut wird.
+
+**Lowrider-Hydraulik (Phase 28):** Bei Kiez-Customs: **Hydraulik** in 3
+Stufen (Standard €3000 / Custom €7000 / Competition €15000, GTA-Benny's-
+Rezept). Im Wagen: **B tippen = Hop** (Hüpfen), **B halten + WASD = Tilt**
+(Front/Heck/Seite neigen). Höhere Stufe = stärkerer Hop/Tilt, **kein
+Top-Speed-Effekt** (nur Show/Federung). Wird am Fahrzeug gespeichert.
+
+**Abschlepp-Seilwinde (Phase 28):** Im Abschleppwagen zieht **LMB halten**
+das Pannenauto aus **bis zu 15 m** mit 4 m/s heran (Kabel sichtbar), bis es
+in Haken-Reichweite ist und automatisch greift — echtes Heranziehen statt
+nur Hinterherfahren (GTA-Tonya-Winde).
+
+**Safehouse-Deko (Phase 28):** Am Makler: **Deko-Paket €4500** (GTA-Online-
+Interior-Stil) — Wandbilder, Topfpflanzen, Teppich + **Stehlampe** (emissiv,
+*kein echtes Licht*). Wird im möblierten Safehouse-Innenraum ergänzt, nur
+bei Besitz + aktivem Safehouse, persistiert.
+
+**Rettungsdienst (Phase 18):** Im KiezFon die **Rettungsleitstelle** anrufen →
+ein Krankenwagen (RTW, weiß + rotes Kreuz) spawnt und du steigst ein. Fahr
+zum **Patienten** (blau markiert, auf einer Straße), hol ihn ab (Nähe gibt
++20 s Zeitbonus), dann zur **Charité** liefern. Belohnung **50 × Level²**
+(Stufe 1 = € 50, Stufe 2 = € 200, …), jede Stufe ein Patient weiter weg.
+**Zeit abgelaufen oder ausgestiegen = Fehlschlag**, zurück auf Stufe 1.
+Gerettete Patienten + beste Stufe werden gespeichert.
+
+**Boot (Phase 13):** `E` am Boot besteigt/verlässt es, `W`/`S` Gas,
+`A`/`D` Ruder. An der Reederei (`E` am Tresen) Boot mieten (15 PS ohne
+Schein), Schnellboot 40 PS erst nach Charterbescheinigung, Lieferung zum
+Standort. Es gilt das Tempolimit der Wasserstraße — zu schnell kostet Geld.
+
+| Taste | Aktion |
+|---|---|
+| `WASD` / Pfeile | Bewegen |
+| `Shift` | Sprinten |
+| `C` / `Strg` | Ducken |
+| `Space` | Springen / an Kante **klettern (Mantling)** |
+| `F` | Nahkampf-**Tritt** (stößt Props weg, Schaden an NPCs) |
+| `E` | Objekt **greifen** / loslassen / **Werkbank benutzen** / **POI-Shop/Service** (Phase 9) |
+| `LMB` | **Feuern** (Waffe) bzw. gehaltenes Objekt **werfen** (Greifer) |
+| `RMB` | gehaltenes Objekt **drehen** / Manipulator-**Launch** |
+| `R` | **Nachladen** |
+| `Q` | **In Deckung gehen** / Deckung wechseln / lösen (Phase 14) |
+| `RMB` halten | **Zielen** — Peek aus der Deckung, Ziel-Assist (Phase 14) |
+| `X` | **Ziel wechseln** (Phase 14) |
+| `H` halten | **Granate zielen** (Bogen-Vorschau), Loslassen = Wurf (Phase 14) |
+| `F` in der Luft | **Fallschirm öffnen** / unter Kappe **kappen** (Phase 15) |
+| `Shift` unter Kappe | **Präzisionslandung** (Flare) (Phase 15) |
+| `L` im Flugzeug | **Fahrwerk** ein-/ausfahren (Phase 15) |
+| `Mausrad` | Halte-Distanz (Greifer / Manipulator) |
+| `V` | **Kamera** Ego ↔ Dritte Person |
+| `E` (am Fahrzeug) | **Einsteigen** / Aussteigen |
+| `WASD` (im Fahrzeug) | Fahren / Lenken |
+| `Space` (im Fahrzeug) | **Handbremse (Drift)** / Motorrad-Bremse |
+| `W` (Motorrad, Vollgas) | **Wheelie** bei Tempo (Phase 16) |
+| `E` (am Bus-Halt) | **Bus einsteigen** (€ 2) / am Halt aussteigen (Phase 16) |
+| `P` → Taxi-Zentrale | **Taxi rufen**, `E` = Skip-Trip ans Ziel (Phase 16) |
+| `E` / `F` (am Event) | Zufalls-Event lösen: helfen (`E`) / behalten (`F`, Überfall) (Phase 16/17) |
+| `Shift` / `Strg` (im Heli) | **Kollektiv** — Auftrieb rauf/runter, ~53 % = Schwebeflug (Phase 17) |
+| `WASD` (im Heli) | **Zyklisch** — Neigen für Horizontalflug (Phase 17) |
+| `Q` / `X` (im Heli) | **Heckrotor** — Gieren (Phase 17) |
+| `E` (am Flugschul-Schild) | **Rundflug** (Ringe) / **Präzisionssprung** starten (Phase 17) |
+| Einfahrt ins Startfeld (Auto/Bike) | **AVUS-Rennen** startet (Countdown → 8 Tore, 2 Runden, 2 KI-Gegner) (Phase 18/19) |
+| `P` → Kiez-Garage | Fahrzeug **einlagern / herausholen** (6 Slots, Auto/Bike/Heli/Flugzeug) (Phase 18/19) |
+| `P` → Rettungsleitstelle | **Paramedic**: Patient abholen → Charité (Phase 18) |
+| `P` → Feuerwehr-Leitstelle | **Firefighter**: roter Wagen, Brände löschen (Phase 19) |
+| `LMB` halten (im Feuerwehrwagen) | **Wasserkanone** — nächstes Feuer in 20 m löschen (Phase 19) |
+| `L` (im Feuerwehrwagen) | **Drehleiter** Stufe 0–3 durchschalten (+2,5 m Höhe / +4 m Reichweite je Stufe) (Phase 27) |
+| `B` (im Wagen mit Hydraulik) | **Lowrider-Hop** (tippen) / **Tilt** (halten + WASD neigen) (Phase 28) |
+| `LMB` halten (im Abschleppwagen) | **Seilwinde** — Pannenwagen aus ≤15 m heranziehen, bis Haken greift (Phase 28) |
+| `E` (an der Verwahrstelle) | Eingezogenen Wagen **auslösen (€250)** — oder ins Auto steigen = **klauen (2★)** (Phase 28) |
+| `E` (im Safehouse) | **Bett** (schlafen/speichern) / **Kleiderschrank** (Look) / **TV** (1 h) / **Waffenschrank** (Phase 26/27) |
+| `F3` | Perf-HUD (FPS / Draw Calls / VRAM / RAM / Gore) |
+| `M` | **Auftragsmenü** (Phase 8, Minimap unten links) |
+| `P` | **KiezFon** (Phase 11: Kontakte anrufen, Aufträge annehmen) |
+| `N` | **Vollkarte** (Phase 11, auch als Pause-Tab „Karte") |
+| `E` (in Cutscene) | **Dialog weiterschalten** (Phase 11) |
+| `E` (an der Werkstatt) | **Kiez-Customs**: Motor/Lack/Panzerung (P11), Reifen/Drift (P24/25), Neon/Felgen (P26), Xenon/Kennzeichen (P27), Hydraulik (P28) |
+| `Tab` (halten) | **Waffenrad** (Phase 10, Maus wählen, Loslassen rüsten) |
+| `G` | **Gang**: Zivilist rekrutieren / Mitglied entlassen (Phase 10, max 3) |
+| `E` (am Zug) | **Einsteigen / Aussteigen** öffentliche Bahn (Phase 10) |
+| `F5` / `F9` | **Spielstand speichern / laden** (Phase 7) |
+| `Esc` | **Pause mit Tabs** (Karte/Statistik/Einstellungen, speichert automatisch) / schließt Auftrags-, POI-, Tuning-Menü und Karte |
+
+**Werkbank-Modus** (`E` am Tisch): Maus = 360°-Inspektion, Rad = Zoom,
+`1`–`7` = Slot, `Q`/`E` = Modul wählen, `F` = einbauen/craften, `T`/`G` = Tuning,
+`Tab` = Zerlegung, `M` = Gravitations-Manipulator bauen, `Esc` = verlassen & ausrüsten.
+
+---
+
+## Ordnerstruktur
+
+```
+project.godot                  # Low-Spec-Konfiguration (Renderer, Jolt, Input, Layer)
+icon.svg
+scenes/
+  player/player.tscn           # CharacterBody3D + Kamera-Rig + Grabber + Viewmodel
+  world/safehouse.tscn         # Hinterhof-Werkstatt + Player (Ort in der Open World)
+scripts/
+  core/game.gd                 # Autoload: Maus, Pause, HUD, Perf-HUD, Kamera-Shake, Save/Load
+  core/mission_system.gd       # Autoload Missions: feste Aufträge, Objektive, Menü, Marker, Persistenz
+  core/mat_lib.gd              # Autoload: prozedurale Materialien/Texturen (256²) + Blut-Splat
+  ui/berlin_minimap.gd         # Prozedurale 2D-Minimap des festen Berlin (Control.draw, 4 Hz)
+  core/proc_anim.gd            # Feder-Dämpfer, Two-Bone-IK, Look-At (Phase 2)
+  destruction/fracture_lib.gd  # Box -> konvexe Scherben (Mesh-Cache, Schnitt-Budget)
+  destruction/destructible.gd  # Zerstörbare Struktur: Lazy-Fracture-Zellen, Stützung, Einsturz
+  destruction/destruction_system.gd  # Autoload Destruction: Trümmer-Ringpool, Rebuild-Queue, Persistenz
+  world/berlin_detail.gd       # 52 Ortsteile, 22 benannte Straßen, Dach-/Möbel-Taxonomie
+  world/berlin_facade.gd       # Dächer (Sattel/Mansard/Shed/Attika), Gesimse, Balkone, Schaufenster
+  world/berlin_props.gd        # 12 Straßenmöbel-Typen (Litfaßsäule, BVG-Halt, BSR-Tonne, Bauzaun …)
+  world/water_lib.gd           # Gewässer/Wellen/Strömung/Regeln + Ponton-Auftrieb (eine Wahrheit für Grafik & Physik)
+  world/water.gdshader         # Wasserfläche: Vertex-Wellen + Kräusel-Normale, kein Screen-Read
+  world/boat_service.gd        # Reederei: Boot mieten, Charterbescheinigung, Lieferung
+  world/ferry_traffic.gd       # Ausflugsschiffe auf der Spree (Vorfahrt, Anleger)
+  vehicle/sandbox_boat.gd      # Motorboot: 4 Pontons, Ruder, Bußgelder, Ein-/Ausstieg
+  player/cover_system.gd       # Deckung: andocken/gleiten/peek/blindfire/übersteigen/Cover-to-Cover, zerstörbar
+  player/aim_assist.gd         # Ziel-Assist: Kegel + getrennter Sichtstrahl, Zielwechsel, 3 Stärken
+  player/grenade_lib.gd        # EINE Flugformel für Bogen-Vorschau und echten Wurf (Parität getestet)
+  player/grenade.gd            # Wurfgeschoss: Zünder, Abpraller, Explosion über Gore/Destruction
+  player/grenade_system.gd     # Halten = Vorschau, Loslassen = Wurf, Abbruch, Pool-Deckel, Kauf/Persistenz
+  vehicle/flight_lib.gd        # EINE Flugrechnung: Auftrieb/Stall/Widerstand hinter CG (Physik + HUD)
+  vehicle/sandbox_plane.gd     # Kleinflugzeug: Startlauf, Nicken/Rollen/Gieren, Fahrwerk, Absprung, Crash
+  vehicle/heli_lib.gd          # EINE Heli-Rechnung: Auftrieb/Schweben=Kollektiv/Widerstand/Landung (Physik + HUD)
+  vehicle/sandbox_heli.gd      # Hubschrauber: Kollektiv/Zyklisch/Heckrotor, Selbst-Nivellierung, Rotor-Meshes, Absprung
+  player/parachute_lib.gd      # EINE Schirm-Rechnung: Öffnungsgrad, Sinkrate, Flare, Landeprognose
+  player/parachute.gd          # Freifall → Öffnen → Sinkflug → Landung, Einweg, Kappen, Fallschaden
+  world/airfield.gd            # Flugplatz Tempelhof: Startbahn + Helipad (je 1 Mesh) + Flugzeug-/Heli-Streaming
+  world/property_lib.gd        # Immobilien-Katalog, Wochenrate, Break-even, Verwahrlosung
+  world/property_system.gd     # Kauf/Verkauf, Wochenmiete, Instandhaltung, Safehouse, Persistenz
+  vehicle/bike_lib.gd          # EINE Motorrad-Rechnung: Kurvenneigung θ=atan(v²/(g·r)), Wheelie-Gate
+  vehicle/sandbox_bike.gd      # Motorrad: 2 Räder, Lean + Selbstaufrichtung, Wheelie, Fahrer, Ein-/Ausstieg
+  world/bus_lib.gd             # EINE Bus-Rechnung: feste BVG-Linien, Haltestellen, Fahrpreis, Tür-Interlock
+  world/transit_bus.gd         # Befahrbare BVG-Busse: Autopilot entlang der Spur, Halte, board/alight
+  world/taxi_service.gd        # Taxi rufen (KiezFon), Anfahrt, Skip-Trip, Distanz-Fahrpreis, Pleite-Sperre
+  world/random_event_lib.gd    # EINE Event-Rechnung: Katalog (Überfall/Tramper/Panne/Bike-Diebstahl/Geldtransporter), Belohnung, Trigger
+  world/random_event_system.gd # Zufalls-Events: spawn/auslösen/auflösen, Blip, Einweg + Persistenz
+  world/flight_school_lib.gd   # EINE Flugschul-Rechnung: Ring-Kurs, Sprung-Bewertung (Distanz → Gold/Silber/Bronze)
+  world/flight_school.gd       # Rundflug (Ringe durchfliegen) + Präzisionssprung, Schild, Persistenz
+  world/flight_school_sign.gd  # E-interagierbares Flugschul-Schild am Helipad (prozedural, kein Asset)
+  world/race_lib.gd            # EINE Renn-Rechnung: AVUS-Kurs, Medaillen, Start-Sprung, Runden/KI-Polyline (P19)
+  world/race_system.gd         # Street-Race: Einfahrt-Start, Countdown, Tore, 2 Runden + 2 KI-Gegner + Platzierung (P19)
+  world/race_sign.gd           # AVUS-Schild am Start (Visual + Hinweis, prozedural)
+  world/garage_lib.gd          # EINE Garage-Rechnung: Slot-Limit, Snapshot (Auto/Bike/Heli/Flugzeug, P19)
+  world/garage_system.gd       # Kiez-Garage/Hangar: einlagern/herausholen (auch Gruppe plane), Menü, Roster-Persistenz
+  world/medic_lib.gd           # EINE Rettungsdienst-Rechnung: 50×Level², Zeitlimit, Zeitbonus, Patienten-Spawn
+  world/medic_service.gd       # Paramedic: RTW + Patient abholen → Charité, Stufen, Timer, Fehlschlag, Persistenz
+  world/fire_lib.gd            # EINE Feuerwehr-Rechnung: 50×(L+1)², Feuer-Anzahl/Zeitlimit, Wasser-Reichweite, Straßen-Spawn
+  world/sandbox_fire.gd        # Prozedurale emissive Flammen-Kegel (Sinus-Flackern, take_water), keine Partikel/Lichter
+  world/fire_service.gd        # Firefighter: roter Wagen + Wasserkanone (LMB), Stufen, Zeitbonus, Timeout-Fail, Persistenz
+  world/scale_lib.gd           # EINE Maßstabs-Wahrheit: 1:4 horizontal / 1:2.6 vertikal, Real-Referenzen, Landmarken-Audit
+  world/terrain_lib.gd         # EINE Terrain-Wahrheit: flacher Kern, maßstäbliche Hügel (Teufelsberg/Müggelberg), Kantenglättung
+  world/vegetation_lib.gd      # Prozedurale Vegetation (Kiefer/Laubbaum/Busch/Gras) als MultiMesh-Meshes, Arten je Zone
+  world/park_lib.gd            # EINE Park-Wahrheit: 12 größte Parks + Görli + Mauerpark/Viktoriapark (15), PKS-Index, Kuppel-Mathe
+  world/park_system.gd         # Parks beleben, Dealer/Polizei je Index, Überfall-Events; Specials: Flohmarkt/Karaoke/Wasserfall/Denkmal
+  world/park_sign.gd           # Interagierbares Park-Schild (Name + Kriminalitätsstufe, prozedural)
+  world/season_lib.gd          # EINE Jahreszeiten-Wahrheit: 32-Tage-Jahr, Laub-/Gras-Färbung, Saison-Regeln (Wasserfall/Karaoke/Flohmarkt)
+  world/vigilante_lib.gd       # EINE Vigilante-Rechnung: 50×n², 12 Stufen, Zeit/Tempo, Flucht-Ziel
+  world/vigilante_service.gd   # Polizei-Nebenjob: Polizeiwagen + fliehendes Verbrecher-Auto, Fang-Radius, Aussteigen=Fail
+  world/taxi_lib.gd            # EINE Taxi-Schicht-Rechnung: Tarif, Trinkgeld-Serie (max 10), Sterne aus Zeit+Schaden
+  world/taxi_job.gd            # Taxi-Fahrer-Nebenjob: Fahrgast abholen→liefern, Bewertung, Serie, Persistenz
+  world/gang_system.gd         # Gang (max 3) + Crew-Sitze: Mitglieder fahren im Wagen mit, steigen mit aus
+  gore/gore.gd                 # Autoload: Decal-Ring, Chunk-/Ragdoll-/Panel-/Partikel-Pools, Explosion
+  gore/wound.gdshader          # 12 Treffer-Sphären (vec4-Array), keine Render-Targets
+  gore/blood.gdshader          # MultiMesh-Decal-Shader (1 Draw Call für 150 Flecken)
+  npc/humanoid_rig.gd          # 10-Bone-Rig, Vertex-Color-Meshes, Lauf-Anim, Wunden, Dismember
+  npc/ragdoll.gd               # 10-Bone Active Ragdoll (Generic6DOF), Pool/LOD
+  npc/npc_dummy.gd             # Phase-2-Test-NPC (Wander-Dummy, Damage-Schnittstelle)
+  npc/npc_ai.gd                # Gepoolte KI-FSM (Alltag/Panik/Flucht/Angriff), Polizei
+  npc/npc_pool.gd              # NPC-Budget/Free-List (max 8 Civ + 5 Polizei), Spawn/Despawn
+  vehicle/sandbox_vehicle.gd   # Raycast-Wheel-Fahrzeug (Drift, Federung, Crash-Panel, Einstieg, KI-Modi)
+  player/player_controller.gd  # Hybrid-Controller, Mantling, Tritt, Headbob/Sway, Shake, HP/Respawn
+  player/physics_grabber.gd    # HL2-Greifer (Feder-Regler, Wurf, Rotation, Haltepunkt)
+  player/weapon_system.gd      # FP/TP-Waffe, Hitscan, Rückstoß, Nachladen, Manipulator
+  player/viewmodel.gd          # Prozedurale Ego-Arme + Tritt-Stiefel
+  player/body_mesh.gd          # Third-Person-Körper via HumanoidRig + Aim-/Arm-IK
+  weapons/weapon_resource.gd   # Waffen-Datenmodell + Stat-Berechnung + Tuning
+  weapons/attachment_module.gd # Modul-Resource (Slot, Modifikatoren, Rezept)
+  weapons/module_library.gd    # Geteilter Modul-/Rezept-Katalog (Cross-Crafting)
+  weapons/weapon_mesh_assembler.gd  # Prozeduraler Zusammenbau (FP=TP), Zerlegung
+  world/safehouse_builder.gd   # Merge-Geometrie (1 Draw Call/Material), Lighting, NPCs
+  world/prop_factory.gd        # Geteilte/gepoolte Physik-Props (Fass, Kiste, Stuhl …)
+  world/gas_bottle.gd          # Zerstörbare Gasflasche (Explosion, Pool-Reuse)
+  world/workbench.gd           # 3D-Werkbank (Inspektion, Slots, Crafting, Tuning)
+  world/world_chunk.gd         # Binär serialisierbare Chunk-Daten (PackedByteArray)
+  world/chunk_generator.gd     # Prozedurale Zonen/Karte + Binär-Platten-Cache
+  world/world_streamer.gd      # 4-Stufen-LOD-Streaming, MultiMesh, On-Demand-Innenräume
+  world/traffic_manager.gd     # Verkehr + Polizei-Eskalation (Pool, Verfolgung, Straßensperren)
+  world/berlin_map.gd          # FEST authorte Berlin-Karte (Bezirke, Spree, Landmarken-Positionen)
+  world/berlin_landmarks.gd    # Prozedurale Code-Modelle der 9 Wahrzeichen + LOD-Silhouetten
+  world/berlin_poi.gd          # FESTER Katalog: 18 überspitzte Berliner Orte (9 Typen, Phase 9+11)
+  world/poi_builder.gd         # Prozedurale POI-Hüllen + Innenräume + Zug/Flugzeug (Material-Merge)
+  world/poi_manager.gd         # POI-Streaming (Hülle/Silhouette/Innenraum) + Leben + Zug-Animation
+  world/poi_service.gd         # GTA5-Services: Shop/Kassen-Raub/Bestechung/Heilung/Schnellreise
+  world/poi_service_point.gd   # E-interagierbarer Tresen/Automat (Layer 32, wie Werkbank)
+  world/day_night.gd           # Tag/Nacht-Zyklus + prozeduraler Himmel + Nacht-Fenster (Phase 10)
+  world/transit_system.gd      # Benutzbare Bahnen: U8/S-Bahn-Linien, Einsteigen/Fahrt/Aussteigen
+  world/transit_door.gd        # E-interagierbarer Zug-Einstieg (nur am Halt aktiv)
+  world/gang_system.gd         # Gang-Rekrutierung (max 3), Formation, gemeinsames Ziel
+  ui/weapon_wheel.gd           # GTA5-Waffenrad (Tab halten, radial, Mauswahl) + Fäuste
+  ui/berlin_full_map.gd        # GTA5-Vollkarte (Control.draw, Bezirke/POIs/Legende/Hover, Phase 11)
+  ui/map_overlay.gd            # Schnellkarten-Overlay (N), wiederverwendet die Vollkarte
+  ui/kiez_phone.gd             # KiezFon: Kontakte/Aufträge-Tabs + Spielzeit-Uhr (Phase 11)
+  ui/vehicle_tuning.gd         # Kiez-Customs: Motor/Panzerung/Lack + Wagenlieferung (Phase 11)
+  core/story_system.gd         # Autoload Story: Kiez-Bosse, Auftragsketten, Cutscene-Kamera
+  world/world.gd               # Open-World-Wurzel (Safehouse + Streamer + Verkehr + POIs + Transit + Gang)
+docs/GITHUB_RESEARCH.md        # Phase-9/10/11-Recherche: freie MIT/ODbL-Quellen + adaptierte Muster
+docs/GTA5_AUDIT.md             # Systematischer GTA5-Soll/Ist-Abgleich (Berlin-Umsetzung)
+scenes/world/world.tscn        # Hauptszene: gestreamte Open World
+tests/smoke_test.gd/.tscn      # Headless-Validierung Phase 1
+tests/phase2_test.gd/.tscn     # Headless-Validierung Phase 2
+tests/phase3_test.gd/.tscn     # Headless-Validierung Phase 3
+tests/phase4_test.gd/.tscn     # Headless-Validierung Phase 4
+tests/phase5_test.gd/.tscn     # Headless-Validierung Phase 5
+tests/phase6_test.gd/.tscn     # Headless-Validierung Phase 6
+tests/phase7_test.gd/.tscn     # Headless-Validierung Phase 7
+tests/phase8_test.gd/.tscn     # Headless-Validierung Phase 8
+tests/phase9_test.gd/.tscn     # Headless-Validierung Phase 9
+tests/phase10_test.gd/.tscn    # Headless-Validierung Phase 10
+tests/phase11_test.gd/.tscn    # Headless-Validierung Phase 11
+```
+
+---
+
+## Performance-Architektur (Phase 1)
+
+| Budget | Umsetzung |
+|---|---|
+| **Renderer** | `gl_compatibility` (OpenGL 3.3 / ANGLE), kein Forward+, kein SSR/SDFGI/Volumetric |
+| **Auflösung** | 1280×720 Viewport-Stretch (konstante GPU-Last), VSync, 60-FPS-Deckel |
+| **Schatten** | 1 direktionales Licht, 2048²-Atlas, 16-bit, 2 Cascades, max. 70 m |
+| **Draw Calls** | Statische Geometrie pro Material gemergt (~10 für die ganze Hütte); Props teilen sich Meshes |
+| **Physik** | Jolt, 60 Hz, `allow_sleep`, kleine Buffer, Convex-Primitive statt Trimesh |
+| **RAM/VRAM** | Prozedurale 256²-Texturen (~0,3 MB/Textur), keine Asset-Imports |
+| **Animation** | 100 % prozedural (Sinus/Lerp), keine Animations-Dateien |
+| **GC** | Query-Objekte gecacht, HUD 4 Hz, keine Allokationen im 60-FPS-Hot-Path |
+
+### Kollisions-Layer
+
+| Layer | Name | Zweck |
+|---|---|---|
+| 1 | world | Statische Geometrie |
+| 2 | player | Spieler-Body |
+| 3 | props | Greifbare Physik-Objekte |
+| 4 | npc | NPCs + Ragdoll-Bones + Gliedmaßen-Chunks (Phase 2) |
+| 5 | vehicle | Raycast-Wheel-Fahrzeuge (Phase 5) |
+| 6 | interactable | Werkbank (Phase 3), Türen (Phase 4), Fahrzeug-Einstieg (Phase 5), POI-Tresen (Phase 9) |
+
+---
+
+## Performance-Architektur (Phase 2)
+
+| System | Budget | Umsetzung |
+|---|---|---|
+| **Wund-Shader** | keine Render-Targets | 12× `vec4`-Uniform-Array (192 B/NPC), 1 Shader-Programm, lazy Material pro verwundetem NPC, Reset bei Respawn |
+| **Blut-Decals** | max. 150, **1 Draw Call** | 1 `MultiMeshInstance3D`, Ring-Buffer überschreibt den ältesten Fleck, pro-Instanz-Farbe |
+| **Dismemberment** | max. 20 Chunks | RigidBody3D-Pool, Ring-Reuse (kein `queue_free`), Fleisch-/Knochen-Caps, geteilte Limb-Meshes |
+| **Ragdolls** | max. 25 aktiv | 10 Bones + 9 Generic6DOF, Box-Collider, `mask=1` (keine Self-Collision), Jolt-Sleeping |
+| **Ragdoll-LOD** | 25 m / 70 m | ≤ 25 m Physik; > 25 m Bone-Anim (Pose nahtlos zurückkopiert); > 70 m ausgeblendet |
+| **GPU-Partikel** | gepoolt | `GPUParticles3D` via Transform-Feedback (Compatibility!), `one_shot`+`restart()`, `fixed_fps=30`, 6 Blut / 4 Funken / 3 Rauch |
+| **Animation/IK** | O(1) pro Gelenk | Feder-Dämpfer (2 Mul/Achse), analytische Two-Bone-IK (Kosinussatz), 1 Slerp für Look-At |
+| **Corpse-Verwaltung** | 4 Hz LOD-Tick | Distanz quadratisch, TTL-Respawn reused die Node (Pooling, keine GC-Spikes) |
+| **Explosion** | 1 Sphere-Query | radialer Impuls + Schaden gecacht, kein Dauer-Polling |
+
+---
+
+## Performance-Architektur (Phase 3)
+
+| System | Budget | Umsetzung |
+|---|---|---|
+| **Waffen-Daten** | reine Resources | `WeaponResource`/`AttachmentModule` ohne Nodes; Stats O(#Module ≤ 7) nur bei Bedarf |
+| **Modul-Katalog** | geteilt | eine Definition im RAM (`static var`), beliebig viele Waffen referenzieren sie |
+| **Mesh-Assembler** | ~7–9 Draw Calls/Waffe | Box/Cylinder-Meshes gecacht, FP=TP identisch, Materialien aus MatLib geteilt |
+| **Zerlegung** | kein Rebuild | `set_explode` versetzt nur Teil-Positionen (Meta `base_pos`/`explode_dir`) |
+| **Feuer** | 1 Raycast/Schuss | Hitscan statt Projektil-Body, Streuungs-Kegel, Cooldown aus Feuerrate |
+| **Rückstoß** | 1 Feder-Skalar | `ProcAnim.Spring`, kein AnimationPlayer; Kamera-Shake über `Game.trauma` |
+| **Werkbank** | eigene Kamera | `make_current` statt Szenen-Reload, HUD 4 Hz, Spieler eingefroren (`workbench_active`) |
+| **Manipulator** | max 1 Body | Feder-Regler ohne Massenlimit, Launch koppelt an `Gore.explode` |
+
+---
+
+## Performance-Architektur (Phase 4)
+
+| System | Budget | Umsetzung |
+|---|---|---|
+| **Streaming** | 4 Hz, Radius 9 Chunks | Distanz-LOD (80/250/600 m), Update gedrosselt, kein Per-Frame-Scan |
+| **LOD1/LOD2** | **1 Draw Call/Chunk** | alle Gebäude in EIN `ArrayMesh` gemergt (SurfaceTool, CW-Winding) |
+| **Bäume** | 1 Draw Call/Chunk | `MultiMeshInstance3D` (Kiefern), LOD1 halbierte Anzahl |
+| **Boden** | 1 globaler Draw Call | eine 2048²-Plane statt Boden-Quad pro Fern-Chunk |
+| **Chunk-Daten** | Binär-Cache | `StreamPeerBuffer` → `user://chunks/*.bin`, deterministisch reproduzierbar |
+| **Innenräume** | Pool max 6 | Tür-Nähe < 7 m spawnen, > 11 m freigeben; schattenlose Omni-Lampe |
+| **Kollision** | Convex-Boxen | LOD0 Wand-Boxen (begehbar), LOD1 1 Box/Gebäude, LOD2 keine |
+| **Fog-Horizont** | verdeckt 600 m | `fog_density=0.0035`, Kamera `far=700`, keine harte Ladekante |
+
+---
+
+## Performance-Architektur (Phase 5)
+
+| System | Budget | Umsetzung |
+|---|---|---|
+| **NPC-KI** | 1 `match`/Tick | FSM ohne Behavior-Tree/Assets; Wahrnehmung per `danger_event`-Signal statt Dauer-Scan |
+| **NPC-Pool** | max 8 Civ + 5 Polizei | Free-List-Reuse (kein `queue_free`), Despawn > 140 m = Node deaktivieren, Verwaltung 1 Hz |
+| **Polizei-Schuss** | 1 Raycast/Schuss | Cooldown 0,8 s, kein Projektil-Body; Aggro nur bei Wanted-Level (1 Vergleich) |
+| **Wanted-HUD** | nur bei Level-Wechsel | `wanted_changed`-Signal, keine Per-Frame-String-Allokation; Heat-Decay 3/s |
+| **Fahrzeug** | ~5 Draw Calls | 1 gemergtes Chassis-Mesh + 4 geteilte Rad-Meshes; Raycast-Federung, kein Reifen-Collider |
+| **Drift** | kein Extra-Body | Handbremse senkt Rear-`wheel_friction_slip`, kein separater Physik-Body |
+| **Crash-Panel** | max 12, Ring-Reuse | Karosserie-Teile aus Gore-Pool, 1 Impuls-Check pro Kontakt (Cooldown 0,6 s), kein Dauer-Scan |
+| **Spieler-HP** | 1 Float + Timer | `apply_damage`/2-s-Respawn zum Spawn-Punkt, keine Allokation |
+
+---
+
+## Performance-Architektur (Phase 6)
+
+| System | Budget | Umsetzung |
+|---|---|---|
+| **Verkehr** | max 6 Autos | Free-List-Reuse (kein `queue_free`), Spawn nur auf ROAD-Zonen, Despawn > 170 m, Verwaltung 1 Hz |
+| **Verkehrs-KI** | 1 Seek + 1 Raycast/Tick | Spurfolge ohne Pfadfinder, Hindernis-Bremse via gecachtem Ray, keine Allokation |
+| **Polizei-Wagen** | max 2 | Ziel = Wanted-Level − 2 (ab 3), Seek-Verfolgung, Ramm-Schaden bei Kontakt, Despawn bei Level-Abbau |
+| **Straßensperre** | 1 pro Eskalation | 3 StaticBody-Barrieren (Layer 1) ab Level 4, einmalig; bei Level < 4 frei, bei Entfernung neu gesetzt |
+| **Fahrzeug-Pool** | ~5 Draw Calls/Wagen | gemergtes Chassis + geteilte Rad-Meshes, Polizei-Lichtdach teilt Material, Freeze im Despawn |
+| **KI-Forward** | korrekt +Z | Godot-VehicleBody schiebt bei positivem Antrieb entlang +Z; Seek-Servo & Spawn-Rotation darauf abgestimmt |
+
+---
+
+## Performance-Architektur (Phase 7)
+
+| System | Budget | Umsetzung |
+|---|---|---|
+| **Feste Karte** | O(#Bezirke ~20)/Chunk | reine Daten-Query (BerlinMap), kein Noise pro Chunk; deterministisch, 4 Hz |
+| **Landmarken** | 1–2 Draw Calls/Wahrzeichen | gemergte Code-Meshes + 1 Box-Collider (Convex); Materialien aus MatLib geteilt |
+| **Fern-Skyline** | 1 Draw Call/Landmarke | LOD1/2-Silhouette (gemergtes Mesh, keine Kollision), Wahrzeichen bleiben sichtbar |
+| **Chunk-Cache** | einmalig generieren | Binär-Cache `user://chunks/*.bin`, MAP_VERSION im Seed invalidiert alte Stände |
+| **Persistenz** | 1 Write/30 s | `StreamPeerBuffer.put_var` (Position/HP/Inventar/Wanted), Autosave + Pause + Close + F5 |
+| **Bezirks-HUD** | 2 Hz | Label-Update gedrosselt, keine Per-Frame-String-Allokation |
+
+---
+
+## Performance-Architektur (Phase 8)
+
+| System | Budget | Umsetzung |
+|---|---|---|
+| **Objektive** | 4 Hz | MissionSystem prüft Aufträge gedrosselt, kein Per-Frame-Scan; Menü nur bei Wechsel |
+| **Auftrags-Entities** | 1 NPC + 3 Flaschen | gepoolt (respawn/reset statt queue_free), Physik erst < 70 m (LOD0); Lieferungen nutzen Welt-Fahrzeuge |
+| **Marker** | 1 Draw Call | 1 Beam-Mesh, kein Licht/Partikel-Dauerlauf, nur am aktiven Ziel sichtbar |
+| **Minimap** | 4 Hz Redraw | reines Control.draw (~20 Rects + 2 Polylinien + 9 Punkte), keine Textur/VRAM |
+| **Menü-Block** | 0 CPU im Spieler | mission_menu_active friert Spieler/Waffe/Greifer/Fahrzeug ein (wie Werkbank) |
+| **Persistenz** | im Save enthalten | active/completed in Game.save_game, keine Extra-Datei, Load beim Start |
+
+---
+
+## Performance-Architektur (Phase 9)
+
+| System | Budget | Umsetzung |
+|---|---|---|
+| **POI-Streaming** | 4 Hz, 16 Orte | Distanz-LOD: ≤260 m Hülle, ≤600 m Silhouette (1 Draw Call), ≤34 m Innenraum; Hysterese gegen Flattern |
+| **Innenraum-Meshes** | ~6–9 Draw Calls | Statische Möbel pro Material in ein ArrayMesh gemergt (SurfaceTool-Buckets, Muster building-generator MIT) |
+| **Leben** | max 6 NPCs, 1 Ort | Eigener Pool (Keeper/Kunden/Polizei/Reisende), fern = PROCESS_MODE_DISABLED statt free; nur nächster Ort lebendig |
+| **Zug/Flugzeug** | Transform-Anim | Zug einfahren/halten/ausfahren = reine Positions-Lerp (kein Physik-Body); Flugzeug/Runway statisch gemergt |
+| **POI-Menü** | nur bei Öffnung/Kauf | rebuild bei Interaktion, _process synct nur Sichtbarkeit/Maus; travel_menu_active friert Spieler ein |
+| **Ökonomie** | Signal-HUD | Game.money nur per money_changed aktualisiert (kein Per-Frame-String), im Save persistiert |
+| **Chunk-Räumung** | einmalig | BerlinPOI.blocks() im Generator hält POI-Flächen frei; MAP_VERSION 8 invalidiert alte Caches |
+
+---
+
+## Performance-Architektur (Phase 10)
+
+| System | Budget | Umsetzung |
+|---|---|---|
+| **Grafik-Upgrade** | +~3 MB VRAM | 256²-Texturen (Fassade Albedo/Normal/Emission + 4 Normal-Maps), keine Asset-Imports; Weltmaß-UVs auf bestehender Merge-Geometrie (0 extra Draw Calls für Fassaden) |
+| **MSAA/Aniso** | 2× MSAA, 4× Aniso | iGPU-verträglich bei <500 Draw Calls; lineare Mipmaps gegen Flimmern |
+| **Tag/Nacht** | 1 Transform/Frame | Sonnen-Rotation pro Frame, Farb-Lerp nur 2 Hz; ProceduralSky = 1 Draw Call; Nacht-Emission über geteiltes Material (1 Update für alle Häuser) |
+| **Straßendetails** | +3 Meshes/Straßen-Chunk | Dashes + Laternen-Mast + Glow-Kopf gemergt; emissive Köpfe statt echter Lichter |
+| **Bahnen** | 2 Züge, 4 Draw Calls | Transform-Animation ohne Physik-Body; Sichtbarkeit >650 m aus; Spieler-Position gekoppelt (keine Charakter-Physik während Fahrt) |
+| **Gang** | max 3 NPCs | Eigener Besitz (aus Pool übernommen), Ziel-Scan 2 Hz; ferne Mitglieder teleporten statt quer zu laufen |
+| **Waffenrad** | nur bei Tab | `_draw` nur bei Auswahlwechsel; blockiert Spieler wie Menü; keine Per-Frame-Allokation |
+| **HUD** | Signal/4 Hz | Geld/Wanted per Signal, Waffen-HUD 4 Hz, Gebiets-Popup nur bei Wechsel; Minimap-Redraw 4 Hz |
+
+---
+
+## Performance-Architektur (Phase 11)
+
+| System | Budget | Umsetzung |
+|---|---|---|
+| **Vollkarte** | 0 VRAM, kein Per-Frame-Draw | reines `Control.draw` (20 Bezirks-Rects + 2 Polylinien + 9 Landmarken + 18 POIs + Legende); Redraw nur bei Öffnung/Hover-Wechsel |
+| **Karten-Overlay** | 1 Control-Instanz | Pause-Tab und `N`-Overlay nutzen dieselbe Karte (kein zweiter Karten-Code) |
+| **KiezFon** | Rebuild nur bei Tab/Kauf | Uhr 4 Hz, Liste nur bei Öffnung/Tab-Wechsel; `remove_child` vor `queue_free` (keine klickbaren Alt-Buttons) |
+| **Cutscene** | 1 Zusatz-Kamera, nur während aktiv | Letterbox = 2 ColorRects (kein Shader/Post-Prozess), Kamera-Lerp pro Frame, **kein Tick außerhalb** aktiver Cutscenes; Kamera wird zurückgegeben statt neu gebaut |
+| **Story-Daten** | reine Datenarrays | 3 Bosse × 2 Kapitel als `static var` (kein Node pro Dialog), Fortschritt = 1 Dictionary im Save |
+| **Tuning** | 0 Extra-Draw-Calls | Motor = Kraft-Skalar, Panzerung = `mass`, Lack = 1 `StandardMaterial3D` nur bei Kauf (Standard nutzt geteiltes MatLib-Material) |
+| **Werkstatt-POI** | 8 Meshes Innenraum | Hebebühne/Werkbank/Reifen/Kabine pro Material gemergt wie alle POIs; Hülle/Silhouette über bestehendes POI-Streaming |
+| **Eingabesperre** | 1 Bool-Ausdruck | `Game.input_blocked()` statt 8 verteilter Bedingungen; keine Per-Frame-Allokation |
+
+---
+
+## Performance-Architektur (Phase 12)
+
+| System | Budget | Umsetzung |
+|---|---|---|
+| **Lazy Fracture** | 0 Kosten bis zum ersten Treffer | Unbeschädigte Struktur = 1 Mesh + 1 Box-Collider. Zellen entstehen erst bei Schaden (`BASE_CELL` 2,5 m, max. 200 Zellen) |
+| **Zellen-Schnitt** | achsenparallele Boxen, kein CSG | Subtraktion über Zell-Tod statt Boolean/Voronoi → **keine T-Joints**, keine Splitter-Dreiecke (die Geo-Mod-Krankheit) |
+| **Collider** | vertikale Läufe statt 1 Shape/Zelle | Zusammenhängende lebende Zellen einer Spalte = **eine** Box. Gemessen: 12 Zellen → 4 Collider |
+| **Rebuild** | **1 Struktur pro Frame** | Dirty-Queue im Autoload; Mesh + Collider werden nie für alle Beschädigten im selben Frame neu gebaut |
+| **Trümmer** | Ring-Pool **48**, TTL 22 s | Ältester Slot wird recycelt statt neu alloziert; Schatten aus, Masse = Volumen · 180 (3–220 kg) |
+| **Einsturz** | 1 Signal, keine Rest-Collider | Stützprüfung pro Spalte; > 55 % tote Zellen → Totaleinsturz, Collider + Details weg |
+| **Fassaden-Details** | 3–4 Meshes pro Haus, geteilte Materialien | Dach/Gesims/Balkone/Schaufenster gemergt; **Anker-Bindung**: stirbt die tragende Zelle, verschwindet das Detail (keine schwebenden Balkone) |
+| **Straßenmöbel** | max. 5 pro Chunk, nur LOD0 | 1 Mesh pro Möbelstück, 12 Typen; massive Kleinigkeiten (Bank/Poller/Hydrant) unzerstörbar |
+| **Straßenschilder** | 1 `Label3D` + 1 Mast | Engine-Text, **kein Font-Asset**; nur an benannten Hauptstraßen |
+| **LOD-Fernwirkung** | unverändert | Nur LOD0 ist zerstörbar; LOD1/2 bleiben gemergte Silhouetten |
+
+**Gemessener Delta** (`perf_probe`, gleiche Szene/Spawn, 280 aktive Chunks):
+
+| Kennzahl | P11-Deko aus | Phase 12 an | Delta |
+|---|---|---|---|
+| Surfaces (Draw-Call-Obergrenze) | 537 | 563 | **+26** |
+| Dreiecke | 22.874 | 24.284 | +1.410 |
+| CollisionShapes | 202 | 301 | +99 |
+| Statischer RAM | 67,2 MB | 70,0 MB | +2,8 MB |
+
+> Headless hat **kein Render-Device**: `RenderingServer`-Counter (Draw Calls, VRAM)
+> sind dort immer 0. Gezählt wird deshalb die **geladene Geometrie** über alle
+> LOD-Stufen — die obere Schranke. Frustum-Culling senkt die echten Draw Calls.
+> Zusätzlich lief `--script` anfangs **ohne Autoloads** (Game/MatLib fehlen →
+> Compile-Fehler); Messwerkzeuge müssen als **Szene** starten.
+
+---
+
+## Performance-Architektur (Phase 15)
+
+| System | Budget | Umsetzung |
+|---|---|---|
+| **Boden-Kollision** | 1 Box pro Chunk, nur LOD 0/1 | Die offene Welt hatte **gar keine** Boden-Kollision (siehe unten). Oberkante = 0 an Land, Sohle im Gewässer → Schwimmen hat echten Grund |
+| **Fern-Boden** | **1 Draw Call**, 8.192 Dreiecke | Ein Mesh mit 32-m-Raster, Wasser-Zellen auf Sohle abgesenkt — keine grüne Wiese unter der Oberfläche |
+| **Wasserfläche** | 1 geteiltes `ShaderMaterial` | Vertex-Wellen (16 m / 8 m), LOD0 = 2-m-Raster, LOD1 = 8 m. **Kein** Screen-/Depth-Texture-Read (Backbuffer-Copy auf iGPU verboten) |
+| **Wellen-Sync** | 1 Uniform-Set pro Frame | `WaterLib.t` **ist** `sync_time` des Shaders — Auftrieb sitzt auf der Fläche, die man sieht. Eigene Zeit statt `TIME` (Godot-Rollover nach 3600 s) |
+| **Ponton-Auftrieb** | 4 Rechenpunkte pro Boot, keine Nodes | Kugelkalotte `PI/3·h²·(3r−h)` × 9810 N/m³, Kraft am Ponton → Rollen/Stampfen gratis. Phasen: Auftrieb → Steuerung → Antrieb |
+| **Boote** | 1 Personal-Boot + max. 2 Dampfer | Dampfer nur in Spielernähe (260 m), Route = bestehende `BerlinMap.SPREE`, kein Pathfinding |
+| **Treibende Trümmer** | nur aktive Pool-Slots (≤ 48) | Ein Auftrieb-Punkt pro Brocken + Strömung; zerstörte Mauern versinken nicht mehr in der Spree |
+| **Schwimmen** | keine Extra-Nodes | Zustände im bestehenden Controller, Luftleiste im bestehenden Minimap-`draw`, Unterwasser-Tönung = **1 ColorRect** (kein Post-Prozess) |
+| **Deckung** | **0 Draw Calls, 0 Collider** | Deckung ist ein *Zustand*, kein Objekt. Rays nur im Tasten-Moment (2 Höhen × 4 Richtungen) plus 1 Erhaltungs-Ray alle 0,2 s. Deckung blockiert NPC-Schüsse **physikalisch** — kein Prozentwurf |
+| **Ziel-Assist** | ≤ 3 Sicht-Rays alle 0,1 s, nur beim Zielen | Kegelprüfung über die gepoolte NPC-Gruppe (≤ 13). Sichtstrahl getrennt vom Zielkegel, sonst rastet man durch Wände ein |
+| **Granaten** | max. 4 live, 1 Vorschau-Mesh | Vorschau = **ein** `ImmediateMesh` (24 Punkte, `PRIMITIVE_LINE_STRIP`), nur beim Halten sichtbar. Schatten aus. Vorschau und Wurf teilen `GrenadeLib` — Parität ist getestet |
+| **Flugzeug** | 1 Mesh, 6 primitive Collider, 1 Boden-Ray | Rumpf/Flügel/Leitwerk als Boxen + Fahrwerk als **3 Kugeln** in einem gemergten Mesh. Kugeln statt Boxen: Flächenkontakte würden jedes Nickmoment wegprojizieren (kein Abheben). Primitive statt Trimesh. **Ein** Boden-Ray statt vier Rad-Rays. Nick-Begrenzung unter 4 m Höhe (Heckfreiheit) verhindert Penetrations-Explosion. Trägheitsmomente + Schwerpunkt explizit, damit das Flugverhalten reproduzierbar ist |
+| **Flugplatz** | 1 Bahn-Mesh + 1 Collider, Flugzeug nur in Nähe | Bahn + Mittellinie in einem Mesh. Flugzeug streamed ab 320 m und wird **nicht** despawnet, solange jemand drin sitzt oder es fliegt |
+| **Fallschirm** | 1 Kappen-Mesh, 1 Ray alle 0,1 s | Kappe nur sichtbar beim Sinkflug, wächst mit dem Öffnungsgrad. Landeprognose (40 Schritte) nur alle 0,25 s und nur unter offener Kappe. Kamera-`far` wird **nur in der Luft** auf 4000 gesetzt, am Boden bleibt 220 (iGPU-Budget) |
+| **Immobilien** | 1 Node, 1 Prüfung pro Sekunde | Keine Schild-Nodes — die POI-Kette aus P9 stellt Schild und Interaktion. Auszahlung beim Überschreiten der Wochengrenze, kein Tick pro Objekt |
+
+**Gemessener Delta** gegenüber Phase 12 (gleiche Szene, 277 aktive Chunks):
+
+| Kennzahl | Phase 12 | Phase 13 | Phase 14 | Phase 15 | Phase 16 | Phase 17 | Phase 18 | Phase 19 | Phase 20 | Phase 21 | Phase 22 | Phase 23 | Phase 24 | Phase 25 | Phase 26 | Phase 27 | Phase 28 | Delta P27→P28 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Surfaces (Draw-Call-Obergrenze) | 563 | 565 | 565 | 569 | 577 | 579 | 580 | 580 | 580 | 582 | 582 | 587 | **587** | **587** | **587** | **587** | **587** | ±0 |
+| Dreiecke | 24.284 | 33.346 | 33.346 | 33.514 | 34.006 | 34.078 | 34.102 | 34.102 | 34.228 | 34.276 | 34.276 | 34.924 | **34.924** | **34.924** | **34.924** | **34.924** | **34.924** | ±0 |
+| CollisionShapes | 301 | 347 | 347 | 344 | 347 | 349 | 350 | 350 | 350 | 352 | 352 | 354 | **354** | **354** | **354** | **354** | **354** | ±0 |
+| Statischer RAM | 70,0 MB | 71,9 MB | 73,6 MB | 74,9 MB | 75,6 MB | 76,0 MB | 76,5 MB | 76,8 MB | 77,3 MB | 78,0 MB | 78,5 MB | 79,1 MB | **80,0 MB** | **80,4 MB** | **80,9 MB** | **81,3 MB** | **81,5 MB** | +0,2 MB |
+| Nodes | — | 1.842 | 1.861 | 1.868 | 1.894 | 1.903 | 1.924 | 1.926 | 1.929 | 1.947 | 1.955 | 1.972 | **1.996** | **2.003** | **2.007** | **2.010** | **2.013** | +3 |
+
+Phase 14 fügte **keine einzige** Surface hinzu (Deckung/Ziel-Assist/Wurf
+sind reine Logik). Phase 15 legt nur **4 Surfaces / 168 Dreiecke** drauf:
+die zwei neuen POI-Innenräume (Immobilienbüro, Flugplatz-Terminal) und die
+Startbahn. Flugzeug und Schirm streamen **nur in Nähe** und sind im
+Probe-Lauf nicht aktiv — sie kosten im Normalflug nichts. Die Immobilien
+sind ein Node + eine Prüfung pro Sekunde, keine Schild-Nodes.
+
+Phase 16 legt **8 Surfaces / 492 Dreiecke** drauf: das Motorrad im Kiez
+(Rahmen + 2 Räder + Fahrer) und die zwei BVG-Busse (Karosserie + Fensterband).
+Taxi, Zufalls-Event-Marker und Crew-Sitze sind **nur bei Bedarf** aktiv
+(Taxi spawnt erst beim Anruf, Event-Marker erst beim Spawn, Crew sitzt nur
+im besetzten Wagen) — im Probe-Lauf kosten sie nichts. Bus-Logik ist eine
+Transform-Animation ohne Physik-Body (wie die Bahn), das Event-System prüft
+1 Hz ein einziges Event, die Crew koppelt nur die Position von max 3 NPCs.
+
+Phase 23 legt **5 Surfaces / 648 Dreiecke** drauf: die M10-Schleife
+(Schienen + 8 Unterstände als **2 gemergte Meshes**, 4 Surfaces) und die
+Abschlepp-Abgabezone (1 Surface). Tram, Abschleppwagen und Pannenwagen
+spawnen **nur bei Bedarf** (Nähe 350 m bzw. Anruf) und kosten im Probe-Lauf
+nur die Schiene. Straßensperren-Nagelstreifen sind 1 Area + 1 Quad, nur bei
+aktiver Sperre ab 3 ★. Polizei-Decay und Tow-Logik sind reine Mathematik.
+
+Phase 24 legt **0 Surfaces / 0 Dreiecke** drauf (idle): Polizei-Heli, Kurier-
+Moped und Heist spawnen **nur bei Bedarf** (3★ / Anruf / Coup), der Depot-
+Marker ist hidden. Die +24 Nodes / +0,9 MB sind die drei Manager (PoliceAir,
+CourierService, HeistService) + HUD/Marker. Bulletproof-Reifen sind ein Bool
+am Fahrzeug. Gemessen mit **sauberem Save** (Default-Spawn) — Headless-Tests
+teilen `user://`, ein Test-Save würde die Probe sonst am Versteck laden.
+
+Phase 25 legt **0 Surfaces / 0 Dreiecke** drauf (idle): SEK-Wagen + Officer
+spawnen **nur ab 4★**, der Anhänger nur während der Spedition, Reifenrauch
+nur beim Burnout (1 Mesh, lazy), der Garage-Wagen nur bei gekauftem Upgrade.
+Die +7 Nodes / +0,4 MB sind die zwei Manager (NooseManager, TrailerService)
++ HUD-Labels. Low-Grip ist ein Bool am Fahrzeug, Safehouse-Upgrades sind ein
+Dict im PropertySystem. Gemessen mit **sauberem Save** (Default-Spawn).
+
+Phase 26 legt **0 Surfaces / 0 Dreiecke** drauf (idle): Tränengas-Wolken
+spawnen **nur bei Deckung + 4★** (max 2), Neon/Felgen existieren nur bei
+gekauftem Upgrade, Boot + Trailer nur während der Boots-Spedition, die
+Safehouse-Möbel nur bei Besitz + aktivem Safehouse. Die +4 Nodes /
++0,5 MB sind der BoatHaulService + HUD. Neon ist 1 dünne Box (kein Licht),
+Felgen restylen die bestehenden 4 Rad-Meshes. Gemessen mit **sauberem
+Save** (Default-Spawn).
+
+Phase 27 legt **0 Surfaces / 0 Dreiecke** drauf (idle): Xenon/Kennzeichen
+existieren nur bei gekauftem Upgrade (2 Emissive-Quads bzw. 1 Platte +
+1 Label3D), die Drehleiter nur im Feuerwehr-Einsatz (1 Mesh am LFW),
+Kleiderschrank/TV nur im besessenen Safehouse (bestehende 3 Buckets),
+Outfit ist ein **Material-Tausch** auf dem Player-Rig (0 neue Nodes).
+Die +3 Nodes / +0,4 MB sind der ArrestService + HUD (CanvasLayer + Label).
+Verhaftung tickt nur bei Wanted ≥1 (0,5 s), Nähe-Scan über bestehende
+Gruppen. Gemessen mit **sauberem Save** (Default-Spawn).
+
+Phase 28 legt **0 Surfaces / 0 Dreiecke** drauf (idle): Hof-Marker +
+Schalter der Verwahrstelle existieren nur bei eingezogenem Wagen,
+Hydraulik ist ein **Impuls auf den bestehenden Body** (0 neue Nodes),
+das Winden-Kabel nur im Abschlepp-Job beim Ziehen (1 dünne Box), Deko
+nur im besessenen Safehouse (bestehende Buckets + 1 emissiver Lampen-
+Quad). Die +3 Nodes / +0,2 MB sind der ImpoundService + HUD (CanvasLayer
++ Label). Gemessen mit **sauberem Save** (Default-Spawn).
+
+---
+
+## Performance-Architektur (Phase 17)
+
+| System | Budget | Umsetzung |
+|---|---|---|
+| **Hubschrauber** | 1 gemergtes Mesh, 4 Kugel-Kufen, 1 Boden-Ray | Rumpf + Heck + Haupt-/Heckrotor in einem Mesh. Auftrieb/Drag **zentral** (`apply_central_force`), Neigung/Gieren über explizite Drehmomente + Trägheitsmomente — kein unkontrolliertes Rollen. **Ein** kurzer Boden-Ray (Kufen-Höhe) für Landung, ein langer für die Höhenanzeige. Selbst-Nivellierung ohne zyklischen Input hält den Schwebeflug stabil |
+| **Helipad** | 1 Mesh + 1 Collider | Pad + „H"-Markierung in einem Mesh (wie die Startbahn). `blocks_runway()` hält jetzt **auch** das Pad von Chunk-Bebauung frei (Gen-Version 2, nur Platten-Cache — Layout bleibt) |
+| **Heli-Streaming** | nur in Nähe (320 m) | Wie Flugzeug/Dampfer: despawnt nicht, solange jemand drin sitzt oder der Heli fliegt. Im Probe-Lauf (Spieler fern) **nicht aktiv** |
+| **Flugschule** | 5 Torus-Ringe **nur im Kurs**, 1 Schild | Ringe werden erst beim Rundflug erzeugt und danach freigegeben. Erkennung = **ein** Distanz-Check pro Physik-Tick, nur wenn ein Kurs läuft. Schild = 1 Mesh + 1 Collider. Im Probe-Lauf: 0 Ringe live |
+| **Präzisionssprung** | keine Extra-Nodes | Nutzt den bestehenden Fallschirm (P15); Bewertung = eine Distanz Rechnung in `FlightSchoolLib`. Medaille/Belohnung beim `touchdown`-Signal |
+| **Neue Events** | 0 Extra-Nodes im Idle | Bike-Diebstahl/Geldtransporter erweitern nur den bestehenden Event-Katalog (1 Hz, ein Event). NPCs aus dem bestehenden Pool |
+
+**Gemessener Delta** gegenüber Phase 16 (gleiche Szene/Spawn, 280 aktive
+Chunks): **+2 Surfaces / +72 Dreiecke / +2 CollisionShapes / +0,4 MB RAM /
++9 Nodes**. Das sind ausschließlich Helipad (1 Mesh + 1 Collider) und
+Flugschul-Schild (1 Mesh + 1 Collider) — die einzigen *immer* geladenen
+P17-Objekte. Heli und Ringe streamen **nur in Nähe / nur im Kurs** und sind
+im Probe-Lauf nicht aktiv (`Heli aktiv: false`, `Ringe live=0`). Die
+Heli-Physik ist eine Kraft-/Moment-Rechnung in `_integrate_forces` ohne
+Extra-Nodes; die Flugschul-Erkennung ein einziger Distanz-Check.
+
+---
+
+## Performance-Architektur (Phase 18)
+
+| System | Budget | Umsetzung |
+|---|---|---|
+| **Rennen** | 8 Torus-Tore **nur im Rennen**, 1 Schild | Tore werden erst beim Countdown erzeugt, danach freigegeben. Erkennung = **ein** Distanz-Check pro Physik-Tick (nur wenn Rennen läuft). Verfolgt die **Fahrzeugposition** (Spieler ist beim Fahren deaktiviert). Start-Sprung-Strafe aus einer Distanz Messung, keine Extra-Nodes |
+| **Garage** | 1 Node + 1 Menü-Panel | Kein Schild, Zugang über KiezFon. Menü wird nur bei Öffnung/Klick neu gebaut. Snapshots sind reine Daten (Typ/ID/Upgrades), keine Node-Referenzen. Herausholen spawnt erst bei Klick |
+| **Rettungsdienst** | 1 RTW + 1 Patienten-NPC **nur im Job** | Krankenwagen = bestehendes `SandboxVehicle` (weißer Lack + 1 rotes Kreuz-Box), Patient aus dem bestehenden `NpcPool`. Erkennung = 2 Distanz-Checks pro Tick. Nach Job bleibt der RTW stehen (kein Extra-Streaming nötig) |
+| **KiezFon-Kontakte** | 2 zusätzliche Buttons | „Kiez-Garage"/„Rettungsleitstelle" erweitern nur die Kontaktliste; Anruf routed zum Service (wie Taxi/BVG) |
+
+**Gemessener Delta** gegenüber Phase 17 (gleiche Szene/Spawn, 280 aktive
+Chunks): **+1 Surface / +24 Dreiecke / +1 CollisionShape / +0,5 MB RAM /
++21 Nodes**. Die Surface/der Collider sind ausschließlich das **AVUS-Schild**
+(1 Mesh + 1 Collider) — das einzige *immer* geladene P18-Geometrie-Objekt.
+Die +21 Nodes sind Logik/UI (RaceSystem/GarageSystem/MedicService mit
+HUD-Labels und Menü-Panel), keine Geometrie. Tore, Krankenwagen und Patient
+sind **nur bei Aktivität** geladen (`Tore live=0`, `Rettungsdienst: aktiv=false`,
+`Garage: 0/6` im Probe-Lauf).
+
+---
+
+## Performance-Architektur (Phase 19)
+
+| System | Budget | Umsetzung |
+|---|---|---|
+| **Feuerwehr** | 1 Wagen + N Flammen **nur im Einsatz** | Feuerwehrwagen = bestehendes `SandboxVehicle` (roter Lack + 1 Leiter-Box). Feuer = `SandboxFire`: **3 emissive Kegel + 1 Glut-Box** pro Brand, Sinus-Flackern in `_process`, **keine GPU-Partikel, keine Licht-Quellen, kein Fremd-Shader**. Wasserstrahl = **eine** dünne Box. Erkennung = 1 Distanz-Check pro Tick (nächstes Feuer in 20 m). Nach Einsatz werden alle Feuer freigegeben |
+| **KI-Rennen** | 2 Gegner **nur im Rennen**, 0 Physik-Bodies | KI-Wagen sind **Transform-animiert** (1 gemergtes Mesh, kein RigidBody — wie Bus/Taxi). Position/Richtung aus `RaceLib.point_at_distance`/`dir_at_distance` auf der Kurs-Polyline. Rundenzählung + Platzierung = reine Fortschritts-Rechnung, keine Extra-Nodes. Nach Rennen freigegeben |
+| **Hangar-Garage** | 0 Extra-Nodes im Idle | Erweitert nur die bestehende Garage: Snapshot-Typen `heli`/`plane`, durchsucht zusätzlich die Gruppe `plane`. Heli/Flugzeug spawnen **erst beim Herausholen** (bestehende Klassen, kein neues Streaming) |
+| **Werkstatt-Rabatt** | 0 Extra-Nodes | Reine Preis-Rechnung in `VehicleTuning` (`discount_factor()` über `PropertySystem`-Besitz, Kind WERKSTATT). Eine Besitz-Prüfung pro Menü-Aufbau, keine Schilder/Geometrie |
+| **KiezFon-Kontakt** | 1 zusätzlicher Button | „Feuerwehr-Leitstelle" erweitert nur die Kontaktliste; Anruf routed zum Service (wie Taxi/Rettung) |
+
+**Gemessener Delta** gegenüber Phase 18 (gleiche Szene/Spawn, ~280 aktive
+Chunks): **+0 Surfaces / +0 Dreiecke / +0 CollisionShapes / +0,3 MB RAM /
++2 Nodes**. Phase 19 fügt **keine einzige** immer geladene Surface hinzu:
+Feuerwehrwagen, Flammen, Wasserstrahl und KI-Gegner existieren **nur bei
+Aktivität** (`Feuerwehr: aktiv=false, Feuer live=0`, `Renn-KI: Gegner live=0`
+im Probe-Lauf). Die +2 Nodes sind das `FireService`-Logik/UI (HUD-Label +
+versteckter Wasserstrahl), keine Geometrie. Hangar und Rabatt sind reine
+Daten-/Preis-Erweiterungen bestehender Systeme.
+
+---
+
+## Performance-Architektur (Phase 20)
+
+**Warum die neue Welt fast nichts kostet.** Terrain, Vegetation und Parks sind
+entweder **MultiMesh** oder **nur in Spielernähe aktiv**:
+
+- **Terrain:** nur Wald/Park haben eine Heightmap (9×9 = 81 Vertices); Kern/
+  Straßen/Wasser/Bebauung bleiben **flach** (eine Plane). Die Heightmap ersetzt
+  den Quad (kein Extra-Body), der `HeightMapShape3D` ersetzt den Box-Collider
+  (kein Extra-Shape) — deshalb **Surfaces +0, Shapes +0**. Die +126 Dreiecke sind
+  die gestreamten Wald-Höhenzüge im Probe-Lauf.
+- **Vegetation:** Kiefer/Laubbaum/Busch/Gras sind **je ein gecachtes Mesh** in
+  **MultiMeshes** (1 Draw Call pro Art/Chunk statt pro Pflanze) — keine neuen
+  Surfaces. Dichte nach Zone, keine im bebauten Kern (0 Flächen im Probe-Radius).
+- **Parks:** genau **ein** aktiver Park (der den Spieler enthält); seine Deko
+  (Rasen/Wege/Bänke) wird erst beim Betreten gebaut und wieder abgerüstet, die
+  Bäume/Büsche sind MultiMeshes. Im Probe-Lauf ist der Spieler im Kern → kein
+  Park aktiv, nur das `ParkSystem`-Logik/HUD (+3 Nodes) und die Terrain-Höhen.
+- **Maßstab:** reine Zahlen/Konverter (`ScaleLib`) und eine Y-Skalierung der
+  Landmarken — **null** zusätzliche Geometrie.
+
+Die +3 Nodes und +0,5 MB sind das `ParkSystem`-Logik/HUD; Terrain/Vegetation
+streamen mit den Chunks und tauchen im Budget nur auf, wenn der Spieler dort ist.
+
+---
+
+## Performance-Architektur (Phase 28)
+
+**Warum Verwahrstelle, Hydraulik, Seilwinde und Deko idle nichts kosten:**
+
+- **Verwahrstelle:** ImpoundService = 1 Node + HUD (CanvasLayer + Label).
+  Hof-Marker (1 Quad) + Schalter-Spot (1 Box-Shape, Layer 32) werden
+  **nur bei eingezogenem Wagen** gebaut und beim Auslösen/Klauen wieder
+  entfernt. Kein Prozess-Tick — Interaktion nur bei Spieler-E. Idle: 0.
+- **Hydraulik:** reiner **Impuls** (apply_central_impulse / apply_torque_
+  impulse) auf den bestehenden VehicleBody3D — **0 neue Nodes**, kein
+  Federungs-Solver, kein Custom-Physik-Step. Nur bei gekauftem Upgrade
+  + gedrückter B-Taste aktiv.
+- **Seilwinde:** 1 Kabel-Mesh (dünne Box, wie Feuerwehr-Strahl) **nur im
+  Abschlepp-Job beim Ziehen** (LMB). Zug = kinematische Position (kein
+  Joint-Solver). Idle / ohne Job: 0.
+- **Deko:** bestehende Material-Buckets des Safehouse-Interior + 1
+  emissiver Lampen-Quad (unshaded, **kein Licht**), **nur bei gekauftem
+  Upgrade + aktivem Safehouse**. Kein Prozess-Tick.
+
+## Performance-Architektur (Phase 27)
+
+**Warum Verhaftung, Xenon, Kennzeichen, Kleiderschrank/TV und Drehleiter idle nichts kosten:**
+
+- **Verhaftung:** ArrestService = 1 Node + HUD (CanvasLayer + Label),
+  tickt **nur bei Wanted ≥1** im 0,5-s-Takt. Nähe-Scan über bestehende
+  Gruppen (npc/vehicle), keine neuen Bodies. Cop-Treffer-Reset über
+  `Game.police_hurt`-Signal (kein Dauer-Polling). Busted = Teleport +
+  Kaution, kein Respawn-Body. Idle (0★): 0 Arbeit.
+- **Xenon:** 2 dünne Quads (12 Dreiecke) vorn in **1 Mesh**, unshaded,
+  Schatten aus — **kein Licht**. Lazy beim Kauf, 1 Draw Call pro Wagen
+  mit Upgrade. Idle ohne Kauf: 0.
+- **Kennzeichen:** 1 weiße Platte (BoxMesh) + **1 Label3D** hinten,
+  lazy beim Kauf. Label3D = 1 Text-Draw-Call, kein Render-Target.
+  Idle ohne Kauf: 0.
+- **Kleiderschrank/TV:** Möbel in den **bestehenden 3 Material-Buckets**
+  des Safehouse-Interior (kein neuer Bucket), 2 zusätzliche Layer-32-
+  Spots + 2 Box-Shapes, **nur bei Besitz + aktivem Safehouse**. Outfit =
+  geteiltes Material (OutfitLib-Cache, 1 pro Look über alle Saves) auf
+  den Player-Rig-Parts — **0 neue Nodes**. TV = `advance_hours(1)`.
+- **Drehleiter:** 1 telescoping Mesh am LFW (Basis + je Stufe 1 Segment),
+  **nur im Einsatz**. Reichweiten-/Höhen-Bonus ist reine Mathe (LadderLib),
+  kein neuer Body, kein Licht. Taste L schaltet durch (sonst nur Flugzeug-Fahrwerk).
+
+## Performance-Architektur (Phase 26)
+
+**Warum Gas, Neon, Boots-Trailer und Innenräume idle nichts kosten:**
+
+- **Tränengas:** Wolken spawnen **nur bei Deckung + 4★** (NooseManager-
+  0,5-s-Tick, 8 s Cooldown, max 2). Wolke = 4 Quads in **1 Mesh**
+  (SandboxFire-Muster), unshaded/transparent, kein Licht/Partikel,
+  DoT im 0,5-s-Takt. Ablauf nach 6.5 s → queue_free. Idle: 0 Wolken.
+- **Neon:** 1 dünne Box (12 Dreiecke) unter dem Chassis, unshaded +
+  Alpha 0.5, Schatten aus — **kein Licht**, nur emissiver Look. Lazy
+  gebaut beim Kauf, 1 Draw Call pro Wagen mit Upgrade. Idle ohne Kauf: 0.
+- **Felgen:** restylen die **bestehenden** 4 Rad-Meshes (Radius/Breite/
+  Material) — kein neuer Node. Materialien sind **statisch geteilt**
+  (1 pro Stil über alle Wagen, WheelLib-Cache).
+- **Boots-Spedition:** 1 Trailer (1 Mesh) + 1 Boot + 2 Zonen-Marker
+  **nur während des Jobs**. Boot friert auf dem Trailer ein (kein
+  Physik-Solver), 3 Distanz-Checks/Physik-Tick. Idle: 0 Geometrie.
+- **Innenräume:** 3 Material-Buckets (Bett/Schrank/Teppich) + 2 Box-
+  Shapes + 2 Layer-32-Spots, **nur bei Besitz + aktivem Safehouse**.
+  Kein Prozess-Tick — Interaktion nur bei Spieler-E. `advance_hours`
+  schiebt _elapsed echt vor (kein set_hour-Wrap → Miete korrekt).
+- **Perf-Messung:** mit sauberem Save — 587 Surfaces / 34.924 Dreiecke /
+  354 Shapes / 280 Chunks wie P25, +4 Nodes / +0,5 MB (BoatHaulService).
+
+## Performance-Architektur (Phase 25)
+
+**Warum SEK, Drift, Anhänger und Safehouse-Upgrades idle nichts kosten:**
+
+- **SEK/NOOSE:** spawnt **nur ab 4★** (max 2 Wagen + 4 Officer), Manager
+  tickt 0,5 s wie PoliceAir. Officer kommen aus dem **NpcPool** (release →
+  Manager-Besitz, kein zweiter Pool), Body Armor ist ein `damage_scale`-
+  Float in `apply_damage` — kein Extra-Node. Leichen werden nach 20 s
+  entfernt (**vor** dem Gore-Respawn bei 40 s → kein Zombie-SEK). Idle: 0.
+- **Drift:** Low-Grip ist ein Bool (`tires_low_grip`), das die Hinterachs-
+  `wheel_friction_slip` halbiert — kein neuer Node/Tick. Reifenrauch ist
+  **1 lazy Mesh** (6 Quads in einem Surface, unshaded/transparent, kein
+  Licht/Partikel), sichtbar nur bei Burnout/Drift unter Spieler-Kontrolle.
+- **Anhänger:** 1 RigidBody (freeze = kinematisch eingehängt, TowService-
+  Muster) + 1 Zonen-Marker **nur während der Spedition**. 2 Distanz-Checks
+  pro Physik-Tick, Crash-Erkennung über `body_entered` (kein Dauer-Scan).
+  Idle: 0 Geometrie.
+- **Safehouse-Upgrades:** ein Dict im PropertySystem (`upgrades`), Benefits
+  laufen im bestehenden **1-s-Tick** (Nähe 8 m, Cooldown 30 s). Garage
+  spawnt **max 1** Personal-Wagen (am aktiven Safehouse). Idle ohne Kauf: 0.
+- **Perf-Messung:** mit sauberem Save (Default-Spawn) — 587 Surfaces /
+  34.924 Dreiecke / 354 Shapes / 280 Chunks wie P24, +7 Nodes / +0,4 MB
+  für die zwei Manager + HUD.
+
+## Performance-Architektur (Phase 24)
+
+**Warum Heli, Kurier und Heist idle nichts kosten:**
+
+- **Polizei-Heli:** spawnt **nur ab 3★** (max 2), AnimatableBody3D mit
+  `sync_to_physics=false`, layer 16 / mask 0 — Orbit ist reine Transform-
+  Animation (kein Flug-Solver), 1 LOS-Ray + 1 Feuer-Ray/Tick. 1 gemergtes
+  Mesh + 2 Rotoren + 1 emissiver Spotlight-Kegel (**kein Licht**). Rückzug
+  bei <3★/Transit/unter Wasser, Respawn-Cooldown 20 s. Idle: 0 Helis.
+- **Bulletproof-Reifen:** ein Bool am Fahrzeug (`tires_bulletproof`),
+  `burst_tires()` wird no-op. Kein neuer Node, kein Extra-Tick. Persistiert
+  im bestehenden Upgrade-Block.
+- **Kurier:** 1 Moped + N Ring-Meshes (unshaded, transparent) **nur während
+  des Jobs**. 2 Distanz-Checks/Physik-Tick, Asset-Check 1 Hz. Depot-Marker
+  hidden bis Asset aktiv. Idle: 0 sichtbare Geometrie.
+- **Heist:** 1 Node + Brett-Menü nur bei Öffnung, Marker-Ringe nur während
+  Setup/Finale. Auto-Bohren in Zone (kein E-Konflikt). Idle: 0 Geometrie.
+- **Perf-Messung:** mit sauberem Save (Default-Spawn) — Headless-Tests teilen
+  `user://`, sonst lädt die Probe den Test-Save am Versteck (+70 Surfaces
+  Streaming-Varianz, kein P24-Geometrie-Zuwachs).
+
+## Performance-Architektur (Phase 23)
+
+**Warum Tram, Sperren und Abschleppdienst im Budget bleiben:**
+
+- **Tram M10:** Schienen + Unterstände sind **2 gemergte Meshes** für die
+  gesamte 3-km-Schleife (4 Draw Calls total, kein Chunk-Overhead). Die Tram
+  selbst ist 1 AnimatableBody3D mit 3 Meshes + 1 Box-Collider + 1 Crush-Area,
+  streamed ab 350 m. KI = 1 Ray + Bremsweg-Formel, kein Wegfindungs-Graph.
+- **Straßensperren:** wie P6 gepoolt — max. **4 Polizeiautos** (bestehender
+  Polizei-Pool) + 3 Barrieren + 1 Nagelstreifen-Quad/Area, nur ab 3 ★ und
+  nur nach Chance-Wurf (alle 6 s). Abbau räumt alles ab, Cooldown 6 s.
+- **Nagelstreifen:** 1 Area3D-Callback → `burst_tires()` setzt einen Bool +
+  zwei floats am Fahrzeug. Kein Partikel, kein Extra-Node pro Reifen.
+- **Abschleppdienst:** Truck + Pannenwagen = 2 normale SandboxVehicles
+  (nur während des Jobs), Haken = `freeze` + kinematisches Folgen
+  (kein Joint, kein Constraint-Solver), 1 Ziel-Ring-Mesh. Prüfung 10 Hz.
+
+## Performance-Architektur (Phase 22)
+
+**Warum Panzer, Bug-MG und Feuer-Ausbreitung fast nichts kosten:**
+
+- **Panzer:** existiert **nur nach Kauf/Lieferung** — 1 RigidBody, ~4 Draw Calls
+  (Wanne+Ketten gemergt, Turm, Rohr), 1 Box-Collider + 1 Area (Crush-Zone).
+  Die Granate ist ein **Raycast-Flug** (kein Physik-Body pro Schuss), die
+  Explosion nutzt den bestehenden Gore-Pool. Ketten gleiten mit Reibung 0,
+  Seitenhalt kommt aus einer Kraft-Regelung — kein VehicleBody/Rad-Solver.
+- **Bug-MG:** Hitscan aus der Helm-Kamera (wie das WeaponSystem), **kein
+  Projektil-Body**, Turm = 1 gemergtes Mesh. Hitze/Überhitzung sind zwei floats.
+- **Feuer-Ausbreitung:** nur während des Einsatzes, hart budgetiert
+  (12 Feuer, 2 Generationen). Rauch = **3 Quads in EINEM Mesh** pro Feuer
+  (1 Draw Call, ein geteiltes transparentes Material) — keine GPU-Partikel,
+  keine Lichter. Fahrzeug-Brände sind Kind-Nodes (wandern mit, kein Extra-Tick).
+- **Immobilien-Ausbau:** Hangar-Fluggeräte spawnen **nur bei Besitz** (2 Nodes,
+  die schon existierenden Heli/Flieger-Klassen). Werkstätten nutzen die
+  POI-Kette — keine neuen Schild-Nodes. WarStock ist 1 Node + Menü bei Öffnung.
+
+Im Probe-Lauf (Leerlauf, kein Kauf): **±0 Surfaces/Dreiecke/Shapes**, +8 Nodes
+(WarStock-Menübaum) und +0,5 MB. Alles andere streamt bzw. spawnt nur im Einsatz.
+
+## Performance-Architektur (Phase 21)
+
+**Warum Nebenjobs, Serien und Jahreszeiten fast nichts kosten:**
+
+- **Jahreszeiten:** `SeasonLib` ändert nur die **Albedo-Farbe** der geteilten
+  MatLib-Materialien (leaf/bush/grass/park_lawn) — eine Farb-Änderung wirkt sofort
+  auf alle MultiMeshes/Chunks. **Null** zusätzliche Geometrie, kein Mesh-Tausch.
+- **Nebenjobs:** Vigilante hält 1 Polizeiwagen + 1 Verbrecher-Auto (Transform-
+  animiert wie die Renn-KI, **kein Physik-Body**), die Taxi-Schicht 1 Taxi +
+  1 Fahrgast-NPC (Pool) — alles **nur während des Jobs**. Im Probe-Lauf inaktiv:
+  nur die zwei Logik/HUD-Nodes (+6).
+- **Renn-Serien:** reine Zahlen (Punkte/Champion). Die **+2 Surfaces/+2 Shapes**
+  sind die zwei zusätzlichen Kurs-Schilder (Tempelhof/Tiergarten neben Kiez),
+  die immer als Wegweiser stehen. Die Kurs-Geometrie (Tore/KI) spawnt nur im Rennen.
+- **Neue Parks:** Specials (Flohmarkt-Stände, Amphitheater, Mauer, Wasserfall,
+  Denkmal, Kuppel) werden **nur im aktiven Park** gebaut; Wasserfall-Wasser und
+  Stände sind nur bei Betrieb sichtbar. Im Probe-Radius (Kern) ist kein Park aktiv.
+
+Die +18 Nodes/+0,7 MB sind die zwei Job-HUDs, die zwei Extra-Schilder und die
+Park-System-Erweiterung; alles andere streamt bzw. ist nur im Einsatz da.
+
+---
+
+## Der schwerwiegendste Bestandsfund (Phase 13)
+
+**Die offene Welt hatte keine Boden-Kollision.** `WorldStreamer`
+baute Boden nur als `MeshInstance3D`; Kollision existierte ausschließlich
+im Safehouse und an Gebäuden. Headless bewiesen: Spieler bei (200, 3, 200)
+fiel in 150 Frames auf **y = −17**, `is_on_floor()` blieb `false`, ein
+Boden-Raycast traf nichts. Alle Tests der Phasen 1–12 hatten das übersehen,
+weil sie Zonen-Daten, Streaming-Zähler und Gebäude-Kollision prüften —
+nie das freie Gehen.
+
+Jetzt: eine Boden-Box pro Chunk (LOD 0/1), Oberkante an Land 0 und im
+Gewässer auf der Sohle. `phase13_test` erzwingt Boden-Raycasts an drei
+Open-World-Punkten plus Flusssohle.
+
+**Zwei weitere echte Fehler, die erst der Test fand:**
+1. **Tauchen war unerreichbar.** Die Bedingung prüfte die *aktuelle*
+   Eintauchtiefe — an der Oberfläche ist der Kopf aber immer frei.
+   Jetzt entscheidet die *Wassertiefe*, und ohne Eingabe hält der
+   Spieler den Kopf knapp unter dem Spiegel.
+2. **Test-Aufbau-Falle:** der Spieler landete auf dem Testboot und
+   „schwamm nicht". Boote sind also solide — der Test bekam ein
+   eigenes Wasserstück.
+
+**Shader sind headless prüfbar.** Ein absichtlich kaputter Shader
+erzeugt `SHADER ERROR … Shader compilation failed` auch ohne GPU.
+`phase13_test` lädt und weist deshalb alle drei Projekt-Shader zu —
+Syntaxfehler würden die Regression sofort brechen.
+
+---
+
+## Zwei Godot-Fallen aus Phase 12 (beide headless bewiesen)
+
+1. **`CollisionShape3D` muss direktes Kind des `CollisionObject3D` sein.**
+   Unter einem Zwischen-`Node3D` (etwa einem „Colliders"-Holder) registriert
+   Godot 4.7.2 die Shape **nicht** am Body — ohne jede Fehlermeldung. Der Effekt
+   ist brutal still: Mauern sehen solide aus, aber Spieler, Kugeln und Autos
+   fahren durch. Der Phase-12-Test erzwingt jetzt beides: Hierarchie-Check
+   *und* einen echten Raycast gegen die Struktur.
+2. **`SurfaceTool` verbietet gemischte Vertices mit/ohne UV** in einer Surface.
+   Neue Dachflächen ohne `set_uv()` erzeugten 144 Engine-Fehler
+   (`!first && !(format & ARRAY_FORMAT_TEX_UV)`), obwohl der Test durchlief.
+   Alle neuen Flächen setzen jetzt Weltmaß-UVs wie `WorldStreamer._append_box`.
+
+---
+
+## Lizenz
+
+Eigenständiger Code unter **MIT**. Verwendete Engine-Bausteine:
+- **Godot Engine** (MIT) — inkl. **Jolt Physics** (`jrouwe/JoltPhysics`, MIT),
+  seit Godot 4.4 als `Jolt Physics` eingebaut (kein externes GDExtension nötig).
+
+Die in der Vision referenzierten Repos (`godot-jolt`, `OSM2World`, `material-maker`,
+`SkinGore`, …) dienen als **Architektur-Referenzen** für die Folgephasen und werden
+dort als freie Bausteine (MIT/Apache-2.0/BSD/CC0/ODbL) integriert.
+
+**Phase 9 + 10 + 11** haben freie GitHub-Komponenten systematisch recherchiert
+(`docs/GITHUB_RESEARCH.md`). Adaptierte **Architektur-Muster** (kein Code-/Asset-Import,
+alles eigener getesteter GDScript): **PedAI-System-Godot** (MIT, distanz-basiertes
+gepooltes Pedestrian-Spawning), **building-generator** (MIT, 1 Material/Mesh + LOD),
+**OpenCity/opencity** (MIT/CC0, Traffic/Ökonomie), **gamespice economy** (MIT,
+Money/Shop), **godot-radial-menu-control** (MIT, Waffenrad-Sektoren),
+**godot_weapon_manager** (MIT, Waffen-Locker), **gamespice npc-ai** (MIT,
+Squad-Taktik für die Gang), **godot-road-generator** (MIT, Lane-Following für
+die Bahnen), Godots eingebauter **ProceduralSkyMaterial** (MIT, Himmel),
+**godot_dialogue_manager** (MIT, stateless Dialogzeilen), **digression**
+(MIT, sequentielle Cutscene-Schritte), **GDrama** (MIT, Cutscene-Trennung
+Kamera/Dialog), **open-theft-auto** (MIT, `phone.gd`-Kontaktliste +
+Pause-Menü), **godot-pause-menu** (MIT, `process_mode` When Paused) und
+**godot-menu-system** (MIT, persistiertes Options-Panel).
+**OpenStreetMap** (ODbL 1.0, © OpenStreetMap contributors) und **Code430Game**
+(MIT/ODbL) dienen als Referenz für reale Berliner Ortsnamen/Positionen — die Karte
+bleibt stilisiert/überspitzt. Ausgeschlossen: MPL-2.0 (roommate), C#/.NET (PGodot),
+C++-GDExtension (Godot-Economy-System) und Addons mit Font-/Theme-Assets — nicht
+kompatibel mit der 100 %-GDScript/Code-Vorgabe. In Phase 11 zusätzlich
+ausgeschlossen: **Candy-Dialogue-Engine** (nicht frei — Royalties bzw.
+€100–500 für kommerzielle Nutzung) und MIT-Addon-ZIPs mit Theme-/Font-Assets.
+Der systematische GTA5-Soll/Ist-Abgleich steht in `docs/GTA5_AUDIT.md`.
+
+**Phase 12** hat frei lizenzierte Komponenten für **Berlin-Detailgrad** und
+**Red-Faction-artige Zerstörung** recherchiert — vollständig mit Lizenzprüfung
+über die GitHub-API in `docs/PHASE12_RESEARCH.md`. Übernommen wurden
+**Architektur und Taxonomien**, kein Fremdcode und keine Fremdassets:
+**OSM2World** (MIT — Straßenmöbel-/Dach-/Material-Tags als Checkliste),
+**OSM Simple 3D Buildings** (`roof:shape`-Taxonomie → Dach-Enum),
+**Zylann/godot_voxel** (MIT — Zeitbudget pro Frame, Persistenz, Warnung dass
+Collider-Bau 3–5× teurer ist als Meshing), **Destructibles-CSharp** (MIT —
+Shard-Budget pro Frame), **godot-destruction-core-lite** (MIT — Zellen +
+zusammenhängende Komponenten → fallende Stücke + Crush-Schaden),
+**the-dunk/Godot-Destruction** (MIT — nur konvexe Schnitte),
+**Destructible Maker** (MIT — Etagen fallen, wenn Wände fehlen),
+**V-HACD** (BSD-3) / **CoACD** (MIT) als Offline-Vorzerlegungs-Referenz.
+Die Geo-Mod-Originaltechnik ist über den Engine-Autor **John Slagel** und
+Interviews mit **Alan Lawrance** belegt (Boolean-Subtraktion, Face-Adjazenz,
+T-Joint-Reparatur, Arbeit über mehrere Frames, Geometrie-Inseln werden
+Physik-Objekte; Geo-Mod 2.0 = vorzerlegte Chunks + Stress-System).
+**Berliner Geodaten**: LoD2-Geoportal und BVG/ÖPNV-WFS stehen unter
+**dl-de/zero-2.0**, VBB-GTFS unter **CC BY 4.0**, OSM unter **ODbL** —
+sie dienen nur als **Namens-/Lagen-/Farbreferenz**; es werden keine
+Daten importiert (RAM-Budget, Share-Alike, Laufzeit-Netzabhängigkeit).
+Ausgeschlossen: **ShatterKit** (kostenpflichtig, nicht frei),
+**berlin-architecture-geometry** (keine Lizenz), **blender-osm/Blosm**
+(GPL + Premium, Google-3D-Tiles für EU/EWR gesperrt), **OSMBuildings**
+(Backend proprietär) sowie alle C#-/GDExtension-Binaries.
+
+**Phase 13** hat freie Komponenten für **Wasser, Schwimmen und Boote**
+recherchiert (`docs/PHASE13_RESEARCH.md`, Lizenzprüfung über die GitHub-API):
+**WaterBox** (MIT — Volumen + Auftriebs-Marker), **ocean3d-lite** (MIT —
+**eine** Gerstner-Funktion für Optik *und* Physik), **NikBellini/godot-ocean-packages**
+(MIT — `_integrate_forces` in drei Phasen, Kugelkalotte `V = PI/3·h²·(3r−h)`),
+**taillight/pixelated-water** (MIT — `sync_time` pro Frame statt `TIME`,
+Wasser nie rotieren/skalieren). Ausgeschlossen: **hydro** (C++-Modul),
+**GodotOceanWaves** (C#/Compute), **stvgale** (keine Lizenz),
+**FloatableBody** (Repo nicht auffindbar), **StylizedWater/Tidewater**
+(kostenpflichtig). Berliner Schifffahrtsregeln und die Reederei-Anleger
+dienen als Sachreferenz; es werden keine Geodaten importiert.
+
+**Phase 14** hat freie Komponenten für **Deckung, Ziel-Assist und
+Wurfobjekte** recherchiert (`docs/PHASE14_RESEARCH.md`). Dabei kamen zwei
+**Lizenzfallen** ans Licht, die die Asset-Library-Beschreibung verschweigt:
+**godotengine/tps-demo** liefert `NOASSERTION` — die echte `LICENSE.md`
+stellt Assets und Musik unter **CC-BY 3.0**, nur der Code ist MIT.
+**gdquest-demos/godot-4-3d-third-person-controller** liefert ebenfalls
+`NOASSERTION` — Code MIT, **Art-Assets CC-BY-NC-SA 4.0** (nicht kommerziell,
+Share-Alike). Von beiden wurden **nur Architektur-Muster** übernommen
+(Ziel-Zustand, Wurf-/Melee-Trennung), **keine Assets**.
+**OscarVezz/all-projectiles** (MIT) ist die Referenz für Projektil-Verwaltung.
+Ausgeschlossen: **Nokorpo/LibreAim** (**GPL-3.0**, Copyleft),
+**danilko/third-person-shooter-godot-jvm** (MIT, aber Java/Kotlin mit
+pflichteigenem Editor — die KI-Ideen „Sichtstrahl ≠ Zielstrahl" und
+Reaktionszeit wurden sprachneutral übernommen),
+**Kobu-Labs/drycastle** (**keine Lizenz**, C# — nur die öffentlich
+beschriebene UX-Regel „Halten zeigt Bogen, dieselbe Rechnung wie der echte
+Wurf" wurde unabhängig implementiert), **luisarmada/godot-arc-projectile**
+(Repo nicht auffindbar) und **Smart Cover System** (kostenpflichtig,
+Unreal-Blueprints — nur als Soll-Katalog gelesen).
+Die Mechanik-Geschichte des Deckungssystems (kill.switch, Gears of War,
+Splinter Cell: Conviction, Vanquish) ist über Wikipedia/Codex Gamicus belegt.
+
+**Phase 15** hat freie Komponenten für **Flugzeug, Fallschirm und
+Immobilien** recherchiert (`docs/PHASE15_RESEARCH.md`, Lizenzprüfung über
+die GitHub-API). Von acht Flug-Kandidaten sind nur **drei** zugleich frei,
+GDScript und Godot 4: **fbcosentino/godot-simplified-flightsim** (MIT,
+313★ — Auftrieb an einem Punkt, Widerstand hinter dem Schwerpunkt als
+Selbstaufrichtung, Front-Widerstand < Auftrieb als Start-Invariante),
+**andrew-wilkes/gd-flight** (MIT — Wind in Körperachsen zerlegen und
+quadrieren; Godot-3-Code, nur die Rechnung ist übernommen) und
+**nsumia/sky-fling** (MIT — Flug-Regeln in reinen, headless testbaren
+Skripten). Ausgeschlossen: **mlavik1/GodotSimpleAirplaneController** und
+**Feeflak/Flight-sim** (beide MIT, aber **C#/.NET**; letzteres nutzt
+Compute-Shader-Wolken, in `gl_compatibility` unmöglich),
+**mp3928482/flight-sim** und **owentech30/Jetsim** (**keine Lizenz** —
+„Free to use" in einer README ist kein Lizenztext),
+**Joesh_Snipper/FlightPhysics** (kostenpflichtig, $5).
+Beim Fallschirm: **kevzettler/parachute** ohne Lizenz und 2D/Mode-7 —
+ausgeschlossen; **acegiak/g4climbnglide** (MIT) kann nur Gleiten, keinen
+Schirm mit Öffnungszeit. Die GTA5-Regeln (manuelles Öffnen, Öffnungszeit,
+Mindesthöhe, Flare, Einweg, zerstörbarer Schirm, gnädige Wasserlandung)
+sind über GTA Wiki, StrategyWiki und IGN belegt.
+Bei Immobilien/Wirtschaft: **gamespice-platform/economy** (MIT, schon
+P9/P10 — „Shop verkauft nur IDs, das Spiel gewährt die Sache"),
+**CodingQuests/godot-save-system** und **youssof20/savestate** (MIT Lite,
+persist-Gruppen-Muster). Ausgeschlossen: **selodev Save/Load** und
+**RPG Toolkit** ($14,99–29,99), **SaveState Pro** ($4,99),
+**Gwynbleidd** (**AGPL-3.0**), **Persist-Godot** (MIT, aber laut README
+„early development, APIs may change").
+
+**Phase 16** hat freie Komponenten für **Motorrad, Bus/Taxi und
+Zufalls-Events** recherchiert (`docs/PHASE16_RESEARCH.md`, Lizenzprüfung
+über die GitHub-API). **nano13/GodotFirstPersonController** (**CC0-1.0**)
+liefert die Motorrad-Lean-Formel `θ = atan(v²/(g·r))` und das Aufrichten
+über den Schwerpunkt; **EAGLEYECORP/the-game-of-life** (MIT) das
+Taxi-Nebenjob-Muster (Fahrgast → Ziel → Distanz-Fahrpreis) und den
+Ein-/Ausstieg mit Kamera-Übergabe; **gamespice-platform/vehicle** (MIT)
+das Muster „Sitze als Daten" und sicherer Ausstieg;
+**AnidemDex/Godot-EventSystem** und **Amethyst-szs/godot-event-sequencer**
+(beide MIT) nur die Idee einer Event-Timeline. Ausgeschlossen:
+**TeacherEvan/kiepie-quad**, **piotrroz/GdanskBusSim** und
+**curtisblack80/drivershooter-game** (alle **ohne Lizenzdatei** — nur
+generische Lehrbuchmuster gelesen, kein Code). Kein C#, keine Fremdassets.
+
+**Phase 17** hat freie Komponenten für **Hubschrauber, Flugschule und
+Sprungmissionen** recherchiert (`docs/PHASE17_RESEARCH.md`, Lizenzprüfung
+über die GitHub-API). Alle fünf geprüften Repos sind **MIT**:
+**ghedwards/rotorlift** (Godot-4.7-Heli-Rettungsspiel — Momentum-Flug,
+Wind, Missions-Struktur), **wmigor/godot-aircraft-plugin** (`VehicleRotor3D`:
+Rotor-Auftrieb, zyklisch/kollektiv, Anti-Torque — aber **Forward+-Renderer**,
+daher nur Konzept), **dreed47/simworks** (Flug-Ringe `sky_path.gd`,
+Checkpoint-Flug). **mmiller84/SimpleRotors** und **brihernandez/simplewings**
+sind zwar MIT, aber **Unity/C#** — ausgeschlossen, nur die aerodynamische
+Lehre gelesen (Swashplate, Heckrotor-Anti-Torque, gyroscopic precession).
+Die zentrale Physik-Regel „Auftrieb **zentral** angreifen (`apply_central_force`),
+Neigung nur über Momente — sonst rollt der Heli unkontrolliert" ist über das
+Godot-Forum belegt. GTA-Soll (Flugschule mit Ringen und „Parachute onto
+Target" mit Bronze/Silber/Gold, Bike-Diebstahl, Geldtransporter) über
+GTA Wiki/StrategyWiki. Kein C#, keine GDExtension, keine Fremdassets.
+
+**Phase 18** hat freie Komponenten für **Rennen, Garagen und Rettungsdienst**
+recherchiert (`docs/PHASE18_RESEARCH.md`, Lizenzprüfung über die GitHub-API).
+Für Rennen sind **drei** Repos MIT und GDScript/Godot 4.7:
+**dreed47/simworks** (Runden-Timer, Bestzeit-Datei, geordnete Checkpoints),
+**ntirushwajeanmarc/astra-racer** (geordnete Checkpoint-Ebenen,
+Start-Sprung-Strafe — Code MIT, Assets/Geodaten eigene Terms, nur die Idee
+übernommen) und **rakshithkalmadi/lapmates-3d** (Tore der Reihe nach,
+Belohnung pro Runde, alles prozedural). Ausgeschlossen: **akuhir/Games**
+(**ohne Lizenzdatei**).
+Für die Garage ein **Lizenz-Fund**: die GitHub-API meldet für
+**KamCioGIT/bGarage** nur `NOASSERTION`; die echte LICENSE-Datei ist ein
+**modifiziertes MIT mit Non-Commercial-Klausel** („may not be sold …
+commercial profit") — **kein freies MIT**, ausgeschlossen.
+**bd53/fivem-parking** hat eine leere Unterordner-LICENSE → keine
+verwertbare Lizenz, ausgeschlossen. Die Garage nutzt stattdessen das
+MIT-Spawner-Muster aus **gamespice-platform/vehicle** + eigene Persistenz.
+Der Rettungsdienst nutzt das MIT-Taxi-Muster aus
+**EAGLEYECORP/the-game-of-life** (abholen → liefern → Fahrpreis); die
+Paramedic-Regeln (50×Level², Zeitlimit, Zeitbonus, Fehlschlag bei
+Timeout/Aussteigen) sind über GTA Wiki/StrategyWiki/GamerGuides belegt.
+Kein C#, keine GDExtension, keine Fremdassets.
+
+**Phase 19** hat freie Komponenten für **Feuerwehr, KI-Rennen und Hangar**
+recherchiert (`docs/PHASE19_RESEARCH.md`, Lizenzprüfung über die GitHub-API).
+Als Muster dienen erneut die MIT-Repos **dreed47/simworks** (KI-Fahrer,
+Runden-Timer, Bestzeit), **ntirushwajeanmarc/astra-racer** (ecken-bewusste KI,
+geordnete Checkpoints, Rundenzählung — Code MIT, Assets eigene Terms, nur die
+Idee übernommen), **gamespice-platform/vehicle** (Spawner für die Hangar-Garage)
+und **EAGLEYECORP/the-game-of-life** (Nebenjob fahren → Aktion → Belohnung).
+Die Feuerwehr-Regeln (Wasserkanone per Attack-Button, Zeitbonus pro Feuer,
+Belohnung **50×(Stufe+1)²**, Fehlschlag bei Timeout/Aussteigen) sind über
+GTA Wiki/StrategyWiki/IGN belegt. **Ausgeschlossen:** die GitHub-Suche
+`godot flame` liefert Feuer-Repos **ohne Lizenzdatei**
+(`makkaX2/DroneFlames-PC-Port`, `CasualGarageCoder/godot-flame`,
+`zikaura/jet-flame-vfx-demo`, `MrEliptik/gameOff2019-flamer`); das
+„prozedurales Feuer ohne Textur"-Konzept (arlez80 fire2d MIT / CaptainLaptop
+Torch CC0, beide 2D) wurde nur als **Idee** übernommen — die Flammen sind
+eigener emissiver Mesh-Code. **PYROLUX Lite** und **GameIdea Fire VFX** sind
+zwar prozedural, aber **Do-not-redistribute** → als Code-Quelle ausgeschlossen.
+Kein C#, keine GDExtension, keine Fremdassets.

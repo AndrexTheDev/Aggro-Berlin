@@ -1,0 +1,399 @@
+extends Node
+## ============================================================
+## MatLib — Prozedurale Material-Bibliothek (Autoload)
+## ------------------------------------------------------------
+## PERFORMANCE:
+##  * Erzeugt ALLE Texturen einmalig zur Laufzeit aus Noise (256x256,
+##    mipmapped). Kein Asset-Download, kein PNG-Import, ~0.3 MB VRAM
+##    pro Textur statt dutzender MB bei Textur-Atlanten.
+##  * Materialien werden gecacht und von tausenden Instanzen geteilt
+##    (MultiMesh-fähig in Phase 4) -> minimale State-Wechsel.
+##  * Vertex-Colors + Triplanar-Noise im Shader ersetzen Detail-Maps.
+## ============================================================
+
+const TEX_SIZE := 256
+
+var _materials: Dictionary = {}
+var _noise: FastNoiseLite
+var _blood_tex: ImageTexture
+## Phase 13: Wasser ist ein ShaderMaterial (Wellen + Kräuselung), kein
+## StandardMaterial3D — deshalb NICHT in _materials (get_mat ist typisiert).
+var _water_shader_mat: ShaderMaterial = null
+
+
+## Blut-Splat-Textur für den Decal-Ring-Buffer (geteilt, 256², ~0.25 MB VRAM).
+func get_blood_texture() -> ImageTexture:
+	return _blood_tex
+
+
+## Phase 13: EINE Zeit für Grafik und Physik. WaterLib.t ist dieselbe
+## Zahl, die der Shader als sync_time bekommt (ocean3d-lite-Lehre).
+## Eigene Zeit statt TIME: Godot setzt TIME nach 3600 s zurück.
+func _process(delta: float) -> void:
+	WaterLib.t += delta
+	if _water_shader_mat != null:
+		_water_shader_mat.set_shader_parameter("sync_time", WaterLib.t)
+
+
+## Wasserfläche (geteilt von allen Gewässer-Chunks -> 1 State-Wechsel).
+func get_water_material() -> ShaderMaterial:
+	if _water_shader_mat == null:
+		var sh := load("res://scripts/world/water.gdshader") as Shader
+		_water_shader_mat = ShaderMaterial.new()
+		_water_shader_mat.shader = sh
+		_water_shader_mat.set_shader_parameter("sync_time", WaterLib.t)
+	return _water_shader_mat
+
+
+func _ready() -> void:
+	_noise = FastNoiseLite.new()
+	_noise.seed = 1337
+	_noise.frequency = 0.045
+	_noise.fractal_octaves = 3
+	_build_all()
+
+
+## Liefert ein gecachtes Material. Unbekannte Namen -> Beton (Fallback).
+func get_mat(mat_name: String) -> StandardMaterial3D:
+	if _materials.has(mat_name):
+		return _materials[mat_name]
+	return _materials["concrete"]
+
+
+func _build_all() -> void:
+	# --- Beton (Werkstattboden, Wände) ---
+	_make_noise_mat("concrete", Color(0.42, 0.42, 0.44), Color(0.30, 0.30, 0.33), 0.9, 0.0)
+	# --- Asphalt (Hof) ---
+	_make_noise_mat("asphalt", Color(0.16, 0.16, 0.18), Color(0.10, 0.10, 0.12), 0.95, 0.0)
+	# --- Backstein (Hinterhof-Fassade) ---
+	_make_brick_mat()
+	# --- Putz (abblätternd, Altbau) ---
+	_make_noise_mat("plaster", Color(0.55, 0.50, 0.42), Color(0.38, 0.34, 0.28), 0.85, 0.0)
+	# --- Metall (Werkbank, Fässer, Regale) ---
+	_make_noise_mat("metal", Color(0.35, 0.37, 0.40), Color(0.22, 0.23, 0.26), 0.45, 0.85)
+	# --- Rost (Fässer, Rohre) ---
+	_make_noise_mat("rust", Color(0.45, 0.22, 0.10), Color(0.28, 0.13, 0.06), 0.8, 0.3)
+	# --- Holz (Kisten, Werkbankplatte, Türen) ---
+	_make_wood_mat()
+	# --- Warnstreifen (Garagentor, Poller) ---
+	_make_hazard_mat()
+	# --- Emissive Lampen (kein Licht-Objekt nötig, nur Mesh-Glow) ---
+	var lamp := StandardMaterial3D.new()
+	lamp.albedo_color = Color(1.0, 0.85, 0.55)
+	lamp.emission_enabled = true
+	lamp.emission = Color(1.0, 0.8, 0.5)
+	lamp.emission_energy_multiplier = 3.0
+	lamp.disable_receive_shadows = true
+	_materials["lamp"] = lamp
+	# --- Dunkles Glas (Fenster, später zersplitterbar) ---
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.35, 0.5, 0.55, 0.28)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = 0.1
+	glass.metallic = 0.4
+	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_materials["glass"] = glass
+	# --- Haut / Kleidung für den Spielerkörper ---
+	_make_flat_mat("skin", Color(0.72, 0.55, 0.44), 0.7)
+	_make_flat_mat("jacket", Color(0.12, 0.13, 0.15), 0.85)
+	_make_flat_mat("pants", Color(0.18, 0.18, 0.22), 0.9)
+	_make_flat_mat("boots", Color(0.08, 0.08, 0.09), 0.6)
+	# --- Phase 4: Welt-Materialien (geteilt, MultiMesh-fähig) ---
+	_make_flat_mat("pine", Color(0.10, 0.22, 0.12), 0.9)
+	_make_flat_mat("grass", Color(0.16, 0.20, 0.12), 0.95)
+	# Phase 20: Vegetation (Laubbaum-Krone, Busch) + Park-Rasen/Wege.
+	_make_flat_mat("leaf", Color(0.18, 0.34, 0.14), 0.9)
+	_make_flat_mat("bush", Color(0.13, 0.27, 0.12), 0.95)
+	_make_flat_mat("park_lawn", Color(0.20, 0.38, 0.16), 0.95)
+	_make_flat_mat("park_path", Color(0.55, 0.50, 0.40), 0.9)
+	_make_flat_mat("park_water", Color(0.16, 0.30, 0.38), 0.4)
+	# Phase 10: Fassaden MIT Fensterraster + Normal-Map + Nacht-Emission.
+	_make_facade_mat("facade_alt", Color(0.55, 0.48, 0.38), Color(0.40, 0.34, 0.27), 0)
+	_make_facade_mat("facade_platte", Color(0.50, 0.51, 0.53), Color(0.38, 0.39, 0.41), 1)
+	_make_noise_mat("roof", Color(0.22, 0.17, 0.15), Color(0.14, 0.11, 0.10), 0.9, 0.0)
+	# Normal-Maps für Boden/Asphalt/Backstein/Putz (Tiefe ohne Geometrie).
+	_add_normal_to("concrete", 0.6)
+	_add_normal_to("asphalt", 0.8)
+	_add_normal_to("brick", 0.7)
+	_add_normal_to("plaster", 0.4)
+	var water := StandardMaterial3D.new()
+	water.albedo_color = Color(0.10, 0.18, 0.26, 0.85)
+	water.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	water.roughness = 0.15
+	water.metallic = 0.3
+	water.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_materials["water"] = water
+	# Phase 13: Gewässersohle (Schlick/Sand) — sichtbar beim Tauchen.
+	_make_flat_mat("riverbed", Color(0.20, 0.19, 0.14), 0.95)
+	# Boot-Rumpf und Anleger (Holz/Planken) — ein Material, geteilt.
+	_make_flat_mat("hull", Color(0.16, 0.22, 0.30), 0.55)
+	_make_flat_mat("deck", Color(0.42, 0.33, 0.22), 0.8)
+	# --- Phase 3: Waffen-Materialien (flach, geteilt über alle Waffen-Instanzen) ---
+	_make_flat_mat("gunmetal", Color(0.16, 0.17, 0.19), 0.4)
+	_make_flat_mat("grip", Color(0.07, 0.07, 0.08), 0.8)
+	_make_flat_mat("accent", Color(0.55, 0.28, 0.08), 0.5)
+	_make_flat_mat("police", Color(0.10, 0.18, 0.45), 0.6)
+	# --- Phase 2: Humanoid (Vertex-Colors statt 4 Materialien -> 1 Draw Call pro Körperteil) ---
+	var humanoid := StandardMaterial3D.new()
+	humanoid.vertex_color_use_as_albedo = true
+	humanoid.roughness = 0.85
+	humanoid.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	_materials["humanoid"] = humanoid
+	# --- Phase 2: Gore — Fleisch-Cap (nass, dunkelrot) + Knochen-Stub (elfenbein) ---
+	var flesh := StandardMaterial3D.new()
+	flesh.albedo_color = Color(0.36, 0.03, 0.03)
+	flesh.roughness = 0.3   # nasser Glanz ohne echte Reflexion
+	flesh.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_materials["flesh"] = flesh
+	var bone := StandardMaterial3D.new()
+	bone.albedo_color = Color(0.82, 0.78, 0.66)
+	bone.roughness = 0.6
+	_materials["bone"] = bone
+	# --- Phase 9: POI-Materialien (Berlin-Läden, BVG, Polizei, Kacheln) ---
+	_make_flat_mat("poi_red", Color(0.72, 0.12, 0.10), 0.7)       # Döner/S-Bahn/Charité-Kreuz
+	_make_flat_mat("poi_yellow", Color(0.95, 0.78, 0.10), 0.6)    # BVG-Gelb (U-Bahn, Schilder)
+	_make_flat_mat("poi_blue", Color(0.12, 0.25, 0.60), 0.6)      # Polizei-Blau
+	_make_flat_mat("poi_green", Color(0.10, 0.45, 0.20), 0.7)     # Späti-Grün
+	_make_flat_mat("poi_white", Color(0.88, 0.88, 0.86), 0.5)     # Kacheln/Kühlschränke/Klinik
+	_make_flat_mat("poi_dark", Color(0.10, 0.10, 0.12), 0.8)      # Bahnsteigkante/Anzeigetafeln
+	_make_flat_mat("poi_cyan", Color(0.10, 0.55, 0.62), 0.45)     # Phase 11: Kiez-Customs (Tuning)
+	var neon := StandardMaterial3D.new()
+	neon.albedo_color = Color(1.0, 0.35, 0.75)
+	neon.emission_enabled = true
+	neon.emission = Color(1.0, 0.25, 0.65)
+	neon.emission_energy_multiplier = 2.5
+	neon.disable_receive_shadows = true
+	_materials["neon"] = neon   # Späti-Neonreklame ("Bier hier")
+	# Blut-Splat-Textur einmalig erzeugen (Ring-Buffer-Decals teilen sie).
+	_blood_tex = _make_blood_texture()
+
+
+func _make_flat_mat(mat_name: String, color: Color, rough: float) -> void:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = rough
+	_materials[mat_name] = m
+
+
+## Phase 10: Fassaden-Textur (Altbau=0 / Platte=1) mit Fensterraster,
+## Normal-Map (Fenster-Nischen + Putz) und Emissions-Map (Nachts Licht
+## in ~40 % der Fenster). Kachel = 4 m Weltmaß (UVs im Streamer).
+func _make_facade_mat(mat_name: String, wall_a: Color, wall_b: Color, style: int) -> void:
+	var alb := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGB8)
+	var hgt := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGB8)
+	var emi := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242 if style == 0 else 7777
+	# 2×2 Fenster pro 4-m-Kachel. Fenster vorab entscheiden (ob beleuchtet).
+	var lit: Array[bool] = []
+	for i in 4:
+		lit.append(rng.randf() < 0.42)
+	var frame := Color(0.16, 0.15, 0.14)
+	var glass := Color(0.10, 0.13, 0.17)
+	var glass_lit := Color(1.0, 0.82, 0.5)
+	for y in TEX_SIZE:
+		for x in TEX_SIZE:
+			var u := float(x) / TEX_SIZE
+			var v := float(y) / TEX_SIZE
+			var n := _noise.get_noise_2d(float(x), float(y)) * 0.5 + 0.5
+			var wall := wall_a.lerp(wall_b, clampf(n, 0.0, 1.0))
+			var h := 0.6 + n * 0.15
+			var e := Color(0, 0, 0)
+			# Geschoss-Band (Altbau: Stucklinie; Platte: Plattenfuge).
+			var band := int(v * 2.0) % 2 == 0 and fmod(v * 2.0, 1.0) < 0.06
+			if style == 0 and band:
+				wall = wall.lerp(Color(0.7, 0.64, 0.54), 0.6)
+				h = 0.8
+			if style == 1 and (fmod(u * 2.0, 1.0) < 0.03 or fmod(v * 2.0, 1.0) < 0.03):
+				wall = wall.lerp(Color(0.3, 0.3, 0.32), 0.7)   # Plattenfuge
+				h = 0.35
+			# Fensterzellen (2×2), jeweils mit Rahmen + Scheibe.
+			var cx := int(u * 2.0)
+			var cy := int(v * 2.0)
+			var fu := fmod(u * 2.0, 1.0)
+			var fv := fmod(v * 2.0, 1.0)
+			var in_win := fu > 0.22 and fu < 0.78 and fv > 0.20 and fv < 0.82
+			var in_frame := fu > 0.18 and fu < 0.82 and fv > 0.16 and fv < 0.86
+			if in_win:
+				var idx := cy * 2 + cx
+				var is_lit: bool = lit[idx]
+				wall = glass_lit if is_lit else glass
+				h = 0.25   # Fenster-Nische (tiefer)
+				if is_lit:
+					e = glass_lit
+				# Fenstersprosse (Kreuz).
+				if absf(fu - 0.5) < 0.02 or absf(fv - 0.5) < 0.02:
+					wall = frame
+					e = Color(0, 0, 0)
+					h = 0.3
+			elif in_frame:
+				wall = frame
+				h = 0.4
+			alb.set_pixel(x, y, wall)
+			hgt.set_pixel(x, y, Color(h, h, h))
+			emi.set_pixel(x, y, e)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(alb)
+	m.normal_enabled = true
+	m.normal_texture = _height_to_normal(hgt, 2.0)
+	m.normal_scale = 0.8
+	m.emission_enabled = true
+	m.emission_texture = ImageTexture.create_from_image(emi)
+	m.emission = Color(1, 1, 1)
+	m.emission_energy_multiplier = 0.0   # Tag: aus; DayNight schaltet hoch.
+	m.roughness = 0.85
+	m.uv1_scale = Vector3(1, 1, 1)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_materials[mat_name] = m
+
+
+## Normal-Map aus Höhenbild (Sobel-Gradient), kachelbar.
+func _height_to_normal(hgt: Image, strength: float) -> ImageTexture:
+	var out := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGB8)
+	for y in TEX_SIZE:
+		for x in TEX_SIZE:
+			var xl := hgt.get_pixel((x - 1 + TEX_SIZE) % TEX_SIZE, y).r
+			var xr := hgt.get_pixel((x + 1) % TEX_SIZE, y).r
+			var yl := hgt.get_pixel(x, (y - 1 + TEX_SIZE) % TEX_SIZE).r
+			var yr := hgt.get_pixel(x, (y + 1) % TEX_SIZE).r
+			var dx := (xl - xr) * strength
+			var dy := (yl - yr) * strength
+			var nrm := Vector3(dx, dy, 1.0).normalized()
+			out.set_pixel(x, y, Color(nrm.x * 0.5 + 0.5, nrm.y * 0.5 + 0.5, nrm.z * 0.5 + 0.5))
+	return ImageTexture.create_from_image(out)
+
+
+## Weist einem bestehenden Noise-Material eine dezente Normal-Map zu.
+func _add_normal_to(mat_name: String, strength: float) -> void:
+	if not _materials.has(mat_name):
+		return
+	var hgt := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGB8)
+	for y in TEX_SIZE:
+		for x in TEX_SIZE:
+			var n := _noise.get_noise_2d(float(x) * 2.0, float(y) * 2.0) * 0.5 + 0.5
+			hgt.set_pixel(x, y, Color(n, n, n))
+	var m: StandardMaterial3D = _materials[mat_name]
+	m.normal_enabled = true
+	m.normal_texture = _height_to_normal(hgt, strength)
+	m.normal_scale = 0.5
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+
+
+## Phase 10: Nacht-Modus — Fenster leuchten (DayNight ruft das 2 Hz auf).
+func set_night_mode(on: bool) -> void:
+	for name in ["facade_alt", "facade_platte"]:
+		var m: StandardMaterial3D = _materials[name]
+		m.emission_energy_multiplier = 1.6 if on else 0.0
+
+
+## Erzeugt eine kachelbare Noise-Textur und legt sie auf ein StandardMaterial.
+func _make_noise_mat(mat_name: String, a: Color, b: Color, rough: float, metal: float) -> void:
+	var img := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGB8)
+	for y in TEX_SIZE:
+		for x in TEX_SIZE:
+			var n := _noise.get_noise_2d(float(x), float(y)) * 0.5 + 0.5
+			# Feinkorn-Overlay für "scharfe" PS2-Textur.
+			var grain := float((x * 7 + y * 13) % 5) / 5.0 * 0.08
+			var c := a.lerp(b, clampf(n + grain, 0.0, 1.0))
+			img.set_pixel(x, y, c)
+	var tex := ImageTexture.create_from_image(img)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.roughness = rough
+	m.metallic = metal
+	m.uv1_scale = Vector3(2.0, 2.0, 2.0)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_materials[mat_name] = m
+
+
+func _make_brick_mat() -> void:
+	var img := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGB8)
+	var brick := Color(0.42, 0.20, 0.14)
+	var mortar := Color(0.30, 0.28, 0.26)
+	var bh := 32
+	var bw := 64
+	for y in TEX_SIZE:
+		for x in TEX_SIZE:
+			var row := y / bh
+			var offset := (row % 2) * (bw / 2)
+			var lx := (x + offset) % bw
+			var ly := y % bh
+			var c := brick
+			if lx < 3 or ly < 3:
+				c = mortar
+			else:
+				var n := _noise.get_noise_2d(float(x) * 2.0, float(y) * 2.0) * 0.12
+				c = Color(clampf(c.r + n, 0, 1), clampf(c.g + n * 0.6, 0, 1), clampf(c.b + n * 0.4, 0, 1))
+			img.set_pixel(x, y, c)
+	var tex := ImageTexture.create_from_image(img)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.roughness = 0.9
+	m.uv1_scale = Vector3(2.0, 2.0, 2.0)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_materials["brick"] = m
+
+
+func _make_wood_mat() -> void:
+	var img := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGB8)
+	var a := Color(0.40, 0.27, 0.14)
+	var b := Color(0.26, 0.17, 0.09)
+	for y in TEX_SIZE:
+		for x in TEX_SIZE:
+			var ring := sin(float(x) * 0.22 + _noise.get_noise_2d(float(x), float(y) * 0.3) * 6.0) * 0.5 + 0.5
+			var plank := 1.0 if (y % 64) > 2 else 0.4
+			var c := a.lerp(b, ring) * plank
+			img.set_pixel(x, y, c)
+	var tex := ImageTexture.create_from_image(img)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.roughness = 0.8
+	m.uv1_scale = Vector3(1.5, 1.5, 1.5)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_materials["wood"] = m
+
+
+## Prozeduraler Blut-Splat: radialer Abfall + Noise-Ränder + Spritzer-Tropfen.
+## RGB = dunkles Rot mit Variation, Alpha = Splat-Form. Keine Asset-Datei nötig.
+func _make_blood_texture() -> ImageTexture:
+	var img := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 666
+	# Ein paar Spritzer-Zentren außerhalb der Hauptpfütze.
+	var drops: Array[Vector3] = []
+	for i in 7:
+		var ang := rng.randf() * TAU
+		var rad := rng.randf_range(0.28, 0.46)
+		drops.append(Vector3(0.5 + cos(ang) * rad, 0.5 + sin(ang) * rad, rng.randf_range(0.03, 0.09)))
+	for y in TEX_SIZE:
+		for x in TEX_SIZE:
+			var u := float(x) / TEX_SIZE
+			var v := float(y) / TEX_SIZE
+			var dx := u - 0.5
+			var dy := v - 0.5
+			var d := sqrt(dx * dx + dy * dy) * 2.0
+			var n := _noise.get_noise_2d(float(x) * 1.7, float(y) * 1.7) * 0.22
+			var a := clampf(1.0 - smoothstep(0.42, 0.72, d + n), 0.0, 1.0)
+			# Spritzer-Tropfen addieren.
+			for drop in drops:
+				var dd := Vector2(u - drop.x, v - drop.y).length() * 2.0
+				a = maxf(a, clampf(1.0 - smoothstep(drop.z * 0.5, drop.z, dd), 0.0, 1.0) * 0.9)
+			var shade := 0.75 + _noise.get_noise_2d(float(x) * 3.1, float(y) * 3.1) * 0.25
+			img.set_pixel(x, y, Color(0.30 * shade, 0.02 * shade, 0.02 * shade, a))
+	return ImageTexture.create_from_image(img)
+
+
+func _make_hazard_mat() -> void:
+	var img := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGB8)
+	var yellow := Color(0.85, 0.65, 0.05)
+	var black := Color(0.08, 0.08, 0.08)
+	for y in TEX_SIZE:
+		for x in TEX_SIZE:
+			var s := (x + y) % 64
+			img.set_pixel(x, y, yellow if s < 32 else black)
+	var tex := ImageTexture.create_from_image(img)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = tex
+	m.roughness = 0.7
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_materials["hazard"] = m

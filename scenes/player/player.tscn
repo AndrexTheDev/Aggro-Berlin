@@ -1,0 +1,52 @@
+[gd_scene load_steps=6 format=3 uid="uid://spree_player01"]
+
+[ext_resource type="Script" path="res://scripts/player/player_controller.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/player/physics_grabber.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/player/viewmodel.gd" id="3"]
+[ext_resource type="Script" path="res://scripts/player/body_mesh.gd" id="4"]
+
+[sub_resource type="CapsuleShape3D" id="capsule"]
+radius = 0.35
+height = 1.8
+
+[node name="Player" type="CharacterBody3D"]
+collision_layer = 2
+collision_mask = 29
+script = ExtResource("1")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("capsule")
+
+[node name="CameraPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.62, 0)
+
+[node name="SpringArm3D" type="SpringArm3D" parent="CameraPivot"]
+collision_mask = 1
+margin = 0.15
+
+[node name="Camera3D" type="Camera3D" parent="CameraPivot/SpringArm3D"]
+near = 0.06
+far = 220.0
+fov = 75.0
+
+[node name="Viewmodel" type="Node3D" parent="CameraPivot/SpringArm3D/Camera3D"]
+script = ExtResource("3")
+
+[node name="BodyMesh" type="Node3D" parent="."]
+script = ExtResource("4")
+
+[node name="Grabber" type="Node3D" parent="."]
+script = ExtResource("2")
+
+[node name="MantleFront" type="RayCast3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0, 0)
+target_position = Vector3(0, 0, -0.9)
+collision_mask = 1
+hit_from_inside = false
+
+[node name="MantleTop" type="RayCast3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.3, 0)
+target_position = Vector3(0, -2.5, 0)
+collision_mask = 1
+hit_from_inside = false

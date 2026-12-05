@@ -1,0 +1,15 @@
+# Godot-Import-Cache & Editor-Metadaten (werden lokal regeneriert)
+.godot/
+*.translation
+
+# Build-/Validierungs-Cache (Godot-Quellbaum + Binary, ~1 GB)
+.cache/
+
+# Export-Artefakte
+export/
+*.pck
+*.zip
+
+# OS-Kram
+.DS_Store
+Thumbs.db

@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://heli_phase17test"]
+
+[ext_resource type="Script" path="res://tests/phase17_test.gd" id="1"]
+
+[node name="Phase17Test" type="Node"]
+script = ExtResource("1")
