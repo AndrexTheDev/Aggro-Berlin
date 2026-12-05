@@ -70,10 +70,12 @@ func _setup_sky() -> void:
 	_sky = ProceduralSkyMaterial.new()
 	_sky.sky_top_color = Color(0.25, 0.45, 0.75)
 	_sky.sky_horizon_color = Color(0.65, 0.75, 0.85)
-	_sky.ground_bottom_color = Color(0.12, 0.13, 0.14)
-	_sky.ground_horizon_color = Color(0.5, 0.55, 0.6)
-	_sky.sun_angle_max = 30.0
-	_sky.sun_curve = 0.1
+	_sky.ground_bottom_color = Color(0.10, 0.11, 0.12)
+	_sky.ground_horizon_color = Color(0.55, 0.58, 0.62)
+	# Phase 34: schärfere, realistischere Sonnenscheibe + engerer Glow-Falloff
+	# (rein visuell im Himmel, kein neues Licht/Post-Prozess -> iGPU-sicher).
+	_sky.sun_angle_max = 8.0
+	_sky.sun_curve = 0.06
 	var sky := Sky.new()
 	sky.sky_material = _sky
 	_env.background_mode = Environment.BG_SKY

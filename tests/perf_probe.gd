@@ -33,7 +33,7 @@ func _ready() -> void:
 		WorldStreamer.street_signs_enabled = false
 		print("[PERF] BASELINE: Phase-12-Deko AUS")
 	else:
-		print("[PERF] PHASE 28: Deko + Wasser + Kampf + Luft + Straße + Rennen/Garage/Rettung/Feuerwehr + Terrain/Vegetation/Parks + Nebenjobs/Seasons + Panzer/Bug-MG/Immobilien/Feuer-Spread + Tram/Sperren/Abschleppen + Heli/Kurier/Heist + SEK/Drift/Anhänger/Safehouse + Gas/Neon/Boots-Trailer/Innenraum + Verhaftung/Xenon/Kennzeichen/Kleiderschrank/TV/Drehleiter + Verwahrstelle/Hydraulik/Seilwinde/Deko + Profil/Asservatenkammer/Ergeben + Bewährung/Widerstand/Sozialstunden + Börse/Ammu-Nation/Straßen-Detail/Leben + CC0-Texturen + Low-Poly-Skins AN")
+		print("[PERF] PHASE 28: Deko + Wasser + Kampf + Luft + Straße + Rennen/Garage/Rettung/Feuerwehr + Terrain/Vegetation/Parks + Nebenjobs/Seasons + Panzer/Bug-MG/Immobilien/Feuer-Spread + Tram/Sperren/Abschleppen + Heli/Kurier/Heist + SEK/Drift/Anhänger/Safehouse + Gas/Neon/Boots-Trailer/Innenraum + Verhaftung/Xenon/Kennzeichen/Kleiderschrank/TV/Drehleiter + Verwahrstelle/Hydraulik/Seilwinde/Deko + Profil/Asservatenkammer/Ergeben + Bewährung/Widerstand/Sozialstunden + Börse/Ammu-Nation/Straßen-Detail/Leben + CC0-Texturen + Low-Poly-Skins + Realismus-Push (PBR + realist. Menschen) AN")
 	_world = load("res://scenes/world/world.tscn").instantiate()
 	add_child(_world)
 
@@ -70,7 +70,7 @@ func _report() -> void:
 		surfaces += mi.mesh.get_surface_count()
 		tris += _mesh_tris(mi.mesh)
 	var colliders := _world.find_children("*", "CollisionShape3D", true, false).size()
-	var mode := "BASELINE (P11-Deko)" if _baseline else "PHASE 33"
+	var mode := "BASELINE (P11-Deko)" if _baseline else "PHASE 34"
 	print("[PERF] --- %s ---" % mode)
 	print("[PERF] Mesh-Instanzen : %d" % visible_mi)
 	print("[PERF] Surfaces       : %d   <- Draw-Call-Obergrenze" % surfaces)
@@ -289,6 +289,27 @@ func _report() -> void:
 			skinned_cars += 1
 	print("[PERF] P33 Skins: %d GLB-Modelle, Repo %.1f KB, geskinnte Wagen=%d, Crowd=Mensch-Mesh, 1 Draw Call/Modell" % [
 		int(sl.call("loaded_model_count")) if sl != null else 0, glb_bytes / 1024.0, skinned_cars])
+	# Phase 34: Realismus-Push — scan-basierte PBR-Maps (Albedo+Normal+Roughness
+	# [+Metallic]) + realistische, nicht-blockige Scitizia-Menschen (4 Varianten,
+	# Animationen gestrippt). PNGs fest im Repo, kleines Budget, iGPU-sicher.
+	var pbr_bytes := 0
+	for f in DirAccess.get_files_at("res://assets/textures/pbr"):
+		if f.ends_with(".png"):
+			pbr_bytes += int(FileAccess.get_size("res://assets/textures/pbr/" + f))
+	var char_bytes := 0
+	for f in DirAccess.get_files_at("res://assets/models/characters"):
+		if f.ends_with(".glb"):
+			char_bytes += int(FileAccess.get_size("res://assets/models/characters/" + f))
+	var crw34 := get_tree().get_first_node_in_group("crowd_system")
+	var variants := int(crw34.call("get_variant_count")) if crw34 != null else 0
+	var pbr_maps := 0
+	if ml != null:
+		for n in ["asphalt", "concrete", "brick", "plaster", "metal"]:
+			var pm := ml.call("get_mat", n) as StandardMaterial3D
+			if pm != null and pm.roughness_texture != null:
+				pbr_maps += 1
+	print("[PERF] P34 Realismus: %d PBR-Flächen (Roughness), PBR %.1f KB + Menschen %.1f KB, Crowd=%d realist. Varianten, keine Blocky-Menschen" % [
+		pbr_maps, pbr_bytes / 1024.0, char_bytes / 1024.0, variants])
 	# Phase 16: Straße & Zufall — Motorrad/Busse immer da, Taxi/Event nur bei Bedarf.
 	var bikes := get_tree().get_nodes_in_group("bike").size()
 	var taxi := get_tree().get_first_node_in_group("taxi_service")

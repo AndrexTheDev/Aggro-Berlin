@@ -19,6 +19,8 @@ var _blood_tex: ImageTexture
 ## Phase 32: CC0-Textur-Cache (Dateiname -> ImageTexture, einmal geladen,
 ## von allen Materialien geteilt). Roh-PNGs unter res://assets/textures/.
 const TEX_DIR := "res://assets/textures/"
+## Phase 34: scan-basierte ambientCG-PBR-Maps (CC0) mit Roughness/Metallic.
+const PBR_DIR := "res://assets/textures/pbr/"
 var _tex_cache: Dictionary = {}
 ## Phase 13: Wasser ist ein ShaderMaterial (Wellen + Kräuselung), kein
 ## StandardMaterial3D — deshalb NICHT in _materials (get_mat ist typisiert).
@@ -432,6 +434,58 @@ func _load_tex(file: String) -> ImageTexture:
 	return t
 
 
+## Phase 34: PBR-Map aus dem pbr/-Unterordner laden (eigener Cache-Key,
+## damit gleichnamige Phase-32-Texturen nicht kollidieren).
+func _load_pbr(file: String) -> ImageTexture:
+	var key := "pbr/" + file
+	if _tex_cache.has(key):
+		return _tex_cache[key]
+	var path := PBR_DIR + file
+	if not FileAccess.file_exists(path):
+		return null
+	var bytes := FileAccess.get_file_as_bytes(path)
+	if bytes.is_empty():
+		return null
+	var img := Image.new()
+	if img.load_png_from_buffer(bytes) != OK:
+		return null
+	img.generate_mipmaps()
+	var t := ImageTexture.create_from_image(img)
+	_tex_cache[key] = t
+	return t
+
+
+## Phase 34: volles PBR (Albedo + Normal + Roughness [+ Metallic]) einer
+## scan-basierten ambientCG-Oberfläche. Roughness/Metallic-Maps steuern den
+## Glanz realistisch (nasser Asphalt, matter Beton, glänzendes Metall) —
+## der drastische Qualitätssprung gegenüber reinen Noise-Materialien.
+## Ohne Dateien bleibt das Material prozedural (Fallback).
+func _apply_pbr(mat_name: String, tex_id: String, tint: Color, nstrength: float, uv: Vector3) -> void:
+	if not _materials.has(mat_name):
+		return
+	var alb := _load_pbr(tex_id + "_c.png")
+	if alb == null:
+		return
+	var m: StandardMaterial3D = _materials[mat_name]
+	m.albedo_texture = alb
+	m.albedo_color = tint
+	m.uv1_scale = uv
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var nrm := _load_pbr(tex_id + "_n.png")
+	if nrm != null:
+		m.normal_enabled = true
+		m.normal_texture = nrm
+		m.normal_scale = nstrength
+	var rgh := _load_pbr(tex_id + "_r.png")
+	if rgh != null:
+		m.roughness_texture = rgh
+		m.roughness = 1.0   # Map bestimmt die Rauheit vollständig
+	var met := _load_pbr(tex_id + "_m.png")
+	if met != null:
+		m.metallic_texture = met
+		m.metallic = 1.0    # Map bestimmt den Metall-Anteil
+
+
 ## Legt Albedo + Normal einer CC0-Oberfläche auf ein bestehendes Material.
 ## tint moduliert die Texturfarbe (hält die Berlin-Palette), uv = Weltmaß-
 ## Kachelung, nstrength = Normal-Intensität. Ohne Dateien bleibt das Material
@@ -472,18 +526,20 @@ func _upgrade_facade_normal(mat_name: String, tex_id: String, nstrength: float) 
 ## Reihenfolge: erst die Noise-/Flach-Materialien aus _build_all, dann
 ## echte Maps. POI-/Emissive-/Gore-/Humanoid-Materialien bleiben flach.
 func _upgrade_textures() -> void:
-	# Straßen / Gehwege / Boden.
-	_apply_surface("asphalt", "asphalt", Color(0.92, 0.92, 0.95), 0.8, Vector3(2, 2, 2))
-	_apply_surface("concrete", "concrete", Color(1, 1, 1), 0.6, Vector3(2, 2, 2))
-	_apply_surface("park_path", "concrete", Color(0.80, 0.74, 0.62), 0.5, Vector3(3, 3, 3))
+	# Straßen / Gehwege / Boden. Phase 34: Hauptflächen mit vollem PBR
+	# (Albedo + Normal + Roughness) — realistischer Glanz statt Noise.
+	_apply_pbr("asphalt", "asphalt", Color(0.92, 0.92, 0.95), 0.8, Vector3(2, 2, 2))
+	_apply_pbr("concrete", "concrete", Color(1, 1, 1), 0.6, Vector3(2, 2, 2))
+	_apply_pbr("park_path", "concrete", Color(0.80, 0.74, 0.62), 0.5, Vector3(3, 3, 3))
 	_apply_surface("riverbed", "rock", Color(0.58, 0.54, 0.42), 0.5, Vector3(3, 3, 3))
 	_apply_surface("roof", "rock", Color(0.46, 0.39, 0.35), 0.6, Vector3(2, 2, 2))
-	# Gebäude / Holz / Metall.
-	_apply_surface("brick", "brick", Color(1, 1, 1), 0.7, Vector3(2, 2, 2))
-	_apply_surface("plaster", "concrete", Color(0.80, 0.73, 0.60), 0.4, Vector3(2, 2, 2))
+	# Gebäude / Holz / Metall. Phase 34: Backstein/Putz/Metall mit PBR
+	# (Metall zusätzlich mit Metallic-Map für echten Metall-Glanz).
+	_apply_pbr("brick", "brick", Color(1, 1, 1), 0.7, Vector3(2, 2, 2))
+	_apply_pbr("plaster", "plaster", Color(0.85, 0.78, 0.66), 0.5, Vector3(2, 2, 2))
 	_apply_surface("wood", "wood", Color(1, 1, 1), 0.6, Vector3(1.5, 1.5, 1.5))
 	_apply_surface("deck", "wood", Color(0.86, 0.73, 0.56), 0.6, Vector3(2, 2, 2))
-	_apply_surface("metal", "metal", Color(1, 1, 1), 0.5, Vector3(2, 2, 2))
+	_apply_pbr("metal", "metal", Color(1, 1, 1), 0.5, Vector3(2, 2, 2))
 	_apply_surface("rust", "metal", Color(0.56, 0.31, 0.17), 0.5, Vector3(2, 2, 2))
 	_apply_surface("hull", "metal", Color(0.32, 0.42, 0.54), 0.4, Vector3(2, 2, 2))
 	_apply_surface("gunmetal", "metal", Color(0.42, 0.44, 0.47), 0.4, Vector3(1, 1, 1))

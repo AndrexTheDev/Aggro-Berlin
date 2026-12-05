@@ -74,18 +74,21 @@ func _check_files_budget() -> void:
 				if sz > 250 * 1024:
 					_fail("Modell zu groß: %s (%d KB)" % [f, int(sz / 1024)])
 					return
-	if count != 8:
-		_fail("Erwartet 8 GLBs, gefunden %d" % count)
+	# Phase 34: 4 realistische Crowd-Varianten statt 1 Blocky-Mensch -> 11 GLBs.
+	# Animationen gestrippt (Crowd driftet prozedural), jede Datei < 250 KB.
+	if count != 11:
+		_fail("Erwartet 11 GLBs, gefunden %d" % count)
 		return
-	if total > 900 * 1024:
-		_fail("Repo-Budget überschritten: %d KB (> 900 KB)" % int(total / 1024))
+	if total > 1600 * 1024:
+		_fail("Repo-Budget überschritten: %d KB (> 1600 KB)" % int(total / 1024))
 		return
-	_ok("Dateien/Budget OK (8 GLBs, %d KB < 900 KB, jede < 250 KB)" % int(total / 1024))
+	_ok("Dateien/Budget OK (11 GLBs, %d KB < 1600 KB, jede < 250 KB)" % int(total / 1024))
 
 
 func _check_vehicle_skins() -> void:
-	if _sl.loaded_model_count() != 8:
-		_fail("SkinLib hat nicht 8 Modelle geladen (%d)" % _sl.loaded_model_count())
+	# Phase 34: 3 Fahrzeuge + 4 Waffen + 4 Menschen-Varianten = 11 Modelle.
+	if _sl.loaded_model_count() != 11:
+		_fail("SkinLib hat nicht 11 Modelle geladen (%d)" % _sl.loaded_model_count())
 		return
 	for role in ["sedan", "police", "taxi"]:
 		var d: Dictionary = _sl.get_vehicle_skin(role)

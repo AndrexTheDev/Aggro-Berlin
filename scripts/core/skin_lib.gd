@@ -32,9 +32,24 @@ func get_vehicle_skin(role: String) -> Dictionary:
 
 
 ## Menschen-Skin für die Fern-Crowd (ein Mesh, 1.8 m groß, Füße auf y=0).
-## Kenney-Blocky-Geometrie, nach Teilnamen eingefärbt (Haut/Shirt/Hose).
+## Phase 34: realistischer, durchgehender Scitizia-Mensch (CC0) MIT Textur
+## statt Blocky-Geometrie. Vertex-Colors werden aus der Textur gebacken
+## (Kompatibilität + Fallback), gerendert wird die echte PNG-Textur.
 func get_human_skin() -> Dictionary:
-	return _get_normalized("characters/human", Vector3(0, 1.8, 0), 0.0, true, true)
+	return _get_textured_human("characters/human")
+
+
+## Phase 34: mehrere realistischer Crowd-Varianten (Männer/Frauen/Alt/Jung,
+## verschiedene Kleidung) für eine lebendige, nicht-einheitliche Passanten-
+## Menge. Jede Variante = 1 Mesh + 1 Textur (1 Draw Call pro Variante).
+## Leeres Array, wenn keine Modelle vorhanden sind -> Aufrufer-Fallback.
+func get_human_variants() -> Array:
+	var out: Array = []
+	for id in ["characters/human", "characters/crowd_1", "characters/crowd_2", "characters/crowd_3"]:
+		var d := _get_textured_human(id)
+		if not d.is_empty():
+			out.append(d)
+	return out
 
 
 ## Waffen-Skin als Node3D (MeshInstance + Muzzle-Marker), -Z = Lauf.
@@ -94,6 +109,112 @@ func loaded_model_count() -> int:
 # ------------------------------------------------------------
 # Intern
 # ------------------------------------------------------------
+
+## Phase 34: Lädt ein texturiertes Menschen-GLB (Scitizia, CC0), behält UVs
+## und die eingebettete PNG-Textur (realistischer Look statt Blocky), backt
+## zusätzlich Vertex-Colors aus der Textur (Test-Invariante + Fallback) und
+## normalisiert auf 1.8 m Höhe, Füße y=0, X/Z zentriert. 1 Mesh, 1 Material.
+func _get_textured_human(id: String) -> Dictionary:
+	if _cache.has(id):
+		return _cache[id]
+	var path := MODEL_DIR + id + ".glb"
+	if not FileAccess.file_exists(path):
+		_cache[id] = {}
+		return {}
+	var doc := GLTFDocument.new()
+	var state := GLTFState.new()
+	if doc.append_from_file(path, state) != OK:
+		_cache[id] = {}
+		return {}
+	var root := doc.generate_scene(state)
+	if root == null:
+		_cache[id] = {}
+		return {}
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var any := false
+	var albedo_tex: Texture2D = null
+	var tex_img: Image = null
+	var stack: Array = [[root, Transform3D()]]
+	while not stack.is_empty():
+		var item: Array = stack.pop_back()
+		var n: Node = item[0]
+		var xf: Transform3D = item[1]
+		if n is Node3D:
+			xf = xf * (n as Node3D).transform
+		for c in n.get_children():
+			stack.append([c, xf])
+		if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
+			var m: Mesh = (n as MeshInstance3D).mesh
+			for s in m.get_surface_count():
+				var sm := m.surface_get_material(s) as StandardMaterial3D
+				if albedo_tex == null and sm != null and sm.albedo_texture != null:
+					albedo_tex = sm.albedo_texture
+					tex_img = albedo_tex.get_image()
+				var arr := m.surface_get_arrays(s)
+				var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+				var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL] if arr[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+				var uvs: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV] if arr[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+				var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+				var has_norm := norms.size() == verts.size()
+				var has_uv := uvs.size() == verts.size()
+				var order: PackedInt32Array = idx if idx.size() > 0 else _seq(verts.size())
+				for i in order:
+					st.set_normal((xf.basis * norms[i]).normalized() if has_norm else Vector3.UP)
+					var uv := uvs[i] if has_uv else Vector2.ZERO
+					if has_uv:
+						st.set_uv(uv)
+					st.set_color(_sample_tex(tex_img, uv))
+					st.add_vertex(xf * verts[i])
+				any = true
+	root.free()
+	if not any:
+		_cache[id] = {}
+		return {}
+	var merged := st.commit()
+	# Normalisierung: uniform auf 1.8 m Höhe, Füße auf y=0, X/Z zentriert.
+	var aabb := merged.get_aabb()
+	var sz := aabb.size
+	var u := 1.8 / maxf(sz.y, 0.0001)
+	var center := aabb.position + sz * 0.5
+	var xf2 := Transform3D(Basis().scaled(Vector3(u, u, u)), Vector3(-center.x * u, -aabb.position.y * u, -center.z * u))
+	var st2 := SurfaceTool.new()
+	st2.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st2.append_from(merged, 0, xf2)
+	var out := st2.commit()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color.WHITE
+	mat.roughness = 0.85
+	mat.vertex_color_use_as_albedo = false   # echte Textur bestimmt die Farbe
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	if albedo_tex != null:
+		mat.albedo_texture = albedo_tex
+	else:
+		mat.vertex_color_use_as_albedo = true   # Fallback: gebackene Farben
+	out.surface_set_material(0, mat)
+	_loaded += 1
+	var data := {"mesh": out, "material": mat}
+	_cache[id] = data
+	return data
+
+
+## Sequenz-Index (für Meshes ohne Index-Buffer).
+func _seq(n: int) -> PackedInt32Array:
+	var a := PackedInt32Array()
+	a.resize(n)
+	for i in n:
+		a[i] = i
+	return a
+
+
+## Textur-Farbe an UV sampeln (für gebackene Vertex-Colors). Grau ohne Textur.
+func _sample_tex(img: Image, uv: Vector2) -> Color:
+	if img == null:
+		return Color(0.7, 0.7, 0.7)
+	var px := clampi(int(uv.x * img.get_width()), 0, img.get_width() - 1)
+	var py := clampi(int(uv.y * img.get_height()), 0, img.get_height() - 1)
+	return img.get_pixel(px, py)
+
 
 func _get_normalized(id: String, target: Vector3, base_y: float, uniform: bool, human: bool = false) -> Dictionary:
 	if _cache.has(id):

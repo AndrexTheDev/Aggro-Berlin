@@ -1,4 +1,4 @@
-# GTA5-Abgleich — SPREE-SANDBOX (Stand Phase 33)
+# GTA5-Abgleich — SPREE-SANDBOX (Stand Phase 34)
 
 Systematischer Soll/Ist-Abgleich: jedes GTA5-Kernsystem, wie es sich in
 **Berlin** wiederfindet. Ziel: ein vollwertiger GTA-Klon, nur halt Berlin.
@@ -137,12 +137,14 @@ Legende: ✅ umgesetzt · 🟡 teilweise · ⬜ geplant (Folgephase).
 | Texturierte Fassaden | Fenster-Raster + Normal-Maps + Nacht-Emission (Altbau/Platte) | ✅ |
 | Materialien mit Tiefe | Normal-Maps auf Beton/Asphalt/Backstein/Putz. **Phase 32: echte CC0-Albedo+Normal-Maps (256²/128²) auf allen natürlichen Oberflächen (Asphalt/Beton/Backstein/Putz/Holz/Metall/Rost/Gras/Dach/Flussbett/Boot/Waffen/Vegetation), geteilt, Runtime-Load, ~391 KB Repo, 0 neue Draw Calls** | ✅ |
 | Freie Textur-Assets (CC0) | **Phase 32: 14 kachelbare CC0-1.0-Maps aus `andrewnakas/skate-base-cc0-pack` fest im Repo (`assets/textures/` + CREDITS.md), Colour 256² (128-Farb-Palette, kein Dithering) + Normal 128², Budget < 420 KB; GDScript bleibt 100 % eigen** | ✅ |
+| PBR-Texturen (Roughness/Metallic) | **Phase 34: scan-basierte ambientCG-CC0-PBR-Maps (Albedo 256² + Normal 128² + Roughness 128² [+ Metallic]) für Asphalt/Beton/Backstein/Putz/Metall + Parkwege, 16 PNGs ~651 KB fest im Repo (`assets/textures/pbr/` + CREDITS.md). Realistischer Glanz (nasser Asphalt, matter Beton, glänzendes Metall), geteilt → 0 neue Draw Calls, iGPU-sicher** | ✅ |
 | Low-Poly-Modelle (Menschen/Waffen/Fahrzeuge) | **Phase 33: 8 CC0-1.0-GLBs (Kenney/Quaternius, `Touhid-HZ/shooter-asset-library`) fest im Repo (`assets/models/` + CREDITS.md, ~825 KB). SkinLib lädt zur Laufzeit (GLTFDocument), merged zu 1 Mesh + Vertex-Color-Baking (1 Draw Call/Modell), normalisiert aufs Spiel. Fahrzeuge: Karosserie-Skin (Sedan/Polizei/Taxi), Collider/Räder/Physik/Paint bleiben. Menschen: Crowd-MultiMesh-Mesh (120 Passanten). Waffen: FP/TP-Skin mit Muzzle (Pistole/MP/Pump/AK), Werkbank bleibt modular** | ✅ |
 | Fahrzeug-Modelle (Karosserie) | **Phase 33: echte Low-Poly-Karosserien statt 2-Box-Körper; Wunsch-Lack tönt das Vertex-Material, Standard-Lack zeigt die Modell-Lackierung; Polizei-Livery im Modell** | ✅ |
-| Himmel + Sonne | ProceduralSkyMaterial, Tag/Nacht-Farben | ✅ |
+| Realistische Menschen (keine Blocky) | **Phase 34: 4 realistische, durchgehende Scitizia-Menschen (CC0-1.0, `kayquer/scitizia-pessoas-64`, ~1,2k Tris, eingebettete 256×512-PNG-Textur, Männer/Frauen/Alt/Jung) ersetzen die Kenney-Blocky-Figur. Animationen gestrippt (~695 KB), SkinLib-Textur-Pfad (UV+Textur bleiben), Crowd = 4 MultiMesh-Varianten (1 Draw Call/Variante), 120 Passanten Round-Robin. Assets gesamt 2,40 MiB < 4-MiB-Budget** | ✅ |
+| Himmel + Sonne | ProceduralSkyMaterial, Tag/Nacht-Farben. **Phase 34: schärfere Sonnenscheibe (sun_angle_max 8, sun_curve 0.06) + besserer Boden-Horizont, rein visuell (kein neues Licht/Post-Prozess)** | ✅ |
 | Kantenglättung | 2× MSAA + 4× Aniso + lineare Mipmaps | ✅ |
 | Straßendetails | Mittelstrich-Dashes + Laternen (emissiv). **Phase 31: Bordsteine (Concrete, 1 Mesh/Chunk), weiße Spurkanten, Zebrastreifen an Kreuzungen, Street-Props (Hydrant/Bank/Mülleimer/Fahrradständer/Kübel) — statische Merge-Geometrie, 0 Per-Frame-Kosten** | ✅ |
-| Fußgänger-Belebung | **Phase 31: Tagesplan-Dichte (Nacht 0.30 / Tag 0.80 / Rush 1.00, Rush 7–10 + 16–19 Uhr) für NpcPool (Cap 16) + TrafficManager (Cap 10); 120 Fern-Passanten in genau einem MultiMesh (Schatten aus, 1 Material, 4 Hz, Ring 40–120 m). Berlin füllt sich zur Rush-Hour, leert sich nachts** | ✅ |
+| Fußgänger-Belebung | **Phase 31: Tagesplan-Dichte (Nacht 0.30 / Tag 0.80 / Rush 1.00, Rush 7–10 + 16–19 Uhr) für NpcPool (Cap 16) + TrafficManager (Cap 10); 120 Fern-Passanten (Schatten aus, 4 Hz, Ring 40–120 m). **Phase 34: 4 realistische Scitizia-Varianten in 4 MultiMeshes (1 Draw Call/Variante, Round-Robin) statt einer Blocky-Figur — lebendige Vielfalt.** Berlin füllt sich zur Rush-Hour, leert sich nachts** | ✅ |
 | Farb-Punch | Tonemap FILMIC + Sättigung 1.12 / Kontrast 1.05 | ✅ |
 | Echte GI/SSR | ⬜ (auf iGPU verboten — bewusste Stil-Entscheidung) | ⬜ |
 

@@ -81,10 +81,12 @@ func _check_files_budget() -> void:
 
 
 func _check_loaded() -> void:
-	if _ml.loaded_texture_count() != 14:
-		_fail("MatLib hat nicht 14 Texturen geladen (%d)" % _ml.loaded_texture_count())
+	# Phase 34: zusätzliche PBR-Maps (Roughness/Metallic) kommen hinzu ->
+	# mindestens die 14 Phase-32-Texturen müssen weiterhin geladen sein.
+	if _ml.loaded_texture_count() < 14:
+		_fail("MatLib hat weniger als 14 Texturen geladen (%d)" % _ml.loaded_texture_count())
 		return
-	_ok("Runtime-Load OK (14 CC0-Texturen via FileAccess, kein Editor-Import)")
+	_ok("Runtime-Load OK (%d CC0-Texturen via FileAccess, kein Editor-Import)" % _ml.loaded_texture_count())
 
 
 func _check_surfaces() -> void:

@@ -361,11 +361,12 @@ func _check_crowd() -> void:
 	if _crowd.get_count() <= 0 or _crowd.get_count() > CrowdLib.MAX:
 		_fail("CrowdSystem ohne/budget-überschreitende Instanzen (%d)" % _crowd.get_count())
 		return
+	# Phase 34: Crowd auf mehrere Varianten-MultiMeshes verteilt -> Summe prüfen.
 	var mm: MultiMesh = _crowd._mm
-	if mm == null or mm.instance_count != _crowd.get_count():
+	if mm == null or _crowd.get_instance_total() != _crowd.get_count():
 		_fail("MultiMesh-Instanzanzahl inkonsistent")
 		return
-	_ok("Crowd OK (%d Fern-Passanten in 1 MultiMesh, Dichte-skaliert)" % _crowd.get_count())
+	_ok("Crowd OK (%d Fern-Passanten in %d Varianten, Dichte-skaliert)" % [_crowd.get_count(), _crowd.get_variant_count()])
 
 
 # ------------------------------------------------------------
