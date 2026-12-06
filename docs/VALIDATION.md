@@ -129,3 +129,38 @@ Severity-Regeln:
   Oberflächen-/Formtreue-Prüfung).
 - Gebäude ↔ Fahrbahn-Befunde sind beim aktuellen Generator erwartet
   (Platzierung kennt den 8-m-Korridor nicht) — WARNs, keine Blocker.
+
+## Validierungs-Status (CI-Lauf 2026-12-06, Seed 20261204)
+
+Seit den Compile-Fixes läuft die Validierung echt (Phase-Prints + GESAMTBERICHT,
+`exit=1` bei ≥ 1 ERROR; Job weiterhin **non-blocking** bis User-Freigabe).
+
+### Bekannte Befunde (stand 2026-12-06, `exit=1`)
+
+- **6× ERROR `prop_street` Größenfaktor** (Achse 1/2 außerhalb [0.25, 4.0] des
+  Würfel-`soll_mid`): liegender Reifen (0.68 × 0.14 × 0.72), Heizkörper
+  (1.2 × 0.9 × 0.2) — flache/gestreckte Props vs. Würfel-Mitten-Heuristik.
+  Triage offen: Faktor-Regel für `prop_street` aufweichen (wie `road_segment`),
+  Props ändern, oder Finding akzeptieren.
+- **4× ERROR Spawn-/Wegpunkt-Freiraum belegt**:
+  - 2× `TrafficManager` VehicleBody3D bei (−58.2/−59.9, 0.6, 2.0) — zwei Wagen
+    ~1.7 m auseinander auf derselben Spur. Der Spawner prüft nur die Spieler-
+    Distanz, keinen Abstand zu anderem Verkehr. Ein 8-m-Spawn-Fix bricht die
+    Rush-Hour-Density (spawnbarer Korridor ±90 m ist eng) und den phase6-Test
+    (`count == MAX_TRAFFIC`) — bewusster Trade-off, User-Entscheidung nötig.
+  - 1× `NpcPool` CharacterBody3D bei (37.19, −1.13, −20.19) — Spawn ohne
+    Bodenkontrolle (Körper sinkt unter y = 0 / landet im Collider; NPC-Spawn
+    kennt nur die Startbahn-Freihaltung, keine Gebäude-/Bodenprüfung).
+  - 1× `Safehouse` CharacterBody3D bei (−1.36, 0.5, −5.06) — Innenraum-
+    Mobiliar belegt den Spawn-Kapselbereich (Innenraum, vermutlich gewollt).
+- **Layout-Gebäude↔Gebäude-Überlappungen: GELÖST** (ChunkGenerator re-rollt
+  jetzt, GEN_VERSION 3 → 4). Re-roll nur bei Überlappung — unberührte Gebäude behalten ihre Position.
+- **phase24_test flaky** (Polizei-Heli-Rückzug, frame-sensitive); phase14-Arena
+  lag ursprünglich im Einflussbereich der Welt-Layouts (jetzt Tempelhof-Rollfeld).
+
+### Nicht-determinismus
+
+NpcPool/Traffic-Spawns sind seed-basiert, aber frame-getaktet (1-Hz-Manage) —
+Spawn-Zahlen in Befunden variieren je nach Frame-Budget (z. B. "Spawns: 9" vs
+"Spawns: 35" bei gleichem Seed). Für Finding-Vergleiche immer den
+GESAMTBERICHT-Block lesen, nicht einzelne Laufzahlen.
