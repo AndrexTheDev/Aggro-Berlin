@@ -144,8 +144,8 @@ Shader-Normale) — die `_n`-ohne-`_c`-Warnung ist erwünscht, nicht falsch.
 
 ## Stand / Grenzen (ehrlich)
 
-- **CI-Status (2026-12-06, Commit `f42f101`): Audit-Suite läuft grün —
-  `exit=0`, 0 Fehler, 17 Warnungen, Gesamtzeit ≈ 1,6 s.** Alle 6 Module
+- **CI-Status (2026-12-06, Commit `d177e7f`): Audit-Suite läuft grün —
+  `exit=0`, 0 Fehler, 14 Warnungen, Gesamtzeit ≈ 1,6 s.** Alle 6 Module
   laden und laufen im Headless-Runner (Breadcrump-Datei-Log bestätigt
   Modul-Grenzen, Phase 7 lud die 3 Produktions-Szenen).
   Das **VOLLBEFUND**-Diagramm (`AUDIT_FULL=1`) hängt den kompletten
@@ -176,8 +176,10 @@ Shader-Normale) — die `_n`-ohne-`_c`-Warnung ist erwünscht, nicht falsch.
   der Job-Status blockiert nichts. Bestehende Slices unverändert.
 - Laufzeit-Checks dieser Suite rendern nicht; Shader-Kompilierung prüfen
   die Phasentests beim Szenen-Laden.
-- `grenade_live`/`world_environment`/`world_streamer`: abgefragte Gruppen
-  ohne Provider (Beleg über Repo-Grep, WARN).
+- `grenade_live`/`world_environment`/`world_streamer`: **behoben** —
+  Produktion gruppiert nicht; Tests suchten seit jeher mit (korrektem)
+  Fallback bzw. übersprangen den Streaming-Check still. Jetzt direkte
+  Knotensuche, Prüfschritte greifen wirklich.
 - Benutzer-freigegebene Fixes (2026-12-06, `ddb736c`/`0c9d554`):
   **FOLLOW** ist jetzt echter FSM-Zweig (Formation hinter dem Spieler;
   GangSystem rekrutiert mit state=FOLLOW, FOLLOW↔ANGRIFF folgt
@@ -189,10 +191,16 @@ Shader-Normale) — die `_n`-ohne-`_c`-Warnung ist erwünscht, nicht falsch.
   **Seeds**: NpcPool (world_seed=20261206), NpcDummy (wandern,
   wander_seed+Zähler), TrafficManager (world_seed=20261208) — keine
   randomize()-Aufrufe mehr.
-- Verbleibende 17 Warnungen (kein CI-Versagen):
-  3× Gruppe in Testcode ohne Provider (phase14/phase32), 2× detail_n/
-  water_n (erwünscht, s.o.), 1× weeks_elapsed(-1) (unclampter Eingang,
-  kein Crash), 11× Monolith-Skripte (bekannt, akzeptiert).
+- Test-Fix (2026-12-06, `d177e7f`): die drei „Gruppen ohne Provider"-
+  Warnungen waren **still tote Testpfade** — grenade_live/world_environment/
+  world_streamer existierten nie in Produktion; phase32 prüfte das
+  Chunks-Streaming damit bisher nie. Tests nutzen jetzt echte Knoten-
+  Lookups (`_find_grenade`, `find_children(WorldEnvironment)`,
+  `get_node_or_null("WorldStreamer")`); phase32 ist dadurch wieder ein
+  echter Prüfschritt (slice e grün).
+- Verbleibende 14 Warnungen (kein CI-Versagen):
+  2× detail_n/water_n (erwünscht, s.o.), 1× weeks_elapsed(-1) (unclampter
+  Eingang, kein Crash), 11× Monolith-Skripte (bekannt, akzeptiert).
   (Navmesh-Irrläufer: der Census zählte die 4 Needles im Audit-Modul
   selbst — `res://tests/` jetzt ausgenommen, Hinweis „0 Treffer" korrekt.)
 - Fehlalarm-Fixes dieser Runde: Animations-Census schloss `res://tests/`

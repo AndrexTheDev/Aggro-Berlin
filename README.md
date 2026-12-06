@@ -318,7 +318,7 @@ godot --headless --path . res://tests/audit_scene_integrity.tscn
 ```
 
 Läuft in CI als non-blocking `audit`-Job (Ergebnis: Annotations, kein Blocker).
-CI-Status (Commit `f42f101`, 2026-12-06): **grün — exit=0, 0 Fehler, 17 Warnungen, ≈ 1,6 s Laufzeit**;
+CI-Status (Commit `d177e7f`, 2026-12-06): **grün — exit=0, 0 Fehler, 14 Warnungen, ≈ 1,6 s Laufzeit**;
 alle 6 Module laden und laufen im Headless-Runner inkl. aller Phase-Slices grün
 (Details & Falsch-Positiv-Fixes: `docs/AUDITS.md`).
 
