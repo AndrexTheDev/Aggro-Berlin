@@ -179,6 +179,7 @@ jobs:
         timeout-minutes: 15
       - name: P15 flakiness, 3 Isolations-Läufe (Ergebnisse als Annotation)
         run: |
+          set +e
           chmod +x "$GODOT_BIN" || true
           for i in 1 2 3; do
             echo "== phase15_test Lauf $i"
