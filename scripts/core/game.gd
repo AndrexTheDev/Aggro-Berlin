@@ -1358,6 +1358,15 @@ func _build_pause_menu() -> void:
 	hint.add_theme_font_size_override("font_size", 12)
 	set_tab.add_child(hint)
 
+	# Phase 42: Tab-Icons (CC0, UIIcons) — Karte/Statistik; Einstellungen
+	# hat im Motivset keine passende Ikonographie (kein Zahnrad) und bleibt Text.
+	var _tab_icon_map := UIIcons.tex("goto")
+	if _tab_icon_map != null:
+		_pause_tabs.set_tab_icon(0, _tab_icon_map)
+	var _tab_icon_stat := UIIcons.tex("progress")
+	if _tab_icon_stat != null:
+		_pause_tabs.set_tab_icon(1, _tab_icon_stat)
+
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 12)
 	box.add_child(buttons)

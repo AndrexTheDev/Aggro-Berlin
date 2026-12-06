@@ -45,6 +45,8 @@ func _build() -> void:
 
 	var head := HBoxContainer.new()
 	box.add_child(head)
+	var head_icon := UIIcons.rect("talk", 20.0)   # Phase 42 (CC0): Fon-Symbol
+	head.add_child(head_icon)
 	var title := Label.new()
 	title.text = "KiezFon"
 	title.add_theme_font_size_override("font_size", 18)
@@ -62,16 +64,19 @@ func _build() -> void:
 	b_contacts.text = "Kontakte"
 	b_contacts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_contacts.pressed.connect(func() -> void: _set_tab(0))
+	UIIcons.apply(b_contacts, "chat")
 	tabs.add_child(b_contacts)
 	var b_jobs := Button.new()
 	b_jobs.text = "Aufträge"
 	b_jobs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_jobs.pressed.connect(func() -> void: _set_tab(1))
+	UIIcons.apply(b_jobs, "journal")
 	tabs.add_child(b_jobs)
 	var b_stocks := Button.new()
 	b_stocks.text = "Börse"
 	b_stocks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_stocks.pressed.connect(func() -> void: _set_tab(2))
+	UIIcons.apply(b_stocks, "upgrade")
 	tabs.add_child(b_stocks)
 
 	var scroll := ScrollContainer.new()

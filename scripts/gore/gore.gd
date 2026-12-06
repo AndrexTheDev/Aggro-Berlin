@@ -27,6 +27,27 @@ var _decal_mm: MultiMeshInstance3D
 var _decal_index: int = 0
 var _decals_written: int = 0
 
+var _soft_tex: ImageTexture = null
+
+## Weiches radiales Sprite (Laufzeit-generiert, kein Datei-Asset):
+## macht aus den bisher hartkantigen Quads weiche Blut-/Funken-/
+## Rauchwolken (GL Compatibility-tauglich, 1 Textur für alle Emitter).
+func _soft_particle_texture() -> ImageTexture:
+	if _soft_tex != null:
+		return _soft_tex
+	var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	for y in 128:
+		for x in 128:
+			var dx := (float(x) - 63.5) / 63.5
+			var dy := (float(y) - 63.5) / 63.5
+			var d := sqrt(dx * dx + dy * dy)
+			var a := clampf(1.0 - d, 0.0, 1.0)
+			a = a * a * (3.0 - 2.0 * a)   # smoothstep — weicher Abfall statt harter Kante
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
+	_soft_tex = ImageTexture.create_from_image(img)
+	return _soft_tex
+
+
 var _blood_emitters: Array[GPUParticles3D] = []
 var _spark_emitters: Array[GPUParticles3D] = []
 var _smoke_emitters: Array[GPUParticles3D] = []
@@ -159,6 +180,7 @@ func _make_emitter(kind: String) -> GPUParticles3D:
 	draw_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	draw_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	draw_mat.albedo_color = Color.WHITE
+	draw_mat.albedo_texture = _soft_particle_texture()   # weiche statt harte Quads
 	match kind:
 		"blood":
 			p.amount = 32

@@ -55,6 +55,13 @@ Default-Theme `assets/ui/theme_kiez.tres` → gesamte Control-UI rendert
 ab jetzt Rubik statt Engine-Font; Buttons betont (Rubik-Bold).
 Provenienz: `assets/fonts/CREDITS.md`.
 
+### UI-Icons — `assets/ui/icons/` — **CC0-1.0** (NEU, Phase 42)
+6 gemalte Icons (`goto`, `progress`, `talk`, `chat`, `journal`, `upgrade`;
+~24 KB), Provenienz: `assets/ui/icons/CREDITS.md`. Verdrahtet in
+Pause-Tabs (goto→Karte, progress→Statistik) und KiezFon (talk-Header,
+Icons an Kontakte/Aufträge/Börse-Tabs). Geladen via `UIIcons`
+(`scripts/ui/ui_icons.gd`, gecacht, fehlende Datei → Text-Fallback).
+
 ### Icon — `icon.svg` (Projekt-intern)
 SVG, 128², „SPREE SANDBOX"-Nachtskyeline. Kein Fremdbezug, keine
 Fremdrechte — frei im Projekt verwendbar.
@@ -74,7 +81,8 @@ Der Tag/Nacht-Zyklus (Phase 10) steuert Himmel, Sonne, Nebel und Licht
 dynamisch; eine statische HDRI-Kulisse würde dem widersprechen.
 Ergebnis: kein HDRI-Import (spart 2–10 MB und widerspricht dem Look).
 
-## 3) Research-Protokoll (diese Runde)
+## 3) Research-Protokoll (laufende Log-Einträge)
+
 
 | Kategorie | Kandidaten (GitHub-API, Lizenz via `gh api`) | Entscheidung |
 |---|---|---|
@@ -83,6 +91,18 @@ Ergebnis: kein HDRI-Import (spart 2–10 MB und widerspricht dem Look).
 | 3D-Modelle | `Touhid-HZ/shooter-asset-library` (CC0-Repack, Bestand), `kayquer/scitizia-pessoas-64` (CC0, Bestand), Quaternius (Bestand) | Keine Neuzugänge — Bestand deckt alle gameplay-relevanten Klassen (Autos/Menschen/Waffen); Lücke: keine (prozedural für Rest). |
 | HDRI/Sky | ambientCG-Mirrors | **Abgelehnt** — DayNight-Konflikt, Speicher. |
 | Lizenz-Fallen | Doku-Hinweise Phases 12–20 (CREDITS/README) | Unverändert gültig: **nie** Quaternius-Neu-Importe ohne Lizenzreview (QAL v1.0 verbietet Raw-Redistribution), keine CC-BY-NC/GPL/SA-Assets. |
+
+### Ergänzung 2026-12-07 — „zusätzliche Assets im Detail" (Phase 42)
+
+| Kategorie | Ergebnis (GitHub-API, Lizenz direkt geprüft) | Entscheidung |
+|---|---|---|
+| Motorrad-GLB (Kiez-Bike Phase 16/24) | `Touhid-HZ/shooter-asset-library` hat KEINE Bikes; `britzl/sample-kenney-watercraft` MIT aber nur 1 Schiff; keine anderen lizenzklaren Treffer | **Abgelehnt** — Phase-16-Bike bleibt prozedural + Rubik-UI |
+| Boot/Schiff-GLBs (Phase 35 Spree) | Kenney „Watercraft" im CC0-Repack referenziert externe `Textures/colormap.png` — **fehlt im Repack** (gleicher Defekt wie k-cars, Phase 33 verworfen); `iwenzhou/kenney` (CC0, 2016) ohne Watercraft/Colormap | **Abgelehnt** — Spree-Boote bleiben prozedural (SandboxBoat), Dokumentiert in den Modell-CREDITS |
+| Heli-/Plane-GLB (Phase 17/24) | Keine lizenzklaren Treffer (CC0/MIT, self-contained) via GitHub-Suche | **Abgelehnt** — PoliceHeli bleibt prozedural |
+| VFX-Particle-Sprites (Smoke/Sparks) | Keine verwertbaren CC0-Sprite-Packs auf den freigegebenen Hosts (Suche „particle/smoke/explosion sprites" leer) | **Engine-Lösung**: `gore.gd` erzeugt ein weiches radiales Sprite zur Laufzeit (smoothstep-Gradient) — weiche Blut/Funken/Rauch-Partikel ohne Datei, 0 KB; dokumentiert hier |
+| UI-Icons (Pause/KiezFon) | `zuujis-cc0/free-game-assets-from-the-ground-up` (**CC0-1.0**, `LICENSE` vorhanden) — gemaltes 60-Icon-Set | **6 übernommen** (goto/progress/talk/chat/journal/upgrade), verdrahtet in Pause-Tabs + KiezFon; Rest des Sets NICHT importiert (keine Karteileichen) |
+| Musik-Assets | weiterhin keine verwertbare CC0/OFL-Quelle auf GitHub (Suche leer) | SoundLib bleibt alleiniger Audio-Pfad |
+
 
 ## 4) Regeln für neue Assets
 

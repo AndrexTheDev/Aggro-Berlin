@@ -25,6 +25,11 @@ Komponente ist im Repo erhalten**, wo eine solche Datei existiert.
 | `andrewnakas/skate-base-cc0-pack` (7 Oberflächen, color/normal) | **CC0-1.0** | `assets/textures/CREDITS.md` |
 | ambientCG PBR-Materialien (Asphalt, Beton, Brick, Plaster, Metall, Holz) via `itz019/tls-textures` + `zuujis-cc0/ambientcg-materials-wood-siding` | **CC0-1.0** | `assets/textures/pbr/CREDITS.md` |
 
+## Assets — UI-Icons (`assets/ui/icons/`)
+| Paket | Lizenz | Detail |
+|---|---|---|
+| Zuujis „free-game-assets-from-the-ground-up" (6 gemalte Icons) — `zuujis-cc0/free-game-assets-from-the-ground-up` | **CC0-1.0** (LICENSE = CC0 Legal Code) | `assets/ui/icons/CREDITS.md` |
+
 ## Assets — Fonts (`assets/fonts/`)
 | Paket | Lizenz | Detail |
 |---|---|---|
