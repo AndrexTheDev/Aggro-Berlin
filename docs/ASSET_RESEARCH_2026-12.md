@@ -82,6 +82,11 @@ Kanten, subliminal). Phase-34-Cap 600 KB/Map unangetastet; PBR-Summe 5.76 MB < 6
   (75 % warmweiß / 25 % TV-blau) statt Einheits-Gelb.
 - **Backstein**: pro Stein eigener Farbton (deterministischer Hash).
 - **Holz**: pro Planke eigener Farbton.
+- **MatLib**: Gras-Kachelung 3–4× → 2× (Naht der CC0-Karte wiederholt
+  sich seltener, Halme wirken größer, kein Moiré).
+- **SoundLib**: 4-ms-Attack-Rampe im BandPass-Pfad (weiße Rauschen-Klicks
+  eliminiert) + 2-ms-Fade-Out in `_tone` (klickfreies Ausklingen) — reine
+  Synthese-Hüllkurven, 0 Fremdassets, Test-Verträge unverändert.
 - **Locomotion (HumanoidRig)**: sin^0.8-Fußsatz (aufsetzen schnell/abheben
   langsam), Arm-Pendelung phasenverzögert (−0.45 rad), Ellenbogen-Pump je nach
   Schwung, Torso-Yaw-Ausgleich, Hüft-Bob unverändert. Rein rotatorisch/Positions-

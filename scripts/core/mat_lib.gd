@@ -627,8 +627,11 @@ func _upgrade_textures() -> void:
 	_apply_surface("hull", "metal", Color(0.32, 0.42, 0.54), 0.4, Vector3(2, 2, 2))
 	_apply_surface("gunmetal", "metal", Color(0.42, 0.44, 0.47), 0.4, Vector3(1, 1, 1))
 	# Vegetation / Rasen (Gras-Map grün getönt für Laub/Busch/Kiefer).
-	_apply_surface("grass", "grass", Color(0.92, 1.0, 0.86), 0.5, Vector3(3, 3, 3))
-	_apply_surface("park_lawn", "grass", Color(0.92, 1.0, 0.86), 0.5, Vector3(4, 4, 4))
+	# Phase 42 (Detail): Gras-Kachelung vergrößert (2× statt 3–4×) — die
+	# verbleibende Binnen-Naht der CC0-Karte wird seltener wiederholt und
+	# die Halme wirken größer statt flimmernd-moiré.
+	_apply_surface("grass", "grass", Color(0.92, 1.0, 0.86), 0.5, Vector3(2, 2, 2))
+	_apply_surface("park_lawn", "grass", Color(0.92, 1.0, 0.86), 0.5, Vector3(2, 2, 2))
 	_apply_surface("leaf", "grass", Color(0.55, 0.85, 0.45), 0.4, Vector3(2, 2, 2))
 	_apply_surface("bush", "grass", Color(0.46, 0.76, 0.40), 0.4, Vector3(2, 2, 2))
 	_apply_surface("pine", "grass", Color(0.36, 0.62, 0.36), 0.4, Vector3(2, 2, 2))

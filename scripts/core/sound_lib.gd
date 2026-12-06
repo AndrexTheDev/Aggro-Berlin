@@ -144,10 +144,13 @@ static func _tone(freq_a: float, freq_b: float, dur: float, amp: float, shape: S
 	var n := int(dur * RATE)
 	var out := PackedInt32Array()
 	out.resize(n)
+	# Phase 42 (Detail): 2-ms-Fade-out ans Clipende — garantiert klickfreies Ausklingen.
+	var fade_s := 0.002
 	for i in n:
 		var t := float(i) / RATE
 		var freq := lerpf(freq_a, freq_b, t / dur)
-		var env := exp(-4.0 * t / dur)
+		var tail := minf(1.0, (float(n - i) / RATE) / fade_s)
+		var env := exp(-4.0 * t / dur) * tail
 		var ph := 2.0 * PI * freq * t
 		var s: float
 		match shape:
@@ -209,9 +212,12 @@ static func _bandpass(dur: float, amp: float, cutoff_hz: float, seed: int) -> Pa
 	out.resize(n)
 	var k := 1.0 - exp(-2.0 * PI * cutoff_hz / float(RATE))
 	var lp := 0.0
+	# Phase 42 (Detail): 4-ms-Attack, sonst startet das weiße Rauschen
+	# unbewertet und man hört einen Knacks am Clipanfang.
+	var attack_s := 0.004
 	for i in n:
 		var t := float(i) / RATE
-		var env := exp(-5.5 * t / dur)
+		var env := exp(-5.5 * t / dur) * minf(1.0, t / attack_s)
 		var white := rng.randf() * 2.0 - 1.0
 		lp += (white - lp) * k
 		var hp := white - lp   # Hochpass-Anteil

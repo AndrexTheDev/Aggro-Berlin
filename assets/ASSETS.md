@@ -145,6 +145,15 @@ Ergebnis: kein HDRI-Import (spart 2–10 MB und widerspricht dem Look).
 | Musik-Assets | weiterhin keine verwertbare CC0/OFL-Quelle auf GitHub (Suche leer) | SoundLib bleibt alleiniger Audio-Pfad; Phase 42 ergänzt GENAUSO prozedural Clips 16–19 (`ui_click` Menü-Tick, `coin_in` Geld, `register` Kasse, `mission_pass` Erfolgs-Dreiklang) — weiterhin 0 Fremdassets |
 | Berliner Stimmen/Funk (VoiceManager, Simlinerisch) | KEINE Fremdassets — synthetisiert (Selbe Technik wie SoundLib): Stimmen/Texte/Queue komplett prozedural | **Eingebaut** — 0 Assets, 0 Lizenzfragen (docs/VOICE_SYSTEM.md) |
 
+### Round-3 2026-12-07 — Audit, Nähte & Synthese (Phase 42, kein Import)
+
+| Kategorie | Ergebnis | Entscheidung |
+|---|---|---|
+| Textur-Audit (34 PNGs vermessen) | Wrap-Nähte 6.0–37.6 (albedo) / bis 37.6 (rough/ao) | **6 PBR-Maps per Super-Tile 2×2 exakt nahtlos** (metal_r/m, plaster_r, concrete_r, wood_ao); `wood_n` Supertile → exakter 2×-Rollover auf 512² (409 KB, Cap 600 KB); **`grass_c`-Supertile verworfen** (145 KB > 130 KB Phase-32-Cap) — Gras-Tint kaschiert; Gras-uv 3–4→2 (weniger Naht-Repetition, größere Halme) |
+| PBR-Albedo/Normal ≤ 8 (concrete/brick/plaster/asphalt) | subliminal | **Unverändert** (HL2-Noise-Vermutzung) |
+| Audio-Synthese | Start-/Auslauf-Clicks gefunden | **4-ms-Attack (bandpass) + 2-ms-Fade-out (_tone)** in SoundLib — messbar klickfrei, 0 Fremdassets |
+| Neue Fremdassets | keine | **0 Importe** — nur Detail-Arbeit + `docs/ASSET_RESEARCH_2026-12.md` (ambientCG/Poly Haven/Kenney weiterhin CC0 — heute verifiziert; **Quaternius ab Aug-2026 QAL v1.0** → keine Neuzugänge ohne Review; Bestands-Downloads bleiben CC0) |
+
 
 ## 4) Regeln für neue Assets
 
