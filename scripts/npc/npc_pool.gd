@@ -117,6 +117,7 @@ func _spawn(police: bool, ppos: Vector3) -> void:
 	npc.global_position = pos
 	npc._spawn_pos = pos
 	npc.state = NpcAI.State.ALLTAG
+	npc.set_meta("validation_category", "pedestrian")
 	_active.append(npc)
 
 

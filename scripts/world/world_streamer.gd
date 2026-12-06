@@ -339,6 +339,7 @@ func _add_road(root: Node3D, origin: Vector3, data: WorldChunk) -> void:
 	mi.mesh = bm
 	mi.material_override = MatLib.get_mat("asphalt")
 	mi.position = origin + Vector3(0, 0.03, 0)
+	mi.set_meta("validation_category", "road_segment")
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
 	# Mittelstrich (weiße Dashes, 1 Merge-Mesh) + 2 Laternen (Mast + Glow-Kopf).
@@ -423,6 +424,8 @@ func _build_buildings_lod0(root: Node3D, data: WorldChunk) -> void:
 		# kostet das exakt so viel wie vorher: Lazy Fracture unterteilt
 		# erst beim ersten Treffer in Zellen.
 		var body := Destructible.new()
+		# Validierungs-Profil (AssetValidator): klein vs. groß nach Grundfläche.
+		body.set_meta("validation_category", "building_small" if maxf(size.x, size.z) <= 16.0 else "building_large")
 		body.position = pos
 		body.rotation.y = rot
 		var sid := "b_%d_%d_%d" % [data.coord.x, data.coord.y, i]
@@ -494,6 +497,7 @@ func _add_trees(root: Node3D, data: WorldChunk, fraction: float) -> void:
 	mmi.multimesh = mm
 	mmi.material_override = VegetationLib.get_material(tree_species)
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mmi.set_meta("validation_category", "prop_tree")
 	root.add_child(mmi)
 	# Büsche + Gras (deterministisch aus Chunk-Seed, auf Terrain-Höhe).
 	if data.zone == WorldChunk.Zone.PARK or data.zone == WorldChunk.Zone.FOREST:

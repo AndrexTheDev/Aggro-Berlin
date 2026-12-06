@@ -322,6 +322,21 @@ CI-Status (Commit `d177e7f`, 2026-12-06): **grün — exit=0, 0 Fehler, 14 Warnu
 alle 6 Module laden und laufen im Headless-Runner inkl. aller Phase-Slices grün
 (Details & Falsch-Positiv-Fixes: `docs/AUDITS.md`).
 
+Validation-Framework (Asset/Layout/Physik, Details: `docs/VALIDATION.md`):
+
+```bash
+# Validierung der Testkarte (Exit 1 bei >= 1 ERROR)
+godot --headless --path . --script res://tests/validate_world.gd
+
+# mit JSON-Report
+godot --headless --path . --script res://tests/validate_world.gd -- --json=user://validation_report.json
+```
+
+Prüft Größenfaktoren/Determinante/Pivot getaggter Assets (vehicle, pedestrian,
+building_small/large, prop_tree, prop_street, road_segment), Straßen-/Gebäude-/
+Spawn-Überlappungen (Daten-Modus, räumlich gehasht) und Collider-/Freiraum-/
+Boden-Checks via Physik-Queries. Läuft in CI als non-blocking `validate`-Job.
+
 Headless-Tests (auf offiziellem Godot-**4.7.2**-Binary — aktuell automatisch via CI `.github/workflows/headless-tests.yml`; früher lokal verifiziert):
 
 ```bash

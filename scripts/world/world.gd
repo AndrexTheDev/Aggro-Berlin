@@ -39,21 +39,25 @@ func _ready() -> void:
 		v.position = vp
 		# Phase 11: feste ID -> Tuning-Upgrades überleben Save/Load.
 		v.vehicle_id = kiez_ids[kiez_idx]
+		v.set_meta("validation_category", "vehicle")
 		kiez_idx += 1
 		add_child(v)
 	# Phase 36: SUV + Sportwagen (CC0-Quaternius-Skins) — Berliner Straßenleben.
 	var suv := SandboxVehicle.new()
 	suv.position = Vector3(12, 0.6, 11)
 	suv.vehicle_id = "kiez_suv"
+	suv.set_meta("validation_category", "vehicle")
 	add_child(suv)
 	var sport := SandboxVehicle.new()
 	sport.position = Vector3(-12, 0.6, 7)
 	sport.vehicle_id = "kiez_sport"
+	sport.set_meta("validation_category", "vehicle")
 	add_child(sport)
 	# Phase 16: Motorrad im Kiez (Kurvenneigung + Wheelie).
 	var bike := SandboxBike.new()
 	bike.position = Vector3(5, 0.6, 15)
 	bike.vehicle_id = "kiez_bike"
+	bike.set_meta("validation_category", "vehicle")
 	add_child(bike)
 	# Phase 6: Verkehr + Polizei-Eskalation (Verfolgung/Straßensperren).
 	var traffic := TrafficManager.new()

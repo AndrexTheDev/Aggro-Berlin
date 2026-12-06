@@ -100,6 +100,8 @@ static func _make_body(parent: Node3D, pos: Vector3, mesh: Mesh, shape: Shape3D,
 	var body := RigidBody3D.new()
 	if script != null:
 		body.set_script(script)
+	# Validierungs-Profil (AssetValidator): Straßenmöbel/Requisiten.
+	body.set_meta("validation_category", "prop_street")
 	body.mass = mass
 	body.collision_layer = 4          # Props
 	body.collision_mask = 1 | 2 | 4 | 8 | 16
