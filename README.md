@@ -15,7 +15,7 @@ komprimierten Karte von **Berlin & Brandenburger Umland**. Arbeitstitel: **SPREE
 Alle Fremd-Assets im Repo sind **CC0-1.0** (Modelle/Texturen) oder **OFL-1.1**
 (Rubik-Regular/Bold, seit 2026-12-07 Projekt-Default-Font) bzw. eigen —
 Bestand, Budget und Import-Regeln sind in **`assets/ASSETS.md`** verbindlich
-dokumentiert (GitHub-Limits: 100-MB-Datei-Block / <250-MB-Gesamtbudget,
+dokumentiert (GitHub-Limits: 100-MB-Datei-Block / <1-GB-Gesamtbudget,
 Git LFS noch nicht aktiv, CI importiert `assets/**`). Rechtsnachweise
 liegen aggregiert in **`THIRD_PARTY_NOTICES.md`**, Herkunft im Detail in
 den jeweiligen `CREDITS.md`. Audio ist bewusst vollständig prozedural

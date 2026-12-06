@@ -3,7 +3,7 @@
 **Stand:** 2026-12-07 · Branch `arena/d40fa17d-aggro-berlin` · Head `843ce49` + README-Docs-Commit
 **Verifiziert:** CI Runs `47686032122` (Vegetation) / `47687489938` (Downtown-Tower) — alle Jobs grün,
 Validate exit=0, 0 ERRORs / 2 gewollte WARNs (Safehouse/Player 0,9 %; POIManager StaticBody3D@1061 3,9 %).
-**Bestand:** Assets tracked ≈ **29 MB** (Ziel < 250 MB ✔, Dateigrößen < 25 MB ✔, LFS nicht nötig).
+**Bestand:** Assets tracked ≈ **29 MB** (Ziel **< 1 GB** seit 2026-12-07 ✔, Dateigrößen < 25 MB ✔, LFS nicht nötig).
 
 ## A. Was gemacht wurde (eine sichtbare Detail-Schicht, keine Mechanik-Änderung)
 

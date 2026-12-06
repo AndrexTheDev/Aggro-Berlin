@@ -8,16 +8,17 @@ achhaltige Budget-/Lizenz-Policy: **kein Asset landet ohne sie hier.**
 
 | Größe | Wert | Quelle |
 |---|---|---|
-| Tracked Working-Tree (heute) | **12 MB**, 375 Dateien | `git ls-files` |
+| Tracked Working-Tree (heute) | **29 MB**, 403 Dateien | `git ls-files` |
 | GitHub-Repo-Größe (API) | **~9 MB** | `gh api repos/…` (`.size`) |
-| Größte Datei | **0.5 MB** (PBR-Normal) | `git ls-files -z \| xargs du` |
+| Größte Datei | **7.8 MB** (Downtown GLB) | `git ls-files -z \| xargs du` |
 | GitHub Dateilimit (hard) | **100 MB** → Push-Block | GitHub Docs |
 | GitHub Dateilimit (warn) | **50 MB** | GitHub Docs |
 | Repo-Größe (Empfehlung) | < **1 GB** (hart ~5 GB) | GitHub Docs |
 
 **Policy (verbindlich):**
-1. Zielgröße des Gesamtprojekts **< 250 MB** — das ganze Spiel + alle
-   künftig hinzukommenden Assets müssen dort hineinpassen.
+1. Zielgröße des Gesamtprojekts **< 1 GB** — das ganze Spiel + alle
+   künftig hinzukommenden Assets müssen dort hineinpassen (GitHub-
+   Repo-Empfehlung, Stand 2026-12-07 vom Owner angehoben; hart < 2 GB).
 2. Einzelne Dateien **≤ 5 MB** (weiche Grenze, Review). > 25 MB nur mit
    ausdrücklicher Freigabe + `git lfs track`. **> 95 MB ist verboten.**
 3. Binär-Formate klein halten: GLB self-contained (keine externen
@@ -34,7 +35,7 @@ achhaltige Budget-/Lizenz-Policy: **kein Asset landet ohne sie hier.**
 
 ## 2) Bestand (2026-12-07)
 
-### 3D-Modelle — `assets/models/` (17 GLBs, ~2.5 MB) — **CC0-1.0**
+### 3D-Modelle — `assets/models/` (23 GLBs, ~23 MB) — **CC0-1.0**
 Fahrzeuge (Sedan/Polizei/Taxi/SUV/Sport), Menschen (8 Scitizia-Texturen,
 Phase 34/36), Waffen (Pistole/SMG/Shotgun/Rifle). Provenienz &
 Import-Anpassungen: `assets/models/CREDITS.md`. Laufzeit-Ladung via
@@ -148,7 +149,7 @@ Ergebnis: kein HDRI-Import (spart 2–10 MB und widerspricht dem Look).
 3. **Optimieren**: GLB self-contained & klein (Animationen strippen wenn
    ungenutzt), Texturen auf Spielgröße herunterskalieren, PNG indizieren.
 4. **Budget-Check**: `git ls-files | xargs du -ch | tail -1` — Summe muss
-   < 250 MB bleiben; einzelne Datei > 5 MB → Abschnitt 1 prüfen.
+   < 1 GB bleiben; einzelne Datei > 5 MB → Abschnitt 1 prüfen.
 5. **Import-Check in CI**: Cache-Key enthält `assets/**`; CI importiert am
    Ende grün (`--import` läuft nach Asset-Änderung durch).
 6. **Runtime-Ladung bevorzugt** (FileAccess/GLTFDocument wie SkinLib/
