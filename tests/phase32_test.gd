@@ -178,14 +178,10 @@ func _check_untouched() -> void:
 
 
 func _check_igpu_law() -> void:
-	var env_node := get_tree().get_first_node_in_group("world_environment")
 	var env: Environment = null
-	if env_node != null and env_node is WorldEnvironment:
-		env = env_node.environment
-	else:
-		var we := _world.find_children("*", "WorldEnvironment", true, false)
-		if not we.is_empty():
-			env = we[0].environment
+	var we := _world.find_children("*", "WorldEnvironment", true, false)
+	if not we.is_empty():
+		env = we[0].environment
 	if env != null:
 		if env.ssr_enabled or env.sdfgi_enabled or env.ssao_enabled:
 			_fail("iGPU-Gesetz verletzt: SSR/SDFGI/SSAO aktiv")
@@ -198,8 +194,12 @@ func _check_world() -> void:
 	if get_tree().get_first_node_in_group("player") == null:
 		_fail("Welt verlor Spieler nach Textur-Upgrade")
 		return
-	var streamer := get_tree().get_first_node_in_group("world_streamer")
-	if streamer != null and int(streamer.call("get_active_count")) <= 0:
+	# world.tscn verdrahtet den Streamer als Kind (Name in der Szene).
+	var streamer := _world.get_node_or_null("WorldStreamer")
+	if streamer == null or not streamer.has_method("get_active_count"):
+		_fail("WorldStreamer nicht in World-Szene gefunden (Knoten umbenannt?)")
+		return
+	if int(streamer.call("get_active_count")) <= 0:
 		_fail("Welt streamt keine Chunks")
 		return
 	_ok("Welt-Integration OK (Chunks streamen, Spieler da, Texturen aktiv)")

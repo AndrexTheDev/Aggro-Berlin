@@ -602,12 +602,8 @@ func _check_thrown() -> void:
 
 func _check_grenade_flight() -> void:
 	var gs := _player.get_grenades()
-	var g: Grenade = null
-	for n in get_tree().get_nodes_in_group("grenade_live"):
-		g = n as Grenade
-	if g == null:
-		# Kein Gruppenzwang: über den Baum suchen.
-		g = _find_grenade(self)
+	# Granaten werden nicht gruppiert — direkt über den Baum suchen.
+	var g: Grenade = _find_grenade(self)
 	if g == null:
 		_fail("Geworfene Granate nicht auffindbar")
 		return
