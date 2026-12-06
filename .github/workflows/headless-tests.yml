@@ -4,7 +4,7 @@ name: Headless-Tests (Godot 4.7.2)
 #   godot-bin  — Godot-Binary, Key = Version (einmal laden, immer wieder)
 #   .godot     — Import-Cache, Key = Content-Hash (nur bei Code-Änderung neu)
 # Download via gh CLI mit GITHUB_TOKEN (authentifiziert, keine Rate-Limits).
-# Pro Test 180-s-Timeout; P15 = flaky vorbestehend (nicht-blockierend).
+# Pro Test 180-s-Timeout; phase15_probe = non-blocking, seit 6dcfc90 deterministisch grün (3/3 Läufe).
 
 on:
   workflow_dispatch:
