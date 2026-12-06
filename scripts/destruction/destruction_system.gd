@@ -65,6 +65,9 @@ func _make_slot() -> RigidBody3D:
 	body.can_sleep = true
 	body.contact_monitor = true
 	body.max_contacts_reported = 2
+	# Phase 36 (HL2/$surfaceprop): geteiltes Standard-Material (wird in
+	# spawn_shard je Materialname überschrieben, gecachte Referenz).
+	body.physics_material_override = PhysicsMatLib.get_material("wood")
 	var col := CollisionShape3D.new()
 	col.name = "Col"
 	col.shape = BoxShape3D.new()
@@ -102,6 +105,8 @@ func spawn_shard(world_pos: Vector3, size: Vector3, material: String) -> RigidBo
 	body.global_position = world_pos
 	body.global_rotation = Vector3.ZERO
 	body.mass = clampf(FractureLib.box_volume(s) * 180.0, 3.0, 220.0)
+	# Phase 36: Reibung/Elastizität an die Materialkategorie koppeln.
+	body.physics_material_override = PhysicsMatLib.get_material(material)
 	var col := body.get_node("Col") as CollisionShape3D
 	var bs := col.shape as BoxShape3D
 	bs.size = s

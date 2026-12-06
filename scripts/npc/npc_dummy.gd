@@ -114,6 +114,8 @@ func apply_damage(amount: float, hit_pos: Vector3, dir: Vector3, type: String = 
 	health -= amount * damage_scale
 	# Wunde in Rig-lokalen Koordinaten (klebt am Körper).
 	_rig.add_wound(_rig.to_local(hit_pos), 0.10)
+	# Phase 36: prozedurale Hit-Reaktion (Treffer-Rückstoß).
+	_rig.flinch(dir, clampf(amount * 0.025 + 0.15, 0.2, 1.0))
 	Gore.burst_blood(hit_pos, dir)
 	_spawn_ground_decal(hit_pos)
 	velocity += dir * amount * 0.04

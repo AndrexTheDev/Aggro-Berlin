@@ -73,6 +73,29 @@ static func _get_shape(key: String, size: Vector3, kind: String) -> Shape3D:
 	return s
 
 
+## MatLib-Materialname -> PhysicsMatLib-Oberflächentyp (Phase 36).
+static func _phys_kind_for(mat: String) -> String:
+	match mat:
+		"rust", "metal", "hull", "gunmetal":
+			return "metal"
+		"wood", "deck", "plywood":
+			return "wood"
+		"brick":
+			return "brick"
+		"concrete", "roof", "riverbed":
+			return "concrete"
+		"plaster", "rubble_plaster", "park_path":
+			return "concrete"
+		"boots", "tire":
+			return "rubber"
+		"glass", "window":
+			return "glass"
+		"grass", "park_lawn", "leaf", "bush", "pine":
+			return "grass"
+		_:
+			return "wood"
+
+
 static func _make_body(parent: Node3D, pos: Vector3, mesh: Mesh, shape: Shape3D, mat: String, mass: float, rot: Vector3 = Vector3.ZERO, script: Script = null) -> RigidBody3D:
 	var body := RigidBody3D.new()
 	if script != null:
@@ -84,6 +107,8 @@ static func _make_body(parent: Node3D, pos: Vector3, mesh: Mesh, shape: Shape3D,
 	body.sleeping = false
 	body.linear_damp = 0.05
 	body.angular_damp = 0.1
+	# Phase 36 (HL2/$surfaceprop): Reibung/Elastizität an Material-Kategorie.
+	body.physics_material_override = PhysicsMatLib.get_material(_phys_kind_for(mat))
 	body.position = pos
 	body.rotation = rot
 	var mi := MeshInstance3D.new()

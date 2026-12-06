@@ -218,7 +218,7 @@ vollständig und direkt ausführbar:
 - **GitHub-Recherche** (`docs/GITHUB_RESEARCH.md`): freie MIT/ODbL-Quellen
   geprüft und **Architektur-Muster adaptiert** (PedAI-Pooling,
   building-generator-Mesh-Merge, OpenCity-Ökonomie) — alles als eigener,
-  getesteter GDScript-Code, **100 % eigener Code** (kein Fremdcode). Textur-Bilder: prozedurale Noise-Maps plus seit **Phase 32** kleine **CC0-Maps** (~391 KB). Seit **Phase 33** kleine **CC0-Low-Poly-Modelle** für Menschen/Waffen/Fahrzeuge (~825 KB, Runtime-GLB-Load, siehe `assets/models/CREDITS.md`). Seit **Phase 34** scan-basierte **CC0-PBR-Maps** (Albedo+Normal+Roughness[+Metallic], ~651 KB, `assets/textures/pbr/CREDITS.md`) und **realistische, nicht-blockige Scitizia-Menschen** (4 Crowd-Varianten mit PNG-Textur, Animationen gestrippt, ~695 KB). Seit **Phase 35** HL2-Grafikziel: **512²-PBR + AO-Map** (Holz, ~5,1 MB PBR gesamt), skulpturaler **Hauptcharakter-Skin** (nicht blockig), Gore+ (Blutpfützen) — Größenlimit jetzt **GitHub** (Repo < 1 GB, Datei < 100 MB) statt Arena-Cap, siehe `docs/PHASE35_RESEARCH.md`.
+  getesteter GDScript-Code, **100 % eigener Code** (kein Fremdcode). Textur-Bilder: prozedurale Noise-Maps plus seit **Phase 32** kleine **CC0-Maps** (~391 KB). Seit **Phase 33** kleine **CC0-Low-Poly-Modelle** für Menschen/Waffen/Fahrzeuge (~825 KB, Runtime-GLB-Load, siehe `assets/models/CREDITS.md`). Seit **Phase 34** scan-basierte **CC0-PBR-Maps** (Albedo+Normal+Roughness[+Metallic], ~651 KB, `assets/textures/pbr/CREDITS.md`) und **realistische, nicht-blockige Scitizia-Menschen** (8 Crowd-Varianten mit PNG-Textur, Animationen gestrippt, ~1,38 MB). Seit **Phase 35** HL2-Grafikziel: **512²-PBR + AO-Map** (Holz, ~5,1 MB PBR gesamt), skulpturaler **Hauptcharakter-Skin** (nicht blockig), Gore+ (Blutpfützen) — Größenlimit jetzt **GitHub** (Repo < 1 GB, Datei < 100 MB) statt Arena-Cap, siehe `docs/PHASE35_RESEARCH.md`. Seit **Phase 36** zusätzlich **PhysicsMatLib** (14 Source-$surfaceprop-artige PhysicsMaterial-Presets), **SUV + Sportwagen** (Quaternius Cars, CC0 verifiziert), eigene **Wasser-Normal-Map** und **HL2-Detail-Micro-Normale** sowie prozedurale **Hit-/Lande-Reaktionen** am Humanoid-Rig — Details in `docs/PHASE36_RESEARCH.md`.
 
 **Phase 10 — neu (GTA5-Vollausbau, „Berlin HD"):**
 
@@ -485,8 +485,8 @@ godot --headless --path . res://tests/phase32_test.tscn
 godot --headless --path . res://tests/phase33_test.tscn
 
 # Phase 34: Realismus-Push — scan-basierte PBR-Maps (Albedo+Normal+Roughness[+Metallic])
-# + realistische, nicht-blockige Scitizia-Menschen (4 Crowd-Varianten, PNG-Textur, Anim
-# gestrippt) + Himmel-Politur. assets/textures/pbr/ (16 PNGs ~651 KB) + characters/ (4 GLBs ~695 KB)
+# + realistische, nicht-blockige Scitizia-Menschen (seit P36: 8 Crowd-Varianten, PNG-Textur, Anim
+# gestrippt) + Himmel-Politur. assets/textures/pbr/ (16 PNGs ~651 KB) + characters/ (8 GLBs ~1,38 MB seit P36)
 godot --headless --path . res://tests/phase34_test.tscn
 
 # Phase 35: HL2-Grafikziel — 512²-PBR + AO (Holz) + Atmosphäre, skulpturaler Hero-Skin
@@ -494,21 +494,28 @@ godot --headless --path . res://tests/phase34_test.tscn
 # (Blutpfützen), GitHub-Größenlimit (Repo < 1 GB, Datei < 100 MB), Systeme intakt
 godot --headless --path . res://tests/phase35_test.tscn
 
+# Phase 36: HL2-Physik + Grafik-Finalisierung — Source-$surfaceprop-PhysicsMatLib
+# (14 geteilte PhysicsMaterial-Presets, Trümmer/Props/Ragdoll), Tempolenkbegrenzung
+# (Spieler+KI), SUV+Sportwagen (Quaternius Cars, CC0 verifiziert), 8 Scitizia-Crowd-
+# Varianten, eigene Wasser-Normal-Map, HL2-Detail-Micro-Normale, prozedurale
+# Hit-Reaktionen (Flinch/Lande-Dip) am Humanoid-Rig
+godot --headless --path . res://tests/phase36_test.tscn
+
 # Budget-Messung (geladene Geometrie; -- p11 schaltet die P12-Deko ab)
 godot --headless --path . res://tests/perf_probe.tscn
 godot --headless --path . res://tests/perf_probe.tscn -- p11
 
-# Voll-Regression P1–P35 (alle Phasen, 0 Errors/0 Warnungen erwartet):
+# Voll-Regression P1–P36 (alle Phasen, 0 Errors/0 Warnungen erwartet):
 for t in smoke_test phase2_test phase3_test phase4_test phase5_test \
          phase6_test phase7_test phase8_test phase9_test phase10_test \
          phase11_test phase12_test phase13_test phase14_test phase15_test \
          phase16_test phase17_test phase18_test phase19_test phase20_test \
-         phase21_test phase22_test phase23_test phase24_test phase25_test phase26_test phase27_test phase28_test phase29_test phase30_test phase31_test phase32_test phase33_test phase34_test phase35_test; do
+         phase21_test phase22_test phase23_test phase24_test phase25_test phase26_test phase27_test phase28_test phase29_test phase30_test phase31_test phase32_test phase33_test phase34_test phase35_test phase36_test; do
   godot --headless --path . res://tests/$t.tscn
 done
 ```
 
-Alle fünfunddreißig Tests: **PASS**, 0 Fehler / 0 Warnungen (Phase 12 = 28, Phase 13 = 39, Phase 14 = 33, Phase 15 = 35, Phase 16 = 22, Phase 17 = 13, Phase 18 = 12, Phase 19 = 16, Phase 20 = 15, Phase 21 = 19, Phase 22 = 19, Phase 23 = 19, Phase 24 = 20, Phase 25 = 24, Phase 26 = 23, Phase 27 = 17, Phase 28 = 16, Phase 29 = 24, Phase 30 = 21, Phase 31 = 20, Phase 32 = 12, Phase 33 = 11, Phase 34 = 12, Phase 35 = 11 Checks). Die gemergte Geometrie nutzt
+Alle sechsunddreißig Tests: **PASS**, 0 Fehler / 0 Warnungen (Phase 12 = 28, Phase 13 = 39, Phase 14 = 33, Phase 15 = 35, Phase 16 = 22, Phase 17 = 13, Phase 18 = 12, Phase 19 = 16, Phase 20 = 15, Phase 21 = 19, Phase 22 = 19, Phase 23 = 19, Phase 24 = 20, Phase 25 = 24, Phase 26 = 23, Phase 27 = 17, Phase 28 = 16, Phase 29 = 24, Phase 30 = 21, Phase 31 = 20, Phase 32 = 12, Phase 33 = 11, Phase 34 = 12, Phase 35 = 11, Phase 36 = 14 Checks). Die gemergte Geometrie nutzt
 Godots Clockwise-Winding (identisch zu `BoxMesh`, Normalen korrekt nach außen).
 
 > Beim ersten Öffnen im Editor erzeugt Godot den globalen Klassen-Cache
@@ -1000,6 +1007,8 @@ kein GI/SSR, keine GPU-Partikel.
 
 **Half-Life-2-Grafikziel + Hauptcharakter (Phase 35):** Grafik-Ziel ist jetzt **Half-Life 2** (Source-Engine-Look: Normal-Maps + Cubemap-Specular + baked-Radiosity-Tiefe + HDR-Tonemapping + industriell-kühle Palette). iGPU-sicher angenähert durch: (1) **512²-PBR** (Albedo+Normal) + **AO-Map** (Holz, weiche Crevice-Tiefe ≈ baked Lightmaps) + vertiefte Normal-Reliefs + mehr Distanz-Fog + entsättigter Industrie-Ton (FILMIC). Sky-Reflections auf Metall = HL2-`$envmap`. (2) **Hauptcharakter-Skin:** Der Spieler ist nicht mehr blockig — ein **skulpturaler Hero-Körper** (gerundete Limbs, Ei-Kopf mit Gesicht, Hände/Stiefel) ersetzt die Boxen, mit Stoff-/Haut-Relief. Das geteilte 10-Bone-Rig bleibt → **Gore/Outfit/Aim-IK/Ragdoll funktionieren unverändert**. (3) **Waffen-Koexistenz:** Standard-Waffen zeigen den Low-Poly-Skin, an der **Werkbank veränderte** Waffen den modularen Assembler (sichtbare Aufsätze) — beide funktionieren nebeneinander. (4) **Gore+:** varied Blut-Splats (Rotation/Jitter) + **Blutpfützen** an Todesstellen. **Red-Faction-Geo-Mod** (zerstörbare Umgebung) und das komplette Gore-System wurden explizit verifiziert (phase12/phase2/phase3 PASS). Größenlimit jetzt **GitHub** (Repo < 1 GB, Datei < 100 MB) — Spielinhalt ~8,85 MiB, riesiger Spielraum. iGPU-Gesetz unangetastet. Recherche im Detail in `docs/PHASE35_RESEARCH.md`.
 
+**Half-Life-2-Physik + Grafik-Finalisierung (Phase 36):** Physik UND Grafik nähern sich HL2. (1) **PhysicsMatLib** — 14 geteilte, gecachte PhysicsMaterial-Presets im **Source-$surfaceprop**-Stil (asphalt/concrete/plaster/brick/wood/metal/glass/plastic/rubber/grass/dirt/flesh/ice/default), verdrahtet an **Destruction-Trümmer** (Material-Kategorie des Blocks), **Welt-Props** (rust/metal/wood/brick/concrete/rubber/glass/grass-Mapping) und **Ragdoll** (flesh, leicht höhere Dämpfung) — Havok-Kategorien-Parität über Godot/Jolt ohne absolute Konstanten-Behauptungen. (2) **Tempolenkbegrenzung** `steering *= clampf(1 − speed/55, 0.28, 1.0)` zentral für Spieler und KI — volle Sperre nur bei niedriger Geschwindigkeit, iGPU-kostenfrei. (3) **Fahrzeuge +2:** SUV (`q-cars-suv`) und Sportwagen (`q-cars-sportscar`) — **Quaternius Cars Pack, License „CC0“** (Pack-Seite verifiziert 2026-12-04; Repack-ATTRIBUTION.md CC0-1.0), ~377 KB, self-contained; die Welt spawnt `kiez_suv` + `kiez_sport`. Die Kenney-k-cars wurden verworfen (fehlende externe `colormap.png`). (4) **Crowd 8 statt 4 Varianten** (Scitizia multidao_05..08, CC0) → lebendigere Fern-Bevölkerung (MultiMesh, 1 Draw Call/Variante). (5) **Eigene Wasser-Normal-Map** (kachelbar, 2 UV-Oktaven, RGB) ersetzt das Sinus-Paar im Wasser-Shader — WaterLib-Wellenphysik unverändert. (6) **HL2-Detail-Micro-Normale** (`detail_n.png`, Mischstärke eingebacken) als `detail_normal` auf allen PBR-Oberflächen (DETAIL_UV_1). (7) **Prozedurale Hit-Reaktionen** am Humanoid-Rig: Feder-gedämpftes **Flinch** bei Treffern (Spieler und NPCs) und **Lande-Dip** bei harten Landungen (sink > 4 m/s) — keine neuen Systeme, Gore/IK/Ragdoll bleiben. (8) **GitHub-Budget** bleibt (Repo < 1 GB; Spielinhalt ~10 MB). Δ P35→P36: **+14 Surfaces / +8 004 Dreiecke / +2 Shapes / +3,4 MB RAM / +28 Nodes** (perf_probe, 280 Chunks). Volle Regression **35/35 PASS**. iGPU-Gesetz unangetastet. Detail-Recherche in `docs/PHASE36_RESEARCH.md`.
+
 **Rettungsdienst (Phase 18):** Im KiezFon die **Rettungsleitstelle** anrufen →
 ein Krankenwagen (RTW, weiß + rotes Kreuz) spawnt und du steigst ein. Fahr
 zum **Patienten** (blau markiert, auf einer Straße), hol ihn ab (Nähe gibt
@@ -1431,13 +1440,13 @@ tests/phase11_test.gd/.tscn    # Headless-Validierung Phase 11
 
 **Gemessener Delta** gegenüber Phase 12 (gleiche Szene, 277 aktive Chunks):
 
-| Kennzahl | Phase 12 | Phase 13 | Phase 14 | Phase 15 | Phase 16 | Phase 17 | Phase 18 | Phase 19 | Phase 20 | Phase 21 | Phase 22 | Phase 23 | Phase 24 | Phase 25 | Phase 26 | Phase 27 | Phase 28 | Phase 29 | Phase 30 | Phase 31 | Phase 32 | Phase 33 | Phase 34 | Phase 35 | Delta P34→P35 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Surfaces (Draw-Call-Obergrenze) | 563 | 565 | 565 | 569 | 577 | 579 | 580 | 580 | 580 | 582 | 582 | 587 | **587** | **587** | **587** | **587** | **587** | **587** | **587** | **705** | **705** | **697** | **700** | **700** | ±0 |
-| Dreiecke | 24.284 | 33.346 | 33.346 | 33.514 | 34.006 | 34.078 | 34.102 | 34.102 | 34.228 | 34.276 | 34.276 | 34.924 | **34.924** | **34.924** | **34.924** | **34.924** | **34.924** | **34.924** | **34.924** | **43.564** | **43.564** | **83.408** | **218.288** | **223.000** | +4.712 |
-| CollisionShapes | 301 | 347 | 347 | 344 | 347 | 349 | 350 | 350 | 350 | 352 | 352 | 354 | **354** | **354** | **354** | **354** | **354** | **354** | **354** | **366** | **366** | **366** | **366** | **366** | ±0 |
-| Statischer RAM | 70,0 MB | 71,9 MB | 73,6 MB | 74,9 MB | 75,6 MB | 76,0 MB | 76,5 MB | 76,8 MB | 77,3 MB | 78,0 MB | 78,5 MB | 79,1 MB | **80,0 MB** | **80,4 MB** | **80,9 MB** | **81,3 MB** | **81,5 MB** | **81,7 MB** | **81,8 MB** | **83,3 MB** | **83,1 MB** | **83,9 MB** | **86,9 MB** | **100,0 MB** | +13,1 MB |
-| Nodes | — | 1.842 | 1.861 | 1.868 | 1.894 | 1.903 | 1.924 | 1.926 | 1.929 | 1.947 | 1.955 | 1.972 | **1.996** | **2.003** | **2.007** | **2.010** | **2.013** | **2.017** | **2.018** | **2.271** | **2.271** | **2.256** | **2.259** | **2.259** | ±0 |
+| Kennzahl | Phase 12 | Phase 13 | Phase 14 | Phase 15 | Phase 16 | Phase 17 | Phase 18 | Phase 19 | Phase 20 | Phase 21 | Phase 22 | Phase 23 | Phase 24 | Phase 25 | Phase 26 | Phase 27 | Phase 28 | Phase 29 | Phase 30 | Phase 31 | Phase 32 | Phase 33 | Phase 34 | Phase 35 | Phase 36 | Δ P35→P36 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Surfaces (Draw-Call-Obergrenze) | 563 | 565 | 565 | 569 | 577 | 579 | 580 | 580 | 580 | 582 | 582 | 587 | **587** | **587** | **587** | **587** | **587** | **587** | **587** | **705** | **705** | **697** | **700** | **700** | **714** | +14 |
+| Dreiecke | 24.284 | 33.346 | 33.346 | 33.514 | 34.006 | 34.078 | 34.102 | 34.102 | 34.228 | 34.276 | 34.276 | 34.924 | **34.924** | **34.924** | **34.924** | **34.924** | **34.924** | **34.924** | **34.924** | **43.564** | **43.564** | **83.408** | **218.288** | **223.000** | **231.004** | +8.004 |
+| CollisionShapes | 301 | 347 | 347 | 344 | 347 | 349 | 350 | 350 | 350 | 352 | 352 | 354 | **354** | **354** | **354** | **354** | **354** | **354** | **354** | **366** | **366** | **366** | **366** | **366** | **368** | +2 |
+| Statischer RAM | 70,0 MB | 71,9 MB | 73,6 MB | 74,9 MB | 75,6 MB | 76,0 MB | 76,5 MB | 76,8 MB | 77,3 MB | 78,0 MB | 78,5 MB | 79,1 MB | **80,0 MB** | **80,4 MB** | **80,9 MB** | **81,3 MB** | **81,5 MB** | **81,7 MB** | **81,8 MB** | **83,3 MB** | **83,1 MB** | **83,9 MB** | **86,9 MB** | **100,0 MB** | **103,4 MB** | +3,4 MB |
+| Nodes | — | 1.842 | 1.861 | 1.868 | 1.894 | 1.903 | 1.924 | 1.926 | 1.929 | 1.947 | 1.955 | 1.972 | **1.996** | **2.003** | **2.007** | **2.010** | **2.013** | **2.017** | **2.018** | **2.271** | **2.271** | **2.256** | **2.259** | **2.259** | **2.287** | +28 |
 
 **Phase 31 hebt das Grafik-Budget bewusst an** (Nutzerwunsch „sämtliche Grafikdetails erhöhen"): +118 Surfaces / +8.640 Dreiecke / +12 Shapes / +253 Nodes gegenüber P30. Quelle: Bordsteine + Spurkanten + Zebrastreifen + Street-Props (Hydrant/Bank/Mülleimer/Fahrradständer/Kübel) pro ROAD-Chunk (Bordstein = 1 neues Concrete-Mesh/Chunk, Props gemergt ins bestehende Laternen-Mesh), zwei Ammu-Nation-Interiors, und **120 Fern-Passanten in genau einem MultiMesh** (Schatten aus, 1 Material, 4 Hz Transform-Update). Das iGPU-Gesetz bleibt unangetastet: **keine** neuen echten Lichter, kein GI/SSR/SDFGI, keine GPU-Partikel, kein Render-Target. Die Straßen-Details sind statische Merge-Geometrie ohne Per-Frame-Kosten; die Crowd ist ein einziger Draw Call.
 
@@ -1446,6 +1455,8 @@ tests/phase11_test.gd/.tscn    # Headless-Validierung Phase 11
 **Phase 34 treibt den Realismus bei minimalem Draw-Call-Preis** (Nutzerwunsch „realistischer aussehende Assets, keine Blocky-Menschen, benötigte PNGs fest ins Repo, weitere kleine freie Komponenten, drastische Grafikverbesserung, innerhalb der Größenrichtlinien"): scan-basierte **PBR-Maps** (Albedo+Normal+**Roughness**[+Metallic]) auf den 5 Hauptflächen (+3 Surfaces durch 3 zusätzliche Crowd-Varianten-MultiMeshes, **0 neue Draw Calls durch die PBR-Maps selbst** — sie teilen Materialien) und **4 realistische Scitizia-Menschen** (~1,2k Tris, PNG-Textur) statt Blocky-Boxen. Δ P33→P34: **+3 Surfaces / +134.880 Dreiecke / ±0 Shapes / +3,0 MB RAM / +3 Nodes**. Der Dreiecks-Sprung stammt allein aus den realistischen Passanten (120 × ~1,2k Tris) — bewusst und iGPU-tauglich, da die Crowd in nur **4 Draw Calls** rendert (Frustum-Culling reduziert die tatsächlich gezeichneten Dreiecke deutlich). Assets **2,40 MiB** (PBR 651 KB + Menschen 695 KB), hartes Budget in `phase34_test` (Assets < 4 MiB). iGPU-Gesetz unangetastet. Lizenzen CC0 1.0 (ambientCG + Scitizia), Provenienz in `assets/textures/pbr/CREDITS.md` + `assets/models/CREDITS.md`.
 
 **Phase 35 zielt auf Half-Life-2-Grafik bei iGPU-Budget** (Nutzerwunsch „HL2-Grafik, Hauptcharakter-Skin, Gore prüfen/verbessern, modulare Waffen+Werkbank+Skins, zerstörbare Umgebung, GitHub-Limit"): **512²-PBR + AO** (Holz) + Atmosphäre heben die Oberflächentiefe, der **skulpturale Hero-Skin** macht den Spieler nicht-blockig (Rig/Gore/Outfit bleiben), **Waffen-Koexistenz** (Skin ↔ Assembler) und **Gore+** (Blutpfützen) runden ab. Δ P34→P35: **±0 Surfaces / +4.712 Dreiecke / ±0 Shapes / +13,1 MB RAM / ±0 Nodes** (RAM durch 512²-Texturen + AO). Größenlimit auf **GitHub** umgestellt (Repo < 1 GB, Datei < 100 MB; Spielinhalt ~8,85 MiB, größte Datei 0,48 MB), in `phase35_test` verankert. Gore/Werkbank/Destruction explizit verifiziert (phase2/phase3/phase12 PASS, 21 zerstörbare Strukturen). iGPU-Gesetz unangetastet (HL2-Look via PBR/AO/Fog/Sky-Reflections statt Echtzeit-GI/SSR). Detail-Recherche in `docs/PHASE35_RESEARCH.md`.
+
+**Phase 36 zieht HL2-Physik nach und finalisiert die Grafik** (Nutzerwunsch „Grafik UND sämtliche Physik-Systeme systematisch auf mindestens HL2-Niveau — alles, inkl. Assets/Modelle/Skins/Animationen“): **Source-$surfaceprop → PhysicsMatLib** (14 geteilte PhysicsMaterial-Presets, verdrahtet an Trümmer, Welt-Props, Ragdoll), zentrale Tempolenkbegrenzung für Spieler+KI, **SUV + Sportwagen** (Quaternius Cars, CC0 verifiziert; Kenney k-cars wegen fehlender externer Textur verworfen), **8 statt 4 Scitizia-Crowd-Varianten** (CC0), eigene **Wasser-Normal-Map**, **HL2-Detail-Micro-Normale** auf allen PBR-Flächen und **prozedurale Hit-/Lande-Reaktionen** am Humanoid-Rig (Flinch/Lande-Dip, keine neuen Systeme). Δ P35→P36: **+14 Surfaces / +8.004 Dreiecke / +2 Shapes / +3,4 MB RAM / +28 Nodes** (714 Surfaces, 231.004 Tris, 103,4 MB RAM, 2.287 Nodes @280 Chunks). Assets ~10 MiB im Repo, weit unter GitHub-Budget. Volle Regression **35/35 PASS**. iGPU-Gesetz unangetastet. Detail-Recherche in `docs/PHASE36_RESEARCH.md`.
 
 Phase 14 fügte **keine einzige** Surface hinzu (Deckung/Ziel-Assist/Wurf
 sind reine Logik). Phase 15 legt nur **4 Surfaces / 168 Dreiecke** drauf:

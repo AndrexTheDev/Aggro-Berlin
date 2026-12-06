@@ -48,6 +48,11 @@ func get_water_material() -> ShaderMaterial:
 		_water_shader_mat = ShaderMaterial.new()
 		_water_shader_mat.shader = sh
 		_water_shader_mat.set_shader_parameter("sync_time", WaterLib.t)
+		# Phase 36 (HL2): eigene, hochauflösende Kräuselung statt Sinus-Paar.
+		var wn := _load_tex("water_n.png")
+		_water_shader_mat.set_shader_parameter("has_normal_map", 1.0 if wn != null else 0.0)
+		if wn != null:
+			_water_shader_mat.set_shader_parameter("water_normal_map", wn)
 	return _water_shader_mat
 
 
@@ -502,6 +507,7 @@ func _apply_pbr(mat_name: String, tex_id: String, tint: Color, nstrength: float,
 		m.ao_enabled = true
 		m.ao_texture = ao
 		m.ao_light_affect = 0.5
+	_apply_detail(m)
 
 
 ## Legt Albedo + Normal einer CC0-Oberfläche auf ein bestehendes Material.
@@ -524,6 +530,23 @@ func _apply_surface(mat_name: String, tex_id: String, tint: Color, nstrength: fl
 		m.normal_enabled = true
 		m.normal_texture = nrm
 		m.normal_scale = nstrength
+	_apply_detail(m)
+
+
+## Phase 36 (HL2-Detail-Texturen): Micro-Normal-Overlay (eigener Code,
+## assets/textures/detail_n.png, nahtlos kachelbar, Alpha ~0.43 =
+## Mischgewicht). DETAIL_UV_1, weil unsere prozedural gebauten Meshes
+## keine UV2 tragen — das Detail teilt sich so die Weltmetrik des
+## Basis-Tiles (dokumentiert in docs/PHASE36_RESEARCH.md). Ohne Datei
+## bleibt das Material unverändert (Fallback).
+func _apply_detail(m: StandardMaterial3D) -> void:
+	var d := _load_tex("detail_n.png")
+	if d == null:
+		return
+	m.detail_enabled = true
+	m.detail_normal = d
+	m.detail_uv_layer = 0   # DETAIL_UV_1 (ENUM "UV1,UV2")
+	m.detail_blend_mode = 0  # Mix
 
 
 ## Fassaden behalten ihr prozedurales Fenster-Albedo + Nacht-Emission,

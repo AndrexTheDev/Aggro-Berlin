@@ -70,7 +70,7 @@ func _report() -> void:
 		surfaces += mi.mesh.get_surface_count()
 		tris += _mesh_tris(mi.mesh)
 	var colliders := _world.find_children("*", "CollisionShape3D", true, false).size()
-	var mode := "BASELINE (P11-Deko)" if _baseline else "PHASE 35"
+	var mode := "BASELINE (P11-Deko)" if _baseline else "PHASE 36"
 	print("[PERF] --- %s ---" % mode)
 	print("[PERF] Mesh-Instanzen : %d" % visible_mi)
 	print("[PERF] Surfaces       : %d   <- Draw-Call-Obergrenze" % surfaces)
@@ -328,6 +328,15 @@ func _report() -> void:
 	var struct35 := int(destr35.call("get_structure_count")) if destr35 != null else 0
 	print("[PERF] P35 HL2: Hero-Skin=%s (nicht blockig), 512²-PBR + Holz-AO=%s, Gore+ (Blutpfützen), Waffen Skin/Assembler, Destruction=%d Strukturen, GitHub-Limit < 1 GB" % [
 		str(hero35), str(woodao35), struct35])
+	# Phase 36: Asset-/Physik-Erweiterung (8 Crowd-Varianten, SUV/Sportwagen, PhysicsMatLib).
+	var crowd36 := int(sl.call("get_human_variants").size()) if sl != null else 0
+	var phys36 := PhysicsMatLib.preset_names().size()
+	var skinned36 := 0
+	for v in get_tree().get_nodes_in_group("vehicle"):
+		if v.get("_skinned") == true:
+			skinned36 += 1
+	print("[PERF] P36 Grafik/Physik: Crowd-Varianten=%d, PhysicsMatLib=%d Oberflächen (Source-$surfaceprop), SUV+Sportwagen (Quaternius CC0), Wasser+Detail-Normal (eigen), geskinnte Wagen=%d" % [
+		crowd36, phys36, skinned36])
 	# Phase 16: Straße & Zufall — Motorrad/Busse immer da, Taxi/Event nur bei Bedarf.
 	var bikes := get_tree().get_nodes_in_group("bike").size()
 	var taxi := get_tree().get_first_node_in_group("taxi_service")

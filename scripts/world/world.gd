@@ -41,6 +41,15 @@ func _ready() -> void:
 		v.vehicle_id = kiez_ids[kiez_idx]
 		kiez_idx += 1
 		add_child(v)
+	# Phase 36: SUV + Sportwagen (CC0-Quaternius-Skins) — Berliner Straßenleben.
+	var suv := SandboxVehicle.new()
+	suv.position = Vector3(12, 0.6, 11)
+	suv.vehicle_id = "kiez_suv"
+	add_child(suv)
+	var sport := SandboxVehicle.new()
+	sport.position = Vector3(-12, 0.6, 7)
+	sport.vehicle_id = "kiez_sport"
+	add_child(sport)
 	# Phase 16: Motorrad im Kiez (Kurvenneigung + Wheelie).
 	var bike := SandboxBike.new()
 	bike.position = Vector3(5, 0.6, 15)

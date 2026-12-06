@@ -48,6 +48,9 @@ static var _wound_shader: Shader = null
 ## (Bones/Parts/Material) bleibt identisch -> Gore/Outfit/IK/Ragdoll funktionieren.
 var hero: bool = false
 
+var _flinch := ProcAnim.SpringV3.new()   # Phase 36: Treffer-Rückstoß (prozedural)
+var _land := ProcAnim.Spring.new()       # Phase 36: Lande-Dip (prozedurale Feder)
+
 var bones: Dictionary = {}        # name -> Node3D (Pivot)
 var parts: Dictionary = {}        # name -> MeshInstance3D
 var _bind: Dictionary = {}        # name -> lokale Bind-Pose
@@ -109,11 +112,55 @@ func update_locomotion(delta: float, speed: float) -> void:
 	# Oberkörper lehnt beim Sprint + leichtes Hüft-Bob.
 	bones["body"].rotation.x = weight * 0.12
 	bones["body"].position.y = 0.95 + absf(sin(_phase)) * 0.03 * weight
+	# Phase 36 (HL2-Recoil): Rückstoß-Versatz aus dem Feder-Dämpfer —
+	# oszilliert um 0 und klingt automatisch ab (keine Timer nötig).
+	var f := _flinch.update(Vector3.ZERO, delta)
+	if f.length_squared() > 0.0004:
+		bones["body"].rotation.x += f.z * 0.16
+		bones["body"].rotation.z += -f.x * 0.22
+		bones["body"].position.x += f.x * 0.05
+		bones["body"].position.z += f.z * 0.05
+		bones["head"].rotation.x += f.z * 0.10
+		bones["head"].rotation.z += -f.x * 0.16
+		bones["arm_l"].rotation.x -= f.z * 0.35
+		bones["arm_r"].rotation.x -= f.z * 0.35
+		bones["arm_l"].rotation.z += f.x * 0.28 + absf(f.z) * 0.14
+		bones["arm_r"].rotation.z -= f.x * 0.28 + absf(f.z) * 0.14
+	# Phase 36: Lande-Dip — Beine einknicken, Arme seitlich weg (prozedural).
+	var dip := _land.update(0.0, delta)
+	if absf(dip) > 0.001:
+		var bend := -dip * 0.5
+		bones["body"].position.y += dip * 0.10
+		bones["body"].rotation.x += bend * 0.35
+		bones["thigh_l"].rotation.x -= bend
+		bones["thigh_r"].rotation.x -= bend
+		bones["shin_l"].rotation.x += bend * 1.7
+		bones["shin_r"].rotation.x += bend * 1.7
+		bones["arm_l"].rotation.z += bend * 0.4
+		bones["arm_r"].rotation.z -= bend * 0.4
 	# Idle-Atmen (kaum sichtbar, hält die Figur "lebendig").
 	if weight < 0.05:
 		var breath := sin(_phase * 0.5) * 0.015
-		bones["body"].rotation.x = breath
-		bones["head"].rotation.x = -breath * 0.5
+		bones["body"].rotation.x += breath
+		bones["head"].rotation.x += -breath * 0.5
+
+
+## Phase 36: Treffer-Rückstoß (HL2-artige Hit-Reaktion) — Feder-Impuls in
+## Rig-lokalen XZ (Rückstoßrichtung), klingt prozedural ab. dir = Welt-
+## Richtung des Treffers (Projektilflugrichtung). strength 0..1.4.
+func flinch(world_dir: Vector3, strength: float = 0.6) -> void:
+	if world_dir.length_squared() < 0.0001:
+		return
+	var local := global_transform.basis.inverse() * world_dir
+	local.y = 0.0
+	if local.length_squared() < 0.0001:
+		local = Vector3(0.0, 0.0, -1.0)
+	_flinch.vel += local.normalized() * clampf(strength, 0.1, 1.4) * 9.0
+
+
+## Phase 36: Lande-Dip nach Sturz/Sprung (Stärke ≈ Falltempo).
+func land_dip(strength: float = 1.0) -> void:
+	_land.vel -= 14.0 * clampf(strength, 0.3, 1.6)
 
 
 ## Kopf folgt Ziel (gewichtet, geclampt) — Aim-/Look-IK.

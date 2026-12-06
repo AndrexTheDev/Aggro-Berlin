@@ -14,6 +14,11 @@ extends VehicleBody3D
 
 const ENGINE_FORCE := 900.0
 const MAX_STEER := 0.5
+## Phase 36 (HL2/GTA-Parität): geschwindigkeitsabhängige Lenkbegrenzung —
+## volle Sperre nur bis ~15 m/s; darüber linear fallend bis MIN_STEER_FACTOR
+## bei STEER_SPEED_FALLOFF m/s. Verhindert Übersteuern/Ausbrechen bei Tempo.
+const STEER_SPEED_FALLOFF := 55.0
+const MIN_STEER_FACTOR := 0.28
 const BRAKE_FORCE := 60.0
 const HANDBRAKE_SLIP := 0.6
 const GRIP_SLIP := 3.2
@@ -120,6 +125,10 @@ func _build_chassis() -> void:
 		role = "police"
 	elif vehicle_id.contains("taxi"):
 		role = "taxi"
+	elif vehicle_id.contains("suv"):
+		role = "suv"
+	elif vehicle_id.contains("sport") or vehicle_id.contains("flitzer"):
+		role = "sport"
 	var skin: Dictionary = SkinLib.get_vehicle_skin(role) if has_node("/root/SkinLib") else {}
 	if not skin.is_empty():
 		mi.mesh = skin["mesh"]
@@ -201,6 +210,9 @@ func _physics_process(delta: float) -> void:
 			_drive_traffic()
 		DriveMode.POLICE:
 			_drive_police()
+	# Phase 36: Lenkbegrenzung nach Tempo (zentral, gilt für Spieler + KI).
+	var steer_scale := clampf(1.0 - _last_speed / STEER_SPEED_FALLOFF, MIN_STEER_FACTOR, 1.0)
+	steering *= steer_scale
 
 
 ## Spieler-Steuerung (WASD + Handbremse/Drift + E Ausstieg).

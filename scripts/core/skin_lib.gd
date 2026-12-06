@@ -20,14 +20,19 @@ var _cache: Dictionary = {}        # id -> { "mesh": ArrayMesh, "material": Mate
 var _loaded: int = 0
 
 
-## Fahrzeug-Skin (Rolle: "police"/"taxi"/sonst Sedan), normalisiert auf
-## die Spiel-Karosserie (Breite 1.7, Höhe 1.15, Länge 3.5, Basis y≈0.12).
+## Fahrzeug-Skin (Rolle: "police"/"taxi"/"suv"/"sport"/sonst Sedan),
+## normalisiert auf die Spiel-Karosserie (Breite 1.7, Höhe 1.15, Länge 3.5,
+## Basis y≈0.12).
 func get_vehicle_skin(role: String) -> Dictionary:
 	var id := "sedan"
 	if role == "police":
 		id = "police"
 	elif role == "taxi":
 		id = "taxi"
+	elif role == "suv":
+		id = "suv"
+	elif role == "sport":
+		id = "sport"
 	return _get_normalized("vehicles/" + id, Vector3(1.7, 1.15, 3.5), 0.12, false)
 
 
@@ -45,7 +50,7 @@ func get_human_skin() -> Dictionary:
 ## Leeres Array, wenn keine Modelle vorhanden sind -> Aufrufer-Fallback.
 func get_human_variants() -> Array:
 	var out: Array = []
-	for id in ["characters/human", "characters/crowd_1", "characters/crowd_2", "characters/crowd_3"]:
+	for id in ["characters/human", "characters/crowd_1", "characters/crowd_2", "characters/crowd_3", "characters/crowd_4", "characters/crowd_5", "characters/crowd_6", "characters/crowd_7"]:
 		var d := _get_textured_human(id)
 		if not d.is_empty():
 			out.append(d)

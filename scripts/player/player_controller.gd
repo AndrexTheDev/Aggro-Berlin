@@ -538,6 +538,12 @@ func _process_cover(delta: float, aiming: bool) -> void:
 func resolve_landing(sink: float, open_frac: float, flare: bool) -> void:
 	if sink <= 0.0:
 		return
+	# Phase 36: Körper-Dip für jede harte Landung (auch ohne Schaden).
+	var bm := get_node_or_null("BodyMesh")
+	if bm != null and bm.has_method("get_rig") and sink > 4.0:
+		var rig: HumanoidRig = bm.call("get_rig")
+		if rig != null:
+			rig.land_dip(clampf(sink * 0.12, 0.3, 1.5))
 	var in_water := WaterLib.is_water(Vector2(global_position.x, global_position.z))
 	var dmg := ParachuteLib.landing_damage(sink, open_frac, flare, in_water)
 	if dmg <= 0.0:
@@ -770,6 +776,13 @@ func apply_damage(amount: float, _hit_pos: Vector3, dir: Vector3, _type: String 
 	health -= amount
 	Game.add_shake(0.25)
 	velocity += dir * amount * 0.03
+	# Phase 36: sichtbare Hit-Reaktion (nur Third-Person-Mesh).
+	# (Reine Vertikal-Treffer wie Sturz/Ertrinken lösen keinen Rückstoß aus.)
+	var bm := get_node_or_null("BodyMesh")
+	if bm != null and bm.has_method("get_rig") and Vector2(dir.x, dir.z).length_squared() > 0.0001:
+		var rig: HumanoidRig = bm.call("get_rig")
+		if rig != null:
+			rig.flinch(dir, clampf(amount * 0.02 + 0.15, 0.2, 0.9))
 	if health <= 0.0:
 		_player_dead = true
 		_respawn_timer = 2.0

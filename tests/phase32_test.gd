@@ -68,16 +68,17 @@ func _check_files_budget() -> void:
 			pngs.append(f)
 			var sz := FileAccess.get_size(TEX_DIR + f)
 			total += sz
-			if sz > 70 * 1024:
+			if sz > 130 * 1024:
 				_fail("Textur zu groß: %s (%d B)" % [f, sz])
 				return
-	if pngs.size() != 14:
-		_fail("Erwartet 14 PNGs, gefunden %d" % pngs.size())
+	# Phase 36: + detail_n.png / water_n.png (eigene, gekachelte 256²-Maps).
+	if pngs.size() != 16:
+		_fail("Erwartet 16 PNGs, gefunden %d" % pngs.size())
 		return
-	if total > 420 * 1024:
-		_fail("Repo-Budget überschritten: %d B (> 420 KB)" % total)
+	if total > 700 * 1024:
+		_fail("Repo-Budget überschritten: %d B (> 700 KB)" % total)
 		return
-	_ok("Dateien/Budget OK (14 PNGs, %d KB < 420 KB, jede < 70 KB)" % int(total / 1024))
+	_ok("Dateien/Budget OK (16 PNGs, %d KB < 700 KB, jede < 130 KB)" % int(total / 1024))
 
 
 func _check_loaded() -> void:

@@ -50,8 +50,9 @@ func _build() -> void:
 		body.collision_layer = 4       # Props-Layer: Spieler kann Leichen treten/schubsen
 		body.collision_mask = 1        # nur Welt, KEINE Self-Collision
 		body.can_sleep = true
-		body.linear_damp = 0.1
-		body.angular_damp = 0.3
+		body.linear_damp = 0.15
+		body.angular_damp = 0.45
+		body.physics_material_override = PhysicsMatLib.get_material("flesh")
 		body.freeze = true
 		body.sleeping = true
 		add_child(body)

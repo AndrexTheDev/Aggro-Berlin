@@ -114,8 +114,8 @@ func _check_pbr_metallic() -> void:
 ## (B) Mehrere realistische Menschen-Varianten (je Mesh + PNG-Textur + UV).
 func _check_human_variants() -> void:
 	var variants: Array = _sl.get_human_variants()
-	if variants.size() != 4:
-		_fail("Erwartet 4 Menschen-Varianten, gefunden %d" % variants.size())
+	if variants.size() != 8:
+		_fail("Erwartet 8 Menschen-Varianten, gefunden %d" % variants.size())
 		return
 	for v in variants:
 		var mesh: ArrayMesh = v["mesh"]
@@ -126,7 +126,7 @@ func _check_human_variants() -> void:
 		if mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV] == null:
 			_fail("Variante ohne UVs")
 			return
-	_ok("Menschen-Varianten OK (4 realistische, texturierte Meshes mit UVs)")
+	_ok("Menschen-Varianten OK (8 realistische, texturierte Meshes mit UVs)")
 
 
 ## (B) Realistisch: durchgehendes Mesh (~1.2k Tris), 1.8 m, 256×512-Textur.
@@ -175,8 +175,8 @@ func _check_crowd_variants() -> void:
 	if crowd == null:
 		_fail("CrowdSystem fehlt")
 		return
-	if crowd.get_variant_count() != 4:
-		_fail("Crowd nutzt nicht 4 Varianten (%d)" % crowd.get_variant_count())
+	if crowd.get_variant_count() != 8:
+		_fail("Crowd nutzt nicht 8 Varianten (%d)" % crowd.get_variant_count())
 		return
 	if crowd.get_instance_total() != crowd.get_count() or crowd.get_count() <= 0:
 		_fail("Crowd-Instanzen inkonsistent (%d != %d)" % [crowd.get_instance_total(), crowd.get_count()])
@@ -187,7 +187,7 @@ func _check_crowd_variants() -> void:
 		if mat == null or mat.albedo_texture == null:
 			_fail("Crowd-Variante ohne Textur")
 			return
-	_ok("Crowd-Varianten OK (4 texturierte Varianten, %d Passanten konsistent)" % crowd.get_count())
+	_ok("Crowd-Varianten OK (8 texturierte Varianten, %d Passanten konsistent)" % crowd.get_count())
 
 
 ## (B) Animationen gestrippt -> kleine Dateien (Footprint-Optimierung).
@@ -198,6 +198,7 @@ func _check_anim_stripped() -> void:
 			if sz > 200 * 1024:
 				_fail("Crowd-GLB nicht gestrippt/zu groß: %s (%d KB)" % [f, int(sz / 1024)])
 				return
+	# Phase 36: 8 gestrippte Varianten (Human/Crowd 1–7); größte 198 KB (crowd_6).
 	_ok("Animations-Strip OK (alle Crowd-GLBs < 200 KB, ungenutzte Clips entfernt)")
 
 
