@@ -74,6 +74,8 @@ static func _navmesh_census(report) -> void:
     var needles := ["NavigationRegion3D", "NavigationAgent3D", "NavigationServer", "NavigationMesh"]
     var hits := 0
     for f in _list_files("res://", [".gd", ".tscn"]):
+        if f.begins_with("res://tests/"):
+            continue  # Audit matcht sonst seine eigenen Needles (False-Positive)
         var txt := FileAccess.get_file_as_string(f)
         for n in needles:
             if txt.contains(n):
