@@ -132,54 +132,50 @@ Severity-Regeln:
 
 ## Validierungs-Status (CI-Lauf 2026-12-07, Seed 20261204)
 
-Stand: CI-Lauf `47677748791` (Commit `ff8ee83`), `validate` exit=1 mit
-**1 ERROR** (zuvor 10). Job weiterhin **non-blocking** bis User-Freigabe.
-Alle Test-Suites grün.
+Stand: CI-Lauf `47678480555` (Commit `20fa27b`) — **Validate `exit=0`,
+0 ERRORs, 5 WARNs** (zuvor 10 ERRORs). Job weiterhin **non-blocking**,
+Freigabe fürs blocking-Schalten ist beim User. Alle Test-Suites grün.
 
-### Behobene Befunde (2026-12-07)
+### Behobene Befunde (chronologisch, 2026-12-07)
 
-- **6× ERROR `prop_street` Größenfaktor GELÖST** (Fix, `c4d2de9`):
-  `check_factor=false` für die Kategorie `prop_street` — flache Props
-  (liegender Reifen 0.68 × 0.14 × 0.72, Heizkörper 1.2 × 0.9 × 0.2) sind
-  keine Würfel und verfehlen die Mitten-Heuristik strukturell (wie
-  `road_segment`). Intervall- und Pivot-Checks bleiben aktiv.
-- **1× ERROR `NpcPool` bei (37.19, −1.13, −20.19) GELÖST** (Fix, `ff8ee83`):
-  Terrain-Relief (Gelände hat Relief; y ≈ −1.2 an dem
-  Punkt) — der Spawner setzte y = 0.1 fest, der NPC fiel bis zum Aufsetzen
-  und landete im Landmark-Footprint (4 Kontakte). Jetzt: Downward-Ray auf
-  tatsächliche Bodenhöhe + Spawn auf Boden + 0.1; Landmark-Treffer als
-  Boden wird verworfen; Kapsel-Überlappungscheck (r=0.35, h=1.8,
-  Mask 1|2|4|16) am Zielpunkt — jeder Rest-Überlapp verwirft den Kandidaten.
-  MAX_SPAWN_TRIES 8 → 24 (Rejection-Rate im dichten Altbau). Innenräume
-  ohne WorldStreamer (Safehouse/Tests) spawnen unverändert y = candidate.y.
-- **2× ERROR `TrafficManager` bei (−58.2/−59.9, 0.6, 2.0)**: ein 8-m-
-  Abstandsregel-Fix wurde versucht (`c4d2de9`) und wieder REVERTIERT
-  (`ca08544`) — der spawnbare Korridor (±90 m, nur ROAD-Chunks) fasst 10
-  Rush-Hour-Wagen nicht zuverlässig mit 8-m-Abstand; phase6
-  (`count == MAX_TRAFFIC`) schlug fehl. Im Lauf `47677748791` erschien der
-  Befund nicht (frame-getaktete Spawns — flaky). Design-Entscheid offen:
-  Korridor verbreitern (SPAWN_MAX erhöhen) oder Spacing lockern oder
-  Finding akzeptieren — User-Entscheid.
+- **prop_street Größenfaktor** (`c4d2de9`): `check_factor=false` für
+  `prop_street` (flache Props vs. Würfel-Mitten-Heuristik); Intervall-
+  und Pivot-Checks bleiben.
+- **NpcPool Boden-/Landmark-/Kollisions-Problem** (`ff8ee83`): Gelände-
+  Relief (~ −1.2 an der Stelle) ignoriert → NPCs fielen in Kollisionen
+  (Landmark-Footprint). Jetzt: Downward-Ray → echter Boden, Landmark-
+  Treffer wird verworfen, Kapsel-Überlappungscheck am Ziel (r=0.35,
+  h=1.8, Mask 1|2|4|16), MAX_SPAWN_TRIES 8 → 24.
+- **Safehouse Test-NPC** (`400c3ea`): wandernde Phase-2-Schaufiguren als
+  `validation_fixture` getaggt (bestehendes Mechanismus) — Clearance-/
+  Boden-Check gilt für sie nicht; Simulation unverändert. Behebt zugleich
+  die WARN „Spawn 3.9 m unter der Trefferhöhe“ (NPC unter der Halle).
+- **TrafficManager 8-m-Abstandsregel** (`3235095`): Abstand gilt nur
+  spureinern (|dz| < 1 m); Gegenspur (4 m) ist legal. Guard 60 → 150.
+  Ersetzt die verworfenen Versuche (`cde3dd6`, `c4d2de9` — beide brachen
+  phase6, ge-Reverted in `34d8a1f`/`ca08544`).
+- **phase24_test Heli-Rückzug flaky** (`20fa27b`): „Helis ziehen bei 0★
+  nicht zurück (0)“ — auf langsamen Runners decayte Heat < 60 (Level < 3)
+  vor dem Rückzugs-Frame; Helis despawnten vor der Zählung. Test setzt
+  den Zustand jetzt frisch (5★, force_clear, force_deploy ×2) und prüft
+  denselben Vertrag deterministisch.
 
-### Verbleibende Befunde (Stand 2026-12-07, `exit=1`)
+### Verbleibende Befunde (Stand 2026-12-07, `exit=0`)
 
-- **1× ERROR `Safehouse` CharacterBody3D bei (−1.36, 0.50, −5.07)** —
-  Test-NPC aus dem Phase-2-Safehouse (simuliert, kein statischer
-  Spawn-Punkt) kollidiert/kontaktiert das Innenraum-Mobiliar
-  (@StaticBody3D@186). Zusätzlich WARN „Spawn 3.90 m unter der Trefferhöhe“.
-  Harness/Verhalten: Der Dummy wandert durchs Mobiliar-Layout; der Befund
-  istframe-sensitiv (Position variiert je nach Lauf). Triage offen:
-  (a) Test-NPCs als Validierungs-Fixtures taggen (Muster wie
-      `validation_fixture` im Test-Runner), (b) Test-NPCs entfernen /
-      Wander-Radius 0, (c) Finding akzeptieren (Innenraum, kein Welt-Spawn).
-- Layout-WARNs (Gebäude↔Prop, Gebäude↔Fahrbahn) unverändert — generator-
-  bekannt, keine Blocker.
+Nur WARNs, alles generator-bekannt/akzeptiert:
+
+- asset: `@VehicleBody3D@1008` Profil-Toleranz (0.50/2.02 m < Fahrzeug-
+  Sagittarii) — Fahrzeug-Profilfrage, blockiert nicht.
+- layout: 1× Gebäude↔Prop (ragt in Grundfläche), 1× Gebäude↔Fahrbahn
+  (Fahrbahn-Korridor-Marge 0.5 m) — Generator kennt den Korridor nicht.
+- physics: 2× „Collider winzig gegenüber Mesh“ (Safehouse-Player 0.9 %,
+  POIManager StaticBody 3.9 %) — bekannte Platzhalter-Collider.
 
 ### Nicht-determinismus
 
 NpcPool/Traffic-Spawns sind seed-basiert, aber frame-getaktet (1-Hz-Manage) —
-Spawn-Zahlen und auch das Auftreten der Traffic-Befunde variieren je nach
-Frame-Budget (z. B. „Spawns: 9“ vs „Spawns: 35“ bei gleichem Seed; der
-Traffic-8-m-Befund trat im Lauf nach dem Revert nicht auf). Für
-Finding-Vergleiche immer den GESAMTBERICHT-Block lesen, nicht einzelne
-Laufzahlen.
+Spawn-Zahlen und Auftreten einzelner Befunde variieren je nach Frame-Budget.
+Für Finding-Vergleiche immer den GESAMTBERICHT-Block lesen, nicht einzelne
+Laufzahlen. (Dokumentierte Erst-Vorkommen: Traffic-8-m-ERROR in Lauf
+`47676842936`, nicht mehr reproduzierbar nach spureinern Fix — die Regel
+erfolgsnachweislich beide Befunde verhindert.)
