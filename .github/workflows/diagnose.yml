@@ -72,5 +72,8 @@ jobs:
           fi
           VER=$("$BIN" --version 2>&1 | head -2 || true)
           echo "::error::version=$VER"
+          IMP=$(timeout 600 "$BIN" --headless --path . --import 2>&1); IC=$?
+          echo "::error::import_head=exit=$IC out=$(echo "$IMP" | head -c 3500 | tr '\n' '|')"
           OUT=$(timeout 180 "$BIN" --headless --path . res://tests/smoke_test.tscn 2>&1); CODE=$?
-          echo "::error::smoke_exit=$CODE out=$(echo "$OUT" | tail -c 2500 | tr '\n' '|')"
+          echo "::error::smoke_exit=$CODE head=$(echo "$OUT" | head -c 2500 | tr '\n' '|')"
+          echo "::error::smoke_exit=$CODE tail=$(echo "$OUT" | tail -c 1500 | tr '\n' '|')"
