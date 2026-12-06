@@ -32,7 +32,7 @@ func _init() -> void:
     var report := AuditReport.new()
     for path in MODULES:
         var script: GDScript = load(path)
-        if script == null:
+        if script == null or not script.can_instantiate():
             report.module_start(path.get_file().trim_suffix(".gd"))
             report.error("[laufzeit] Runner", path, "", "Modul nicht ladbar — uebersprungen")
             print("[AUDIT] Modul nicht ladbar: %s" % path)

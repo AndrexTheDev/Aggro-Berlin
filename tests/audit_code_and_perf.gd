@@ -85,7 +85,7 @@ static func _func_bodies(txt: String, fname: String) -> Array:
 
 ## Wortgrenzen-Zählung: "can_load(" ist KEIN "load("-Aufruf.
 static func _count_word_call(txt: String, word: String) -> int:
-    return _re("\\b" + word + "\\s*\(").search_all(txt).size()
+    return _re("\\b" + word + "\\s*\\(").search_all(txt).size()
 
 
 ## ---------- 1) Hot-Loop-Anti-Patterns ----------

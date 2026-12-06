@@ -358,7 +358,7 @@ static func _strip_comments(txt: String) -> String:
 
 ## Rumpf der ersten matchenden Funktion (z. B. _ready).
 static func _first_func_body(txt: String, fname: String) -> String:
-    var m := _re("(?:^|\n)(?:static )?func " + fname + "\s*\(").search(txt)
+    var m := _re("(?:^|\\n)(?:static )?func " + fname + "\\s*\\(").search(txt)
     if m == null:
         return ""
     var rest := txt.substr(m.get_start())
