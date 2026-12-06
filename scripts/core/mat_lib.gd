@@ -12,6 +12,10 @@ extends Node
 ## ============================================================
 
 const TEX_SIZE := 256
+# Phase 44 (Detail): Fassaden in 512² statt 256² — Fenster, Rahmen und
+# Putz-Flecken deutlich schärfer (kostenloses Qualitäts-Upgrade beim
+# einmaligen Aufbau; kein Draw-Call-/VRAM-Effekt außerhalb der Kachel).
+const FACADE_TEX := 512
 
 var _materials: Dictionary = {}
 var _noise: FastNoiseLite
@@ -164,6 +168,10 @@ func _build_all() -> void:
 	for y in TEX_SIZE:
 		for x in TEX_SIZE:
 			var fn := _noise.get_noise_2d(float(x) * 6.0, float(y) * 6.0) * 0.5 + 0.5
+			# Gewebe-Kreuz (Köperbindung): feines Fadenkreuz + diagonal.
+			var weave := sin(float(x) * 0.72) * sin(float(y) * 0.72) * 0.5 + 0.5
+			var diag := sin(float(x + y) * 0.51) * 0.5 + 0.5
+			fn = clampf(fn * 0.62 + weave * 0.23 + diag * 0.15, 0.0, 1.0)
 			fab.set_pixel(x, y, Color(fn, fn, fn))
 	humanoid.normal_enabled = true
 	humanoid.normal_texture = _height_to_normal(fab, 0.6)
@@ -214,9 +222,9 @@ func _make_flat_mat(mat_name: String, color: Color, rough: float) -> void:
 ## Normal-Map (Fenster-Nischen + Putz) und Emissions-Map (Nachts Licht
 ## in ~40 % der Fenster). Kachel = 4 m Weltmaß (UVs im Streamer).
 func _make_facade_mat(mat_name: String, wall_a: Color, wall_b: Color, style: int) -> void:
-	var alb := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGB8)
-	var hgt := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGB8)
-	var emi := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGB8)
+	var alb := Image.create(FACADE_TEX, FACADE_TEX, false, Image.FORMAT_RGB8)
+	var hgt := Image.create(FACADE_TEX, FACADE_TEX, false, Image.FORMAT_RGB8)
+	var emi := Image.create(FACADE_TEX, FACADE_TEX, false, Image.FORMAT_RGB8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4242 if style == 0 else 7777
 	# 2×2 Fenster pro 4-m-Kachel. Fenster vorab entscheiden (ob beleuchtet).
@@ -234,20 +242,32 @@ func _make_facade_mat(mat_name: String, wall_a: Color, wall_b: Color, style: int
 	var lit_cols: Array[Color] = []
 	for i in 4:
 		lit_cols.append(glass_lit if warm[i] else glass_lit_cold)
-	for y in TEX_SIZE:
-		for x in TEX_SIZE:
-			var u := float(x) / TEX_SIZE
-			var v := float(y) / TEX_SIZE
-			var n := _noise.get_noise_2d(float(x), float(y)) * 0.5 + 0.5
+	# Phase 44 Detail: Glas leicht unterschiedlich getönt (nicht alle
+	# dunklen Scheiben gleich) + Fensterbank-Nuance pro Fenster.
+	var glass_shade: Array[float] = []
+	for i in 4:
+		glass_shade.append(0.75 + rng.randf() * 0.5)
+	# Welt-Skalen-Faktor für die Noise (an TEX_SIZE=256 gewöhnt; bei 512
+	# halbiert sich die Feature-Größe nicht).
+	var ns := 256.0 / float(FACADE_TEX)
+	for y in FACADE_TEX:
+		for x in FACADE_TEX:
+			var u := float(x) / FACADE_TEX
+			var v := float(y) / FACADE_TEX
+			# Zwei Oktaven: grob (Form) + fein (Korn) — organischere Wand.
+			var n := _noise.get_noise_2d(float(x) * ns, float(y) * ns) * 0.5 + 0.5
+			var nf := _noise.get_noise_2d(float(x) * ns * 3.1 + 47.0, float(y) * ns * 3.1 + 47.0) * 0.5 + 0.5
+			n = clampf(n * 0.72 + nf * 0.28, 0.0, 1.0)
 			var wall := wall_a.lerp(wall_b, clampf(n, 0.0, 1.0))
 			# Phase 42 Detail: Altbau — Stellen, an denen der Putz fehlt
 			# (abgesetzte, hellere Kalkflecken), sonst nur Platte.
 			if style == 0:
-				var np := _noise.get_noise_2d(float(x) * 0.9 + 200.0, float(y) * 0.9 + 200.0) * 0.5 + 0.5
+				var np := _noise.get_noise_2d(float(x) * ns * 0.9 + 200.0,
+					float(y) * ns * 0.9 + 200.0) * 0.5 + 0.5
 				var patch := smoothstep(0.62, 0.80, np)
 				wall = wall.lerp(Color(0.63, 0.58, 0.50), patch * 0.45)
 			# Regen-/Ruß-Streifen (vertikal gedehntes Noise, unterschwellig).
-			var streak := _noise.get_noise_2d(float(x) * 0.55, 0.0) * 0.5 + 0.5
+			var streak := _noise.get_noise_2d(float(x) * ns * 0.55, 0.0) * 0.5 + 0.5
 			wall *= 1.0 - smoothstep(0.58, 0.88, streak) * 0.22
 			# Duschkanten: Moos/Schmutz unten + Soot unter dem Gesims oben.
 			var grime := maxf(smoothstep(0.70, 1.0, v), smoothstep(0.30, 0.0, v) * 0.75)
@@ -273,10 +293,18 @@ func _make_facade_mat(mat_name: String, wall_a: Color, wall_b: Color, style: int
 				var idx := cy * 2 + cx
 				var is_lit: bool = lit[idx]
 				var lit_col: Color = lit_cols[idx]
-				wall = lit_col if is_lit else glass
-				h = 0.25   # Fenster-Nische (tiefer)
+				# Glas: eigener Farbton pro Fenster (subliminal).
+				var gs: float = glass_shade[idx]
+				wall = lit_col if is_lit else glass * gs
+				# Nischen-Tiefe: Oberkante schattet stärker (echte Laibung).
+				var edge := minf((fu - 0.22) / 0.56, (0.78 - fu) / 0.56)
+				var edge_v := minf((fv - 0.20) / 0.62, (0.82 - fv) / 0.62)
+				var niche := clampf(minf(edge, edge_v) / 0.14, 0.0, 1.0)
+				if not is_lit:
+					wall *= 0.72 + niche * 0.38
+				h = 0.25 if not is_lit else 0.22   # Fenster-Nische (tiefer)
 				if is_lit:
-					e = lit_col
+					e = lit_col * (0.85 + niche * 0.3)
 				# Fenstersprosse (Kreuz).
 				if absf(fu - 0.5) < 0.02 or absf(fv - 0.5) < 0.02:
 					wall = frame
@@ -284,7 +312,12 @@ func _make_facade_mat(mat_name: String, wall_a: Color, wall_b: Color, style: int
 					h = 0.3
 			elif in_frame:
 				wall = frame
-				h = 0.4
+				# Fensterbank (unten, leicht vorstehend/heller).
+				if fv > 0.76:
+					wall = wall.lerp(Color(0.42, 0.41, 0.39), 0.65)
+					h = 0.48
+				else:
+					h = 0.4
 			alb.set_pixel(x, y, wall)
 			hgt.set_pixel(x, y, Color(h, h, h))
 			emi.set_pixel(x, y, e)
@@ -305,13 +338,14 @@ func _make_facade_mat(mat_name: String, wall_a: Color, wall_b: Color, style: int
 
 ## Normal-Map aus Höhenbild (Sobel-Gradient), kachelbar.
 func _height_to_normal(hgt: Image, strength: float) -> ImageTexture:
-	var out := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGB8)
-	for y in TEX_SIZE:
-		for x in TEX_SIZE:
-			var xl := hgt.get_pixel((x - 1 + TEX_SIZE) % TEX_SIZE, y).r
-			var xr := hgt.get_pixel((x + 1) % TEX_SIZE, y).r
-			var yl := hgt.get_pixel(x, (y - 1 + TEX_SIZE) % TEX_SIZE).r
-			var yr := hgt.get_pixel(x, (y + 1) % TEX_SIZE).r
+	var ts := hgt.get_width()
+	var out := Image.create(ts, ts, false, Image.FORMAT_RGB8)
+	for y in ts:
+		for x in ts:
+			var xl := hgt.get_pixel((x - 1 + ts) % ts, y).r
+			var xr := hgt.get_pixel((x + 1) % ts, y).r
+			var yl := hgt.get_pixel(x, (y - 1 + ts) % ts).r
+			var yr := hgt.get_pixel(x, (y + 1) % ts).r
 			var dx := (xl - xr) * strength
 			var dy := (yl - yr) * strength
 			var nrm := Vector3(dx, dy, 1.0).normalized()
@@ -348,6 +382,9 @@ func _make_noise_mat(mat_name: String, a: Color, b: Color, rough: float, metal: 
 	for y in TEX_SIZE:
 		for x in TEX_SIZE:
 			var n := _noise.get_noise_2d(float(x), float(y)) * 0.5 + 0.5
+			# Fein-Oktave (Phase 44): Mikro-Korn, vermeidet "leere" Noise-Flächen.
+			var fine := _noise.get_noise_2d(float(x) * 3.7 + 500.0, float(y) * 3.7 + 500.0) * 0.5 + 0.5
+			n = clampf(n * 0.78 + fine * 0.22, 0.0, 1.0)
 			# Feinkorn-Overlay für "scharfe" PS2-Textur.
 			var grain := float((x * 7 + y * 13) % 5) / 5.0 * 0.08
 			var c := a.lerp(b, clampf(n + grain, 0.0, 1.0))
@@ -427,12 +464,17 @@ func _make_blood_texture() -> ImageTexture:
 	var img := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGBA8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 666
-	# Ein paar Spritzer-Zentren außerhalb der Hauptpfütze.
+	# Spritzer-Zentren außerhalb der Hauptpfütze + feiner Sprühnebel.
 	var drops: Array[Vector3] = []
-	for i in 7:
+	for i in 11:
 		var ang := rng.randf() * TAU
-		var rad := rng.randf_range(0.28, 0.46)
-		drops.append(Vector3(0.5 + cos(ang) * rad, 0.5 + sin(ang) * rad, rng.randf_range(0.03, 0.09)))
+		var rad := rng.randf_range(0.26, 0.48)
+		drops.append(Vector3(0.5 + cos(ang) * rad, 0.5 + sin(ang) * rad, rng.randf_range(0.025, 0.085)))
+	var mist: Array[Vector3] = []
+	for i in 16:
+		var ang := rng.randf() * TAU
+		var rad := rng.randf_range(0.38, 0.52)
+		mist.append(Vector3(0.5 + cos(ang) * rad, 0.5 + sin(ang) * rad, rng.randf_range(0.006, 0.018)))
 	for y in TEX_SIZE:
 		for x in TEX_SIZE:
 			var u := float(x) / TEX_SIZE
@@ -441,11 +483,17 @@ func _make_blood_texture() -> ImageTexture:
 			var dy := v - 0.5
 			var d := sqrt(dx * dx + dy * dy) * 2.0
 			var n := _noise.get_noise_2d(float(x) * 1.7, float(y) * 1.7) * 0.22
-			var a := clampf(1.0 - smoothstep(0.42, 0.72, d + n), 0.0, 1.0)
+			# Fein-Fransen am Rand (sublimes Flattern statt glattem Kreis).
+			var fray := _noise.get_noise_2d(float(x) * 6.3 + 91.0, float(y) * 6.3 + 91.0) * 0.075
+			var a := clampf(1.0 - smoothstep(0.42, 0.72, d + n + fray), 0.0, 1.0)
 			# Spritzer-Tropfen addieren.
 			for drop in drops:
 				var dd := Vector2(u - drop.x, v - drop.y).length() * 2.0
 				a = maxf(a, clampf(1.0 - smoothstep(drop.z * 0.5, drop.z, dd), 0.0, 1.0) * 0.9)
+			# Feiner Sprühnebel (kleine Satelliten-Punkte).
+			for mdot in mist:
+				var md := Vector2(u - mdot.x, v - mdot.y).length() * 2.0
+				a = maxf(a, clampf(1.0 - smoothstep(mdot.z * 0.4, mdot.z, md), 0.0, 1.0) * 0.75)
 			var shade := 0.75 + _noise.get_noise_2d(float(x) * 3.1, float(y) * 3.1) * 0.25
 			img.set_pixel(x, y, Color(0.30 * shade, 0.02 * shade, 0.02 * shade, a))
 	return ImageTexture.create_from_image(img)
@@ -458,7 +506,19 @@ func _make_hazard_mat() -> void:
 	for y in TEX_SIZE:
 		for x in TEX_SIZE:
 			var s := (x + y) % 64
-			img.set_pixel(x, y, yellow if s < 32 else black)
+			# Verwitterung: Streifenkante erodiert unregelmäßig (Noise-Warp),
+			# Gelb vergraut stellenweise — Berliner Straßenmobiliar sieht so aus.
+			var w := _noise.get_noise_2d(float(x) * 2.3 + 300.0, float(y) * 2.3 + 300.0) * 9.0
+			var fade := smoothstep(-0.55, 0.75,
+				_noise.get_noise_2d(float(x) * 1.1 + 700.0, float(y) * 1.1 + 700.0))
+			var yellow_w := yellow.lerp(Color(0.45, 0.38, 0.13), fade * 0.55)
+			var on_yellow := (float(s) + w) < 32.0
+			var edge := absf(fmod(float(s) + w, 64.0) - 32.0)
+			var wear := smoothstep(6.5, 0.0, edge) * 0.30
+			var c := yellow_w if on_yellow else black
+			# Abgeplatzte Stellen an den Kanten (gemeinsamer Tragton).
+			c = c.lerp(black if on_yellow else yellow_w, wear * fade * 0.8)
+			img.set_pixel(x, y, c)
 	var tex := ImageTexture.create_from_image(img)
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = tex
