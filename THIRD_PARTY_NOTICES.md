@@ -28,7 +28,7 @@ Komponente ist im Repo erhalten**, wo eine solche Datei existiert.
 ## Assets — UI-Icons (`assets/ui/icons/`)
 | Paket | Lizenz | Detail |
 |---|---|---|
-| Zuujis „free-game-assets-from-the-ground-up" (6 gemalte Icons) — `zuujis-cc0/free-game-assets-from-the-ground-up` | **CC0-1.0** (LICENSE = CC0 Legal Code) | `assets/ui/icons/CREDITS.md` |
+| Zuujis „free-game-assets-from-the-ground-up" (9 gemalte Icons) — `zuujis-cc0/free-game-assets-from-the-ground-up` | **CC0-1.0** (LICENSE = CC0 Legal Code) | `assets/ui/icons/CREDITS.md` |
 
 ## Assets — Fonts (`assets/fonts/`)
 | Paket | Lizenz | Detail |

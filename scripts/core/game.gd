@@ -524,6 +524,11 @@ func _build_mission_passed() -> void:
 	_passed_title.add_theme_constant_override("outline_size", 6)
 	_passed_title.add_theme_font_size_override("font_size", 44)
 	_passed_root.add_child(_passed_title)
+	# Phase 42 (CC0): Erfolgs-Burst (gleiches Motiv wie Statistik-Tab) über dem Titel.
+	var passed_icon := UIIcons.rect("progress", 84.0)
+	passed_icon.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	passed_icon.position = Vector2(-42, 120)
+	_passed_root.add_child(passed_icon)
 	_passed_sub = Label.new()
 	_passed_sub.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_passed_sub.position = Vector2(-300, 290)
@@ -1193,6 +1198,11 @@ func _build_hud() -> void:
 	_wanted_label.add_theme_font_size_override("font_size", 24)
 	_wanted_label.visible = true   # GTA5: 5 Sterne immer sichtbar (inaktive grau).
 	_hud_layer.add_child(_wanted_label)
+	# Phase 42 (CC0): Polizei-Abzeichen links neben den Sternen (GTA5-Look).
+	var police := UIIcons.rect("police", 24.0)
+	police.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	police.position = Vector2(-254, 17)
+	_hud_layer.add_child(police)
 	_on_wanted_changed(0)
 
 	# Phase 9: Geld-Anzeige unter den Wanted-Sternen (nur per Signal aktualisiert).

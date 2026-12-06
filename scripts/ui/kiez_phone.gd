@@ -17,6 +17,7 @@ signal call_contact(id: String)
 var _root: PanelContainer = null
 var _list: VBoxContainer = null
 var _clock_label: Label = null
+var _dn_icon: TextureRect = null
 var _tab: int = 0
 var _clock_accum: float = 0.0
 
@@ -55,6 +56,9 @@ func _build() -> void:
 	_clock_label = Label.new()
 	_clock_label.add_theme_color_override("font_color", Color(0.6, 0.9, 0.7))
 	_clock_label.add_theme_font_size_override("font_size", 14)
+	_dn_icon = UIIcons.rect("day", 16.0)   # Phase 42 (CC0): Tag/Nacht-Piktogramm neben der Uhr
+	_dn_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	head.add_child(_dn_icon)
 	head.add_child(_clock_label)
 
 	var tabs := HBoxContainer.new()
@@ -235,3 +239,5 @@ func _update_clock() -> void:
 		day = dn.get_day()
 	# Phase 21: Uhrzeit + Spieltag + Jahreszeit (Berlin-Seasons).
 	_clock_label.text = "%02d:%02d · %s" % [int(hour), int(fmod(hour, 1.0) * 60.0), SeasonLib.label(day)]
+	if _dn_icon != null:   # Phase 42: Berlin-Tag/Nacht grob (07:00–17:30 = Tag)
+		_dn_icon.texture = UIIcons.tex("day" if hour >= 7.0 and hour < 17.5 else "night")
