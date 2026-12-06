@@ -193,11 +193,13 @@ jobs:
             printf '%s' "$OUT" > phase15_logs/phase15_lauf$i.log
             echo "$OUT" | tail -8
             MSG=$(printf '%s' "$OUT" | tail -c 1100 | sed -e 's/%/%25/g' -e 's/\r//g' | tr '\n' ' ')
+            DIAG=$(printf '%s' "$OUT" | grep -E "diag @|Rotation eingeleitet|Abgehoben" | tail -c 3000 | sed -e 's/%/%25/g' -e 's/\r//g' | tr '\n' ' ')
             if [ $CODE -ne 0 ]; then
               FAILS=$(printf '%s' "$OUT" | grep -E "FAIL|Fehler" | tail -c 1100 | sed -e 's/%/%25/g' -e 's/\r//g' | tr '\n' ' ')
               echo "::error::phase15 lauf$i exit=$CODE fails=$FAILS"
+              echo "::error::phase15 lauf$i diag=$DIAG"
             else
-              echo "::notice::phase15 lauf$i PASS out=$MSG"
+              echo "::notice::phase15 lauf$i PASS out=$MSG diag=$DIAG"
             fi
           done
       - name: P15 Voll-Logs hochladen (Diagnose)
