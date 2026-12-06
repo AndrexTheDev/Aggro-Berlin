@@ -7,7 +7,7 @@ extends RefCounted
 ## still. Statt Fremddaten (Lizenz/Größe) erzeugt SoundLib alle
 ## Clips mathematisch (22050 Hz, mono, 16-bit PCM): Fußschritte je
 ## Materialoberfläche ($surfaceprop-Parität), Schüsse je Waffentyp,
-## Explosion, Rammstoß, Aufkommen, Fleisch und ein Panik-Schrei (Phase 40).
+## Explosion, Rammstoß, Aufkommen, Fleisch ein Panik-Schrei (Phase 40) und ein UI-Tick (Phase 42: Pause/KiezFon).
 ## ------------------------------------------------------------
 ## KOSTEN: einmalig ~120 KB PCM in _ready; geteilte Streams; 3D-
 ## Wiedergabe über gepoolte AudioStreamPlayer3D (max. 10, auto-free).
@@ -27,6 +27,7 @@ const IDS := [
 	"shot_pistol", "shot_smg", "shot_shotgun", "shot_rifle",
 	"explosion", "ram", "land", "flesh_hit",
 	"scream",
+	"ui_click",   # Phase 42: kurzer Menü-Tick (Pause/KiezFon auf-/zu)
 ]
 
 
@@ -48,6 +49,8 @@ static func build_all() -> Dictionary:
 	out["land"]           = _wav(_mix(_noise(0.06, 0.42, 800.0, 33), _tone(80.0, 50.0, 0.12, 0.42)))
 	out["flesh_hit"]      = _wav(_mix(_noise(0.05, 0.48, 900.0, 34), _tone(140.0, 85.0, 0.10, 0.40)))
 	out["scream"]         = _wav(_mix(_scream_voice(0.95, 0.58), _bandpass(0.95, 0.34, 1300.0, 35)))
+	# Phase 42: UI-Tick — 35-ms-Dreieck 1.4→0.98 kHz, leises Glistening-Rauch-Rauschen.
+	out["ui_click"]      = _wav(_mix(_tone(1400.0, 980.0, 0.035, 0.26, "triangle"), _noise(0.012, 0.16, 6500.0, 41)))
 	return out
 
 

@@ -17,6 +17,7 @@ const SHOT_DB := -2.0
 const EXPLOSION_DB := 2.0
 const DEFAULT_DB := -3.0
 const SCREAM_DB := -2.0
+const UI_DB := -14.0   # Phase 42: Button-Tick (dezent, nicht mit Schüssen verwechselbar)
 ## Phase 40: globaler Mindestabstand zwischen zwei Panik-Schreien.
 ## Bei einer Massenpanik füllen 200 NPCs sonst den Clip-Pool; der
 ## HL2/GTA-Stil ist "Einzel-Schrei trägt die Szene".
@@ -37,6 +38,11 @@ func _ready() -> void:
 
 func get_stream(id: String) -> AudioStreamWAV:
 	return _streams.get(id, null)
+
+
+## Phase 42: UI-Feedback-Tick (Pause-Menü öffnen/schließen, KiezFon auf/zu).
+func play_ui() -> void:
+	play_2d("ui_click", UI_DB)
 
 
 ## Boden-Collider eines CharacterBody3D via Slide-Kollisionen (Godot 4.7
@@ -100,6 +106,7 @@ func play_2d(id: String, db: float = DEFAULT_DB) -> void:
 	var p := AudioStreamPlayer.new()
 	p.stream = s
 	p.volume_db = db
+	p.process_mode = Node.PROCESS_MODE_ALWAYS   # UI-Ticks auch bei pausiertem Baum (Pause-Menü)
 	add_child(p)
 	_live += 1
 	_play_counts[id] = int(_play_counts.get(id, 0)) + 1

@@ -103,7 +103,7 @@ Ergebnis: kein HDRI-Import (spart 2–10 MB und widerspricht dem Look).
 | Heli-/Plane-GLB (Phase 17/24) | Keine lizenzklaren Treffer (CC0/MIT, self-contained) via GitHub-Suche | **Abgelehnt** — PoliceHeli bleibt prozedural |
 | VFX-Particle-Sprites (Smoke/Sparks) | Keine verwertbaren CC0-Sprite-Packs auf den freigegebenen Hosts (Suche „particle/smoke/explosion sprites" leer) | **Engine-Lösung**: `gore.gd` erzeugt ein weiches radiales Sprite zur Laufzeit (smoothstep-Gradient) — weiche Blut/Funken/Rauch-Partikel ohne Datei, 0 KB; dokumentiert hier |
 | UI-Icons (Pause/KiezFon/HUD/Mission-Passed) | `zuujis-cc0/free-game-assets-from-the-ground-up` (**CC0-1.0**, `LICENSE` vorhanden) — gemaltes 60-Icon-Set | **10 übernommen** (goto/progress/talk/chat/journal/upgrade/police/day/night/health), verdrahtet s.o.; Rest des Sets NICHT importiert (keine Karteileichen) |
-| Musik-Assets | weiterhin keine verwertbare CC0/OFL-Quelle auf GitHub (Suche leer) | SoundLib bleibt alleiniger Audio-Pfad |
+| Musik-Assets | weiterhin keine verwertbare CC0/OFL-Quelle auf GitHub (Suche leer) | SoundLib bleibt alleiniger Audio-Pfad; Phase 42 ergänzt GENAUSO prozedural Clip 16 `ui_click` (Menü-Tick) — weiterhin 0 Fremdassets |
 
 
 ## 4) Regeln für neue Assets

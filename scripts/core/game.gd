@@ -484,6 +484,7 @@ func set_paused(value: bool) -> void:
 	get_tree().paused = value
 	_pause_layer.visible = value
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if value else Input.MOUSE_MODE_CAPTURED
+	Sound.play_ui()   # Phase 42: Pause auf/zu tickt
 
 
 ## Phase 10: GTA5-Wanted — immer 5 Sterne, aktive gold/rot, inaktive grau.

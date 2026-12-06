@@ -202,11 +202,13 @@ func open() -> void:
 	visible = true
 	_rebuild()
 	_update_clock()
+	Sound.play_ui()   # Phase 42: Feedback-Tick
 
 
 func close() -> void:
 	Game.phone_active = false
 	visible = false
+	Sound.play_ui()   # Phase 42: Feedback-Tick
 
 
 func is_open() -> bool:
