@@ -307,6 +307,16 @@ Voraussetzung: **Godot 4.7+** (Standard-Build, kein Mono nötig).
 godot --path .            # Spiel starten (Hauptszene = gestreamte Open World)
 ```
 
+Audit-Suite (Phase 42 — deterministische Gesamt-Invarianten über den Projektbaum, Details: `docs/AUDITS.md`):
+
+```bash
+# Alle Audits (Exit 1 bei >= 1 ERROR)
+godot --headless --path . --script res://tests/run_all_audits.gd
+
+# Einzelnes Modul
+godot --headless --path . res://tests/audit_scene_integrity.tscn
+```
+
 Headless-Tests (auf offiziellem Godot-**4.7.2**-Binary — aktuell automatisch via CI `.github/workflows/headless-tests.yml`; früher lokal verifiziert):
 
 ```bash
