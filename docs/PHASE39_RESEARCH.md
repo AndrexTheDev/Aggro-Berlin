@@ -92,15 +92,26 @@ Wanted-gesteuert, Decay unverändert (PANIK 0,8 s → FLUCHT 4,0 s → ALLTAG).
 7. **Lizenzen:** keine neuen Assets. **iGPU:** kein Eingriff.
 
 ## D6 — CI-Härtung nach Phase-39-Abschluss (2026-12-06)
-- **P14-Flakiness gefunden + gefixt (Run 47644781327, Slice c):** der
-  Aim-Assist-Abschnitt lud die offene Welt; ein streunender Welt-NPC im
-  14°-Kegel oder das eigene Wandern der Test-NPCs (`WALK_SPEED` 1,6 m/s)
-  konnte den Lock abfangen („Assist nimmt nicht den nächsten NPC im
-  Kegel“, „X wechselt das Ziel nicht“, „Assist rastet durch eine Wand
-  ein“). Fix in `tests/phase14_test.gd`: alle Fremd-NPCs werden für den
-  Abschnitt aus der Gruppe `npc` entfernt und beide Test-NPCs eingefroren
-  (`set_physics_process(false)`, `velocity = 0`) — Lock reproduzierbar.
-  Danach grün (Runs 47645164321, 47645468194).
+- **P14-Flakiness gefunden + gefixt (zweistufig):**
+  - **Stufe 1 (Runs 47644781327 → rot, 47645164321 grün):** der
+    Aim-Assist-Abschnitt lud die offene Welt; ein streunender Welt-NPC im
+    14°-Kegel bzw. die wandernden Test-NPCs (`WALK_SPEED` 1,6 m/s)
+    konnten den Lock abfangen („Assist nimmt nicht den nächsten NPC im
+    Kegel“, „X wechselt das Ziel nicht“). Fix: Fremd-NPCs aus der Gruppe
+    `npc`, Test-NPCs eingefroren.
+  - **Stufe 1 reichte NICHT (Run 47645770753 rot):** der Sichtstrahl von
+    `AimAssist` hat Mask **1|8|16** — physische Welt-NPCs (Layer 8) können
+    die Sichtlinie blockieren, ohne Kandidaten zu sein → `_valid()` false
+    → Lock reißt mitten im Ablauf; `_check_assist_los()` kehrte bei
+    fehlgeschlagenem X-Wechsel früh zurück und ließ `_blocker == null`,
+    sodass `_check_assist_off()` bei `_blocker.queue_free()` mit
+    „null instance“ abstürzte und den OFF-Check mitschleppte.
+  - **Stufe 2:** Fremd-NPCs werden für den Abschnitt jetzt komplett per
+    `queue_free()` entfernt (nicht nur ent-gruppiert);
+    `_check_assist_off()` hat einen Null-Guard. Run 47646165049: **grün**
+    (alle Slices + perf_probe + phase15_probe). Deterministisch, solange
+    Rettung/Polizei/Gas nichts Exotisches in den Korridor stellt —
+    Fahrzeug-Sichtblenden (Layer 16) bleiben als Rest-Risiko vermerkt.
 - **phase15_probe-Schritt** unterlag bash `-e`: `OUT=$(… timeout 180 …)`
   brach bei nicht-null-Exit ab, bevor die Fehler-Annotation emittiert
   wurde (Exit 1 ohne Details, beobachtet in Run 47645447650, lauf3).
