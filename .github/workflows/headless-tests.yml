@@ -110,8 +110,11 @@ jobs:
                 echo
               } >> failures/slice-${{ matrix.slice }}.log
               # Workflow-Command-escaping: % → %25, \r → entfernt, \n → Leerzeichen
+              # FAIL-Zeilen zuerst (sie stehen sonst oberhalb des 1100-Byte-Tails),
+              # danach der Tail als Kontext.
+              FAILMSG=$(printf '%s' "$OUT" | grep -E "FAIL:|FAIL —" | tail -c 1200 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ ⏎ /g')
               MSG=$(printf '%s' "$OUT" | tail -c 1100 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ /g' | tr '\n' ' ')
-              echo "::error::$t exit=$CODE out=$MSG"
+              echo "::error::$t exit=$CODE fails=[${FAILMSG}] tail=$MSG"
             fi
           done
           rm -f failures/.gitkeep
