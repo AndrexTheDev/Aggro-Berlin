@@ -94,7 +94,7 @@ jobs:
             echo "$OUT" | tail -5
             if [ $CODE -ne 0 ]; then
               FAILED+=("$t")
-              echo "::error file=tests/$t.tscn,title=$t::exit=$CODE out=$(echo "$OUT" | tail -c 1800 | tr '\n' '|')"
+              echo "::error::$t exit=$CODE out=$(echo "$OUT" | tail -c 1800 | tr '\n' '|')"
             fi
           done
           if [ ${#FAILED[@]} -ne 0 ]; then
