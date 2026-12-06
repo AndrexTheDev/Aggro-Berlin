@@ -340,6 +340,11 @@ jobs:
         run: |
           set +e
           chmod +x "$GODOT_BIN" || true
+          # Godot-Import extrahiert eingebettete GLB-Texturen neben die Quellen
+          # (z. B. assets/models/characters/human_multidao_01.png, UNTRACKED) —
+          # für den Audit entfernen, damit der getrackte Stand geprüft wird.
+          echo "::notice::audit import_artifacts=$(git status --porcelain | tr '\n' '|')"
+          git clean -fd -- assets || true
           : > /tmp/audit_breadcrumbs.txt
           OUT=$(AUDIT_FULL=1 timeout 300 "$GODOT_BIN" --headless --path . --script res://tests/run_all_audits.gd 2>&1); CODE=$?
           printf '%s\n' "$OUT" | tail -160

@@ -250,7 +250,7 @@ static func _asset_inventory(report, gd_files: Array, tscn_files: Array) -> void
             if stem.ends_with(suffix):
                 family = stem.substr(0, stem.length() - suffix.length())
                 break
-        if haystack.find(base) == -1 and haystack.find("\"" + family + "\"") == -1:
+        if haystack.find(base) == -1 and haystack.find("\"" + family + "\"") == -1 and haystack.find("/" + family + "\"") == -1:
             report.warn("[statisch] Asset-Nutzung", f, "", "Datei weder per Pfad noch per (gequoter) Familien-Id referenziert — toter Speicher (Einheitenverbrauch bei Export)")
 
 
