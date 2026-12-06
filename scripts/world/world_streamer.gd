@@ -350,6 +350,24 @@ func _add_road(root: Node3D, origin: Vector3, data: WorldChunk) -> void:
 	mi.set_meta("validation_category", "road_segment")
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
+	# Phase 48 (HL2-Stadtboden): BERLINER GEHWEG — je zwei 4-m-
+	# Betonsteinpflaster-Streifen (ambientCG PavingStones001, CC0) neben
+	# der Fahrbahn. y=0.012 (über Grund 0, unter der Straße 0.03), kein
+	# Schattenwurf. +2 Draw Calls pro Straßen-Chunk, Material geteilt.
+	for side in [-1.0, 1.0]:
+		var walk := MeshInstance3D.new()
+		var wm := PlaneMesh.new()
+		if along_z:
+			wm.size = Vector2(4.0, WorldChunk.CHUNK_SIZE)
+			walk.position = origin + Vector3((4.3 + 2.0) * side, 0.012, 0)
+		else:
+			wm.size = Vector2(4.0, WorldChunk.CHUNK_SIZE)
+			walk.rotation.y = PI * 0.5
+			walk.position = origin + Vector3(0, 0.012, (4.3 + 2.0) * side)
+		walk.mesh = wm
+		walk.material_override = MatLib.get_mat("paving")
+		walk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(walk)
 	# Mittelstrich (weiße Dashes, 1 Merge-Mesh) + 2 Laternen (Mast + Glow-Kopf).
 	var dash_st := SurfaceTool.new()
 	dash_st.begin(Mesh.PRIMITIVE_TRIANGLES)

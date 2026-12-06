@@ -83,14 +83,16 @@ func _check_pbr_files() -> void:
 	# CC0-1.0, je c/n/r) + Fabric001 (Normal) -> 31 PNGs.
 	# Cap-Review: Gesamtbudget 7 MB -> 9 MB (nur Summe; 600-KB-/Map-Cap
 	# unangetastet; GitHub-Repo-Limit ~1 GB maßgeblich).
-	# Details: docs/ASSET_RESEARCH_2026-12.md.
-	if pngs.size() != 31:
-		_fail("Erwartet 31 PBR-PNGs, gefunden %d" % pngs.size())
+	# Phase 48 (2026-12-07, User-OK „freie Assets … nur repo limits“):
+	# + PavingStones001 (ambientCG CC0, c/n/r) für den Berliner Gehweg.
+	# Details: docs/PHASE48_RESEARCH.md.
+	if pngs.size() != 34:
+		_fail("Erwartet 34 PBR-PNGs, gefunden %d" % pngs.size())
 		return
-	if total > 9216 * 1024:
-		_fail("PBR-Budget überschritten: %d KB (> 9216 KB)" % int(total / 1024))
+	if total > 10240 * 1024:
+		_fail("PBR-Budget überschritten: %d KB (> 10240 KB)" % int(total / 1024))
 		return
-	_ok("PBR-Dateien OK (31 PNGs, %d KB < 9216 KB, jede < 600 KB, HL2 512²)" % int(total / 1024))
+	_ok("PBR-Dateien OK (34 PNGs, %d KB < 10240 KB, jede < 600 KB, HL2 512²)" % int(total / 1024))
 
 
 ## (A) Roughness-Maps auf den 5 Hauptflächen (realistischer Glanz).

@@ -128,3 +128,18 @@ Für nahtlose Kachelung wurden folgende Maps als **512²-Super-Tiles**
 2× auf 512² gerollt — Naht 35.7 → 7.4, Größe 409 KB, unter der 600-KB-Cap).
 Albedo/Normal ≤ 8 wurden bewusst unverändert gelassen.
 Tool: `tools/make_seamless.py` (Messung VOR/NACH inklusive).
+## Phase 48 — PavingStones001 (Berliner Gehweg, 2026-12-07)
+
+- **Quelle:** `zuujis-cc0/ambientcg-materials-paving-stones` (GitHub-Mirror der
+  ambientCG-Materialdatenbank), Set `PavingStones001/1K-JPG`:
+  `PavingStones001_1K-JPG_Color.jpg` (967.332 B), `_NormalGL.jpg` (1.867.077 B),
+  `_Roughness.jpg` (546.096 B). Bezug via Git-Blob-API (base64), nicht das
+  Gesamt-Repo.
+- **Lizenz:** CC0-1.0 (LICENSE-Datei des Repos = CC0 Legal Code, verifiziert
+  2026-12-07; ambientCG-Original-Lizenz CC0, https://ambientcg.com).
+- **Import:** 1K-JPG → `paving_c.png` 512² + `paving_n.png` 512² (gespiegelt
+  2×2 mit R/G-Flips + 2×-Rückverkleinerung — Naht 16.1/9.4, subliminal, wie
+  beim Fabric/Grass-Normal-Pfad) + `paving_r.png` 256². Color/Roughness als
+  Super-Tile → Naht exakt 0.00/0.00 (nach 2×-Rückverkleinerung 512²/256²).
+- **Verwendung:** `MatLib`-Material `paving` (Gehweg-Streifen im
+  WorldStreamer, 4 m breit, +2 Draw Calls/Straßen-Chunk).

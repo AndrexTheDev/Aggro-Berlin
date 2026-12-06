@@ -711,6 +711,24 @@ func _upgrade_textures() -> void:
 	_apply_pbr("rust", "rust", Color(1.0, 0.92, 0.82), 0.8, Vector3(2, 2, 2))
 	_apply_surface("hull", "metal", Color(0.32, 0.42, 0.54), 0.4, Vector3(2, 2, 2))
 	_apply_surface("gunmetal", "metal", Color(0.42, 0.44, 0.47), 0.4, Vector3(1, 1, 1))
+	# Phase 48 (HL2-Waffenfinish): echter Waffenstahl aus den vorhandenen
+	# PBR-Maps — Rauheit/Metallgrad der Map statt konstantem 0.4.
+	# 0 neue Dateien, geteilt, 0 Draw Calls.
+	var gun_r := _load_pbr("metal_r.png")
+	var gun_m := _load_pbr("metal_m.png")
+	if _materials.has("gunmetal"):
+		var gun: StandardMaterial3D = _materials["gunmetal"]
+		if gun_r != null:
+			gun.roughness_texture = gun_r
+			gun.roughness = 1.0
+		if gun_m != null:
+			gun.metallic_texture = gun_m
+			gun.metallic = 1.0
+	# Phase 48: Berliner Gehweg — Betonsteinpflaster (ambientCG PavingStones001,
+	# CC0) als eigener PBR-Pfad. UV 8x8 (ca. 15-cm-Steine bei 4-m-Kante).
+	# uv: u = 4-m-Streifen (2 m/Tile), v = 64-m-Länge (2.37 m/Tile,
+	# Quelle ist ein ~2.4-m-Supertile). Nur für Gehweg-Strips gedacht.
+	_apply_pbr("paving", "paving", Color(0.94, 0.94, 0.95), 0.9, Vector3(2, 27, 1))
 	# Vegetation / Rasen — Phase 43: CC0-PBR-Set Grass001 (ambientCG, s.
 	# ASSET_RESEARCH_2026-12.md): Albedo+Normal 512² Super-Tile (Naht exakt
 	# 0.00), Roughness 256². Ersetzt die nahtbehaftete Phase-32-Gras-Karte.
