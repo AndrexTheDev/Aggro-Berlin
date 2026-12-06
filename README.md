@@ -317,6 +317,8 @@ godot --headless --path . --script res://tests/run_all_audits.gd
 godot --headless --path . res://tests/audit_scene_integrity.tscn
 ```
 
+Läuft in CI als non-blocking `audit`-Job (Ergebnis: Annotations, kein Blocker).
+
 Headless-Tests (auf offiziellem Godot-**4.7.2**-Binary — aktuell automatisch via CI `.github/workflows/headless-tests.yml`; früher lokal verifiziert):
 
 ```bash

@@ -148,8 +148,10 @@ Shader-Normale) — die `_n`-ohne-`_c`-Warnung ist erwünscht, nicht falsch.
   Syntax-/Parse-Verifikation lief über tree-sitter + `gdtoolkit` (gdparse).
   Der reale Headless-Lauf erfolgt über CI bzw. lokal:
   `godot --headless --path . res://tests/audit_scene_integrity.tscn` usw.
-- Audit-Lauf in CI ist **noch nicht verdrahtet** (Workflow-Änderung braucht
-  Freigabe) — siehe README-Ausführen-Abschnitt.
+- Audit-Lauf läuft in CI als **non-blocking `audit`-Job** in
+  `.github/workflows/headless-tests.yml` (User-Freigabe 2026-12-06):
+  Annotations sind Wahrheit (`audit exit=…` + [AUDIT]-Zeilen), der
+  Job-Status blockiert nichts. Bestehende Slices unverändert.
 - Laufzeit-Checks dieser Suite rendern nicht; Shader-Kompilierung prüfen
   die Phasentests beim Szenen-Laden.
 - `grenade_live`/`world_environment`/`world_streamer`: abgefragte Gruppen
