@@ -32,7 +32,10 @@ const STALL_ANGLE := 0.2618          # 15°
 const DRAG := Vector3(1.6, 4.2, 0.42)
 ## Widerstand greift so weit HINTER dem Schwerpunkt an (Selbstaufrichtung).
 const DRAG_POINT_DIST := 1.6
-const THRUST := 4200.0
+## Schub 4200→5000 N (2026-12-06, Tempelhof-Balance): R(v) ≈ 600+4,75·v+3,0·v² N
+## (CI-Messwerte) fraß ~80 % des Schubs — der Vogel rotierte erst ~246 m weit,
+## hinter dem 260-m-Bahnende. Mit 5000 N rotiert er bei ~160 m (gerechnet).
+const THRUST := 5000.0
 ## Tempo-Deckel: bei absurdem Widerstand kippt der 60-Hz-Solver.
 const MAX_SPEED := 75.0
 ## Trägheitsmomente EXPLIZIT setzen. Godot würde sie aus den Shapes

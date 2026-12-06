@@ -13,6 +13,10 @@ extends Node3D
 
 const RUNWAY_LENGTH := 260.0
 const RUNWAY_WIDTH := 22.0
+## Die Bahn-Platte liegt über den Chunk-Böden (deren Oberkante auf y = 0
+## liegt und Default-Reibung 1.0 hat) — sonst rollt das Flugzeug auf dem
+## Boden statt auf dem (jetzt reibungsarmen, μ = 0.02) Asphalt.
+const SLAB_TOP := 0.25
 const ACTIVE_DIST := 320.0
 const CHECK_INTERVAL := 0.5
 ## Bahn liegt auf +X vom Flugplatz-POI, damit der Anflug frei ist.
@@ -63,12 +67,12 @@ func _build_runway() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var c := RUNWAY_OFFSET
-	WorldStreamer._append_box(st, Transform3D(Basis(), c),
-		Vector3(RUNWAY_LENGTH, 0.08, RUNWAY_WIDTH))
+	WorldStreamer._append_box(st, Transform3D(Basis(), Vector3(c.x, SLAB_TOP - 0.25, c.z)),
+		Vector3(RUNWAY_LENGTH, 0.5, RUNWAY_WIDTH))
 	# Mittellinie als kurze Striche (gehört ins selbe Mesh).
 	for i in 13:
 		var x := c.x - RUNWAY_LENGTH * 0.45 + float(i) * (RUNWAY_LENGTH * 0.9 / 12.0)
-		WorldStreamer._append_box(st, Transform3D(Basis(), Vector3(x, c.y + 0.06, c.z)),
+		WorldStreamer._append_box(st, Transform3D(Basis(), Vector3(x, SLAB_TOP + 0.01, c.z)),
 			Vector3(8.0, 0.02, 0.6))
 	_runway_mi = MeshInstance3D.new()
 	_runway_mi.mesh = st.commit()
@@ -89,9 +93,9 @@ func _build_runway() -> void:
 	add_child(_runway_body)
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
-	bs.size = Vector3(RUNWAY_LENGTH, 0.1, RUNWAY_WIDTH)
+	bs.size = Vector3(RUNWAY_LENGTH, 0.5, RUNWAY_WIDTH)
 	col.shape = bs
-	col.position = c
+	col.position = Vector3(c.x, SLAB_TOP - 0.25, c.z)
 	_runway_body.add_child(col)   # direkt am Body
 
 
@@ -129,11 +133,12 @@ func _build_helipad() -> void:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var c := HELI_OFFSET
-	WorldStreamer._append_box(st, Transform3D(Basis(), c), Vector3(HELIPAD_RADIUS * 2.0, 0.08, HELIPAD_RADIUS * 2.0))
+	WorldStreamer._append_box(st, Transform3D(Basis(), Vector3(c.x, SLAB_TOP - 0.25, c.z)),
+		Vector3(HELIPAD_RADIUS * 2.0, 0.5, HELIPAD_RADIUS * 2.0))
 	# „H" aus drei Balken (gehört ins selbe Mesh).
-	WorldStreamer._append_box(st, Transform3D(Basis(), Vector3(c.x - 1.6, c.y + 0.06, c.z)), Vector3(0.5, 0.02, 4.0))
-	WorldStreamer._append_box(st, Transform3D(Basis(), Vector3(c.x + 1.6, c.y + 0.06, c.z)), Vector3(0.5, 0.02, 4.0))
-	WorldStreamer._append_box(st, Transform3D(Basis(), Vector3(c.x, c.y + 0.06, c.z)), Vector3(3.2, 0.02, 0.5))
+	WorldStreamer._append_box(st, Transform3D(Basis(), Vector3(c.x - 1.6, SLAB_TOP + 0.01, c.z)), Vector3(0.5, 0.02, 4.0))
+	WorldStreamer._append_box(st, Transform3D(Basis(), Vector3(c.x + 1.6, SLAB_TOP + 0.01, c.z)), Vector3(0.5, 0.02, 4.0))
+	WorldStreamer._append_box(st, Transform3D(Basis(), Vector3(c.x, SLAB_TOP + 0.01, c.z)), Vector3(3.2, 0.02, 0.5))
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = MatLib.get_mat("asphalt")
@@ -148,9 +153,9 @@ func _build_helipad() -> void:
 	add_child(body)
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
-	bs.size = Vector3(HELIPAD_RADIUS * 2.0, 0.1, HELIPAD_RADIUS * 2.0)
+	bs.size = Vector3(HELIPAD_RADIUS * 2.0, 0.5, HELIPAD_RADIUS * 2.0)
 	col.shape = bs
-	col.position = c
+	col.position = Vector3(c.x, SLAB_TOP - 0.25, c.z)
 	body.add_child(col)
 
 
