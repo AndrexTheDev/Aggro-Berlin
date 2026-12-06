@@ -4,7 +4,8 @@ extends Node
 ## Alle Interaktionen über ECHTE Input-Aktionen. Kernbeweise:
 ##  * Auftrieb trägt das Gewicht bei Rotationstempo (Start ist möglich)
 ##  * Strömungsabriss bricht den Auftrieb ein
-##  * echter Startlauf auf der Bahn, echtes Abheben
+##  * echter Startlauf in isolierter Arena (y=400), echtes Abheben; Ablauf ab
+##    Abheben condition-basiert (Physikschritte pro Frame variieren je Runner)
 ##  * Fallschaden existiert (vorher gab es keinen!) und der Schirm rettet
 ##  * Öffnen läuft über Zeit, nicht in einem Frame
 ##  * Landeprognose rechnet identisch zur Nachrechnung
@@ -18,6 +19,7 @@ var _player: PlayerController = null
 var _failures: Array[String] = []
 
 const ARENA := Vector3(200, 0, 200)
+const ARENA_FLIGHT := Vector3(200, 400, 200)   # isolierte Startbahn-Arena (y=400)
 const BAIL_ALT := 80.0
 const FALL_HEIGHT := 60.0
 var _plane: SandboxPlane = null
@@ -28,6 +30,8 @@ var _landing_sink: float = -1.0
 var _payout_seen: int = 0
 var _hp_before_fall: float = 0.0
 var _rotate_watch: int = 0  # 0 = warte auf Rotationstempo, 1 = Nase hoch, 2 = fertig
+var _alt_base: float = 0.0  # Bodenhöhe der Flug-Arena (Wegpunkte: 400 im isolierten Startlauf)
+var _liftoff_done: bool = false
 
 
 func _ready() -> void:
@@ -57,35 +61,104 @@ func _process(_delta: float) -> void:
 		50: _check_airfield()
 		70: _check_plane_board()
 		80: _start_throttle()
-		898: _check_gear_and_hud()
-		901: _check_takeoff()
-		902: _check_bail()
-		918: _check_freefall()
-		926: _press_deploy()
-		932: _check_opening()
-		1022: _check_canopy()
-		1032: _check_prediction_parity()
-		1042: _press_flare()
-		1082: _check_flare()
-		1462: _check_soft_landing()
-		1472: _check_chute_consumed()
-		1480: _check_no_chute_deploy()
-		1488: _check_min_height()
-		1496: _start_hard_fall()
-		1616: _check_fall_damage()
-		1626: _check_cut()
-		1642: _check_water_landing()
-		1652: _check_property_math()
-		1660: _check_property_buy()
-		1670: _check_property_payout()
-		1682: _check_upkeep()
-		1692: _check_safehouse()
-		1702: _check_shop_chute()
-		1712: _check_persistence()
-		1727: _finish()
+		3000: _watchdog_fail()   # Abheben hängt → laut scheitern statt ewig rollen
+
+
+## Der gesamte Ablauf nach dem Abheben ist WAYTPUNKT- statt FRAME-basiert:
+## Godot läuft je nach Runner unterschiedlich viele Physik-Schritte pro
+## gerendertem Frame (lauf1 lief ~150 m hinter lauf2/3) — ein fixer
+## Frame-Zähler ist strukturell flaky. Die Kette startet erst, wenn der
+## Vogel wirklich abgehoben hat (Zustand 2 des Rotations-Wächters).
+func _after_liftoff() -> void:
+	if _liftoff_done:
+		return
+	_liftoff_done = true
+	_check_takeoff()
+	await _check_gear_and_hud()
+	_check_bail()
+	await _wait_frames(16)
+	_check_freefall()
+	await _wait_frames(8)
+	_press_deploy()
+	await _wait_frames(6)
+	_check_opening()
+	await _wait_frames(90)
+	_check_canopy()
+	await _wait_frames(10)
+	_check_prediction_parity()
+	await _wait_frames(10)
+	_press_flare()
+	await _wait_frames(40)
+	_check_flare()
+	await _wait_frames(380)
+	_check_soft_landing()
+	await _wait_frames(10)
+	_check_chute_consumed()
+	await _wait_frames(8)
+	_check_no_chute_deploy()
+	await _wait_frames(8)
+	_check_min_height()
+	await _wait_frames(8)
+	_start_hard_fall()
+	await _wait_frames(120)
+	_check_fall_damage()
+	await _wait_frames(10)
+	_check_cut()
+	await _wait_frames(16)
+	_check_water_landing()
+	await _wait_frames(10)
+	_check_property_math()
+	await _wait_frames(8)
+	_check_property_buy()
+	await _wait_frames(10)
+	_check_property_payout()
+	await _wait_frames(12)
+	_check_upkeep()
+	await _wait_frames(10)
+	_check_safehouse()
+	await _wait_frames(10)
+	_check_shop_chute()
+	await _wait_frames(10)
+	_check_persistence()
+	await _wait_frames(15)
+	_finish()
+
+
+func _wait_frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func _watchdog_fail() -> void:
+	if _liftoff_done:
+		return
+	_fail("Startlauf hebt nie ab (Watchdog, 3000 Frames) [%s]" % _diag())
+	_finish()
+
+
+func _build_flight_arena() -> void:
+	# Isolierte, freigehaltene Bahn (y = 400, hoch über der Welt): Stadt-NPCs,
+	# Gebäude, Landmarken und Bahn-Boden können den Startlauf nicht stören.
+	# Gleiche Reibung wie der Bahn-Collider (Rollreibung), breite Platte.
+	var body := StaticBody3D.new()
+	body.name = "P15TestGround"
+	body.collision_layer = 1
+	var pm := PhysicsMaterial.new()
+	pm.friction = 0.02
+	pm.bounce = 0.0
+	body.physics_material_override = pm
+	var col := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(4000.0, 2.0, 4000.0)
+	col.shape = bs
+	col.position = Vector3(0.0, -1.0, 0.0)   # Oberkante bei y = 0 relativ zum Body
+	body.add_child(col)
+	_world.add_child(body)
+	body.global_position = ARENA_FLIGHT
 
 
 func _setup() -> void:
+	_build_flight_arena()
 	_player = get_tree().get_first_node_in_group("player") as PlayerController
 	if _player == null:
 		_fail("Kein Spieler")
@@ -300,6 +373,13 @@ func _check_plane_board() -> void:
 
 func _start_throttle() -> void:
 	_release_all()
+	# Startlauf in der Arena (y=400): physikalisch identisch zum Stadtstart,
+	# aber ohne NPCs/Bebauung/Bias. Spieler bleibt im Vogel (deaktiviert).
+	_alt_base = ARENA_FLIGHT.y
+	_plane.global_position = ARENA_FLIGHT + Vector3(0.0, 1.65, 0.0)
+	_plane.rotation = Vector3(0.0, -PI * 0.5, 0.0)   # Bug nach +X
+	_plane.linear_velocity = Vector3.ZERO
+	_plane.angular_velocity = Vector3.ZERO
 	_plane.set_throttle(1.0)
 
 
@@ -322,10 +402,11 @@ func _flight_watch() -> void:
 			_rotate_watch = 1
 			_ok("Rotation eingeleitet bei %.1f km/h (Rotationstempo %.1f)" % [_plane.get_airspeed_kmh(), rot_kmh])
 	elif _rotate_watch == 1:
-		if _plane.get_altitude() >= 3.0:
+		if _plane.get_altitude() >= _alt_base + 3.0:
 			Input.action_release("move_back")
 			_rotate_watch = 2
 			_ok("Abgehoben bei %.1f km/h — S losgelassen" % _plane.get_airspeed_kmh())
+			_after_liftoff()   # async: kompletter Absprung→Finale-Pfad
 
 
 func _check_takeoff() -> void:
@@ -333,12 +414,12 @@ func _check_takeoff() -> void:
 	if _plane == null or not is_instance_valid(_plane):
 		_fail("Flugzeug verschwunden")
 		return
-	var alt := _plane.get_altitude()
+	var alt := _plane.get_altitude() - _alt_base
 	if alt < 2.5:
-		_fail("Flugzeug hebt nicht ab (Höhe %.2f m, Fahrt %.1f km/h, AoA %.1f°) [%s]" % [
+		_fail("Flugzeug hebt nicht ab (Höhe %.2f m über Bahn, Fahrt %.1f km/h, AoA %.1f°) [%s]" % [
 			alt, _plane.get_airspeed_kmh(), rad_to_deg(_plane.get_aoa()), _diag()])
 		return
-	_ok("Abgehoben: Höhe %.2f m, %.1f km/h, AoA %.1f°" % [
+	_ok("Abgehoben: Höhe %.2f m über Bahn, %.1f km/h, AoA %.1f°" % [
 		alt, _plane.get_airspeed_kmh(), rad_to_deg(_plane.get_aoa())])
 	# Timing-Härtung: Vorwärtsfahrt sofort stoppen, damit der Vogel im
 	# Frame-Abstand bis zum Absprung-Test nicht in Häuser hinter dem
