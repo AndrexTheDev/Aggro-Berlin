@@ -98,3 +98,14 @@ Doku und Budget-Verträge — kein Schnellschuss im Grafik-Pass.
 
 Ohne explizites User-OK bleibt alles wie gehabt — Phase 49 + CI-Run
 47712449047 (10/10 grün) ist die aktuelle, verifizierte Baseline.
+
+
+## Nachtrag — Phase 50 (2026-12-08)
+
+User-OK („Ja, jetzt entfernen“): die 10 unbenutzten Root-PNGs
+(`asphalt_c/n`, `brick_c`, `concrete_c`, `grass_c/n`, `rock_c/n`,
+`wood_c/n`) wurden entfernt; `phase32_test` prüft jetzt exakt **6 PNGs**
+(≤ 400 KB); `ASSETS.md` + `CREDITS.md` nachgezogen. Verbleibend:
+`metal_c/n`, `brick_n`, `concrete_n` (aktiv) + `detail_n.png`,
+`water_n.png` (Eigenkreationen). Der Audit bleibt als Messprotokoll
+wie geschehen.

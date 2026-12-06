@@ -72,13 +72,16 @@ func _check_files_budget() -> void:
 				_fail("Textur zu groß: %s (%d B)" % [f, sz])
 				return
 	# Phase 36: + detail_n.png / water_n.png (eigene, gekachelte 256²-Maps).
-	if pngs.size() != 16:
-		_fail("Erwartet 16 PNGs, gefunden %d" % pngs.size())
+	# Phase 50 (User-OK 2026-12-08): 10 unbenutzte Phase-32-Fallbacks entfernt
+	# (loader-check: nur metal_c/n, brick_n, concrete_n, detail_n, water_n
+	# werden noch geladen) — Naht-Audit docs/TEXTURE_SEAMS_2026-12.md.
+	if pngs.size() != 6:
+		_fail("Erwartet 6 PNGs, gefunden %d" % pngs.size())
 		return
-	if total > 700 * 1024:
-		_fail("Repo-Budget überschritten: %d B (> 700 KB)" % total)
+	if total > 400 * 1024:
+		_fail("Repo-Budget überschritten: %d B (> 400 KB)" % total)
 		return
-	_ok("Dateien/Budget OK (16 PNGs, %d KB < 700 KB, jede < 130 KB)" % int(total / 1024))
+	_ok("Dateien/Budget OK (6 PNGs, %d KB < 400 KB, jede < 130 KB)" % int(total / 1024))
 
 
 func _check_loaded() -> void:
