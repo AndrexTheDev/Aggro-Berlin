@@ -90,8 +90,11 @@ jobs:
           FAILED=()
           for t in ${{ matrix.tests }}; do
             echo "================ $t"
-            if ! timeout 180 "$GODOT_BIN" --headless --path . "res://tests/$t.tscn"; then
+            OUT=$(timeout 180 "$GODOT_BIN" --headless --path . "res://tests/$t.tscn" 2>&1); CODE=$?
+            echo "$OUT" | tail -5
+            if [ $CODE -ne 0 ]; then
               FAILED+=("$t")
+              echo "::error file=tests/$t.tscn,title=$t::exit=$CODE out=$(echo "$OUT" | tail -c 1800 | tr '\n' '|')"
             fi
           done
           if [ ${#FAILED[@]} -ne 0 ]; then
