@@ -43,13 +43,14 @@ Import-Anpassungen: `assets/models/CREDITS.md`. Laufzeit-Ladung via
 Spielmaße). **Kein Editor-Import nötig**; fehlende Dateien fallen auf
 prozedurale Meshes zurück.
 
-### Texturen — `assets/textures/` (14 Maps) + `textures/pbr/` (20 Maps) — **CC0-1.0**
+### Texturen — `assets/textures/` (6 Maps nach Phase-50-Bereinigung) + `textures/pbr/` (34 Maps) — **CC0-1.0**
 **2026-12-07 Audit:** alle 34 PNGs quantitativ geprüft (Größe, Modi, Wrap-Naht).
 6 PBR-Maps per **Super-Tile** (2×2 gespiegelt, Naht exakt 0.0) nahtlos gemacht:
 `metal_r`, `metal_m`, `plaster_r`, `concrete_r`, `wood_ao`, `wood_n`
 (Supertile 1024² → exakter 2×-Rollover auf 512² = 409 KB, Naht 35.7→7.4).
-`grass_c`-Supertile verworfen (145 KB > Phase-32-Cap 130 KB/Datei) — bleibt
-mit Naht 35.8 (Vegetations-Tint). Phasen-32-Fallbacks bewusst unverändert.
+`grass_c`-Supertile verworfen (145 KB > Phase-32-Cap 130 KB/Datei) —
+Naht 35.8 (Vegetations-Tint); Datei in **Phase 50 (2026-12-08) entfernt**
+(wie 9 weitere unbenutzte Root-Maps; `docs/TEXTURE_SEAMS_2026-12.md`).
 Tool: `tools/make_seamless.py`. Research-Doku: `docs/ASSET_RESEARCH_2026-12.md`.
 Phase-32-Basis-Sets (color/normal, 256/128²) + PBR-Sets (albedo 512²,
 normal 512², rough/metal 256², AO nur Holz). Herkunft: `CREDITS.md` je
@@ -164,7 +165,7 @@ Ergebnis: kein HDRI-Import (spart 2–10 MB und widerspricht dem Look).
 | MatLib | `grass`/`park_lawn` jetzt `_apply_pbr("grass", …)` statt `_apply_surface` (Albedo+Normal+Roughness, Tint 0.92/1.0/0.86, UV 3×) | Farbe/Palette unverändert, PBR-Glanz neu; `leaf`/`bush`/`pine` mit Roughness |
 | Cap-Review (User-OK Option a) | phase34 PBR-Summe **6 MB → 7 MB** (nur Summe; 600 KB/Map-Cap, Phase-32-Caps **unverändert**); Datei-Anzahl 20 → **23** | dokumentiert in `tests/phase34_test.gd` + `docs/ASSET_RESEARCH_2026-12.md` + `assets/textures/pbr/CREDITS.md` |
 | Nicht importiert | Grass001 Displacement/AO (Footprint) | AO nachrüstbar bei Bedarf (Set liegt CC0 bereit) |
-| Alte `textures/grass_c.png` | bleibt als Fallback (Phase-32-Testbudget) | Vegetation nutzt jetzt PBR-Pfad |
+| Alte `textures/grass_c.png` | **entfernt (Phase 50, 2026-12-08)** (unbenutzt, Naht 35.8); 10 Maps à ~216 KB weg | Vegetation nutzt PBR-Pfad |
 
 ### Round-5 2026-12-07 — Vollständiger CC0-Austausch der Rest-Oberflächen (Phase 44, User-OK „all“)
 

@@ -320,6 +320,7 @@ var _crosshair: Control
 var _save_timer: float = 0.0
 var _district_timer: float = 0.0
 var _hud_layer: CanvasLayer
+var _vignette_layer: CanvasLayer
 var _water_tint: ColorRect = null
 var _pause_layer: CanvasLayer
 var _perf_timer: float = 0.0
@@ -329,6 +330,7 @@ var _current_hint: String = ""
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_build_vignette()
 	_build_hud()
 	_build_pause_menu()
 	# Wanted-HUD nur bei Level-Wechsel aktualisieren (Signal, kein Per-Frame-String).
@@ -1133,6 +1135,29 @@ func show_mission_passed(title: String, reward: String) -> void:
 	_passed_timer = 4.5
 	_passed_root.modulate.a = 0.0
 	Sound.play_mission_pass()   # Phase 42 (Audio): Erfolgs-Dreiklang
+
+
+## Phase 45 (HL2-Grafik): Kino-Vignette — dunkle Ecken, 1 2D-Draw-Call.
+## Laufzeit-Textur (radialer Gradient), kein Fremdasset, unter dem HUD.
+func _build_vignette() -> void:
+	var img := Image.create(256, 256, false, Image.FORMAT_RGBA8)
+	for y in 256:
+		for x in 256:
+			var dx := (float(x) / 255.0 - 0.5) * 2.0
+			var dy := (float(y) / 255.0 - 0.5) * 2.0
+			var d := sqrt(dx * dx + dy * dy)
+			var a := smoothstep(0.62, 1.42, d) * 0.38
+			img.set_pixel(x, y, Color(0.0, 0.0, 0.0, a))
+	_vignette_layer = CanvasLayer.new()
+	_vignette_layer.name = "VignetteLayer"
+	_vignette_layer.layer = 9
+	add_child(_vignette_layer)
+	var rect := TextureRect.new()
+	rect.texture = ImageTexture.create_from_image(img)
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.stretch_mode = TextureRect.STRETCH_SCALE
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_vignette_layer.add_child(rect)
 
 
 func _build_hud() -> void:

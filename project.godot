@@ -41,6 +41,10 @@ VoiceManager="*res://scripts/voice/voice_manager.gd"
 Gore="*res://scripts/gore/gore.gd"
 ; Phase 12: Kiez-Mod (zerstörbare Welt). Nach MatLib/Game, vor den Missionen.
 Destruction="*res://scripts/destruction/destruction_system.gd"
+; Phase 46: HL2-Auftrieb für Prop-RigidBodies (Spree/Kanal/Seen).
+Buoyancy="*res://scripts/physics/buoyancy.gd"
+; Phase 46: HL2-Physgun-Impacts (Props zerlegen NPC/Gasflasche).
+PropImpact="*res://scripts/physics/prop_impact.gd"
 Missions="*res://scripts/core/mission_system.gd"
 ; Phase 11: Story/Cutscenes, KiezFon, Tuning-Werkstatt, Vollkarte.
 ; Story NACH Missions (verbindet dessen mission_completed-Signal).
@@ -74,7 +78,7 @@ driver/threads/thread_model=1
 ; ruhige Oberflächen (Fassaden-Fenster, Asphalt). Charaktere behalten
 ; ihren PS2-Look (explizit NEAREST im Humanoid-Material).
 textures/default_filters/use_nearest_mipmap_filter=false
-textures/default_filters/anisotropic_filtering_level=2
+textures/default_filters/anisotropic_filtering_level=4
 textures/canvas_textures/default_texture_filter=0
 ; VRAM-Kompression für Desktop-GL (S3TC/BPTC) statt unkomprimierter RGBA8.
 textures/vram_compression/import_s3tc_bptc=true
@@ -84,7 +88,7 @@ anti_aliasing/quality/msaa_3d=1
 anti_aliasing/quality/msaa_2d=0
 anti_aliasing/quality/screen_space_aa=0
 anti_aliasing/quality/use_taa=false
-anti_aliasing/quality/use_debanding=false
+anti_aliasing/quality/use_debanding=true
 ; Schatten-Atlas exakt nach Vorgabe: 2048er, 16-bit, weicher Filter nur "Very Low".
 lights_and_shadows/directional_shadow/size=2048
 lights_and_shadows/directional_shadow/16_bits=true

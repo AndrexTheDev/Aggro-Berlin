@@ -299,7 +299,14 @@ func _build_lighting() -> void:
 	env.fog_density = 0.012
 	env.fog_aerial_perspective = 0.3
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.glow_enabled = false          # Glow = teurer Post-Prozess -> AUS
+	# Phase 45 (HL2): minimales HDR-Glow NUR für HDR-Emission (Lampen/
+	# Fenster, >1.15) — iGPU-verträglich bei 720p (Mip-Chain-Blur).
+	env.glow_enabled = true
+	env.glow_intensity = 0.18
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.05
+	env.glow_hdr_threshold = 1.15
+	env.glow_hdr_scale = 2.0
 	env.ssao_enabled = false          # SSR/SSAO/SDFGI verboten auf iGPU
 	env.ssil_enabled = false
 	env.sdfgi_enabled = false

@@ -16,6 +16,9 @@ const TEX_SIZE := 256
 # Putz-Flecken deutlich schärfer (kostenloses Qualitäts-Upgrade beim
 # einmaligen Aufbau; kein Draw-Call-/VRAM-Effekt außerhalb der Kachel).
 const FACADE_TEX := 512
+# Phase 47 (HL2): Warnstreifen in 512² statt 256² — nahezu ein Detail-
+# Unterschied an Pollern/Toren in Armreichweite.
+const HAZARD_TEX := 512
 
 var _materials: Dictionary = {}
 var _noise: FastNoiseLite
@@ -130,7 +133,11 @@ func _build_all() -> void:
 	_make_flat_mat("bush", Color(0.13, 0.27, 0.12), 0.95)
 	_make_flat_mat("park_lawn", Color(0.20, 0.38, 0.16), 0.95)
 	_make_flat_mat("park_path", Color(0.55, 0.50, 0.40), 0.9)
-	_make_flat_mat("park_water", Color(0.16, 0.30, 0.38), 0.4)
+	var park_water := StandardMaterial3D.new()
+	park_water.albedo_color = Color(0.16, 0.30, 0.38)
+	park_water.roughness = 0.12
+	park_water.metallic = 0.35
+	_materials["park_water"] = park_water
 	# Phase 10: Fassaden MIT Fensterraster + Normal-Map + Nacht-Emission.
 	_make_facade_mat("facade_alt", Color(0.55, 0.48, 0.38), Color(0.40, 0.34, 0.27), 0)
 	_make_facade_mat("facade_platte", Color(0.50, 0.51, 0.53), Color(0.38, 0.39, 0.41), 1)
@@ -156,7 +163,11 @@ func _build_all() -> void:
 	_make_flat_mat("gunmetal", Color(0.16, 0.17, 0.19), 0.4)
 	_make_flat_mat("grip", Color(0.07, 0.07, 0.08), 0.8)
 	_make_flat_mat("accent", Color(0.55, 0.28, 0.08), 0.5)
-	_make_flat_mat("police", Color(0.10, 0.18, 0.45), 0.6)
+	var police := StandardMaterial3D.new()
+	police.albedo_color = Color(0.10, 0.18, 0.45)
+	police.roughness = 0.28
+	police.metallic = 0.55
+	_materials["police"] = police
 	# --- Phase 2/35: Humanoid (Vertex-Colors -> 1 Draw Call pro Körperteil).
 	# Phase 35: feines Stoff-/Haut-Relief (Normal-Map) + lineare Filter für
 	# den skulpturalen Hero-Skin — HL2-Tiefe ohne Geometrie-Kosten.
@@ -500,12 +511,12 @@ func _make_blood_texture() -> ImageTexture:
 
 
 func _make_hazard_mat() -> void:
-	var img := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGB8)
+	var img := Image.create(HAZARD_TEX, HAZARD_TEX, false, Image.FORMAT_RGB8)
 	var yellow := Color(0.85, 0.65, 0.05)
 	var black := Color(0.08, 0.08, 0.08)
-	for y in TEX_SIZE:
-		for x in TEX_SIZE:
-			var s := (x + y) % 64
+	for y in HAZARD_TEX:
+		for x in HAZARD_TEX:
+			var s := (x + y) % 128
 			# Verwitterung: Streifenkante erodiert unregelmäßig (Noise-Warp),
 			# Gelb vergraut stellenweise — Berliner Straßenmobiliar sieht so aus.
 			var w := _noise.get_noise_2d(float(x) * 2.3 + 300.0, float(y) * 2.3 + 300.0) * 9.0
@@ -665,6 +676,20 @@ func _upgrade_facade_normal(mat_name: String, tex_id: String, nstrength: float) 
 	m.normal_scale = nstrength
 
 
+## Fassaden: PBR-Roughness (Trocken/Altbau vs. glatter Plattenbau) +
+## HL2-Mikro-Detail-Normal, analog zu _apply_pbr. Ohne Dateien
+## bleibt das Material unverändert (Fallback).
+func _upgrade_facade_roughness(mat_name: String, tex_id: String) -> void:
+	if not _materials.has(mat_name):
+		return
+	var m: StandardMaterial3D = _materials[mat_name]
+	var rgh := _load_pbr(tex_id + "_r.png")
+	if rgh != null:
+		m.roughness_texture = rgh
+		m.roughness = 1.0
+	_apply_detail(m)
+
+
 ## Systematischer Textur-Upgrade über ALLE natürlichen Oberflächen.
 ## Reihenfolge: erst die Noise-/Flach-Materialien aus _build_all, dann
 ## echte Maps. POI-/Emissive-/Gore-/Humanoid-Materialien bleiben flach.
@@ -686,6 +711,24 @@ func _upgrade_textures() -> void:
 	_apply_pbr("rust", "rust", Color(1.0, 0.92, 0.82), 0.8, Vector3(2, 2, 2))
 	_apply_surface("hull", "metal", Color(0.32, 0.42, 0.54), 0.4, Vector3(2, 2, 2))
 	_apply_surface("gunmetal", "metal", Color(0.42, 0.44, 0.47), 0.4, Vector3(1, 1, 1))
+	# Phase 48 (HL2-Waffenfinish): echter Waffenstahl aus den vorhandenen
+	# PBR-Maps — Rauheit/Metallgrad der Map statt konstantem 0.4.
+	# 0 neue Dateien, geteilt, 0 Draw Calls.
+	var gun_r := _load_pbr("metal_r.png")
+	var gun_m := _load_pbr("metal_m.png")
+	if _materials.has("gunmetal"):
+		var gun: StandardMaterial3D = _materials["gunmetal"]
+		if gun_r != null:
+			gun.roughness_texture = gun_r
+			gun.roughness = 1.0
+		if gun_m != null:
+			gun.metallic_texture = gun_m
+			gun.metallic = 1.0
+	# Phase 48: Berliner Gehweg — Betonsteinpflaster (ambientCG PavingStones001,
+	# CC0) als eigener PBR-Pfad. UV 8x8 (ca. 15-cm-Steine bei 4-m-Kante).
+	# uv: u = 4-m-Streifen (2 m/Tile), v = 64-m-Länge (2.37 m/Tile,
+	# Quelle ist ein ~2.4-m-Supertile). Nur für Gehweg-Strips gedacht.
+	_apply_pbr("paving", "paving", Color(0.94, 0.94, 0.95), 0.9, Vector3(2, 27, 1))
 	# Vegetation / Rasen — Phase 43: CC0-PBR-Set Grass001 (ambientCG, s.
 	# ASSET_RESEARCH_2026-12.md): Albedo+Normal 512² Super-Tile (Naht exakt
 	# 0.00), Roughness 256². Ersetzt die nahtbehaftete Phase-32-Gras-Karte.
@@ -705,6 +748,8 @@ func _upgrade_textures() -> void:
 	# Fassaden: echtes Relief unter den prozeduralen Fenstern.
 	_upgrade_facade_normal("facade_alt", "brick", 0.9)
 	_upgrade_facade_normal("facade_platte", "concrete", 0.8)
+	_upgrade_facade_roughness("facade_alt", "brick")
+	_upgrade_facade_roughness("facade_platte", "concrete")
 
 
 ## Anzahl erfolgreich geladener CC0-Texturen (für Test/Perf).

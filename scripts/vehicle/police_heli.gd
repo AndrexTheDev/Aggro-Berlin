@@ -86,9 +86,11 @@ func _build_mesh() -> void:
 	sm.begin(Mesh.PRIMITIVE_TRIANGLES)
 	WorldStreamer._append_box(sm, Transform3D(Basis(), Vector3(0, 0.2, 0)), Vector3(1.85, 0.4, 4.0))
 	stripe.mesh = sm.commit()
+	# Phase 49 (HL2-Finish): Emaille-Lackierung (Polizei-Streifen).
 	var wm := StandardMaterial3D.new()
 	wm.albedo_color = Color(0.9, 0.9, 0.92)
-	wm.roughness = 0.6
+	wm.metallic = 0.35
+	wm.roughness = 0.40
 	stripe.material_override = wm
 	stripe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(stripe)
