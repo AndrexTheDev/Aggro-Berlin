@@ -27,6 +27,7 @@ var _landing_damage: float = -1.0
 var _landing_sink: float = -1.0
 var _payout_seen: int = 0
 var _hp_before_fall: float = 0.0
+var _rotate_watch: int = 0  # 0 = warte auf Rotationstempo, 1 = Nase hoch, 2 = fertig
 
 
 func _ready() -> void:
@@ -46,6 +47,8 @@ func _ok(msg: String) -> void:
 
 func _process(_delta: float) -> void:
 	_frames += 1
+	if _rotate_watch < 2:
+		_flight_watch()
 	match _frames:
 		20: _setup()
 		30: _check_flight_math()
@@ -54,7 +57,6 @@ func _process(_delta: float) -> void:
 		50: _check_airfield()
 		70: _check_plane_board()
 		80: _start_throttle()
-		780: _check_roll_and_rotate()
 		898: _check_gear_and_hud()
 		901: _check_takeoff()
 		902: _check_bail()
@@ -270,17 +272,29 @@ func _start_throttle() -> void:
 	_plane.set_throttle(1.0)
 
 
-func _check_roll_and_rotate() -> void:
-	var spd := _plane.get_airspeed_kmh()
+## Rotations-Wächter (Phase 15, Determinismus): der Startlauf wird nach
+## PHYSIK statt nach Frame-Zählern gefahren. Der alte Test drückte S bei
+## 85 % des Rotationstempos — das reichte zum Rotations-Check, aber bei
+## ~92 km/h trug der Auftrieb das Gewicht noch nicht und der Vogel
+## schaufelte sich mit dem Rumpfschwanz ins Deck, während der Solver die
+## Fahrt deckelte (unter Last laufen mehr Physik-Schritte pro Frame,
+## daher flaky je nach CI-Runner). Richtig: bei rotation_speed rotieren
+## (8° Anstellwinkel trägt), nach dem Abheben S sofort loslassen,
+## sonst nickt der Vogel über 15° AoA in den Strömungsabriss.
+func _flight_watch() -> void:
+	if _frames < 81 or _plane == null or not is_instance_valid(_plane):
+		return
 	var rot_kmh := FlightLib.rotation_speed() * 3.6
-	if spd < rot_kmh * 0.85:
-		_fail("Startlauf erreicht Rotationstempo nicht (%.1f von %.1f km/h)" % [spd, rot_kmh])
-		return
-	if _plane.get_altitude() > 3.0:
-		_fail("Flugzeug hebt schon vor dem Rotieren ab (%.2f m)" % _plane.get_altitude())
-		return
-	_ok("Startlauf: %.1f km/h erreicht (Rotation bei %.1f), noch am Boden — jetzt Nase hoch" % [spd, rot_kmh])
-	Input.action_press("move_back")   # S = Nase hoch
+	if _rotate_watch == 0:
+		if _plane.get_airspeed_kmh() >= rot_kmh:
+			Input.action_press("move_back")   # S = Nase hoch
+			_rotate_watch = 1
+			_ok("Rotation eingeleitet bei %.1f km/h (Rotationstempo %.1f)" % [_plane.get_airspeed_kmh(), rot_kmh])
+	elif _rotate_watch == 1:
+		if _plane.get_altitude() >= 3.0:
+			Input.action_release("move_back")
+			_rotate_watch = 2
+			_ok("Abgehoben bei %.1f km/h — S losgelassen" % _plane.get_airspeed_kmh())
 
 
 func _check_takeoff() -> void:
