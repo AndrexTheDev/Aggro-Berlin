@@ -115,6 +115,11 @@ Severity-Regeln:
 
 ## Bekannte Grenzen
 
+- `VehicleWheel3D`-Nodes werden bewusst NICHT auf Determinante/Skala geprüft:
+  Der Engine-Simulationscode überschreibt die lokale Basis jedes Wheels pro
+  Physik-Schritt absichtlich mit einem gespiegelten Frame
+  ([right, up, fwd] mit fwd = up × right ⇒ det ≈ −1) — Engine-Design, kein
+  Autorenfehler (siehe `vehicle_body_3d.cpp`, `m_worldTransform`).
 - MultiMesh-Instanzen werden einzeln auf Skala/Determinante geprüft, das
   AABB-Profil gilt für das gebackene Quell-Mesh (nicht pro Instanz).
 - y-Höhenübergänge: Wasser-/Ufer-Paare werden übersprungen (bewusster

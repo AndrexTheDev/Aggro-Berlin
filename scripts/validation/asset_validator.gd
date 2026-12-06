@@ -42,6 +42,15 @@ static func _check_all_nodes(root: Node, cfg: ValidationConfig, report: Validati
 	_walk(root, func(n: Node):
 		if not (n is Node3D):
 			return
+		# VehicleWheel3D: der Engine-Simulationscode überschreibt die lokale
+		# Basis jedes Wheels pro Physik-Schritt absichtlich mit einem
+		# gespiegelten Frame (Basis aus [right, up, fwd] mit fwd = up × right
+		# ⇒ det ≈ −1; siehe vehicle_body_3d.cpp → m_worldTransform). Die
+		# Autoren können diese Basis nicht kontrollieren — ein det <= 0 hier
+		# ist Engine-Design, kein Asset-Fehler, und würde sonst 12+
+		# Fehlalarme pro Fahrzeug erzeugen — kein Asset-Pivot-Problem.
+		if n is VehicleWheel3D:
+			return
 		var n3 := n as Node3D
 		var b := n3.basis
 		var det := b.determinant()
