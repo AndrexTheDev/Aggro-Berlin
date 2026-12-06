@@ -13,11 +13,8 @@ var _world: Node = null
 var _player: PlayerController = null
 var _failures: Array[String] = []
 
-## Testarena: garantiert gebäudefrei + flach (Runway-Freihaltung hält
-## Tempelhof Gebäude-frei). Die frühere Position (200, 0, 200) reagierte
-## anfällig auf Layout-Änderungen des Chunk-Generators (Gebäude im Arena-
-## Bereich brachen Cover-/LOS-Checks).
-const ARENA := Vector3(-150.0, 0.25, 700.0)
+## Testarena auf Land, weit weg von Gewässern.
+const ARENA := Vector3(200, 0, 200)
 ## Isolierte Arena für den Aim-Assist-Abschnitt (in 400 m Höhe):
 ## der Sichtstrahl (Mask 1|8|16) gilt sonst wandernden Welt-NPCs bzw.
 ## Fahrzeugen als blockiert — die Locks waren intermittierend falsch.
