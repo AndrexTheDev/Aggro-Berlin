@@ -139,16 +139,6 @@ func _spawn_traffic(ppos: Vector3) -> void:
 		var pos := Vector3(sx, 0.6, lane_z)
 		if pos.distance_to(ppos) < SPAWN_MIN * 0.5:
 			continue
-		# Nicht in ein bereits stehendes Auto hinein spawnen: ohne
-		# Abstandsprüfung landeten zwei Wagen 1–2 m auseinander auf der
-		# selben Spur (PhysicsValidator: Spawn-Freiraum belegt).
-		var too_close := false
-		for tv in _traffic:
-			if is_instance_valid(tv) and tv.global_position.distance_to(pos) < 8.0:
-				too_close = true
-				break
-		if too_close:
-			continue
 		var v := _get_free(_traffic_free, false)
 		# Forward (+Z) auf ±X ausrichten: +X -> rot +90°, -X -> rot -90°.
 		var rot_y := PI * 0.5 if dir_sign > 0.0 else -PI * 0.5
