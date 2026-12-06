@@ -130,41 +130,56 @@ Severity-Regeln:
 - Gebäude ↔ Fahrbahn-Befunde sind beim aktuellen Generator erwartet
   (Platzierung kennt den 8-m-Korridor nicht) — WARNs, keine Blocker.
 
-## Validierungs-Status (CI-Lauf 2026-12-06, Seed 20261204)
+## Validierungs-Status (CI-Lauf 2026-12-07, Seed 20261204)
 
-Seit den Compile-Fixes läuft die Validierung echt (Phase-Prints + GESAMTBERICHT,
-`exit=1` bei ≥ 1 ERROR; Job weiterhin **non-blocking** bis User-Freigabe).
+Stand: CI-Lauf `47677748791` (Commit `ff8ee83`), `validate` exit=1 mit
+**1 ERROR** (zuvor 10). Job weiterhin **non-blocking** bis User-Freigabe.
+Alle Test-Suites grün.
 
-### Bekannte Befunde (stand 2026-12-06, `exit=1`)
+### Behobene Befunde (2026-12-07)
 
-- **6× ERROR `prop_street` Größenfaktor** (Achse 1/2 außerhalb [0.25, 4.0] des
-  Würfel-`soll_mid`): liegender Reifen (0.68 × 0.14 × 0.72), Heizkörper
-  (1.2 × 0.9 × 0.2) — flache/gestreckte Props vs. Würfel-Mitten-Heuristik.
-  Triage offen: Faktor-Regel für `prop_street` aufweichen (wie `road_segment`),
-  Props ändern, oder Finding akzeptieren.
-- **4× ERROR Spawn-/Wegpunkt-Freiraum belegt**:
-  - 2× `TrafficManager` VehicleBody3D bei (−58.2/−59.9, 0.6, 2.0) — zwei Wagen
-    ~1.7 m auseinander auf derselben Spur. Der Spawner prüft nur die Spieler-
-    Distanz, keinen Abstand zu anderem Verkehr. Ein 8-m-Spawn-Fix wurde
-    VERSUCHT und REVERTIERT: Der spawnbare Korridor (±90 m um den Spieler,
-    nur ROAD-Chunks) fasst 10 Rush-Hour-Wagen über die zweizeilige Spur
-    nicht zuverlässig mit 8-m-Abstand — phase6 (`count == MAX_TRAFFIC`)
-    schlug fehl (count 6–7 statt 10). Fix-Ansatz müsste den Korridor
-    verbreitern (SPAWN_MAX erhöhen, Zone-Check akzeptieren) oder die
-    phase6-Erwartung lockern — Design-Entscheid, User-Entscheidung nötig.
-  - 1× `NpcPool` CharacterBody3D bei (37.19, −1.13, −20.19) — Spawn ohne
-    Bodenkontrolle (Körper sinkt unter y = 0 / landet im Collider; NPC-Spawn
-    kennt nur die Startbahn-Freihaltung, keine Gebäude-/Bodenprüfung).
-  - 1× `Safehouse` CharacterBody3D bei (−1.36, 0.5, −5.06) — Innenraum-
-    Mobiliar belegt den Spawn-Kapselbereich (Innenraum, vermutlich gewollt).
-- **Layout-Gebäude↔Gebäude-Überlappungen: GELÖST** (ChunkGenerator re-rollt
-  jetzt, GEN_VERSION 3 → 4). Re-roll nur bei Überlappung — unberührte Gebäude behalten ihre Position.
-- **phase24_test flaky** (Polizei-Heli-Rückzug, frame-sensitive); phase14-Arena
-  lag ursprünglich im Einflussbereich der Welt-Layouts (jetzt Tempelhof-Rollfeld).
+- **6× ERROR `prop_street` Größenfaktor GELÖST** (Fix, `c4d2de9`):
+  `check_factor=false` für die Kategorie `prop_street` — flache Props
+  (liegender Reifen 0.68 × 0.14 × 0.72, Heizkörper 1.2 × 0.9 × 0.2) sind
+  keine Würfel und verfehlen die Mitten-Heuristik strukturell (wie
+  `road_segment`). Intervall- und Pivot-Checks bleiben aktiv.
+- **1× ERROR `NpcPool` bei (37.19, −1.13, −20.19) GELÖST** (Fix, `ff8ee83`):
+  Terrain-Relief (Gelände hat Relief; y ≈ −1.2 an dem
+  Punkt) — der Spawner setzte y = 0.1 fest, der NPC fiel bis zum Aufsetzen
+  und landete im Landmark-Footprint (4 Kontakte). Jetzt: Downward-Ray auf
+  tatsächliche Bodenhöhe + Spawn auf Boden + 0.1; Landmark-Treffer als
+  Boden wird verworfen; Kapsel-Überlappungscheck (r=0.35, h=1.8,
+  Mask 1|2|4|16) am Zielpunkt — jeder Rest-Überlapp verwirft den Kandidaten.
+  MAX_SPAWN_TRIES 8 → 24 (Rejection-Rate im dichten Altbau). Innenräume
+  ohne WorldStreamer (Safehouse/Tests) spawnen unverändert y = candidate.y.
+- **2× ERROR `TrafficManager` bei (−58.2/−59.9, 0.6, 2.0)**: ein 8-m-
+  Abstandsregel-Fix wurde versucht (`c4d2de9`) und wieder REVERTIERT
+  (`ca08544`) — der spawnbare Korridor (±90 m, nur ROAD-Chunks) fasst 10
+  Rush-Hour-Wagen nicht zuverlässig mit 8-m-Abstand; phase6
+  (`count == MAX_TRAFFIC`) schlug fehl. Im Lauf `47677748791` erschien der
+  Befund nicht (frame-getaktete Spawns — flaky). Design-Entscheid offen:
+  Korridor verbreitern (SPAWN_MAX erhöhen) oder Spacing lockern oder
+  Finding akzeptieren — User-Entscheid.
+
+### Verbleibende Befunde (Stand 2026-12-07, `exit=1`)
+
+- **1× ERROR `Safehouse` CharacterBody3D bei (−1.36, 0.50, −5.07)** —
+  Test-NPC aus dem Phase-2-Safehouse (simuliert, kein statischer
+  Spawn-Punkt) kollidiert/kontaktiert das Innenraum-Mobiliar
+  (@StaticBody3D@186). Zusätzlich WARN „Spawn 3.90 m unter der Trefferhöhe“.
+  Harness/Verhalten: Der Dummy wandert durchs Mobiliar-Layout; der Befund
+  istframe-sensitiv (Position variiert je nach Lauf). Triage offen:
+  (a) Test-NPCs als Validierungs-Fixtures taggen (Muster wie
+      `validation_fixture` im Test-Runner), (b) Test-NPCs entfernen /
+      Wander-Radius 0, (c) Finding akzeptieren (Innenraum, kein Welt-Spawn).
+- Layout-WARNs (Gebäude↔Prop, Gebäude↔Fahrbahn) unverändert — generator-
+  bekannt, keine Blocker.
 
 ### Nicht-determinismus
 
 NpcPool/Traffic-Spawns sind seed-basiert, aber frame-getaktet (1-Hz-Manage) —
-Spawn-Zahlen in Befunden variieren je nach Frame-Budget (z. B. "Spawns: 9" vs
-"Spawns: 35" bei gleichem Seed). Für Finding-Vergleiche immer den
-GESAMTBERICHT-Block lesen, nicht einzelne Laufzahlen.
+Spawn-Zahlen und auch das Auftreten der Traffic-Befunde variieren je nach
+Frame-Budget (z. B. „Spawns: 9“ vs „Spawns: 35“ bei gleichem Seed; der
+Traffic-8-m-Befund trat im Lauf nach dem Revert nicht auf). Für
+Finding-Vergleiche immer den GESAMTBERICHT-Block lesen, nicht einzelne
+Laufzahlen.
