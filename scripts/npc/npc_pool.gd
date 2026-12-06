@@ -18,6 +18,11 @@ const MAX_POL := 5
 const SPAWN_MIN := 25.0
 const SPAWN_MAX := 55.0
 const DESPAWN := 140.0
+## Versuche, eine Spawn-Position AUSSERHALB der Startbahn-/Helipad-
+## Freihaltezone zu ziehen, bevor der Spawn übersprungen wird.
+const MAX_SPAWN_TRIES := 8
+## Seed für reproduzierbare NPC-Belegung (Tests/Audit); Export überschreibbar.
+@export var world_seed: int = 20261206
 
 var _active: Array[NpcAI] = []
 var _free: Array[NpcAI] = []
@@ -27,7 +32,7 @@ var _rng := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
-	_rng.randomize()
+	_rng.seed = world_seed
 	_player = get_tree().get_first_node_in_group("player") as Node3D
 	add_to_group("npc_pool")
 
@@ -90,10 +95,22 @@ func _manage() -> void:
 
 
 func _spawn(police: bool, ppos: Vector3) -> void:
+	# Erst die Position auswürfeln: Nicht auf Startbahn/Helipad spawnen
+	# (Flugbetrieb) — sonst ggf. gar nicht spawnen (Target-Loop bricht ab).
+	var pos := Vector3.ZERO
+	var found := false
+	for attempt in range(MAX_SPAWN_TRIES):
+		var ang := _rng.randf() * TAU
+		var rad := _rng.randf_range(SPAWN_MIN, SPAWN_MAX)
+		var candidate := ppos + Vector3(cos(ang) * rad, 0.1, sin(ang) * rad)
+		if Airfield.blocks_runway(Vector2(candidate.x, candidate.z), 5.0):
+			continue
+		pos = candidate
+		found = true
+		break
+	if not found:
+		return
 	var npc := _get_free(police)
-	var ang := _rng.randf() * TAU
-	var rad := _rng.randf_range(SPAWN_MIN, SPAWN_MAX)
-	var pos := ppos + Vector3(cos(ang) * rad, 0.1, sin(ang) * rad)
 	npc.process_mode = Node.PROCESS_MODE_INHERIT
 	npc.visible = true
 	npc.respawn()

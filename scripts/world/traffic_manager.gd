@@ -30,6 +30,8 @@ var _roadblock: Node3D = null
 var _player: Node3D = null
 var _timer: float = 0.0
 var _rng := RandomNumberGenerator.new()
+## Seed für reproduzierbares Verkehrsgeschehen (Tests/Audit); Export überschreibbar.
+@export var world_seed: int = 20261208
 ## Phase 23: GTA-Straßensperren — Polizeiautos + Nagelstreifen, Chance
 ## pro Takt, ab 3 Sternen. force_manage() baut deterministisch (Test).
 var _roadblock_cars: Array[SandboxVehicle] = []
@@ -39,7 +41,7 @@ var _spike_area: Area3D = null
 
 
 func _ready() -> void:
-	_rng.randomize()
+	_rng.seed = world_seed
 	_player = get_tree().get_first_node_in_group("player") as Node3D
 	add_to_group("traffic_manager")
 

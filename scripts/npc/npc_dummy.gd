@@ -40,13 +40,19 @@ var _death_hit: Vector3 = Vector3.ZERO
 var _impulse_applied: bool = false
 var _player: Node3D = null
 var _rng := RandomNumberGenerator.new()
+## Seed für reproduzierbares Wandern (Tests/Audit); Export überschreibbar.
+## Pro Instanz wird _rng mit wander_seed + Instanz-Zähler belegt —
+## deterministisch, aber ohne synchrones Gleichschritt-Wandern.
+@export var wander_seed: int = 20261207
+static var _instance_counter := 0
 var _collision: CollisionShape3D
 ## Phase 38: Distanz-Akkumulator für NPC-Fußschritt-Cadenz.
 var _step_acc: float = 0.0
 
 
 func _ready() -> void:
-	_rng.randomize()
+	_rng.seed = wander_seed + NpcDummy._instance_counter
+	NpcDummy._instance_counter += 1
 	_gravity = ProjectSettings.get_setting("physics/3d/default_gravity")
 	collision_layer = 8                 # NPC
 	collision_mask = 1 | 2 | 4 | 16     # Welt, Spieler, Props, Fahrzeuge (Phase 37: Überfahren)

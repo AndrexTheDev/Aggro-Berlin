@@ -139,12 +139,17 @@ func _physics_process(delta: float) -> void:
 		return
 	if in_vehicle:
 		return   # Phase 16: sitzt im Fahrzeug — GangSystem koppelt die Position.
-	if is_gang:
-		_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
-		_tick_gang(delta)
-		return
 	_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
-	if is_police and Game.wanted_level >= 2 and state != State.ANGRIFF:
+	# Phase 10: Gang-Mitglieder laufen die FSM wie alle anderen —
+	# FOLLOW (Formation hinter dem Spieler) bzw. ANGRIFF (Ziel vorhanden).
+	if is_gang:
+		var enemy := gang_target
+		if enemy != null and (not is_instance_valid(enemy)
+				or (enemy is NpcDummy and (enemy as NpcDummy).is_dead())):
+			enemy = null
+			gang_target = null
+		state = State.ANGRIFF if enemy != null else State.FOLLOW
+	elif is_police and Game.wanted_level >= 2 and state != State.ANGRIFF:
 		state = State.ANGRIFF
 	# Phase 39: Panik springt auf Nachbarn über (1×/s, nur in Panik/Flucht).
 	if state == State.PANIK or state == State.FLUCHT:
@@ -160,7 +165,12 @@ func _physics_process(delta: float) -> void:
 		State.FLUCHT:
 			_tick_flucht(delta)
 		State.ANGRIFF:
-			_tick_angriff(delta)
+			if is_gang:
+				_tick_gang(delta)
+			else:
+				_tick_angriff(delta)
+		State.FOLLOW:
+			_tick_follow(delta)
 
 
 func _tick_panik(delta: float) -> void:
@@ -272,54 +282,58 @@ func _witnessed_victims() -> int:
 	return victims
 
 
-## Phase 10: Gang-Verhalten — Ziel angreifen, sonst dem Spieler folgen.
+## Phase 10: Gang-Kampf — Gegner jagen und beschießen.
 func _tick_gang(delta: float) -> void:
+	var enemy := gang_target
+	if enemy == null or not is_instance_valid(enemy):
+		return
+	if enemy is NpcDummy and (enemy as NpcDummy).is_dead():
+		gang_target = null
+		return
+	var to := enemy.global_position - global_position
+	to.y = 0.0
+	var d := to.length()
+	if d > 9.0:
+		var dir := to / d
+		velocity.x = dir.x * 3.6
+		velocity.z = dir.z * 3.6
+		rotation.y = ProcAnim.damp_angle(rotation.y, atan2(dir.x, dir.z), 8.0, delta)
+		_rig.update_locomotion(delta, 3.6)
+	else:
+		velocity.x = move_toward(velocity.x, 0.0, 8.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 8.0 * delta)
+		_rig.update_locomotion(delta, 0.0)
+	_gravity_move(delta)
+	_rig.aim_head(enemy.global_position + Vector3.UP * 1.5, delta * 8.0)
+	if d < 28.0 and _attack_cooldown <= 0.0:
+		_attack_cooldown = 0.8
+		_shoot_target(enemy)
+
+
+## Phase 10 (FOLLOW): Gang/Eskorte folgt dem Spieler in Formation
+## (Offset pro Mitglied), ohne eigenes Kampfziel.
+func _tick_follow(delta: float) -> void:
 	if _player == null or not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player") as Node3D
 	if _player == null:
 		return
-	var enemy := gang_target
-	if enemy != null and (not is_instance_valid(enemy) or (enemy is NpcDummy and (enemy as NpcDummy).is_dead())):
-		enemy = null
-		gang_target = null
-	if enemy != null:
-		var to := enemy.global_position - global_position
-		to.y = 0.0
-		var d := to.length()
-		if d > 9.0:
-			var dir := to / d
-			velocity.x = dir.x * 3.6
-			velocity.z = dir.z * 3.6
-			rotation.y = ProcAnim.damp_angle(rotation.y, atan2(dir.x, dir.z), 8.0, delta)
-			_rig.update_locomotion(delta, 3.6)
-		else:
-			velocity.x = move_toward(velocity.x, 0.0, 8.0 * delta)
-			velocity.z = move_toward(velocity.z, 0.0, 8.0 * delta)
-			_rig.update_locomotion(delta, 0.0)
-		_gravity_move(delta)
-		_rig.aim_head(enemy.global_position + Vector3.UP * 1.5, delta * 8.0)
-		if d < 28.0 and _attack_cooldown <= 0.0:
-			_attack_cooldown = 0.8
-			_shoot_target(enemy)
+	var off := Basis(Vector3.UP, _player.rotation.y) * Vector3(gang_offset_x, 0, 2.6)
+	var target := _player.global_position + off
+	var to2 := target - global_position
+	to2.y = 0.0
+	var d2 := to2.length()
+	if d2 > 2.0:
+		var dir2 := to2 / d2
+		var spd := minf(5.0, d2 * 2.0)
+		velocity.x = dir2.x * spd
+		velocity.z = dir2.z * spd
+		rotation.y = ProcAnim.damp_angle(rotation.y, atan2(dir2.x, dir2.z), 8.0, delta)
+		_rig.update_locomotion(delta, spd)
 	else:
-		# Formation hinter dem Spieler (Offset pro Mitglied).
-		var off := Basis(Vector3.UP, _player.rotation.y) * Vector3(gang_offset_x, 0, 2.6)
-		var target := _player.global_position + off
-		var to2 := target - global_position
-		to2.y = 0.0
-		var d2 := to2.length()
-		if d2 > 2.0:
-			var dir2 := to2 / d2
-			var spd := minf(5.0, d2 * 2.0)
-			velocity.x = dir2.x * spd
-			velocity.z = dir2.z * spd
-			rotation.y = ProcAnim.damp_angle(rotation.y, atan2(dir2.x, dir2.z), 8.0, delta)
-			_rig.update_locomotion(delta, spd)
-		else:
-			velocity.x = move_toward(velocity.x, 0.0, 8.0 * delta)
-			velocity.z = move_toward(velocity.z, 0.0, 8.0 * delta)
-			_rig.update_locomotion(delta, 0.0)
-		_gravity_move(delta)
+		velocity.x = move_toward(velocity.x, 0.0, 8.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 8.0 * delta)
+		_rig.update_locomotion(delta, 0.0)
+	_gravity_move(delta)
 
 
 ## Gang-Schuss auf ein Ziel (Polizei/Feind), 8 Schaden wie Polizei-Schuss.
