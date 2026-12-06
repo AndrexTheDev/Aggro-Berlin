@@ -103,26 +103,50 @@ func _manage() -> void:
 				pol -= 1
 
 
-## Spawn-Kandidat prüfen: (1) Boden unter den Füßen (sonst sinkt die Kapsel
-## über Wasser/Aussparungen unter y = 0 bis in den Collider), (2) kein
-## Gebäude-Innenraum (deterministisch aus ChunkGenerator-Daten; der
-## Kollisions-Kapselbereich wäre sonst belegt und Jolt würde den NPC aus dem
-## Mesh herausschieben — sichtbares Pop-in). Fail-open wäre falsch; bei
-## kaputtem Raycast/Chunk-Generierung lieber den Kandidaten verwerfen.
-func _candidate_ok(candidate: Vector3) -> bool:
+## Spawn-Kandidat auflösen: Raycast senkrecht nach unten liefert die
+## Trefferhöhe — das Gelände hat Relief (Phase 20), ein festes y = 0.1
+## spawnt sonst im Hand/Hügel (Jolt schiebt heraus oder der NPC fällt
+## durch: Validator fand genau das, y = -1.13). Innenräume/Tests (keine
+## Streaming-Welt) behalten y = candidate.y.
+## Rückgabe: {pos: Vector3} bei Erfolg, {} bei Verwerfung.
+func _resolve_ground(candidate: Vector3) -> Dictionary:
 	if not is_instance_valid(_streamer):
 		_streamer = get_tree().root.get_node_or_null("World/WorldStreamer")
 	if _streamer == null:
-		# Keine Streaming-Welt geladen (Safehouse/Tests): wie bisher
-		# unbeschränkt spawnen — der Boden-Check setzt layer-1-Terrain voraus.
-		return true
+		return {"pos": Vector3(candidate.x, candidate.y, candidate.z)}
 	var space := get_world_3d().direct_space_state
 	var ray := PhysicsRayQueryParameters3D.create(
-		Vector3(candidate.x, 30.0, candidate.z), Vector3(candidate.x, -5.0, candidate.z), 1)
-	if space.intersect_ray(ray).is_empty():
-		return false
+		Vector3(candidate.x, 80.0, candidate.z), Vector3(candidate.x, -20.0, candidate.z), 1)
+	var hit := space.intersect_ray(ray)
+	if hit.is_empty():
+		return {}   # kein Boden (Wasser/Aussparung) — verwerfen
+	# Auf einem Landmark (Statue o.ä.) spawnen wäre absurd — verwerfen.
+	var hit_col = hit.get("collider")
+	if hit_col is Node and String((hit_col as Node).get_path()).contains("Landmark"):
+		return {}
+	# Gebäude-Ausschluss (deterministisch aus ChunkGenerator-Daten):
+	# Kapsel wäre sonst im Mesh belegt und Jolt würde den NPC
+	# herausschieben (sichtbares Pop-in).
+	if _inside_building(candidate):
+		return {}
+	var ground_y := (hit["position"] as Vector3).y
+	# Kapsel-Überlappungscheck am Ziel: sonst spawnen NPCs im Landmark/Prop
+	# (Validator: 4 Kontaktpunkte mit Landmark bei (37.2, -1.13, -20.2)).
+	var caps := CapsuleShape3D.new()
+	caps.radius = 0.35
+	caps.height = 1.8
+	var query := PhysicsShapeQueryParameters3D.new()
+	query.shape = caps
+	query.transform = Transform3D(Basis(), Vector3(candidate.x, ground_y + 1.0, candidate.z))
+	query.collision_mask = 1 | 2 | 4 | 16
+	if not space.intersect_shape(query, 4).is_empty():
+		return {}
+	return {"pos": Vector3(candidate.x, ground_y + 0.1, candidate.z)}
+
+
+func _inside_building(candidate: Vector3) -> bool:
 	var coord := Vector2i(int(floor(candidate.x / WorldChunk.CHUNK_SIZE)),
-			int(floor(candidate.z / WorldChunk.CHUNK_SIZE)))
+		int(floor(candidate.z / WorldChunk.CHUNK_SIZE)))
 	var data: WorldChunk = _chunk_cache.get(coord) as WorldChunk
 	if data == null:
 		data = ChunkGenerator.generate(coord)
@@ -142,8 +166,8 @@ func _candidate_ok(candidate: Vector3) -> bool:
 		var ex := cr * w * 0.5 + sr * d * 0.5 + M
 		var ez := sr * w * 0.5 + cr * d * 0.5 + M
 		if absf(candidate.x - px) < ex and absf(candidate.z - pz) < ez:
-			return false
-	return true
+			return true
+	return false
 
 func _spawn(police: bool, ppos: Vector3) -> void:
 	# Erst die Position auswürfeln: Nicht auf Startbahn/Helipad spawnen
@@ -156,9 +180,10 @@ func _spawn(police: bool, ppos: Vector3) -> void:
 		var candidate := ppos + Vector3(cos(ang) * rad, 0.1, sin(ang) * rad)
 		if Airfield.blocks_runway(Vector2(candidate.x, candidate.z), 5.0):
 			continue
-		if not _candidate_ok(candidate):
+		var resolved := _resolve_ground(candidate)
+		if not resolved.has("pos"):
 			continue
-		pos = candidate
+		pos = resolved["pos"]
 		found = true
 		break
 	if not found:
