@@ -13,3 +13,6 @@ export/
 # OS-Kram
 .DS_Store
 Thumbs.db
+# Lokale CI-Artefakte (Binary lebt in CI in $RUNNER_TEMP)
+godot-bin/
+failures/

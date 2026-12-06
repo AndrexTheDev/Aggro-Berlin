@@ -346,7 +346,7 @@ func _walk(path: String) -> Array:
 			total += int(sub[0])
 			maxf = maxi(maxf, int(sub[1]))
 		else:
-			var sz := d.get_size()
+			var sz := FileAccess.get_size(p)
 			total += sz
 			maxf = maxi(maxf, sz)
 		f = d.get_next()

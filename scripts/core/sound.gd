@@ -71,13 +71,13 @@ func play_3d(id: String, pos: Vector3, db: float = DEFAULT_DB, max_distance: flo
 		return
 	var p := AudioStreamPlayer3D.new()
 	p.stream = s
-	p.global_position = pos
 	p.volume_db = db
 	p.max_db = 30.0
 	p.unit_size = 4.0
 	p.max_distance = max_distance
 	p.add_to_group("sound_fx")
 	add_child(p)
+	p.global_position = pos
 	_live += 1
 	_play_counts[id] = int(_play_counts.get(id, 0)) + 1
 	p.finished.connect(func() -> void:
