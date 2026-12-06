@@ -47,7 +47,7 @@ func _ready() -> void:
 	_rng.randomize()
 	_gravity = ProjectSettings.get_setting("physics/3d/default_gravity")
 	collision_layer = 8                 # NPC
-	collision_mask = 1 | 2 | 4          # Welt, Spieler, Props
+	collision_mask = 1 | 2 | 4 | 16     # Welt, Spieler, Props, Fahrzeuge (Phase 37: Überfahren)
 	floor_max_angle = deg_to_rad(50.0)
 	_collision = CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
@@ -119,6 +119,17 @@ func apply_damage(amount: float, hit_pos: Vector3, dir: Vector3, type: String = 
 	Gore.burst_blood(hit_pos, dir)
 	_spawn_ground_decal(hit_pos)
 	velocity += dir * amount * 0.04
+	# Phase 37 (HL2/GTA-Kern): Fahrzeug-Impakt katapultiert den Körper.
+	# Die horizontale Wurfgeschwindigkeit wächst mit dem Schaden bis zu
+	# 13 m/s (Sedan ~30 m/s), plus vertikale Komponente (Ragdoll-Bogen).
+	if type == "ram":
+		var h := Vector2(dir.x, dir.z)
+		if h.length_squared() > 0.0001:
+			h = h.normalized()
+		else:
+			h = Vector2(0.0, 1.0)
+		velocity += Vector3(h.x, 0.0, h.y) * clampf(amount * 0.16, 5.0, 13.0)
+		velocity.y = maxf(velocity.y, clampf(amount * 0.05, 1.5, 4.0))
 	# Dismemberment: nur bei scharfen/explosiven Treffern >= 35 Schaden.
 	if can_dismember and amount >= 35.0:
 		var limb := _nearest_limb(hit_pos)
@@ -127,7 +138,7 @@ func apply_damage(amount: float, hit_pos: Vector3, dir: Vector3, type: String = 
 			if limb == "head":
 				health = 0.0
 	if health <= 0.0:
-		die(dir, hit_pos)
+		die(dir, hit_pos, 1.6 if type == "ram" else 1.0)
 
 
 ## Glied abtrennen: Rig-Pivot aus, Chunk aus Pool, Blutfontäne.
@@ -180,7 +191,9 @@ func on_kicked(from_pos: Vector3) -> void:
 	Game.show_hint("Tritt!", 0.4)
 
 
-func die(dir: Vector3, hit_pos: Vector3) -> void:
+## impulse_scale: Phase 37 — Fahrzeug-Impakte ("ram") werfen den Ragdoll
+## weiter als eine Schusswunde. Rückwärtskompatibel (Default 1.0).
+func die(dir: Vector3, hit_pos: Vector3, impulse_scale: float = 1.0) -> void:
 	if _dead:
 		return
 	_dead = true
@@ -189,7 +202,7 @@ func die(dir: Vector3, hit_pos: Vector3) -> void:
 	collision_layer = 0
 	collision_mask = 0
 	velocity = Vector3.ZERO
-	_death_impulse = dir * 7.0 + Vector3.UP * 2.5
+	_death_impulse = dir * 7.0 * clampf(impulse_scale, 0.25, 3.0) + Vector3.UP * 2.5
 	_death_hit = hit_pos
 	Game.add_crime(25.0)   # Phase 5: NPC-Tod erhöht Wanted-Level.
 	# Phase 29: Criminal-Profile — Cop-Tod wiegt schwerer als Zivilist.
@@ -254,7 +267,7 @@ func respawn() -> void:
 	corpse_age = 0.0
 	_impulse_applied = false
 	collision_layer = 8
-	collision_mask = 1 | 2 | 4
+	collision_mask = 1 | 2 | 4 | 16
 	global_position = _spawn_pos
 	velocity = Vector3.ZERO
 	_pick_target()

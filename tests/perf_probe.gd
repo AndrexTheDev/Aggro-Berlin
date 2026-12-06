@@ -33,7 +33,7 @@ func _ready() -> void:
 		WorldStreamer.street_signs_enabled = false
 		print("[PERF] BASELINE: Phase-12-Deko AUS")
 	else:
-		print("[PERF] PHASE 28: Deko + Wasser + Kampf + Luft + Straße + Rennen/Garage/Rettung/Feuerwehr + Terrain/Vegetation/Parks + Nebenjobs/Seasons + Panzer/Bug-MG/Immobilien/Feuer-Spread + Tram/Sperren/Abschleppen + Heli/Kurier/Heist + SEK/Drift/Anhänger/Safehouse + Gas/Neon/Boots-Trailer/Innenraum + Verhaftung/Xenon/Kennzeichen/Kleiderschrank/TV/Drehleiter + Verwahrstelle/Hydraulik/Seilwinde/Deko + Profil/Asservatenkammer/Ergeben + Bewährung/Widerstand/Sozialstunden + Börse/Ammu-Nation/Straßen-Detail/Leben + CC0-Texturen + Low-Poly-Skins + Realismus-Push (PBR + realist. Menschen) + HL2-Grafik (512² PBR/AO + Hero-Skin + Gore+) AN")
+		print("[PERF] PHASE 28: Deko + Wasser + Kampf + Luft + Straße + Rennen/Garage/Rettung/Feuerwehr + Terrain/Vegetation/Parks + Nebenjobs/Seasons + Panzer/Bug-MG/Immobilien/Feuer-Spread + Tram/Sperren/Abschleppen + Heli/Kurier/Heist + SEK/Drift/Anhänger/Safehouse + Gas/Neon/Boots-Trailer/Innenraum + Verhaftung/Xenon/Kennzeichen/Kleiderschrank/TV/Drehleiter + Verwahrstelle/Hydraulik/Seilwinde/Deko + Profil/Asservatenkammer/Ergeben + Bewährung/Widerstand/Sozialstunden + Börse/Ammu-Nation/Straßen-Detail/Leben + CC0-Texturen + Low-Poly-Skins + Realismus-Push (PBR + realist. Menschen) + HL2-Grafik (512² PBR/AO + Hero-Skin + Gore+) + Überfahren-Physik AN")
 	_world = load("res://scenes/world/world.tscn").instantiate()
 	add_child(_world)
 
@@ -337,6 +337,8 @@ func _report() -> void:
 			skinned36 += 1
 	print("[PERF] P36 Grafik/Physik: Crowd-Varianten=%d, PhysicsMatLib=%d Oberflächen (Source-$surfaceprop), SUV+Sportwagen (Quaternius CC0), Wasser+Detail-Normal (eigen), geskinnte Wagen=%d" % [
 		crowd36, phys36, skinned36])
+	# Phase 37: Fahrzeug-Fleisch-Physik — Überfahren-Schaden + Katapult + Hit-Stun.
+	print("[PERF] P37 Überfahren: ab 5 m/s, NPC 16+v·2.6, Spieler 10+v·1.6, Katapult-Wurf, Hit-Stun 1.1 s, Parkrempler frei")
 	# Phase 16: Straße & Zufall — Motorrad/Busse immer da, Taxi/Event nur bei Bedarf.
 	var bikes := get_tree().get_nodes_in_group("bike").size()
 	var taxi := get_tree().get_first_node_in_group("taxi_service")

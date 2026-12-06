@@ -24,6 +24,15 @@ const HANDBRAKE_SLIP := 0.6
 const GRIP_SLIP := 3.2
 const CRASH_SPEED := 10.0
 const PANEL_COOLDOWN := 0.6
+## Phase 37 (HL2/GTA-Kern): Ab dieser Geschwindigkeit ist ein Fahrzeug-
+## Treffer ein kinetischer Fleisch-Impakt (Ragdoll-Katapult + Schaden).
+## Darunter (Parkrempler) bleibt es bei Physik-Kontakt ohne Schaden.
+const FLESH_MIN_SPEED := 5.0
+## Pro-Opfer-Anti-Doppeltrigger: body_entered feuert pro Kontakt-Eintritt;
+## eine Sekunde Gnadenfrist je Opfer schützt vor Mehrfach-Triggern bei
+## engem Kontakt, erlaubt aber das Niedermähen einer Gruppe (GTA).
+const FLESH_PER_VICTIM_GRACE := 1.0
+const FLESH_MAX_TRACKED := 32
 
 var _driver: PlayerController = null
 var _camera: Camera3D
@@ -31,6 +40,8 @@ var _wheels: Array[VehicleWheel3D] = []
 var _rear_wheels: Array[VehicleWheel3D] = []
 var _last_speed: float = 0.0
 var _panel_cooldown: float = 0.0
+var _flesh_hits: Dictionary = {}   # instance_id → Zeit (s) der letzten Impakt-Gutschrift
+var _flesh_clock: float = 0.0
 var _panel_slots: Array = []
 var _panel_index: int = 0
 
@@ -199,6 +210,7 @@ func _build_camera() -> void:
 
 func _physics_process(delta: float) -> void:
 	_panel_cooldown = maxf(0.0, _panel_cooldown - delta)
+	_flesh_clock += delta
 	_last_speed = linear_velocity.length()
 	# Phase 25: Reifenrauch nur unter Spieler-Kontrolle (KI raucht nicht).
 	if drive_mode != DriveMode.PLAYER and _smoke_mi != null:
@@ -602,12 +614,33 @@ func _exit() -> void:
 
 
 func _on_body_entered(body: Node) -> void:
-	# Polizei rammt den Spieler: Schaden + Shake (ab 4 m/s Aufprall).
-	if drive_mode == DriveMode.POLICE and body is PlayerController and _last_speed > 4.0:
-		var p := body as PlayerController
-		var dir := (p.global_position - global_position).normalized()
-		p.apply_damage(12.0, p.global_position + Vector3.UP, dir, "ram", false)
-		Game.add_shake(0.4)
+	# Phase 37 (HL2/GTA-Kern): Fahrzeug trifft Fleisch. Ein ~1,4-t-Sedan bei
+	# Tempo ist kein Rempler, sondern ein kinetischer Wurf — Spieler und
+	# NPCs werden per apply_damage("ram") katapultiert. Gilt für ALLE
+	# Fahrmodi (vorher galt Schadens-Logik nur für die Polizei).
+	# Pro Opfer 1 s Gnadenfrist (body_entered feuert pro Kontakt-Eintritt);
+	# Niedermähen einer Gruppe bleibt möglich und bremst den Wagen.
+	if _last_speed >= FLESH_MIN_SPEED and (body is PlayerController or (body is CharacterBody3D and body.is_in_group("npc"))):
+		var key := body.get_instance_id()
+		var last: float = float(_flesh_hits.get(key, -10.0))
+		if _flesh_clock - last >= FLESH_PER_VICTIM_GRACE:
+			if _flesh_hits.size() >= FLESH_MAX_TRACKED:
+				_flesh_hits.clear()   # grob entsorgen (wenige Opfer, selten)
+			_flesh_hits[key] = _flesh_clock
+			var b3d := body as Node3D
+			var dir: Vector3 = (b3d.global_position - global_position).normalized()
+			dir.y = maxf(dir.y, 0.3)
+			dir = dir.normalized()
+			if body is PlayerController:
+				var dmg := clampf(10.0 + _last_speed * 1.6, 18.0, 65.0)
+				body.apply_damage(dmg, b3d.global_position + Vector3.UP, dir, "ram", false)
+				Game.add_shake(0.6)
+				linear_velocity *= 0.72
+			else:
+				var dmg2 := clampf(16.0 + _last_speed * 2.6, 25.0, 140.0)
+				var can_dismember := _last_speed >= 16.0
+				body.call("apply_damage", dmg2, b3d.global_position + Vector3.UP * 0.5, dir, "ram", can_dismember)
+				linear_velocity *= 0.78
 	if _panel_cooldown > 0.0 or _last_speed < CRASH_SPEED:
 		return
 	_panel_cooldown = PANEL_COOLDOWN

@@ -75,6 +75,10 @@ var gravity: float = 9.8
 var _coyote: float = 0.0
 var _jump_buffer: float = 0.0
 var _kick_cooldown: float = 0.0
+## Phase 37 (HL2/GTA-Kern): Fahr-Impakt-Betäubung. Während _hit_stun > 0
+## ignoriert der Spieler Bewegungs-Input (Sturz-/Taumeln-Gefühl),
+## Schwerkraft und Kamera-Shake laufen normal weiter.
+var _hit_stun: float = 0.0
 var _crouching: bool = false
 var _sprinting: bool = false
 var _move_state: MoveState = MoveState.NORMAL
@@ -270,7 +274,10 @@ func _physics_process(delta: float) -> void:
 	_jump_buffer = maxf(0.0, _jump_buffer - delta)
 
 	# --- Input-Richtung (kamera-relativ, nur Yaw) ---
+	_hit_stun = maxf(0.0, _hit_stun - delta)
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if _hit_stun > 0.0:
+		input_dir = Vector2.ZERO   # Phase 37: taumeln, keine Kontrolle
 	var wish_dir := (transform.basis * Vector3(input_dir.x, 0.0, input_dir.y))
 	wish_dir.y = 0.0
 	wish_dir = wish_dir.normalized()
@@ -774,6 +781,17 @@ func apply_damage(amount: float, _hit_pos: Vector3, dir: Vector3, _type: String 
 		Game.armor = maxf(0.0, Game.armor - absorb)
 		amount -= absorb
 	health -= amount
+	# Phase 37: Fahrzeug-Impakt katapultiert den Spieler (größerer Kick
+	# als eine Kugel) + kurzes Taumel-Fenster ohne Bewegungs-Input.
+	if _type == "ram":
+		var h := Vector2(dir.x, dir.z)
+		if h.length_squared() > 0.0001:
+			h = h.normalized()
+			var kick := clampf(amount * 0.30, 4.0, 16.0)
+			velocity.x = h.x * kick
+			velocity.z = h.y * kick
+			velocity.y = maxf(velocity.y, 2.2)
+			_hit_stun = 1.1
 	Game.add_shake(0.25)
 	velocity += dir * amount * 0.03
 	# Phase 36: sichtbare Hit-Reaktion (nur Third-Person-Mesh).
