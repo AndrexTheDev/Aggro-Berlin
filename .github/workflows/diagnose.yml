@@ -14,23 +14,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Cache (Godot-Binary + .godot-Import)
-        id: cache
+      - name: Cache Godot-Binary (versionsabhängig)
+        id: bincache
         uses: actions/cache@v4
         with:
-          path: |
-            .godot
-            godot-bin
-          key: godot47-${{ hashFiles('project.godot', '**/*.gd', '**/*.tscn', 'assets/**') }}
-          restore-keys: godot47-
+          path: godot-bin
+          key: godot-bin-4.7.2-stable-linux-x86_64
 
-      - name: Godot 4.7.2 herunterladen + Prüfsumme verifizieren
-        if: steps.cache.outputs.cache-hit != 'true'
+      - name: Godot 4.7.2 via gh herunterladen (GITHUB_TOKEN)
+        if: steps.bincache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          BASE="https://github.com/godotengine/godot/releases/download/4.7.2-stable"
-          curl -fsSL -o godot.zip "$BASE/Godot_v4.7.2-stable_linux.x86_64.zip"
-          curl -fsSL -o SHA512-SUMS.txt "$BASE/SHA512-SUMS.txt"
+          mkdir -p godot-bin
+          gh release download "4.7.2-stable" --repo godotengine/godot \
+            --pattern "Godot_v4.7.2-stable_linux.x86_64.zip" --pattern "SHA512-SUMS.txt" --dir .
           python3 - <<'PY'
           import hashlib, re, sys
           sums = open("SHA512-SUMS.txt", encoding="utf-8", errors="replace").read()
@@ -39,13 +38,26 @@ jobs:
           m = re.search(r"([0-9a-fA-F]{128})", line or "")
           if line is None or m is None:
               sys.exit("FAIL: %s nicht (mit SHA-512) in SHA512-SUMS.txt" % target)
-          digest = hashlib.sha512(open("godot.zip", "rb").read()).hexdigest()
+          digest = hashlib.sha512(open(target, "rb").read()).hexdigest()
           if digest.lower() != m.group(1).lower():
               sys.exit("FAIL: SHA-512-Mismatch")
-          print("SHA-512 OK")
+          print("SHA-512 OK:", target)
           PY
-          unzip -q godot.zip -d godot-bin
+          unzip -q Godot_v4.7.2-stable_linux.x86_64.zip -d godot-bin
           chmod +x godot-bin/Godot_v4.7.2-stable_linux.x86_64
+
+      - name: Cache .godot-Import (content-hash)
+        id: importcache
+        uses: actions/cache@v4
+        with:
+          path: .godot
+          key: godot-import-${{ hashFiles('project.godot', '**/*.gd', '**/*.tscn', 'assets/**') }}
+          restore-keys: godot-import-
+
+      - name: Projekt importieren (Cache-Miss)
+        if: steps.importcache.outputs.cache-hit != 'true'
+        run: godot-bin/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --import
+        timeout-minutes: 15
 
       - name: Diagnose (ldd + Version + Smoke, alles als Annotation)
         run: |
@@ -60,7 +72,5 @@ jobs:
           fi
           VER=$("$BIN" --version 2>&1 | head -2 || true)
           echo "::error::version=$VER"
-          IMP=$(timeout 600 "$BIN" --headless --path . --import 2>&1 | tail -30; echo "import-exit=$?")
-          echo "::error::import_tail=$(echo "$IMP" | tr '\n' '|' | tail -c 3000)"
           OUT=$(timeout 180 "$BIN" --headless --path . res://tests/smoke_test.tscn 2>&1); CODE=$?
           echo "::error::smoke_exit=$CODE out=$(echo "$OUT" | tail -c 2500 | tr '\n' '|')"

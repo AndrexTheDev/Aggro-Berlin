@@ -1,9 +1,10 @@
 name: Headless-Tests (Godot 4.7.2)
 
-# Parallele Matrix-Slices (6 Jobs) + Import-Cache: in dieser Form lauffähig
-# unter 15 Minuten. Pro Test 180-s-Timeout (hängt ein Test, schlägt er
-# sichtbar fehl statt das Budget zu verbrennen). P15 = flaky vorbestehend
-# (nicht-blockierend). perf_probe = Messlauf (nicht-blockierend).
+# Parallele Matrix-Slices (6 Jobs) + getrennte Caches:
+#   godot-bin  — Godot-Binary, Key = Version (einmal laden, immer wieder)
+#   .godot     — Import-Cache, Key = Content-Hash (nur bei Code-Änderung neu)
+# Download via gh CLI mit GITHUB_TOKEN (authentifiziert, keine Rate-Limits).
+# Pro Test 180-s-Timeout; P15 = flaky vorbestehend (nicht-blockierend).
 
 on:
   workflow_dispatch:
@@ -14,6 +15,11 @@ on:
       - "**.tscn"
       - "project.godot"
       - ".github/workflows/headless-tests.yml"
+
+env:
+  GODOT_VERSION: "4.7.2-stable"
+  GODOT_ZIP: "Godot_v4.7.2-stable_linux.x86_64.zip"
+  GODOT_BIN: "godot-bin/Godot_v4.7.2-stable_linux.x86_64"
 
 jobs:
   tests:
@@ -32,55 +38,59 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Cache (Godot-Binary + .godot-Import)
-        id: cache
+      - name: Cache Godot-Binary (versionsabhängig)
+        id: bincache
         uses: actions/cache@v4
         with:
-          path: |
-            .godot
-            godot-bin
-          key: godot47-${{ hashFiles('project.godot', '**/*.gd', '**/*.tscn', 'assets/**') }}
-          restore-keys: godot47-
+          path: godot-bin
+          key: godot-bin-${{ env.GODOT_VERSION }}-linux-x86_64
 
-      - name: Godot 4.7.2 herunterladen + Prüfsumme verifizieren
-        if: steps.cache.outputs.cache-hit != 'true'
+      - name: Godot 4.7.2 via gh herunterladen (GITHUB_TOKEN)
+        if: steps.bincache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          BASE="https://github.com/godotengine/godot/releases/download/4.7.2-stable"
-          curl -fsSL -o godot.zip "$BASE/Godot_v4.7.2-stable_linux.x86_64.zip"
-          curl -fsSL -o SHA512-SUMS.txt "$BASE/SHA512-SUMS.txt"
+          mkdir -p godot-bin
+          gh release download "$GODOT_VERSION" --repo godotengine/godot \
+            --pattern "$GODOT_ZIP" --pattern "SHA512-SUMS.txt" --dir .
           python3 - <<'PY'
           import hashlib, re, sys
           sums = open("SHA512-SUMS.txt", encoding="utf-8", errors="replace").read()
           target = "Godot_v4.7.2-stable_linux.x86_64.zip"
           line = next((l for l in sums.splitlines() if target in l), None)
-          if line is None:
-              sys.exit("FAIL: %s nicht in SHA512-SUMS.txt gefunden" % target)
-          m = re.search(r"([0-9a-fA-F]{128})", line)
-          if m is None:
-              sys.exit("FAIL: kein SHA-512-Token in Zeile: %r" % line)
-          digest = hashlib.sha512(open("godot.zip", "rb").read()).hexdigest()
+          m = re.search(r"([0-9a-fA-F]{128})", line or "")
+          if line is None or m is None:
+              sys.exit("FAIL: %s nicht (mit SHA-512) in SHA512-SUMS.txt" % target)
+          digest = hashlib.sha512(open(target, "rb").read()).hexdigest()
           if digest.lower() != m.group(1).lower():
-              sys.exit("FAIL: SHA-512-Mismatch %s != %s" % (digest, m.group(1)))
+              sys.exit("FAIL: SHA-512-Mismatch")
           print("SHA-512 OK:", target)
           PY
-          unzip -q godot.zip -d godot-bin
-          chmod +x godot-bin/Godot_v4.7.2-stable_linux.x86_64
+          unzip -q "$GODOT_ZIP" -d godot-bin
+          chmod +x "$GODOT_BIN"
+
+      - name: Cache .godot-Import (content-hash)
+        id: importcache
+        uses: actions/cache@v4
+        with:
+          path: .godot
+          key: godot-import-${{ hashFiles('project.godot', '**/*.gd', '**/*.tscn', 'assets/**') }}
+          restore-keys: godot-import-
 
       - name: Projekt importieren (Cache-Miss)
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: godot-bin/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --import
+        if: steps.importcache.outputs.cache-hit != 'true'
+        run: $GODOT_BIN --headless --path . --import
         timeout-minutes: 15
 
       - name: Headless-Slice ${{ matrix.slice }}
         run: |
           set -uo pipefail
-          BIN=godot-bin/Godot_v4.7.2-stable_linux.x86_64
-          chmod +x "$BIN" || true
+          chmod +x "$GODOT_BIN" || true
           FAILED=()
           for t in ${{ matrix.tests }}; do
             echo "================ $t"
-            if ! timeout 180 "$BIN" --headless --path . "res://tests/$t.tscn"; then
+            if ! timeout 180 "$GODOT_BIN" --headless --path . "res://tests/$t.tscn"; then
               FAILED+=("$t")
             fi
           done
@@ -96,49 +106,53 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
-      - name: Cache (Godot-Binary + .godot-Import)
-        id: cache
+      - name: Cache Godot-Binary (versionsabhängig)
+        id: bincache
         uses: actions/cache@v4
         with:
-          path: |
-            .godot
-            godot-bin
-          key: godot47-${{ hashFiles('project.godot', '**/*.gd', '**/*.tscn', 'assets/**') }}
-          restore-keys: godot47-
-      - name: Godot 4.7.2 herunterladen + Prüfsumme verifizieren
-        if: steps.cache.outputs.cache-hit != 'true'
+          path: godot-bin
+          key: godot-bin-${{ env.GODOT_VERSION }}-linux-x86_64
+      - name: Godot 4.7.2 via gh herunterladen (GITHUB_TOKEN)
+        if: steps.bincache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          BASE="https://github.com/godotengine/godot/releases/download/4.7.2-stable"
-          curl -fsSL -o godot.zip "$BASE/Godot_v4.7.2-stable_linux.x86_64.zip"
-          curl -fsSL -o SHA512-SUMS.txt "$BASE/SHA512-SUMS.txt"
+          mkdir -p godot-bin
+          gh release download "$GODOT_VERSION" --repo godotengine/godot \
+            --pattern "$GODOT_ZIP" --pattern "SHA512-SUMS.txt" --dir .
           python3 - <<'PY'
           import hashlib, re, sys
           sums = open("SHA512-SUMS.txt", encoding="utf-8", errors="replace").read()
           target = "Godot_v4.7.2-stable_linux.x86_64.zip"
           line = next((l for l in sums.splitlines() if target in l), None)
-          if line is None:
-              sys.exit("FAIL: %s nicht in SHA512-SUMS.txt gefunden" % target)
-          m = re.search(r"([0-9a-fA-F]{128})", line)
-          if m is None:
-              sys.exit("FAIL: kein SHA-512-Token in Zeile: %r" % line)
-          digest = hashlib.sha512(open("godot.zip", "rb").read()).hexdigest()
+          m = re.search(r"([0-9a-fA-F]{128})", line or "")
+          if line is None or m is None:
+              sys.exit("FAIL: %s nicht (mit SHA-512) in SHA512-SUMS.txt" % target)
+          digest = hashlib.sha512(open(target, "rb").read()).hexdigest()
           if digest.lower() != m.group(1).lower():
-              sys.exit("FAIL: SHA-512-Mismatch %s != %s" % (digest, m.group(1)))
+              sys.exit("FAIL: SHA-512-Mismatch")
           print("SHA-512 OK:", target)
           PY
-          unzip -q godot.zip -d godot-bin
-          chmod +x godot-bin/Godot_v4.7.2-stable_linux.x86_64
+          unzip -q "$GODOT_ZIP" -d godot-bin
+          chmod +x "$GODOT_BIN"
+      - name: Cache .godot-Import (content-hash)
+        id: importcache
+        uses: actions/cache@v4
+        with:
+          path: .godot
+          key: godot-import-${{ hashFiles('project.godot', '**/*.gd', '**/*.tscn', 'assets/**') }}
+          restore-keys: godot-import-
       - name: Projekt importieren (Cache-Miss)
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: godot-bin/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --import
+        if: steps.importcache.outputs.cache-hit != 'true'
+        run: $GODOT_BIN --headless --path . --import
         timeout-minutes: 15
       - name: P15 flakiness, 3 Isolations-Läufe
         run: |
-          chmod +x godot-bin/Godot_v4.7.2-stable_linux.x86_64 || true
+          chmod +x "$GODOT_BIN" || true
           for i in 1 2 3; do
             echo "== phase15_test Lauf $i"
-            timeout 180 godot-bin/Godot_v4.7.2-stable_linux.x86_64 --headless --path . res://tests/phase15_test.tscn || true
+            timeout 180 "$GODOT_BIN" --headless --path . res://tests/phase15_test.tscn || true
           done
 
   perf_probe:
@@ -147,44 +161,48 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
-      - name: Cache (Godot-Binary + .godot-Import)
-        id: cache
+      - name: Cache Godot-Binary (versionsabhängig)
+        id: bincache
         uses: actions/cache@v4
         with:
-          path: |
-            .godot
-            godot-bin
-          key: godot47-${{ hashFiles('project.godot', '**/*.gd', '**/*.tscn', 'assets/**') }}
-          restore-keys: godot47-
-      - name: Godot 4.7.2 herunterladen + Prüfsumme verifizieren
-        if: steps.cache.outputs.cache-hit != 'true'
+          path: godot-bin
+          key: godot-bin-${{ env.GODOT_VERSION }}-linux-x86_64
+      - name: Godot 4.7.2 via gh herunterladen (GITHUB_TOKEN)
+        if: steps.bincache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          BASE="https://github.com/godotengine/godot/releases/download/4.7.2-stable"
-          curl -fsSL -o godot.zip "$BASE/Godot_v4.7.2-stable_linux.x86_64.zip"
-          curl -fsSL -o SHA512-SUMS.txt "$BASE/SHA512-SUMS.txt"
+          mkdir -p godot-bin
+          gh release download "$GODOT_VERSION" --repo godotengine/godot \
+            --pattern "$GODOT_ZIP" --pattern "SHA512-SUMS.txt" --dir .
           python3 - <<'PY'
           import hashlib, re, sys
           sums = open("SHA512-SUMS.txt", encoding="utf-8", errors="replace").read()
           target = "Godot_v4.7.2-stable_linux.x86_64.zip"
           line = next((l for l in sums.splitlines() if target in l), None)
-          if line is None:
-              sys.exit("FAIL: %s nicht in SHA512-SUMS.txt gefunden" % target)
-          m = re.search(r"([0-9a-fA-F]{128})", line)
-          if m is None:
-              sys.exit("FAIL: kein SHA-512-Token in Zeile: %r" % line)
-          digest = hashlib.sha512(open("godot.zip", "rb").read()).hexdigest()
+          m = re.search(r"([0-9a-fA-F]{128})", line or "")
+          if line is None or m is None:
+              sys.exit("FAIL: %s nicht (mit SHA-512) in SHA512-SUMS.txt" % target)
+          digest = hashlib.sha512(open(target, "rb").read()).hexdigest()
           if digest.lower() != m.group(1).lower():
-              sys.exit("FAIL: SHA-512-Mismatch %s != %s" % (digest, m.group(1)))
+              sys.exit("FAIL: SHA-512-Mismatch")
           print("SHA-512 OK:", target)
           PY
-          unzip -q godot.zip -d godot-bin
-          chmod +x godot-bin/Godot_v4.7.2-stable_linux.x86_64
+          unzip -q "$GODOT_ZIP" -d godot-bin
+          chmod +x "$GODOT_BIN"
+      - name: Cache .godot-Import (content-hash)
+        id: importcache
+        uses: actions/cache@v4
+        with:
+          path: .godot
+          key: godot-import-${{ hashFiles('project.godot', '**/*.gd', '**/*.tscn', 'assets/**') }}
+          restore-keys: godot-import-
       - name: Projekt importieren (Cache-Miss)
-        if: steps.cache.outputs.cache-hit != 'true'
-        run: godot-bin/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --import
+        if: steps.importcache.outputs.cache-hit != 'true'
+        run: $GODOT_BIN --headless --path . --import
         timeout-minutes: 15
       - name: perf_probe
         run: |
-          chmod +x godot-bin/Godot_v4.7.2-stable_linux.x86_64 || true
-          timeout 300 godot-bin/Godot_v4.7.2-stable_linux.x86_64 --headless --path . res://tests/perf_probe.tscn
+          chmod +x "$GODOT_BIN" || true
+          timeout 300 "$GODOT_BIN" --headless --path . res://tests/perf_probe.tscn
