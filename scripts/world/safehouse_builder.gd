@@ -245,6 +245,10 @@ func _spawn_npcs() -> void:
 		var npc := NpcDummy.new()
 		npc.position = p
 		npc.wander_radius = 4.0
+		# Phase-2-Schaufiguren (simuliert, wandernd) — keine statischen
+		# Spawn-Punkte der Welt; der Clearance-Check des Physics-
+		# Validators ist für sie nicht aussagekräftig (Innenraum).
+		npc.set_meta("validation_fixture", true)
 		add_child(npc)
 
 
