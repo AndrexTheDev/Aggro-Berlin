@@ -77,6 +77,15 @@ func _build_runway() -> void:
 	add_child(_runway_mi)
 	_runway_body = StaticBody3D.new()
 	_runway_body.collision_layer = 1
+	# Niedrige Reibung wie die Räder (Punkt-Kontakte): der Flugzeug-Body
+	# selbst hat Reibung 0.02 — mit der Default-Reibung 1.0 der Bahn
+	# kombiniert der Solver einen effektiven μ ≈ 0.3-0.45 und der Schub
+	# (4200 N) deckelte den Vogel bei ~103 km/h, lange bevor die
+	# Rotationsweite erreicht ist (P15-Diagnose 47653773226).
+	var pm := PhysicsMaterial.new()
+	pm.friction = 0.02
+	pm.bounce = 0.0
+	_runway_body.physics_material_override = pm
 	add_child(_runway_body)
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
@@ -132,6 +141,10 @@ func _build_helipad() -> void:
 	add_child(mi)
 	var body := StaticBody3D.new()
 	body.collision_layer = 1
+	var pm2 := PhysicsMaterial.new()
+	pm2.friction = 0.02
+	pm2.bounce = 0.0
+	body.physics_material_override = pm2
 	add_child(body)
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
