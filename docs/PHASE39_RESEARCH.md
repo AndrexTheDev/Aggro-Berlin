@@ -65,10 +65,14 @@ Wanted-gesteuert, Decay unverändert (PANIK 0,8 s → FLUCHT 4,0 s → ALLTAG).
    Slices a–f success (Slice f enthält P39), perf_probe ✓,
    phase15_probe ✓ (non-blocking, vorbestehend flaky).
 3. **Ehrliche Einschränkung:** Actions-Logs enden in dieser Umgebung mit
-   EOF; Artefakt-Blob-Downloads sind blockiert — perf_probe-Werte
-   (Surfaces/RAM/Timing) sind nicht ablesbar; verifiziert ist der
-   Exit-Code-Pfad, nicht die Probenzahlen. P39 wird erst mit grünem
-   CI-Lauf als PASS gemeldet (dieser existiert jetzt).
+   EOF; Artefakt-Blob-Downloads sind blockiert. Die perf_probe-Kennzahlen
+   werden seit Run 47644781327 / 47645468194 als `::notice::`-Annotation
+   ausgegeben und sind damit ablesbar (nur der Vollausbau-Modus; die
+   `p11`-Baseline wird im CI nicht gefahren): **Mesh-Instanzen 706,
+   Surfaces/Draw-Call-Obergrenze 714, 230 932 Dreiecke,
+   CollisionShapes 368, MultiMesh-Instanzen 120, RAM 108,6 MB,
+   Nodes 2 298** (Exit 0). Der Baseline-Delta bleibt ungemessen —
+   verifiziert ist die Existenz, nicht die Regression gegen P11.
 4. **Auf dem Weg gefunden (reale Fehlschläge):**
    - Run 47643686728: **phase37_test** FLAKY (Spieler-Ram): Freiflug von
      `_veh_c` hinter dem TRACK landete nach der Kiez-Plaza-Vollstellung
@@ -87,6 +91,30 @@ Wanted-gesteuert, Decay unverändert (PANIK 0,8 s → FLUCHT 4,0 s → ALLTAG).
    nichts > 100 MB; `res://`-Walk bleibt komfortabel (Repo ~11 MB).
 7. **Lizenzen:** keine neuen Assets. **iGPU:** kein Eingriff.
 
+## D6 — CI-Härtung nach Phase-39-Abschluss (2026-12-06)
+- **P14-Flakiness gefunden + gefixt (Run 47644781327, Slice c):** der
+  Aim-Assist-Abschnitt lud die offene Welt; ein streunender Welt-NPC im
+  14°-Kegel oder das eigene Wandern der Test-NPCs (`WALK_SPEED` 1,6 m/s)
+  konnte den Lock abfangen („Assist nimmt nicht den nächsten NPC im
+  Kegel“, „X wechselt das Ziel nicht“, „Assist rastet durch eine Wand
+  ein“). Fix in `tests/phase14_test.gd`: alle Fremd-NPCs werden für den
+  Abschnitt aus der Gruppe `npc` entfernt und beide Test-NPCs eingefroren
+  (`set_physics_process(false)`, `velocity = 0`) — Lock reproduzierbar.
+  Danach grün (Runs 47645164321, 47645468194).
+- **phase15_probe-Schritt** unterlag bash `-e`: `OUT=$(… timeout 180 …)`
+  brach bei nicht-null-Exit ab, bevor die Fehler-Annotation emittiert
+  wurde (Exit 1 ohne Details, beobachtet in Run 47645447650, lauf3).
+  Fix: `set +e`; Fehlerannotation grept jetzt die FAIL-Zeilen statt der
+  letzten 1100 Bytes. Beobachtete P15-Historie (Isolations-Runs):
+  47644401235 3/3 PASS, 47644781327 success, 47645164321 success,
+  47645447650 **lauf3 exit=1** (lauf1/2 PASS — vorbestehend, non-blocking,
+  Ursache weiterhin offen; Fall ist vorher nie isoliert reproduziert),
+  47645468194 3/3 PASS. 1 Rotlauf in 15 beobachteten Einzel-Läufen.
+- **perf_probe-Schritt**: Kernmetriken (BASELINE/PHASE-Moduszeile +
+  Geometrie/RAM/Nodes je Modus) als `::notice::`-Annotation
+  (`tail -c 4000`); Actions-Logs weiterhin EOF.
+- Kein Gameplay-Code in diesen Commits — reine Test-/Workflow-Hygiene.
+
 ## E — Δ P38 → P39
 ±0 Surfaces / ±0 Tris / ±0 Shapes / ±0 Nodes / RAM ±0 (Signal-Logs nur bei
 Ereignissen). Neuer Code: +2 Konstanten, +1 Feld, +2 Funktionen, 3
@@ -101,6 +129,7 @@ Rechenkosten: 1 Gruppenscan (~n) pro fliehendem NPC bei 1 Hz.
    Sichtfeld (derzeit binär) — bewusst simpel gehalten.
 3. Kandidat (3) **Gore/Ragdoll-Politur**, (4) **Fahrzeug-Suspension-Tuning**,
    (5) **P15-Flakiness** (vorbestehend, Flugzeug-Fahrwerk/Auftrieb).
-4. **Perf-Deltas im CI-Log nachlesen** (Logs hier nicht abrufbar).
+4. **perf_probe-Baseline (`-- p11`)** wird im CI nicht gefahren —
+   der echte P11-Delta bleibt ungemessen (nur Vollausbau ablesbar).
 5. Polizei-`ANGRIFF`-Zielwahl: derzeit Spieler; GTA-gerecht wären
    gefährlichere Ziele (Bewaffnete) — Scope-Vermerk.
