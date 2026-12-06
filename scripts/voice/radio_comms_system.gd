@@ -408,7 +408,9 @@ func _setup_buses() -> void:
 func _ensure_bus(bus_name: String, volume_db: float, effects: Array) -> int:
 	var idx := AudioServer.get_bus_index(bus_name)
 	if idx == -1:
-		idx = AudioServer.add_bus(AudioServer.get_bus_count())
+		var new_idx := AudioServer.bus_count
+		AudioServer.add_bus(new_idx)
+		idx = new_idx
 		AudioServer.set_bus_name(idx, bus_name)
 	AudioServer.set_bus_volume_db(idx, volume_db)
 	AudioServer.set_bus_send(idx, "Master")
