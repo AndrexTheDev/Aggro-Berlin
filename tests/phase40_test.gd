@@ -1,7 +1,7 @@
 extends Node
 ## ============================================================
-## Phase-40-Headless-Test: „Panik-Schrei“ (Panic voice, Sound 15; seit Phase 42: Clip 16 ui_click)
-##  (A) SoundLib-Kontrakt: 16 Clips inkl. „scream“ (22050 Hz mono,
+## Phase-40-Headless-Test: „Panik-Schrei“ (Panic voice, Sound 15; seit Phase 42: Clips 16–19)
+##  (A) SoundLib-Kontrakt: 19 Clips inkl. „scream“ (22050 Hz mono,
 ##      Länge 0,95 s, nicht still), Gesamtumfang aller PCM-Daten.
 ##  (B) Sound-Autoload: get_stream("scream"), play_scream-Cooldown —
 ##      erster Schrei true, sofortiger zweiter false, Zähler +1;
@@ -65,15 +65,15 @@ func _process(_delta: float) -> void:
 ## (A) SoundLib: reine Synthese — Kontrakt ohne Welt.
 func _check_soundlib_contract() -> void:
 	var ids: Array = SoundLib.IDS
-	if ids.size() != 16:
-		_fail("SoundLib.IDS != 16 (%d)" % ids.size())
+	if ids.size() != 19:
+		_fail("SoundLib.IDS != 19 (%d)" % ids.size())
 	else:
-		_ok("SoundLib.IDS=16 OK (inkl. scream + ui_click)")
+		_ok("SoundLib.IDS=19 OK (inkl. scream, ui_click, coin_in, register, mission_pass)")
 	if not ids.has("scream"):
 		_fail("scream fehlt in IDS")
 	var built := SoundLib.build_all()
-	if built.size() != 16:
-		_fail("build_all() != 16 Streams (%d)" % built.size())
+	if built.size() != 19:
+		_fail("build_all() != 19 Streams (%d)" % built.size())
 	var scream: Variant = built.get("scream")
 	if not (scream is AudioStreamWAV):
 		_fail("scream kein AudioStreamWAV")
@@ -104,7 +104,7 @@ func _check_soundlib_contract() -> void:
 		var s: Variant = built.get(id)
 		if s is AudioStreamWAV:
 			total += (s as AudioStreamWAV).data.size()
-	_ok("Gesamtumfang PCM: %.1f KB (16 Clips)" % [total / 1024.0])
+	_ok("Gesamtumfang PCM: %.1f KB (19 Clips)" % [total / 1024.0])
 
 
 func _setup_arena() -> void:

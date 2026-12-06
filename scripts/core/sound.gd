@@ -18,6 +18,9 @@ const EXPLOSION_DB := 2.0
 const DEFAULT_DB := -3.0
 const SCREAM_DB := -2.0
 const UI_DB := -14.0   # Phase 42: Button-Tick (dezent, nicht mit Schüssen verwechselbar)
+const COIN_DB := -8.0        # Phase 42 (Audio): Geld eingegangen
+const REGISTER_DB := -10.0   # Phase 42 (Audio): Kauf quittiert
+const MISSION_PASS_DB := -3.0  # Phase 42 (Audio): Auftrag erledigt (voll hörbar)
 ## Phase 40: globaler Mindestabstand zwischen zwei Panik-Schreien.
 ## Bei einer Massenpanik füllen 200 NPCs sonst den Clip-Pool; der
 ## HL2/GTA-Stil ist "Einzel-Schrei trägt die Szene".
@@ -43,6 +46,21 @@ func get_stream(id: String) -> AudioStreamWAV:
 ## Phase 42: UI-Feedback-Tick (Pause-Menü öffnen/schließen, KiezFon auf/zu).
 func play_ui() -> void:
 	play_2d("ui_click", UI_DB)
+
+
+## Phase 42 (Audio): Geld eingegangen (Auftragsbelohnung/Verkauf).
+func play_coin() -> void:
+	play_2d("coin_in", COIN_DB)
+
+
+## Phase 42 (Audio): Kauf quittiert (POI/Ammu-Nation/Börse).
+func play_purchase() -> void:
+	play_2d("register", REGISTER_DB)
+
+
+## Phase 42 (Audio): Auftrag erledigt — Erfolgs-Dreiklang (GTA-artig).
+func play_mission_pass() -> void:
+	play_2d("mission_pass", MISSION_PASS_DB)
 
 
 ## Boden-Collider eines CharacterBody3D via Slide-Kollisionen (Godot 4.7

@@ -7,7 +7,7 @@ extends RefCounted
 ## still. Statt Fremddaten (Lizenz/Größe) erzeugt SoundLib alle
 ## Clips mathematisch (22050 Hz, mono, 16-bit PCM): Fußschritte je
 ## Materialoberfläche ($surfaceprop-Parität), Schüsse je Waffentyp,
-## Explosion, Rammstoß, Aufkommen, Fleisch ein Panik-Schrei (Phase 40) und ein UI-Tick (Phase 42: Pause/KiezFon).
+## Explosion, Rammstoß, Aufkommen, Fleisch ein Panik-Schrei (Phase 40) einen UI-Tick, einen Münz-Ding, einen Kassen-Chunk und den Auftrags-Erfolgs-Dreiklang (Phase 42: Pause/KiezFon/Geld/Auftrag).
 ## ------------------------------------------------------------
 ## KOSTEN: einmalig ~120 KB PCM in _ready; geteilte Streams; 3D-
 ## Wiedergabe über gepoolte AudioStreamPlayer3D (max. 10, auto-free).
@@ -28,6 +28,9 @@ const IDS := [
 	"explosion", "ram", "land", "flesh_hit",
 	"scream",
 	"ui_click",   # Phase 42: kurzer Menü-Tick (Pause/KiezFon auf-/zu)
+	"coin_in",    # Phase 42 (Audio): Geld eingegangen (Auftragsbelohnung/Verkauf)
+	"register",   # Phase 42 (Audio): Kauf (POI/Ammu-Nation/Börse) — Registrierkassen-Chunk
+	"mission_pass", # Phase 42 (Audio): Auftrag erledigt — Erfolgs-Dreiklang (GTA-artig)
 ]
 
 
@@ -51,6 +54,12 @@ static func build_all() -> Dictionary:
 	out["scream"]         = _wav(_mix(_scream_voice(0.95, 0.58), _bandpass(0.95, 0.34, 1300.0, 35)))
 	# Phase 42: UI-Tick — 35-ms-Dreieck 1.4→0.98 kHz, leises Glistening-Rauch-Rauschen.
 	out["ui_click"]      = _wav(_mix(_tone(1400.0, 980.0, 0.035, 0.26, "triangle"), _noise(0.012, 0.16, 6500.0, 41)))
+	# Phase 42 (Audio): Geld eingegangen — heller Ding (E6 + C7, schnell abklingend).
+	out["coin_in"]      = _wav(_mix(_tone(1568.0, 1568.0, 0.05, 0.28, "triangle"), _tone(2637.0, 2637.0, 0.22, 0.17)))
+	# Registrierkassen-Chunk: tiefer Klick + mechanisches Knacken.
+	out["register"]     = _wav(_mix(_tone(190.0, 95.0, 0.09, 0.40), _noise(0.045, 0.26, 2500.0, 44)))
+	# Erfolgs-Dreiklang: C5 → E5 → G5, je 0,30 s + 0,06 s Luft, weicher Ausklang.
+	out["mission_pass"] = _wav(_mix(_mission_pass(1.3, 0.58), _bandpass(1.3, 0.06, 4200.0, 45)))
 	return out
 
 
@@ -207,4 +216,26 @@ static func _bandpass(dur: float, amp: float, cutoff_hz: float, seed: int) -> Pa
 		lp += (white - lp) * k
 		var hp := white - lp   # Hochpass-Anteil
 		out[i] = int(clampf(hp * BANDPASS_MAKEUP * env * amp, -1.0, 1.0) * 32767.0)
+	return out
+
+## Erfolgs-Dreiklang (GTA-artiges Auftrags-Stingermotiv): C5 → E5 → G5,
+## je 0,30 s plus 0,06 s Luft; Attack schnell, Abfall exponenziell.
+static func _mission_pass(dur: float, amp: float) -> PackedInt32Array:
+	var n := int(dur * RATE)
+	var out := PackedInt32Array()
+	out.resize(n)
+	var notes := [523.25, 659.25, 783.99]
+	var note_len := 0.30
+	var step := note_len + 0.06
+	for i in n:
+		var t := float(i) / RATE
+		var s := 0.0
+		for k in notes.size():
+			var lt := t - float(k) * step
+			if lt < 0.0 or lt >= note_len:
+				continue
+			var prog := lt / note_len
+			var env := (1.0 - exp(-30.0 * lt)) * exp(-2.4 * prog)
+			s += (sin(TAU * notes[k] * lt) * 0.64 + sin(TAU * notes[k] * 2.0 * lt) * 0.24 + sin(TAU * notes[k] * 3.0 * lt + 1.7) * 0.12) * env
+		out[i] = int(clampf(s * amp / 3.0, -1.0, 1.0) * 32767.0)
 	return out

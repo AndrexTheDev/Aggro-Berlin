@@ -205,6 +205,8 @@ func _tick_probation(delta: float) -> void:
 func add_money(amount: int) -> void:
 	money = maxi(0, money + amount)
 	money_changed.emit(money)
+	if amount > 0:
+		Sound.play_coin()   # Phase 42 (Audio): Münz-Ding
 
 
 ## Phase 9: Geld ausgeben (POI-Shops/Bestechung). False, wenn zu wenig da ist.
@@ -213,6 +215,7 @@ func spend_money(amount: int) -> bool:
 		return false
 	money -= amount
 	money_changed.emit(money)
+	Sound.play_purchase()   # Phase 42 (Audio): Registrierkassen-Chunk
 	return true
 
 
@@ -1129,6 +1132,7 @@ func show_mission_passed(title: String, reward: String) -> void:
 	_passed_layer.visible = true
 	_passed_timer = 4.5
 	_passed_root.modulate.a = 0.0
+	Sound.play_mission_pass()   # Phase 42 (Audio): Erfolgs-Dreiklang
 
 
 func _build_hud() -> void:
