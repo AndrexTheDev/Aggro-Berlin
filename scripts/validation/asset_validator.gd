@@ -24,6 +24,7 @@ extends RefCounted
 
 
 static func run(root: Node, cfg: ValidationConfig, report: ValidationReport) -> void:
+	print("[VALIDATE] asset: starte Prüfung …")
 	_check_all_nodes(root, cfg, report)
 	var tagged := []
 	_walk(root, func(n: Node):

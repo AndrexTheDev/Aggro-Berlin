@@ -27,6 +27,7 @@ const QUERY_MASK := 1 | 2 | 4 | 8 | 16   # Welt, Spieler, Props, NPC, Fahrzeug
 
 
 static func run(root: Node, cfg: ValidationConfig, report: ValidationReport) -> void:
+	print("[VALIDATE] physics: starte Prüfung …")
 	var world_3d := root.get_viewport().get_world_3d() if root.get_viewport() != null else null
 	if world_3d == null:
 		report.error("physics", str(root.get_path()), null,

@@ -427,8 +427,10 @@ jobs:
           git clean -fd -- assets || true
           OUT=$(timeout 600 "$GODOT_BIN" --headless --path . --script res://tests/validate_world.gd 2>&1); CODE=$?
           printf '%s\n' "$OUT" | tail -120
-          SUMMARY=$(printf '%s' "$OUT" | grep -E '^\[VALIDATE\]|^ +\[(ERROR|WARN)\]' | tail -c 9000 | sed -e 's/%/%25/g' -e 's/\r//g' | tr '\n' '|')
-          RAW=$(printf '%s' "$OUT" | grep -iE 'SCRIPT ERROR|Parse Error|Failed to load|Nonexistent|Cannot|Invalid' | head -c 2500 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ /g')
+          SUMMARY=$(printf '%s' "$OUT" | grep -E '\[VALIDATE\]|^ +\[(ERROR|WARN)\]' | tail -c 9000 | sed -e 's/%/%25/g' -e 's/\r//g' | tr '\n' '|')
+          RAW=$(printf '%s' "$OUT" | grep -iE 'SCRIPT ERROR|Parse Error|Failed to load|Nonexistent|Cannot|Invalid' | head -c 4500 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ /g')
+          OUTTAIL=$(printf '%s' "$OUT" | tail -c 4500 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ /g')
           echo "::notice::validate exit=$CODE :: $SUMMARY"
-          if [ "$CODE" -ne 0 ]; then echo "::error::validate script_errors=$RAW"; fi
+          if [ -n "$RAW" ]; then echo "::error::validate script_errors=$RAW"; fi
+          echo "::notice::validate out_tail=$OUTTAIL"
           exit 0

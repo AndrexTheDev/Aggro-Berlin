@@ -32,6 +32,7 @@ const BORDER_SPAN := 56.0     # Samples nur im inneren 56-m-Band (keine Ecken do
 
 
 static func run(world_root: Node, cfg: ValidationConfig, report: ValidationReport) -> void:
+	print("[VALIDATE] layout: starte Prüfung …")
 	var streamer := world_root.get_node_or_null("WorldStreamer")
 	if streamer == null:
 		report.error("layout", str(world_root.get_path()) + "/WorldStreamer", null,
