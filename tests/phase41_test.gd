@@ -5,6 +5,9 @@ extends Node
 ##  (B) 2–3 Opfer → Intensität 2.
 ##  (C) ≥ 4 Opfer → Intensität 3.
 ##  (D) Intensität wirkt: FLUCHT-Geschwindigkeit 4,5 / 5,25 / 6,0 m/s.
+##  Hinweis: der FLUCHT-Decay (> 40 m vom Gefahrenpunkt → ALLTAG) greift
+##  beim ersten Tick — Test-NPCs MÜSSEN < 40 m von der Gefahr starten,
+##  sonst sind sie nach dem PANIK-Dwell bereits „in Sicherheit“ (ALLTAG).
 ##  (E) Gang/Polizei bleiben ALLTAG (kein PANIK-Pfad) — lautlos.
 ##  (F) Nach ALLTAG-Rückkehr ist Intensität zurückgesetzt auf 1.
 ##  (G) Systeme intakt + iGPU-Gesetz + GitHub-Budget.
@@ -69,36 +72,36 @@ func _setup_arena() -> void:
 	floor_body.add_child(cshape)
 	_arena.add_child(floor_body)
 
-	# Opfer B (2 Leichen, ≤ 7 m um civ_b).
-	_spawn_victim(Vector3(12.0, 0.1, 36.0))
-	_spawn_victim(Vector3(16.5, 0.1, 43.0))
-	# Opfer C (4 Leichen, ≤ 8 m um civ_c).
-	_spawn_victim(Vector3(-26.0, 0.1, 36.5))
-	_spawn_victim(Vector3(-12.0, 0.1, 36.5))
-	_spawn_victim(Vector3(-26.0, 0.1, 43.5))
-	_spawn_victim(Vector3(-12.0, 0.1, 43.5))
+	# Opfer B (2 Leichen, ≤ 5 m um civ_b).
+	_spawn_victim(Vector3(9.0, 0.1, 24.0))
+	_spawn_victim(Vector3(13.0, 0.1, 31.0))
+	# Opfer C (4 Leichen, ≤ 9 m um civ_c; ≥ 27 m von civ_b).
+	_spawn_victim(Vector3(-28.0, 0.1, 26.5))
+	_spawn_victim(Vector3(-16.0, 0.1, 26.5))
+	_spawn_victim(Vector3(-28.0, 0.1, 33.5))
+	_spawn_victim(Vector3(-16.0, 0.1, 33.5))
 
 	_civ_a = NpcAI.new()
 	_civ_a.name = "P41CivA"
-	_civ_a.position = Vector3(0.0, 0.1, -43.0)
+	_civ_a.position = Vector3(0.0, 0.1, -30.0)
 	_arena.add_child(_civ_a)
 
 	_civ_b = NpcAI.new()
 	_civ_b.name = "P41CivB"
-	_civ_b.position = Vector3(14.0, 0.1, 40.0)
+	_civ_b.position = Vector3(11.0, 0.1, 27.0)
 	_arena.add_child(_civ_b)
 
 	_civ_c = NpcAI.new()
 	_civ_c.name = "P41CivC"
-	_civ_c.position = Vector3(-19.0, 0.1, 40.0)
+	_civ_c.position = Vector3(-20.0, 0.1, 30.0)
 	_arena.add_child(_civ_c)
 
 	_gang = NpcAI.new()
 	_gang.name = "P41Gang"
 	_gang.is_gang = true
-	_gang.position = Vector3(14.0, 0.1, 40.0)   # exakt auf civ_b — 4 Opfer in Sicht
+	_gang.position = Vector3(13.5, 0.1, 29.5)   # ~3 m hinter civ_b — Opfer in Sicht
 	_arena.add_child(_gang)
-	print("[P41] Szene bereit (A −43 m; B 42,5 m mit 2 Opfern; C 44,7 m mit 4 Opfern; Gang auf B)")
+	print("[P41] Szene bereit (A 30 m; B 29,2 m mit 2 Opfern; C 36,1 m mit 4 Opfern; max. Fluchtdistanz 40 m)")
 
 
 func _spawn_victim(pos: Vector3) -> void:
