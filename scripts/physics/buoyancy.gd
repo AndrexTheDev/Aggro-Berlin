@@ -1,4 +1,3 @@
-class_name Buoyancy
 extends Node
 ## ============================================================
 ## Buoyancy — HL2-artiger Auftrieb für Prop-RigidBodies (Phase 46)

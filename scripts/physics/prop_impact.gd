@@ -1,4 +1,3 @@
-class_name PropImpact
 extends Node
 ## ============================================================
 ## PropImpact — HL2-Physgun-Impacts (Autoload "PropImpact")

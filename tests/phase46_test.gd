@@ -1,4 +1,4 @@
-extends Node
+extends Node3D
 ## ============================================================
 ## Phase-46-Headless-Test: HL2-Physik-Komplettpaket (iGPU-sicher)
 ##  (A) Physik-Grundkonfiguration: Jolt, 60 Hz, max. 4 Schritte,
@@ -166,6 +166,7 @@ func _check_impact_system() -> void:
 		_fail("PropImpact-Autoload fehlt")
 		return
 	var body: RigidBody3D = PropFactory.spawn_tire(self, Vector3(0.0, 60.0, 0.0))
+	# tire-Spawn setzt rotation — egal, hier zählt nur Gruppe/Contact.
 	if body == null:
 		_fail("Prop-Spawn fehlgeschlagen")
 		return

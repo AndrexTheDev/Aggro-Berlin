@@ -133,7 +133,11 @@ func _build_all() -> void:
 	_make_flat_mat("bush", Color(0.13, 0.27, 0.12), 0.95)
 	_make_flat_mat("park_lawn", Color(0.20, 0.38, 0.16), 0.95)
 	_make_flat_mat("park_path", Color(0.55, 0.50, 0.40), 0.9)
-	_make_flat_mat("park_water", Color(0.16, 0.30, 0.38), 0.4)
+	var park_water := StandardMaterial3D.new()
+	park_water.albedo_color = Color(0.16, 0.30, 0.38)
+	park_water.roughness = 0.12
+	park_water.metallic = 0.35
+	_materials["park_water"] = park_water
 	# Phase 10: Fassaden MIT Fensterraster + Normal-Map + Nacht-Emission.
 	_make_facade_mat("facade_alt", Color(0.55, 0.48, 0.38), Color(0.40, 0.34, 0.27), 0)
 	_make_facade_mat("facade_platte", Color(0.50, 0.51, 0.53), Color(0.38, 0.39, 0.41), 1)
@@ -159,7 +163,11 @@ func _build_all() -> void:
 	_make_flat_mat("gunmetal", Color(0.16, 0.17, 0.19), 0.4)
 	_make_flat_mat("grip", Color(0.07, 0.07, 0.08), 0.8)
 	_make_flat_mat("accent", Color(0.55, 0.28, 0.08), 0.5)
-	_make_flat_mat("police", Color(0.10, 0.18, 0.45), 0.6)
+	var police := StandardMaterial3D.new()
+	police.albedo_color = Color(0.10, 0.18, 0.45)
+	police.roughness = 0.28
+	police.metallic = 0.55
+	_materials["police"] = police
 	# --- Phase 2/35: Humanoid (Vertex-Colors -> 1 Draw Call pro Körperteil).
 	# Phase 35: feines Stoff-/Haut-Relief (Normal-Map) + lineare Filter für
 	# den skulpturalen Hero-Skin — HL2-Tiefe ohne Geometrie-Kosten.
@@ -668,6 +676,20 @@ func _upgrade_facade_normal(mat_name: String, tex_id: String, nstrength: float) 
 	m.normal_scale = nstrength
 
 
+## Fassaden: PBR-Roughness (Trocken/Altbau vs. glatter Plattenbau) +
+## HL2-Mikro-Detail-Normal, analog zu _apply_pbr. Ohne Dateien
+## bleibt das Material unverändert (Fallback).
+func _upgrade_facade_roughness(mat_name: String, tex_id: String) -> void:
+	if not _materials.has(mat_name):
+		return
+	var m: StandardMaterial3D = _materials[mat_name]
+	var rgh := _load_pbr(tex_id + "_r.png")
+	if rgh != null:
+		m.roughness_texture = rgh
+		m.roughness = 1.0
+	_apply_detail(m)
+
+
 ## Systematischer Textur-Upgrade über ALLE natürlichen Oberflächen.
 ## Reihenfolge: erst die Noise-/Flach-Materialien aus _build_all, dann
 ## echte Maps. POI-/Emissive-/Gore-/Humanoid-Materialien bleiben flach.
@@ -708,6 +730,8 @@ func _upgrade_textures() -> void:
 	# Fassaden: echtes Relief unter den prozeduralen Fenstern.
 	_upgrade_facade_normal("facade_alt", "brick", 0.9)
 	_upgrade_facade_normal("facade_platte", "concrete", 0.8)
+	_upgrade_facade_roughness("facade_alt", "brick")
+	_upgrade_facade_roughness("facade_platte", "concrete")
 
 
 ## Anzahl erfolgreich geladener CC0-Texturen (für Test/Perf).
