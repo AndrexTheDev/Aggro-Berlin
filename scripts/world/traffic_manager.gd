@@ -123,7 +123,7 @@ func _spawn_traffic(ppos: Vector3) -> void:
 		var excess: SandboxVehicle = _traffic.pop_back()
 		_deactivate(excess)
 	var guard := 0
-	while _traffic.size() < target and guard < 60:
+	while _traffic.size() < target and guard < 150:
 		guard += 1
 		var row := _pick_road_row(ppos)
 		if row == 999999:
@@ -138,6 +138,22 @@ func _spawn_traffic(ppos: Vector3) -> void:
 			continue
 		var pos := Vector3(sx, 0.6, lane_z)
 		if pos.distance_to(ppos) < SPAWN_MIN * 0.5:
+			continue
+		# Abstand nur INNERHALB einer Spur: Gegenverkehr auf der Nachbarsspur
+		# (LANE_OFFSET 2 m, also 4 m Abstand) ist legal und löste mit der
+		# früheren 3D-Distanzregel massenhaft Rejects aus (phase6: Füllrate
+		# bricht ein). Gleiche Spur (|dz| < 1 m) verlangt 8 m — sonst
+		# wanderten zwei Wagen ~1.7 m Abstand auf einer Lane (PhysicsValidator:
+		# Spawn-Freiraum belegt). Guard 150 statt 60, damit Rejects
+		# aufgeholt werden — Rush-Hour-Dichte (phase6) bleibt erreichbar.
+		var too_close := false
+		for tv in _traffic:
+			if is_instance_valid(tv):
+				if absf(tv.global_position.z - lane_z) < 1.0 \
+						and absf(tv.global_position.x - sx) < 8.0:
+					too_close = true
+					break
+		if too_close:
 			continue
 		var v := _get_free(_traffic_free, false)
 		# Forward (+Z) auf ±X ausrichten: +X -> rot +90°, -X -> rot -90°.
