@@ -436,6 +436,10 @@ func _check_world() -> void:
 
 
 func _finish() -> void:
+	# Test-Hygiene (wie P25/P26): Save nicht liegen lassen — P28 kauft
+	# dasselbe Safehouse und würde sonst an der Persistenz hängen bleiben.
+	if FileAccess.file_exists(Game.SAVE_PATH):
+		DirAccess.remove_absolute(Game.SAVE_PATH)
 	if _failures.is_empty():
 		print("[P27] PASS — alle Checks grün (Verhaftung, Xenon/Kennzeichen, Kleiderschrank/TV, Drehleiter)")
 		get_tree().quit(0)
