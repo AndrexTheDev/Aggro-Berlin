@@ -33,7 +33,7 @@ jobs:
           - { slice: "c", tests: "phase14_test phase16_test phase17_test phase18_test phase19_test" }
           - { slice: "d", tests: "phase20_test phase21_test phase22_test phase23_test phase24_test phase25_test phase26_test" }
           - { slice: "e", tests: "phase27_test phase28_test phase29_test phase30_test phase31_test phase32_test" }
-          - { slice: "f", tests: "phase33_test phase34_test phase35_test phase36_test phase37_test phase38_test" }
+          - { slice: "f", tests: "phase33_test phase34_test phase35_test phase36_test phase37_test phase38_test phase39_test" }
     steps:
       - uses: actions/checkout@v4
 

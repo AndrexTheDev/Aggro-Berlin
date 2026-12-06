@@ -636,12 +636,14 @@ func _on_body_entered(body: Node) -> void:
 				body.apply_damage(dmg, b3d.global_position + Vector3.UP, dir, "ram", false)
 				Game.add_shake(0.6)
 				Sound.play_flesh_hit(b3d.global_position)   # Phase 38
+				Game.emit_danger(b3d.global_position, true)   # Phase 39: Zeugen geraten in Panik
 				linear_velocity *= 0.72
 			else:
 				var dmg2 := clampf(16.0 + _last_speed * 2.6, 25.0, 140.0)
 				var can_dismember := _last_speed >= 16.0
 				body.call("apply_damage", dmg2, b3d.global_position + Vector3.UP * 0.5, dir, "ram", can_dismember)
 				Sound.play_flesh_hit(b3d.global_position)   # Phase 38
+				Game.emit_danger(b3d.global_position, true)   # Phase 39: Zeugen geraten in Panik
 				linear_velocity *= 0.78
 	if _panel_cooldown > 0.0 or _last_speed < CRASH_SPEED:
 		return
@@ -649,6 +651,7 @@ func _on_body_entered(body: Node) -> void:
 	_detach_panel()
 	Game.add_shake(0.5)
 	Sound.play_ram(global_position)   # Phase 38: Crash-Sound (Panel-Treffer).
+	Game.emit_danger(global_position, true)   # Phase 39: lauter Crash — Zeugen geraten in Panik
 	# Phase 12: mit Tempo in eine Wand fahren reißt ein Loch hinein.
 	if body is Destructible and has_node("/root/Destruction"):
 		var contact := global_position + global_transform.basis.z * 2.0

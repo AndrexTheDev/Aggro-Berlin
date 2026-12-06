@@ -14,6 +14,11 @@ extends NpcDummy
 
 enum State { ALLTAG, PANIK, FLUCHT, ANGRIFF, FOLLOW }
 
+## Phase 39 (Panik-Kettenreaktion): Fliehende Nachbarn reißen weitere
+## dabeistehende ALLTAG-NPCs mit (ein Hop, 8 m, 1×/s) — GTA-Mengenpanik.
+const PANIC_SPREAD_RADIUS := 8.0
+const PANIC_PULSE_INTERVAL := 1.0
+
 @export var is_police: bool = false
 
 
@@ -38,6 +43,7 @@ var state: State = State.ALLTAG
 var _threat_pos: Vector3 = Vector3.ZERO
 var _state_timer: float = 0.0
 var _attack_cooldown: float = 0.0
+var _panic_pulse_timer: float = 0.0
 var _shoot_ray: PhysicsRayQueryParameters3D
 
 
@@ -89,6 +95,26 @@ func _on_danger(pos: Vector3, _loud: bool) -> void:
 		_threat_pos = pos
 		state = State.PANIK
 		_state_timer = 0.8
+		_panic_pulse_timer = PANIC_PULSE_INTERVAL   # erster Impuls nach 1 s
+
+
+## Phase 39: Steckt nahe ALLTAG-NPCs an (Panik-Kettenreaktion).
+## Ein Hop: bereits Panische/Fliehende werden nicht erneut versetzt;
+## Polizei/Gang reagieren über _on_danger (Wanted/Rollen-Logik) — hier
+## nur Distanz-Trigger. Aufruf: 1×/s aus der Panik/Flucht-Verarbeitung.
+func _provoke_panic_neighbors() -> void:
+	for node in get_tree().get_nodes_in_group("npc"):
+		var other := node as NpcAI
+		if other == null or other == self:
+			continue
+		if other.is_panicking():
+			continue
+		if global_position.distance_to(other.global_position) <= PANIC_SPREAD_RADIUS:
+			other._on_danger(global_position, true)
+
+
+func is_panicking() -> bool:
+	return state == State.PANIK or state == State.FLUCHT
 
 
 func _physics_process(delta: float) -> void:
@@ -103,6 +129,12 @@ func _physics_process(delta: float) -> void:
 	_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
 	if is_police and Game.wanted_level >= 2 and state != State.ANGRIFF:
 		state = State.ANGRIFF
+	# Phase 39: Panik springt auf Nachbarn über (1×/s, nur in Panik/Flucht).
+	if state == State.PANIK or state == State.FLUCHT:
+		_panic_pulse_timer -= delta
+		if _panic_pulse_timer <= 0.0:
+			_panic_pulse_timer = PANIC_PULSE_INTERVAL
+			_provoke_panic_neighbors()
 	match state:
 		State.ALLTAG:
 			super._physics_process(delta)   # Wander-Verhalten aus NpcDummy.
