@@ -20,6 +20,12 @@ run/max_fps=60
 boot_splash/show_image=false
 boot_splash/bg_color=Color(0.02, 0.02, 0.03, 1)
 
+[gui]
+
+; Projekt-weiter Default-Theme (Rubik, OFL) — siehe assets/ui/theme_kiez.tres
+; und assets/fonts/CREDITS.md. Vorher: Godot-Standardfont.
+theme/custom="res://assets/ui/theme_kiez.tres"
+
 [autoload]
 
 ; Reihenfolge: Material-Bibliothek zuerst (Texturen einmalig erzeugen),

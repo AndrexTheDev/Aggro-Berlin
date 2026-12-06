@@ -10,6 +10,17 @@ komprimierten Karte von **Berlin & Brandenburger Umland**. Arbeitstitel: **SPREE
 
 ---
 
+## Assets & Speicherbudget
+
+Alle Fremd-Assets im Repo sind **CC0-1.0** (Modelle/Texturen) oder **OFL-1.1**
+(Rubik-Regular/Bold, seit 2026-12-07 Projekt-Default-Font) bzw. eigen —
+Bestand, Budget und Import-Regeln sind in **`assets/ASSETS.md`** verbindlich
+dokumentiert (GitHub-Limits: 100-MB-Datei-Block / <250-MB-Gesamtbudget,
+Git LFS noch nicht aktiv, CI importiert `assets/**`). Rechtsnachweise
+liegen aggregiert in **`THIRD_PARTY_NOTICES.md`**, Herkunft im Detail in
+den jeweiligen `CREDITS.md`. Audio ist bewusst vollständig prozedural
+(`SoundLib`), Himmel dynamisch (Tag/Nacht) — keine Fremd-Audios/HDRIs.
+
 ## Status: Phase 1–41 (P1–P41 PASS via CI, 2026-12-06 — Run 47651495040; P15 seit Run 47654936900 deterministisch grün, 3/3 Läufe, non-blocking)
 
 **Phase 1** (Fundament), **Phase 2** (Animation/Gore), **Phase 3**

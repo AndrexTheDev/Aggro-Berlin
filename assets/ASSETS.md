@@ -1,0 +1,106 @@
+# ASSETS.md — Asset-Bestand, Budget & Research-Protokoll (verbindlich)
+
+Status: **2026-12-07**. GitHub-Repo `AndrexTheDev/Aggro-Berlin`,
+Branch `arena/d40fa17d-aggro-berlin`. Diese Datei ist die zentrale,
+achhaltige Budget-/Lizenz-Policy: **kein Asset landet ohne sie hier.**
+
+## 1) GitHub-Speicherbudget (harte Zahlen)
+
+| Größe | Wert | Quelle |
+|---|---|---|
+| Tracked Working-Tree (heute) | **12 MB**, 375 Dateien | `git ls-files` |
+| GitHub-Repo-Größe (API) | **~9 MB** | `gh api repos/…` (`.size`) |
+| Größte Datei | **0.5 MB** (PBR-Normal) | `git ls-files -z \| xargs du` |
+| GitHub Dateilimit (hard) | **100 MB** → Push-Block | GitHub Docs |
+| GitHub Dateilimit (warn) | **50 MB** | GitHub Docs |
+| Repo-Größe (Empfehlung) | < **1 GB** (hart ~5 GB) | GitHub Docs |
+
+**Policy (verbindlich):**
+1. Zielgröße des Gesamtprojekts **< 250 MB** — das ganze Spiel + alle
+   künftig hinzukommenden Assets müssen dort hineinpassen.
+2. Einzelne Dateien **≤ 5 MB** (weiche Grenze, Review). > 25 MB nur mit
+   ausdrücklicher Freigabe + `git lfs track`. **> 95 MB ist verboten.**
+3. Binär-Formate klein halten: GLB self-contained (keine externen
+   Texturen), PNG palette/optimiert, PBR ≤ 512², Audio ≤ 22 kHz mono OGG.
+4. **Git LFS aktuell NICHT aktiv** (schadet CI-Cache und verteuert jeden
+   Push/Pull). Umstellung ab dem ersten, das ohne LFS kippt (> 25 MB):
+   `git lfs install && git lfs track "*.glb" "*.png" "*.ogg"` + einmalig
+   `git add .gitattributes` — in demselben Commit wie das Asset.
+5. `git gc` bleibt sauber: keine grossen Work-in-Progress-Blobs ins Repo
+   (gestrippte GLBs: Animationen vorher entfernen — Muster in
+   `assets/models/CREDITS.md`).
+6. CI importiert `assets/**` (Content-Hash-Cache). Geänderte Assets
+   invalidieren den Cache — spart CI, erzwingt kleine Assets.
+
+## 2) Bestand (2026-12-07)
+
+### 3D-Modelle — `assets/models/` (17 GLBs, ~2.5 MB) — **CC0-1.0**
+Fahrzeuge (Sedan/Polizei/Taxi/SUV/Sport), Menschen (8 Scitizia-Texturen,
+Phase 34/36), Waffen (Pistole/SMG/Shotgun/Rifle). Provenienz &
+Import-Anpassungen: `assets/models/CREDITS.md`. Laufzeit-Ladung via
+`SkinLib` (GLTFDocument, merged → 1 Draw Call, Normalisierung auf
+Spielmaße). **Kein Editor-Import nötig**; fehlende Dateien fallen auf
+prozedurale Meshes zurück.
+
+### Texturen — `assets/textures/` (14 Maps) + `textures/pbr/` (20 Maps) — **CC0-1.0**
+Phase-32-Basis-Sets (color/normal, 256/128²) + PBR-Sets (albedo 512²,
+normal 512², rough/metal 256², AO nur Holz). Herkunft: `CREDITS.md` je
+ordner. Laufzeit-Ladung via `MatLib` (`FileAccess` → `ImageTexture`,
+geteilte Materialien, 0 neue Draw Calls).
+
+### Fonts — `assets/fonts/` — **OFL-1.1** (NEU, diese Runde)
+`Rubik-Regular.ttf` (128 KB), `Rubik-Bold.ttf` (129 KB), Lizenz:
+`Rubik-OFL.txt`. Quelle: `googlefonts/rubik` (GitHub, OFL). Projekt-
+Default-Theme `assets/ui/theme_kiez.tres` → gesamte Control-UI rendert
+ab jetzt Rubik statt Engine-Font; Buttons betont (Rubik-Bold).
+Provenienz: `assets/fonts/CREDITS.md`.
+
+### Icon — `icon.svg` (eigen, MIT-ähnlich projekt-intern)
+SVG, 128², „SPREE SANDBOX"-Nachtskyeline. Kein Fremdbezug; frei nutzbar
+im Projekt.
+
+### Audio — **keine Fremdassets (bewusst)**
+`SoundLib` (Phase 38) synthetisiert alle 17 Clips prozedural (HL2-Stil,
+22050 Hz mono) und die Musik-Schichtung prozedural — **kein
+Musik-/FX-Fremdaudio im Repo**, Null Lizenz-Risiko, Null Speicher.
+Research (2026-12-07, GitHub-Such-API `audio cc0` / `opengameart cc0`):
+Treffer waren Tool-Repos/Individual-Packs ohne verwertbare
+Spielmusik — nichts aufgenommen. Falls später ein Soundtrack gewünscht
+ist: nur CC0/OFL-kompatible, selbst-hostbare Quellen mit Lizenzdatei
+imporieren (Feld "Musik" in dieser Datei ergänzen).
+
+### Himmel / Atmosphäre — **keine HDRI (bewusst)**
+Der Tag/Nacht-Zyklus (Phase 10) steuert Himmel, Sonne, Nebel und Licht
+dynamisch; eine statische HDRI-Kulisse würde dem widersprechen.
+Ergebnis: kein HDRI-Import (spart 2–10 MB und widerspricht dem Look).
+
+## 3) Research-Protokoll (diese Runde)
+
+| Kategorie | Kandidaten (GitHub-API, Lizenz via `gh api`) | Entscheidung |
+|---|---|---|
+| UI-Font | `googlefonts/rubik` (**OFL-1.1**), `googlefonts/Bungee` (**OFL-1.1**), `google/fonts` | **Rubik genommen** (lesbar bei 14–16 px, Latin-Ext, statische v2-TTFs, 2×128 KB). Bungee als spätere Display-Variante dokumentiert (1-Zeilen-Theme). |
+| Audio-SFX/Musik | `iterami/AudioEditor.htm` (Tool), `mshark1/audio-mcp-assets` (CC0, Testsignale), `OmniTender-Systems/game-audio-assets` (keine klare Lizenz) | **Nichts aufgenommen** — SoundLib bleibt (s. o.). |
+| 3D-Modelle | `Touhid-HZ/shooter-asset-library` (CC0-Repack, Bestand), `kayquer/scitizia-pessoas-64` (CC0, Bestand), Quaternius (Bestand) | Keine Neuzugänge — Bestand deckt alle gameplay-relevanten Klassen (Autos/Menschen/Waffen); Lücke: keine (prozedural für Rest). |
+| HDRI/Sky | ambientCG-Mirrors | **Abgelehnt** — DayNight-Konflikt, Speicher. |
+| Lizenz-Fallen | Doku-Hinweise Phases 12–20 (CREDITS/README) | Unverändert gültig: **nie** Quaternius-Neu-Importe ohne Lizenzreview (QAL v1.0 verbietet Raw-Redistribution), keine CC-BY-NC/GPL/SA-Assets. |
+
+## 4) Regeln für neue Assets
+
+1. **Lizenz zuerst** (CC0/OFL/MIT/Apache-2.0 bevorzugt; CC-BY nur mit
+   NOTICE-Eintrag; **niemals** NC/SA/GPL/Lizenzlücken). Quelle ist die
+   GitHub-Lizenz-Erkennung + echte LICENSE-Datei im Archiv — nicht die
+   README-Behauptung.
+2. **Provenienz** in eine `CREDITS.md` des Asset-Ordners (Herkunft,
+   Bezug, Transformationen, "passend gemacht"-Anpassungen).
+3. **Optimieren**: GLB self-contained & klein (Animationen strippen wenn
+   ungenutzt), Texturen auf Spielgröße herunterskalieren, PNG indizieren.
+4. **Budget-Check**: `git ls-files | xargs du -ch | tail -1` — Summe muss
+   < 250 MB bleiben; einzelne Datei > 5 MB → Abschnitt 1 prüfen.
+5. **Import-Check in CI**: Cache-Key enthält `assets/**`; CI importiert am
+   Ende grün (`--import` läuft nach Asset-Änderung durch).
+6. **Runtime-Ladung bevorzugt** (FileAccess/GLTFDocument wie SkinLib/
+   MatLib) — Template-Builds ohne Editor-Import bleiben möglich.
+
+> Verweis: aggregierte Rechtsnachweise in `THIRD_PARTY_NOTICES.md`;
+> Detail-Herkunft in den jeweiligen `CREDITS.md`. Engine: Jolt (MIT),
+> Godot 4 (MIT) — Projekt-Lizenz des Spiels selbst ist Sache des Owners.
