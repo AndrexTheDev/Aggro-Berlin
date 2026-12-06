@@ -193,6 +193,7 @@ func _build_interior() -> void:
 		_box("lamp", lp, Vector3(1.2, 0.08, 0.3), false)
 	# --- Werkbank-Hinweis-Schild (interaktiv in Phase 3) ---
 	var sign := Label3D.new()
+	sign.font = load("res://assets/fonts/Rubik-Bold.ttf")   # Frontend-Text (OFL) — sonst Engine-Font
 	sign.text = "WERKBANK\n[E] Hybrid-Crafting"
 	sign.position = bench_pos + Vector3(0, 1.7, 0.55)
 	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED

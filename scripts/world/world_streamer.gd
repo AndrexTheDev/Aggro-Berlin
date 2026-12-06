@@ -585,6 +585,7 @@ func _add_street_sign(root: Node3D, data: WorldChunk) -> void:
 		return
 	var sign := Label3D.new()
 	sign.name = "StreetSign"
+	sign.font = load("res://assets/fonts/Rubik-Bold.ttf")   # Frontend-Text (OFL) — sonst Engine-Font
 	sign.text = str(info["name"])
 	sign.font_size = 34
 	sign.pixel_size = 0.010

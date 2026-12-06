@@ -55,9 +55,9 @@ Default-Theme `assets/ui/theme_kiez.tres` → gesamte Control-UI rendert
 ab jetzt Rubik statt Engine-Font; Buttons betont (Rubik-Bold).
 Provenienz: `assets/fonts/CREDITS.md`.
 
-### Icon — `icon.svg` (eigen, MIT-ähnlich projekt-intern)
-SVG, 128², „SPREE SANDBOX"-Nachtskyeline. Kein Fremdbezug; frei nutzbar
-im Projekt.
+### Icon — `icon.svg` (Projekt-intern)
+SVG, 128², „SPREE SANDBOX"-Nachtskyeline. Kein Fremdbezug, keine
+Fremdrechte — frei im Projekt verwendbar.
 
 ### Audio — **keine Fremdassets (bewusst)**
 `SoundLib` (Phase 38) synthetisiert alle 17 Clips prozedural (HL2-Stil,

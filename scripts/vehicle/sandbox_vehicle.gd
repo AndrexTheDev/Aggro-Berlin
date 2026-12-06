@@ -537,6 +537,7 @@ func set_plate(text: String) -> void:
 		_plate_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_plate_mi)
 		_plate_label = Label3D.new()
+		_plate_label.font = load("res://assets/fonts/Rubik-Bold.ttf")   # Kennzeichen (OFL) — sonst Engine-Font
 		_plate_label.font_size = 32
 		_plate_label.pixel_size = 0.003
 		_plate_label.modulate = Color(0.05, 0.05, 0.05)

@@ -21,7 +21,7 @@ liegen aggregiert in **`THIRD_PARTY_NOTICES.md`**, Herkunft im Detail in
 den jeweiligen `CREDITS.md`. Audio ist bewusst vollständig prozedural
 (`SoundLib`), Himmel dynamisch (Tag/Nacht) — keine Fremd-Audios/HDRIs.
 
-## Status: Phase 1–41 (P1–P41 PASS via CI, 2026-12-06 — Run 47651495040; P15 seit Run 47654936900 deterministisch grün, 3/3 Läufe, non-blocking)
+## Status: Phase 1–41 + Validate grün (alle CI-Suites grün — 2026-12-07, Run 47682240313; Validate exit=0, 0 ERRORs / 2 gewollte WARNs)
 
 **Phase 1** (Fundament), **Phase 2** (Animation/Gore), **Phase 3**
 (Waffen-Werkbank), **Phase 4** (Open-World-Streaming), **Phase 5**

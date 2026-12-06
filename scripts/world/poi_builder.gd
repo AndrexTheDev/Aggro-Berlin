@@ -119,6 +119,7 @@ static func build_shell(p: Dictionary) -> StaticBody3D:
 	# Namensschild (Label3D: Engine rendert Text zur Laufzeit, kein Asset).
 	var sign := Label3D.new()
 	sign.name = "Sign"
+	sign.font = load("res://assets/fonts/Rubik-Bold.ttf")   # Frontend-Text (OFL) — sonst Engine-Font
 	sign.text = str(p["name"])
 	sign.font_size = 40
 	sign.pixel_size = 0.012
