@@ -18,6 +18,15 @@ enum State { ALLTAG, PANIK, FLUCHT, ANGRIFF, FOLLOW }
 ## dabeistehende ALLTAG-NPCs mit (ein Hop, 8 m, 1×/s) — GTA-Mengenpanik.
 const PANIC_SPREAD_RADIUS := 8.0
 const PANIC_PULSE_INTERVAL := 1.0
+## Phase 41 (Panik-Intensität): Sichtung von Opfern (Leichen im
+## Umfeld, grober "Was habe ich gerade gesehen"-Proxie statt echter
+## Sichtkegel-Tests). Intensität skaliert Fluchtgeschwindigkeit und
+## Flucht-Dauer — Einzelpanik bleibt wie gehabt.
+const WITNESS_RADIUS := 25.0
+const PANIC_FLEE_SPEED := 4.5
+const PANIC_FLEE_SPEED_STEP := 0.75    # Int3: 4,5 / 5,25 / 6,0 m/s
+const PANIC_FLUCHT_TIME := 4.0
+const PANIC_FLUCHT_TIME_STEP := 1.0    # Int3: 4 / 5 / 6 s
 
 @export var is_police: bool = false
 
@@ -40,6 +49,8 @@ var in_vehicle: bool = false
 var is_noose: bool = false
 
 var state: State = State.ALLTAG
+## Phase 41: 1…3 (0–1 Opfer → 1, 2–3 → 2, ≥ 4 → 3); Reset auf 1 bei ALLTAG.
+var _panic_intensity: int = 1
 var _threat_pos: Vector3 = Vector3.ZERO
 var _state_timer: float = 0.0
 var _attack_cooldown: float = 0.0
@@ -93,6 +104,9 @@ func _on_danger(pos: Vector3, _loud: bool) -> void:
 			state = State.ANGRIFF
 	elif d < 45.0:
 		_threat_pos = pos
+		# Phase 41: Intensität ∝ gesichteten Opfern (0–1 → 1, 2–3 → 2, ≥ 4 → 3).
+		var seen := _witnessed_victims()
+		_panic_intensity = 3 if seen >= 4 else (2 if seen >= 2 else 1)
 		state = State.PANIK
 		_state_timer = 0.8
 		_panic_pulse_timer = PANIC_PULSE_INTERVAL   # erster Impuls nach 1 s
@@ -158,7 +172,8 @@ func _tick_panik(delta: float) -> void:
 	_state_timer -= delta
 	if _state_timer <= 0.0:
 		state = State.FLUCHT
-		_state_timer = 4.0
+		# Phase 41: Intensität 1/2/3 → 4/5/6 s Flucht.
+		_state_timer = PANIC_FLUCHT_TIME + float(_panic_intensity - 1) * PANIC_FLUCHT_TIME_STEP
 
 
 func _tick_flucht(delta: float) -> void:
@@ -167,14 +182,17 @@ func _tick_flucht(delta: float) -> void:
 	if away.length() < 0.1:
 		away = Vector3.FORWARD
 	away = away.normalized()
-	velocity.x = away.x * 4.5
-	velocity.z = away.z * 4.5
+	# Phase 41: Intensität 1/2/3 → 4,5 / 5,25 / 6,0 m/s.
+	var flee_speed := PANIC_FLEE_SPEED + float(_panic_intensity - 1) * PANIC_FLEE_SPEED_STEP
+	velocity.x = away.x * flee_speed
+	velocity.z = away.z * flee_speed
 	rotation.y = ProcAnim.damp_angle(rotation.y, atan2(away.x, away.z), 8.0, delta)
 	_gravity_move(delta)
-	_rig.update_locomotion(delta, 4.5)
+	_rig.update_locomotion(delta, flee_speed)
 	_state_timer -= delta
 	if _state_timer <= 0.0 or global_position.distance_to(_threat_pos) > 40.0:
 		state = State.ALLTAG
+		_panic_intensity = 1
 		_pick_target()
 
 
@@ -232,6 +250,26 @@ func _gravity_move(delta: float) -> void:
 
 func get_state() -> State:
 	return state
+
+
+## Phase 41: aktuelle Panik-Intensität (1–3). Nur für Tests/Diagnose.
+func get_panic_intensity() -> int:
+	return _panic_intensity
+
+
+## Phase 41: Wie viele Leichen hat dieses NPC beim PANIK-Eintritt im
+## Umfeld (grobe Sichtkontakt-Proxie, kein Sichtstrahl-Kegel)?
+func _witnessed_victims() -> int:
+	var victims := 0
+	for node in get_tree().get_nodes_in_group("npc"):
+		var t := node as NpcDummy
+		if t == null or t == self:
+			continue
+		if not t.is_dead():
+			continue
+		if global_position.distance_to(t.global_position) <= WITNESS_RADIUS:
+			victims += 1
+	return victims
 
 
 ## Phase 10: Gang-Verhalten — Ziel angreifen, sonst dem Spieler folgen.
