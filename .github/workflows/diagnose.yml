@@ -49,6 +49,7 @@ jobs:
 
       - name: Diagnose (ldd + Version + Smoke, alles als Annotation)
         run: |
+          set +e
           BIN=godot-bin/Godot_v4.7.2-stable_linux.x86_64
           chmod +x "$BIN" || true
           MISSING=$(ldd "$BIN" 2>&1 | grep "not found" || true)
@@ -61,6 +62,5 @@ jobs:
           echo "::error::version=$VER"
           IMP=$(timeout 600 "$BIN" --headless --path . --import 2>&1 | tail -30; echo "import-exit=$?")
           echo "::error::import_tail=$(echo "$IMP" | tr '\n' '|' | tail -c 3000)"
-          OUT=$(timeout 180 "$BIN" --headless --path . res://tests/smoke_test.tscn 2>&1)
-          CODE=$?
+          OUT=$(timeout 180 "$BIN" --headless --path . res://tests/smoke_test.tscn 2>&1); CODE=$?
           echo "::error::smoke_exit=$CODE out=$(echo "$OUT" | tail -c 2500 | tr '\n' '|')"

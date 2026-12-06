@@ -99,7 +99,7 @@ func _physics_process(delta: float) -> void:
 		_step_acc += h_speed * delta
 		if _step_acc >= 2.3:
 			_step_acc = 0.0
-			var _col := get_floor_collider()
+			var _col := Sound.floor_collider(self)
 			var _surf := Sound.surface_for(_col) if _col != null else "hard"
 			Sound.play_footstep(global_position, _surf)
 	else:

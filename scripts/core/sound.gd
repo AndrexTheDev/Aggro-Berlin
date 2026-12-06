@@ -32,6 +32,19 @@ func get_stream(id: String) -> AudioStreamWAV:
 	return _streams.get(id, null)
 
 
+## Boden-Collider eines CharacterBody3D via Slide-Kollisionen (Godot 4.7
+## hat KEIN CharacterBody3D.get_floor_collider — geprüft gegen die Engine:
+## Parse Error "Function \"get_floor_collider()\" not found in base self").
+## Liefert den ersten Slide-Collider mit Normal.y ≥ 0.5 (Boden) oder null.
+func floor_collider(body: CharacterBody3D) -> Object:
+	var n := body.get_slide_collision_count()
+	for i in n:
+		var c := body.get_slide_collision(i)
+		if c != null and c.get_normal().y >= 0.5:
+			return c.get_collider()
+	return null
+
+
 ## Fußschritt-Oberfläche eines Kolliders (HL2 $surfaceprop-Parität).
 ## Priorität: Meta-Tag "sound_surface" (WorldStreamer) > PhysikMaterial-
 ## Reibung (PhysicsMatLib-Umkehrmap) > "hard" (Asphalt/Beton-Fallback).

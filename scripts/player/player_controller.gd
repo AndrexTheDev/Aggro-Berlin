@@ -564,7 +564,7 @@ func _process_cover(delta: float, aiming: bool) -> void:
 ## Boden-Collider (WorldStreamer-Meta / PhysikMatLib-Umkehrmap).
 func _play_footstep() -> void:
 	var surf := "hard"
-	var col: Object = get_floor_collider()
+	var col := Sound.floor_collider(self)
 	if col != null:
 		surf = Sound.surface_for(col)
 	Sound.play_footstep(global_position, surf)
