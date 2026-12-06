@@ -281,6 +281,15 @@ func _add_water(root: Node3D, origin: Vector3, lod: int = 0) -> void:
 	root.add_child(mi)
 
 
+## Phase 38: Chunk-Zone -> Sound-Oberfläche (HL2 $surfaceprop).
+static func _surface_for_zone(zone: WorldChunk.Zone) -> String:
+	match zone:
+		WorldChunk.Zone.FOREST, WorldChunk.Zone.PARK, WorldChunk.Zone.LAKE, WorldChunk.Zone.WATER:
+			return "grass"
+		_:
+			return "hard"
+
+
 ## Phase 13: Eine Box pro Chunk als begehbarer Boden. Oberkante liegt
 ## auf 0 (Land) bzw. auf der Gewässersohle. Nur LOD 0/1 -> die Zahl der
 ## Boden-Collider bleibt an die Streaming-Reichweite gekoppelt.
@@ -293,6 +302,9 @@ func _add_ground_collision(root: Node3D, origin: Vector3, data: WorldChunk) -> v
 	body.collision_layer = 1
 	body.collision_mask = 0
 	body.position = origin
+	# Phase 38: HL2-$surfaceprop-Parität — Boden-Zone → Oberflächen-Tag
+	# (Fußschritt-Klänge; reine Metadaten, KEINE Physikänderung).
+	body.set_meta("sound_surface", _surface_for_zone(data.zone))
 	root.add_child(body)
 	var col := CollisionShape3D.new()
 	# Phase 20: Terrain-Zonen mit Hügeln → HeightMapShape3D (begehbar/fahrbar),

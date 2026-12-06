@@ -339,6 +339,8 @@ func _report() -> void:
 		crowd36, phys36, skinned36])
 	# Phase 37: Fahrzeug-Fleisch-Physik — Überfahren-Schaden + Katapult + Hit-Stun.
 	print("[PERF] P37 Überfahren: ab 5 m/s, NPC 16+v·2.6, Spieler 10+v·1.6, Katapult-Wurf, Hit-Stun 1.1 s, Parkrempler frei")
+	# Phase 38: HL2-Audio — SoundLib (prozedural, lizenzsicher) + gepoolte 3D-Player.
+	print("[PERF] P38 Audio/HL2: 14 prozedurale Clips (SoundLib, 22,05 kHz mono), 0 Assets/Lizenzen, Pool max 10 3D-Player, ~120 KB PCM)")
 	# Phase 16: Straße & Zufall — Motorrad/Busse immer da, Taxi/Event nur bei Bedarf.
 	var bikes := get_tree().get_nodes_in_group("bike").size()
 	var taxi := get_tree().get_first_node_in_group("taxi_service")

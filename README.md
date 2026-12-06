@@ -10,7 +10,7 @@ komprimierten Karte von **Berlin & Brandenburger Umland**. Arbeitstitel: **SPREE
 
 ---
 
-## Status: Phase 1–35 (spielbar)
+## Status: Phase 1–38 (Phase-38-Engine-Lauf ausstehend, siehe docs/PHASE38_RESEARCH.md)
 
 **Phase 1** (Fundament), **Phase 2** (Animation/Gore), **Phase 3**
 (Waffen-Werkbank), **Phase 4** (Open-World-Streaming), **Phase 5**
@@ -218,7 +218,7 @@ vollständig und direkt ausführbar:
 - **GitHub-Recherche** (`docs/GITHUB_RESEARCH.md`): freie MIT/ODbL-Quellen
   geprüft und **Architektur-Muster adaptiert** (PedAI-Pooling,
   building-generator-Mesh-Merge, OpenCity-Ökonomie) — alles als eigener,
-  getesteter GDScript-Code, **100 % eigener Code** (kein Fremdcode). Textur-Bilder: prozedurale Noise-Maps plus seit **Phase 32** kleine **CC0-Maps** (~391 KB). Seit **Phase 33** kleine **CC0-Low-Poly-Modelle** für Menschen/Waffen/Fahrzeuge (~825 KB, Runtime-GLB-Load, siehe `assets/models/CREDITS.md`). Seit **Phase 34** scan-basierte **CC0-PBR-Maps** (Albedo+Normal+Roughness[+Metallic], ~651 KB, `assets/textures/pbr/CREDITS.md`) und **realistische, nicht-blockige Scitizia-Menschen** (8 Crowd-Varianten mit PNG-Textur, Animationen gestrippt, ~1,38 MB). Seit **Phase 35** HL2-Grafikziel: **512²-PBR + AO-Map** (Holz, ~5,1 MB PBR gesamt), skulpturaler **Hauptcharakter-Skin** (nicht blockig), Gore+ (Blutpfützen) — Größenlimit jetzt **GitHub** (Repo < 1 GB, Datei < 100 MB) statt Arena-Cap, siehe `docs/PHASE35_RESEARCH.md`. Seit **Phase 36** zusätzlich **PhysicsMatLib** (14 Source-$surfaceprop-artige PhysicsMaterial-Presets), **SUV + Sportwagen** (Quaternius Cars, CC0 verifiziert), eigene **Wasser-Normal-Map** und **HL2-Detail-Micro-Normale** sowie prozedurale **Hit-/Lande-Reaktionen** am Humanoid-Rig — Details in `docs/PHASE36_RESEARCH.md`. Seit **Phase 37** kinetische Fahrzeug-Überfahren-Physik (HL2/GTA-Kern: NPCs kollidieren mit Wagen, Geschwindigkeits-Schaden, Katapult, Spieler-Taumel — Code-only, keine neuen Assets) — Details in `docs/PHASE37_RESEARCH.md`.
+  getesteter GDScript-Code, **100 % eigener Code** (kein Fremdcode). Textur-Bilder: prozedurale Noise-Maps plus seit **Phase 32** kleine **CC0-Maps** (~391 KB). Seit **Phase 33** kleine **CC0-Low-Poly-Modelle** für Menschen/Waffen/Fahrzeuge (~825 KB, Runtime-GLB-Load, siehe `assets/models/CREDITS.md`). Seit **Phase 34** scan-basierte **CC0-PBR-Maps** (Albedo+Normal+Roughness[+Metallic], ~651 KB, `assets/textures/pbr/CREDITS.md`) und **realistische, nicht-blockige Scitizia-Menschen** (8 Crowd-Varianten mit PNG-Textur, Animationen gestrippt, ~1,38 MB). Seit **Phase 35** HL2-Grafikziel: **512²-PBR + AO-Map** (Holz, ~5,1 MB PBR gesamt), skulpturaler **Hauptcharakter-Skin** (nicht blockig), Gore+ (Blutpfützen) — Größenlimit jetzt **GitHub** (Repo < 1 GB, Datei < 100 MB) statt Arena-Cap, siehe `docs/PHASE35_RESEARCH.md`. Seit **Phase 36** zusätzlich **PhysicsMatLib** (14 Source-$surfaceprop-artige PhysicsMaterial-Presets), **SUV + Sportwagen** (Quaternius Cars, CC0 verifiziert), eigene **Wasser-Normal-Map** und **HL2-Detail-Micro-Normale** sowie prozedurale **Hit-/Lande-Reaktionen** am Humanoid-Rig — Details in `docs/PHASE36_RESEARCH.md`. Seit **Phase 37** kinetische Fahrzeug-Überfahren-Physik (HL2/GTA-Kern: NPCs kollidieren mit Wagen, Geschwindigkeits-Schaden, Katapult, Spieler-Taumel — Code-only, keine neuen Assets) — Details in `docs/PHASE37_RESEARCH.md`. Seit **Phase 38** HL2-Audio: **SoundLib** (14 prozedural synthetisierte Clips, 22,05 kHz mono 16-bit, ~113 KB PCM — 0 Fremdassets, 0 Lizenzfragen) + **HL2-Audio-Autoload `Sound`** (gepoolter 3D/2D-Wiedergabe, max. 10 Player), Fußschritte mit Oberflächen-Parität (WorldStreamer-Meta-Tags + PhysicsMatLib-Umkehrmap), Schuss-Sound je Waffentyp, Explosions-Sound zentral in `Gore.explode`, Fahrzeug-Crash/Fleisch-Sounds, HL2-Phase-38-Test geschrieben (**Engine-Lauf ausstehend — siehe `docs/PHASE38_RESEARCH.md`, D**); CI zur Headless-Verifikation hinzugefügt — Details in `docs/PHASE38_RESEARCH.md`.
 
 **Phase 10 — neu (GTA5-Vollausbau, „Berlin HD"):**
 
@@ -507,26 +507,36 @@ godot --headless --path . res://tests/phase36_test.tscn
 # Arena (y=400) für deterministische Tests
 godot --headless --path . res://tests/phase37_test.tscn
 
+# Phase 38: Audio/HL2 — SoundLib (14 prozedurale Clips, 0 Assets) +
+# HL2-Audio-Autoload: Fußschritte je Oberfläche (Meta-Tag/PhysikMatLib),
+# Schuss je Waffentyp, Explosion (zentral via Gore.explode), Fahrzeug-
+# Crash/Fleisch, Lande-Sound; Arena-Test (y=400), Determinismus via Invariante
+godot --headless --path . res://tests/phase38_test.tscn
+
 # Budget-Messung (geladene Geometrie; -- p11 schaltet die P12-Deko ab)
 godot --headless --path . res://tests/perf_probe.tscn
 godot --headless --path . res://tests/perf_probe.tscn -- p11
 
-# Voll-Regression P1–P37 (alle Phasen, 0 Errors/0 Warnungen erwartet):
+# Voll-Regression P1–P38 (alle Phasen, 0 Errors/0 Warnungen erwartet):
 for t in smoke_test phase2_test phase3_test phase4_test phase5_test \
          phase6_test phase7_test phase8_test phase9_test phase10_test \
          phase11_test phase12_test phase13_test phase14_test phase15_test \
          phase16_test phase17_test phase18_test phase19_test phase20_test \
-         phase21_test phase22_test phase23_test phase24_test phase25_test phase26_test phase27_test phase28_test phase29_test phase30_test phase31_test phase32_test phase33_test phase34_test phase35_test phase36_test phase37_test; do
+         phase21_test phase22_test phase23_test phase24_test phase25_test phase26_test phase27_test phase28_test phase29_test phase30_test phase31_test phase32_test phase33_test phase34_test phase35_test phase36_test phase37_test phase38_test; do
   godot --headless --path . res://tests/$t.tscn
 done
 ```
 
-Alle siebenunddreißig Tests: **PASS**, 0 Fehler / 0 Warnungen (Phase 12 = 28, Phase 13 = 39, Phase 14 = 33, Phase 15 = 35, Phase 16 = 22, Phase 17 = 13, Phase 18 = 12, Phase 19 = 16, Phase 20 = 15, Phase 21 = 19, Phase 22 = 19, Phase 23 = 19, Phase 24 = 20, Phase 25 = 24, Phase 26 = 23, Phase 27 = 17, Phase 28 = 16, Phase 29 = 24, Phase 30 = 21, Phase 31 = 20, Phase 32 = 12, Phase 33 = 11, Phase 34 = 12, Phase 35 = 11, Phase 36 = 14, Phase 37 = 7 Checks). Die gemergte Geometrie nutzt
+Stand **Phase 37** (zuletzt auf einer echten Godot-Binary ausgeführt): **35/36 PASS**, 0 Fehler / 0 Warnungen — Phase 15-Test ist **flaky** (vorbestehend, Flugzeug-Fahrwerk/Auftrieb; in 2 von 3 isolierten Wiederholungen grün). Checks: Phase 12 = 28, Phase 13 = 39, Phase 14 = 33, Phase 15 = 35, Phase 16 = 22, Phase 17 = 13, Phase 18 = 12, Phase 19 = 16, Phase 20 = 15, Phase 21 = 19, Phase 22 = 19, Phase 23 = 19, Phase 24 = 20, Phase 25 = 24, Phase 26 = 23, Phase 27 = 17, Phase 28 = 16, Phase 29 = 24, Phase 30 = 21, Phase 31 = 20, Phase 32 = 12, Phase 33 = 11, Phase 34 = 12, Phase 35 = 11, Phase 36 = 14, Phase 37 = 7. Die gemergte Geometrie nutzt
 Godots Clockwise-Winding (identisch zu `BoxMesh`, Normalen korrekt nach außen).
+
+**Phase 38** ist **implementiert und statisch verifiziert** (unabhängige Parser tree-sitter/gdparse/gdlint, exakte Integer-Simulation aller 14 Clips — 0 geclippte Samples, ~113 KB PCM), aber in dieser Arbeitsumgebung **konnte kein Godot-Binary ausgeführt werden**; der P38-Test (`godot --headless --path . res://tests/phase38_test.tscn`) sowie die Voll-Regression P1–P38 sind **ausstehend**. Für Template-Builds liegt die Klassen-Cache-Regenerierung bei (`python3 tools/regen_class_cache.py`), und ein GitHub-Workflow (`.github/workflows/headless-tests.yml`, offizielles Godot-4.7.2-Binary, SHA-512-verifiziert) führt die komplette Suite automatisch aus — inkl. P38. Details und ehrliche Verifikationslage: `docs/PHASE38_RESEARCH.md` (D).
 
 > Beim ersten Öffnen im Editor erzeugt Godot den globalen Klassen-Cache
 > (`.godot/`) automatisch. In einem reinen Template-Build (ohne Editor) muss
-> die Datei `.godot/global_script_class_cache.cfg` manuell gepflegt werden.
+> die Datei `.godot/global_script_class_cache.cfg` manuell gepflegt werden —
+> genau das tut `python3 tools/regen_class_cache.py` (160 Einträge, Format
+> exakt wie unten).
 > **Wichtig:** Jeder Eintrag braucht die Felder `base`, `class`, `icon`,
 > `is_abstract`, `is_tool`, `language`, `path` — fehlen `is_abstract`/`is_tool`,
 > überspringt `ScriptServer::init_languages()` den Eintrag still und die
@@ -1465,6 +1475,8 @@ tests/phase11_test.gd/.tscn    # Headless-Validierung Phase 11
 **Phase 36 zieht HL2-Physik nach und finalisiert die Grafik** (Nutzerwunsch „Grafik UND sämtliche Physik-Systeme systematisch auf mindestens HL2-Niveau — alles, inkl. Assets/Modelle/Skins/Animationen“): **Source-$surfaceprop → PhysicsMatLib** (14 geteilte PhysicsMaterial-Presets, verdrahtet an Trümmer, Welt-Props, Ragdoll), zentrale Tempolenkbegrenzung für Spieler+KI, **SUV + Sportwagen** (Quaternius Cars, CC0 verifiziert; Kenney k-cars wegen fehlender externer Textur verworfen), **8 statt 4 Scitizia-Crowd-Varianten** (CC0), eigene **Wasser-Normal-Map**, **HL2-Detail-Micro-Normale** auf allen PBR-Flächen und **prozedurale Hit-/Lande-Reaktionen** am Humanoid-Rig (Flinch/Lande-Dip, keine neuen Systeme). Δ P35→P36: **+14 Surfaces / +8.004 Dreiecke / +2 Shapes / +3,4 MB RAM / +28 Nodes** (714 Surfaces, 231.004 Tris, 103,4 MB RAM, 2.287 Nodes @280 Chunks). Assets ~10 MiB im Repo, weit unter GitHub-Budget. Volle Regression **35/35 PASS**. iGPU-Gesetz unangetastet. Detail-Recherche in `docs/PHASE36_RESEARCH.md`.
 
 **Überfahren — Fahrzeug↔Fleisch-Physik (Phase 37):** GTA-Kern geschlossen. (1) **Bugfix:** NPCs kollidierten **physisch nicht** mit Fahrzeugen (NPC-Mask ohne Bit 16) — ein Sedan bei 38 m/s fuhr durch Fußgänger. Jetzt mutuell → Peds werden angeschoben und getroffen. (2) **Kinetischer Impakt:** Ab **5 m/s** Schaden skaliert mit Geschwindigkeit (Spieler 10+v·1,6 = 18–65 HP, NPC 16+v·2,6 = 25–140 HP), `can_dismember` ab 16 m/s; gilt für **alle Fahrmodi** (Polizei-Sonderfall vereinigt). Pro Opfer 1 s Gnadenfrist (Niedermähen möglich), Fahrzeug bremst (×0,72/×0,78). (3) **Katapult-Wurf:** horizontale Wurfgeschwindigkeit + Hebeimpuls am NPC-Rig; Tod-Impuls ×1,6. (4) **Spieler-Taumel:** `_hit_stun` 1,1 s (kein Bewegungs-Input) + vertikaler Kick — GTA-Gefühl. (5) **Parkrempler** (< 5 m/s) bleibt folgenlos. (6) Test in **synthetischer Arena** (y=400, statischer Boden — der Kiez-Plaza lenkte Testwagen aus). Δ P36→P37: **±0 Surfaces / ±0 Tris / ±0 Shapes / +0,1 MB RAM / ±0 Nodes** — reine Physik-Logik ohne Grafikkosten. Volle Regression **35/36 PASS** (P15-Flugzeug-Test flaky vorbestehend, nicht betroffen). iGPU-Gesetz unangetastet. Recherche in `docs/PHASE37_RESEARCH.md`.
+
+**Audio/HL2-Sound (Phase 38):** Das Spiel war bislang **komplett stumm** — jetzt HL2-Kern-Audio. (1) **SoundLib** (`scripts/core/sound_lib.gd`): 14 Clips (6 Fußschritte je Oberfläche + 4 Schüsse + Explosion/Ramm/Aufkommen/Fleisch), mathematisch synthetisiert (22,05 kHz mono 16-bit, deterministische Seeds, ~113 KB PCM, **0 Assets, 0 Lizenzfragen**, iGPU-neutral). (2) **HL2-Audio-Autoload `Sound`** (`scripts/core/sound.gd`): `_ready` erzeugt alle Clips lokal; gepoolte 3D/2D-Player (max. 10, Auto-Free), `get_play_counts()`-Diagnosehook, `surface_for()`-Resolver (WorldStreamer-`sound_surface`-Meta > PhysikMatLib-Reibungs-Umkehrmap > `"hard"`). (3) **Fußschritte** mit distanzbasierter Cadenz (Spieler 2,1–3,0 m, NPCs 2,3 m, nur grounded), Lande-Sound ∝ Sinkrate. (4) **Schuss-Sound je Waffentyp** (`weapon_system.gd` → `Sound.play_shot(SoundLib.shot_kind_for(display_name))` — Ammu-Nation-Sortiment + Spree-9-Pistole). (5) **Explosions-Sound zentral** in `Gore.explode` — deckt Granaten/Gasflaschen/Destruction ab. (6) **Fahrzeug-Audio** (`_on_body_entered`): Fleisch-Treffer (Spieler+NPC, 1-s-Gnadenfrist respektiert) → `flesh_hit`; Crash-Zweig (≥ CRASH_SPEED, Panel-Cooldown) → `ram`. (7) **Keine Physikänderung**: Oberflächen-Tags sind reine Metadaten (Jolt-Gefühl identisch). Verifikation ehrlich: Engine-Lauf in dieser Umgebung **nicht möglich** (kein Binary erreichbar); statisch verifiziert (Parser×3, exakte Synthese-Simulation, API-Review); Test `tests/phase38_test.gd` fertig + CI-Workflow (offizielles Godot-4.7.2, SHA-512) führt die Suite automatisch aus. Δ P37→P38: **±0 Surfaces/Tris/Shapes/Nodes**, RAM +0,11 MB, +2 neue Dateien +8 geänderte. iGPU-Gesetz unangetastet. Recherche & ehrliche Verifikationslage in `docs/PHASE38_RESEARCH.md`.
 
 Phase 14 fügte **keine einzige** Surface hinzu (Deckung/Ziel-Assist/Wurf
 sind reine Logik). Phase 15 legt nur **4 Surfaces / 168 Dreiecke** drauf:

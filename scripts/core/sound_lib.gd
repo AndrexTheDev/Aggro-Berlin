@@ -1,0 +1,182 @@
+class_name SoundLib
+extends RefCounted
+## ============================================================
+## SoundLib — Prozedurale Sound-Synthese (Phase 38)
+## ------------------------------------------------------------
+## HL2 ist ohne Audio undenkbar; das Spiel war bisher komplett
+## still. Statt Fremddaten (Lizenz/Größe) erzeugt SoundLib alle
+## Clips mathematisch (22050 Hz, mono, 16-bit PCM): Fußschritte je
+## Materialoberfläche ($surfaceprop-Parität), Schüsse je Waffentyp,
+## Explosion, Rammstoß, Aufkommen, Fleisch.
+## ------------------------------------------------------------
+## KOSTEN: einmalig ~120 KB PCM in _ready; geteilte Streams; 3D-
+## Wiedergabe über gepoolte AudioStreamPlayer3D (max. 10, auto-free).
+## Keine Assets im Repo, keine Lizenzfragen, iGPU-Neutral.
+## ============================================================
+
+const RATE := 22050
+## Make-up-Gain für den Einpol-Tiefpass (1. Ordnung): Weißes Rauschen
+## verliert ~9 dB durch die Glättung — Kompensation, keine Verzerrung.
+const NOISE_MAKEUP := 2.4
+const BANDPASS_MAKEUP := 1.5
+
+## Alle Clip-IDs (Reihenfolge = Erzeugungsreihenfolge in build_all).
+const IDS := [
+	"footstep_hard", "footstep_grass", "footstep_wood", "footstep_metal",
+	"footstep_ice", "footstep_water",
+	"shot_pistol", "shot_smg", "shot_shotgun", "shot_rifle",
+	"explosion", "ram", "land", "flesh_hit",
+]
+
+
+## Alle Clips erzeugen (id -> AudioStreamWAV).
+static func build_all() -> Dictionary:
+	var out := {}
+	out["footstep_hard"]  = _wav(_mix(_noise(0.07, 0.55, 900.0, 11), _tone(75.0, 48.0, 0.09, 0.50)))
+	out["footstep_grass"] = _wav(_noise(0.09, 0.62, 700.0, 12))
+	out["footstep_wood"]  = _wav(_mix(_tone(190.0, 130.0, 0.08, 0.55), _noise(0.03, 0.30, 3000.0, 13)))
+	out["footstep_metal"] = _wav(_mix(_tone(330.0, 320.0, 0.12, 0.30, "square"), _tone(520.0, 505.0, 0.09, 0.20)))
+	out["footstep_ice"]   = _wav(_mix(_noise(0.06, 0.38, 2500.0, 14), _tone(2400.0, 1800.0, 0.05, 0.12)))
+	out["footstep_water"] = _wav(_mix(_bandpass(0.11, 0.42, 800.0, 15), _tone(600.0, 300.0, 0.09, 0.22)))
+	out["shot_pistol"]    = _wav(_mix(_noise(0.06, 0.45, 4500.0, 21), _tone(210.0, 70.0, 0.12, 0.40, "triangle")))
+	out["shot_smg"]       = _wav(_mix(_noise(0.05, 0.37, 5000.0, 22), _tone(240.0, 80.0, 0.10, 0.36, "triangle")))
+	out["shot_shotgun"]   = _wav(_mix(_noise(0.10, 0.43, 3200.0, 23), _tone(130.0, 55.0, 0.16, 0.44)))
+	out["shot_rifle"]     = _wav(_mix(_noise(0.07, 0.38, 3800.0, 24), _tone(170.0, 60.0, 0.15, 0.40, "triangle")))
+	out["explosion"]      = _wav(_mix(_noise(1.10, 0.55, 500.0, 31), _tone(60.0, 32.0, 1.15, 0.55)))
+	out["ram"]            = _wav(_mix(_noise(0.09, 0.50, 600.0, 32), _tone(95.0, 55.0, 0.18, 0.48)))
+	out["land"]           = _wav(_mix(_noise(0.06, 0.42, 800.0, 33), _tone(80.0, 50.0, 0.12, 0.42)))
+	out["flesh_hit"]      = _wav(_mix(_noise(0.05, 0.48, 900.0, 34), _tone(140.0, 85.0, 0.10, 0.40)))
+	return out
+
+
+## Waffen-Anzeigename -> Schuss-Kategorie (für play_shot).
+static func shot_kind_for(name: String) -> String:
+	var n := name.to_lower()
+	if n.contains("shotgun") or n.contains("pump") or n.contains("flinte") or n.contains("jagd"):
+		return "shotgun"
+	if n.contains("mp") or n.contains("smg") or n.contains("maschine") or n.contains("mac") or n.contains("uzi") or n.contains("k-pistole"):
+		return "smg"
+	if n.contains("sturm") or n.contains("assault") or n.contains("rifle") or n.contains("gewehr") or n.contains("ak") or n.contains("karabiner"):
+		return "rifle"
+	return "pistol"
+
+
+## Oberflächen-Key -> Fußschritt-Stream-ID.
+static func footstep_id_for(surface: String) -> String:
+	match surface:
+		"grass", "dirt":
+			return "footstep_grass"
+		"wood":
+			return "footstep_wood"
+		"metal":
+			return "footstep_metal"
+		"ice":
+			return "footstep_ice"
+		"water":
+			return "footstep_water"
+		_:
+			return "footstep_hard"
+
+
+## PhysikMatLib-Reibung -> Oberflächen-Key (Fußschritte).
+static func surface_for_friction(f: float) -> String:
+	if absf(f - 0.06) < 0.02:
+		return "ice"
+	if absf(f - 0.38) < 0.02:
+		return "metal"
+	if absf(f - 0.62) < 0.02:
+		return "wood"
+	if absf(f - 0.80) < 0.02:
+		return "grass"   # grass 0,80
+	if absf(f - 0.75) < 0.02:
+		return "grass"   # dirt 0,75 — weich wie Gras
+	if absf(f - 1.10) < 0.02:
+		return "rubber"
+	if absf(f - 0.95) < 0.02:
+		return "flesh"
+	return "hard"       # asphalt .92, concrete .86, brick .78, plaster .74, default .70
+
+
+# ------------------------------------------------------------
+# Synthese-Innereien
+# ------------------------------------------------------------
+
+static func _wav(samples: PackedInt16Array) -> AudioStreamWAV:
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = RATE
+	wav.stereo = false
+	var bytes := PackedByteArray()
+	bytes.resize(samples.size() * 2)
+	for i in samples.size():
+		bytes.encode_s16(i * 2, samples[i])
+	wav.data = bytes
+	return wav
+
+
+static func _mix(a: PackedInt16Array, b: PackedInt16Array) -> PackedInt16Array:
+	var n := maxi(a.size(), b.size())
+	var out := PackedInt16Array()
+	out.resize(n)
+	for i in n:
+		var va := float(a[i]) if i < a.size() else 0.0
+		var vb := float(b[i]) if i < b.size() else 0.0
+		var s := (va + vb) / 32768.0
+		out[i] = int(clampf(s, -1.0, 0.999) * 32767.0)
+	return out
+
+
+static func _tone(freq_a: float, freq_b: float, dur: float, amp: float, shape: String = "sine") -> PackedInt16Array:
+	var n := int(dur * RATE)
+	var out := PackedInt16Array()
+	out.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var freq := lerpf(freq_a, freq_b, t / dur)
+		var env := exp(-4.0 * t / dur)
+		var ph := 2.0 * PI * freq * t
+		var s: float
+		match shape:
+			"square":
+				s = signf(sin(ph))
+			"triangle":
+				s = asin(sin(ph)) * (2.0 / PI)
+			_:
+				s = sin(ph)
+		out[i] = int(clampf(s * env * amp, -1.0, 1.0) * 32767.0)
+	return out
+
+
+static func _noise(dur: float, amp: float, cutoff_hz: float, seed: int) -> PackedInt16Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var n := int(dur * RATE)
+	var out := PackedInt16Array()
+	out.resize(n)
+	var lp := 0.0
+	var k := 1.0 - exp(-2.0 * PI * cutoff_hz / float(RATE))
+	for i in n:
+		var t := float(i) / RATE
+		var env := exp(-5.0 * t / dur)
+		var white := rng.randf() * 2.0 - 1.0
+		lp += (white - lp) * k
+		out[i] = int(clampf(lp * NOISE_MAKEUP * env * amp, -1.0, 1.0) * 32767.0)
+	return out
+
+
+static func _bandpass(dur: float, amp: float, cutoff_hz: float, seed: int) -> PackedInt16Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var n := int(dur * RATE)
+	var out := PackedInt16Array()
+	out.resize(n)
+	var k := 1.0 - exp(-2.0 * PI * cutoff_hz / float(RATE))
+	var lp := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var env := exp(-5.5 * t / dur)
+		var white := rng.randf() * 2.0 - 1.0
+		lp += (white - lp) * k
+		var hp := white - lp   # Hochpass-Anteil
+		out[i] = int(clampf(hp * BANDPASS_MAKEUP * env * amp, -1.0, 1.0) * 32767.0)
+	return out

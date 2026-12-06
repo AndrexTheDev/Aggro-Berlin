@@ -194,6 +194,8 @@ func _fire_hitscan() -> void:
 	_ray_query.to = from + dir * weapon.get_stat("range")
 	var hit := get_world_3d().direct_space_state.intersect_ray(_ray_query)
 	Game.emit_danger(from, true)   # Schuss: NPCs in der Nähe reagieren (Phase 5).
+	# Phase 38: Schuss-Sound je Waffentyp (HL2: Weapon-Firing-Event).
+	Sound.play_shot(SoundLib.shot_kind_for(str(weapon.display_name)), from)
 	if _muzzle != null:
 		Gore.burst_spark(_muzzle.global_position, dir)
 	if hit.is_empty():

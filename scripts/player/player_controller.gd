@@ -109,6 +109,8 @@ var _sway_offset: Vector2 = Vector2.ZERO
 var _land_dip: float = 0.0
 var _land_vel: float = 0.0
 var _was_on_floor: bool = true
+## Phase 38: Distanz-Akkumulator für Fußschritt-Cadenz.
+var _step_acc: float = 0.0
 var _kick_anim: float = 0.0
 var _shake_time: float = 0.0
 
@@ -321,12 +323,29 @@ func _physics_process(delta: float) -> void:
 
 	move_and_slide()
 
+	# --- Phase 38: Fußschritte (HL2: $surfaceprop → Material-Sound) ---
+	# Oberflächen-Tag vom Boden-Collider (WorldStreamer-Meta) bzw.
+	# PhysikMaterial-Umkehrmap; Cadenz distanzbasiert (kein Timer).
+	if is_on_floor():
+		var _h_speed := Vector2(velocity.x, velocity.z).length()
+		if _h_speed > 1.0:
+			_step_acc += _h_speed * delta
+			var _stride := 2.1 if _h_speed <= WALK_SPEED * 1.3 else 3.0
+			if _step_acc >= _stride:
+				_step_acc = 0.0
+				_play_footstep()
+		else:
+			_step_acc = 0.0
+
 	# --- Lande-Dip (prozeduraler Feder-Dämpfer) ---
 	if is_on_floor() and not _was_on_floor:
 		_land_vel = -clampf(absf(velocity.y) * 0.02, 0.02, 0.12)
 		# Phase 15: Fallschaden. Vorher gab es keinen — ein Sturz vom
 		# Dach war folgenlos und ein Fallschirm damit reine Dekoration.
 		resolve_landing(_air_peak_sink, 0.0, false)
+		# Phase 38: Aufkommen-Sound (Lautstärke ∝ Sinkrate).
+		if _air_peak_sink > 0.5:
+			Sound.play_land(global_position, _air_peak_sink / 9.0)
 		_air_peak_sink = 0.0
 	if is_on_floor():
 		_air_peak_sink = 0.0
@@ -539,6 +558,16 @@ func _process_cover(delta: float, aiming: bool) -> void:
 	# _toggle_crouch prüft selbst die Deckenfreiheit (bestehende Logik).
 	if (_cover.is_low_cover() and not aiming) != _crouching:
 		_toggle_crouch()
+
+
+## Phase 38: Einen Fußschritt spielen — Oberfläche aus dem
+## Boden-Collider (WorldStreamer-Meta / PhysikMatLib-Umkehrmap).
+func _play_footstep() -> void:
+	var surf := "hard"
+	var col: Object = get_floor_collider()
+	if col != null:
+		surf = Sound.surface_for(col)
+	Sound.play_footstep(global_position, surf)
 
 
 ## Eine Landung auswerten — egal ob mit Schirm oder ohne.

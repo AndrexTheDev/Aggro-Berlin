@@ -1,0 +1,92 @@
+name: Headless-Tests (Godot 4.7.2)
+
+# Manuelles Gate + Push-Trigger: lädt das OFFICIAL Godot-4.7.2-Editor-Binary
+# (linux.x86_64) aus dem GitHub-Release, prüft dessen SHA-512 gegen die
+# offizielle SHA512-SUMS.txt desselben Releases und führt die komplette
+# Headless-Suite aus. Pflicht-Check: alle Tests müssen exit 0 liefern.
+# phase15_test ist als BEKANNT-FLAKY markiert (vorbestehend, siehe README) und
+# läuft separat als Nicht-Blocker.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, "arena/**"]
+    paths:
+      - "**.gd"
+      - "**.tscn"
+      - "project.godot"
+      - ".github/workflows/headless-tests.yml"
+
+jobs:
+  headless-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Godot 4.7.2 herunterladen + Prüfsumme verifizieren
+        run: |
+          set -euo pipefail
+          BASE="https://github.com/godotengine/godot/releases/download/4.7.2-stable"
+          curl -fsSL -o godot.zip "$BASE/Godot_v4.7.2-stable_linux.x86_64.zip"
+          curl -fsSL -o SHA512-SUMS.txt "$BASE/SHA512-SUMS.txt"
+          python3 - <<'PY'
+          import hashlib, re, sys
+          sums = open("SHA512-SUMS.txt", encoding="utf-8", errors="replace").read()
+          target = "Godot_v4.7.2-stable_linux.x86_64.zip"
+          line = next((l for l in sums.splitlines() if target in l), None)
+          if line is None:
+              sys.exit("FAIL: %s nicht in SHA512-SUMS.txt gefunden" % target)
+          m = re.search(r"([0-9a-fA-F]{128})", line)
+          if m is None:
+              sys.exit("FAIL: kein SHA-512-Token in Zeile: %r" % line)
+          digest = hashlib.sha512(open("godot.zip", "rb").read()).hexdigest()
+          if digest.lower() != m.group(1).lower():
+              sys.exit("FAIL: SHA-512-Mismatch %s != %s" % (digest, m.group(1)))
+          print("SHA-512 OK:", target)
+          PY
+          unzip -q godot.zip -d godot-bin
+          chmod +x godot-bin/Godot_v4.7.2-stable_linux.x86_64
+          godot-bin/Godot_v4.7.2-stable_linux.x86_64 --version
+
+      - name: Projekt importieren (baut .godot/-Caches + Klassen-Cache)
+        run: godot-bin/Godot_v4.7.2-stable_linux.x86_64 --headless --path . --import --quit
+        timeout-minutes: 10
+
+      - name: Headless-Suite P1–P38 (ohne P15 flaky)
+        run: |
+          set -uo pipefail
+          BIN=godot-bin/Godot_v4.7.2-stable_linux.x86_64
+          FAILED=()
+          for t in smoke_test phase2_test phase3_test phase4_test phase5_test \
+                   phase6_test phase7_test phase8_test phase9_test phase10_test \
+                   phase11_test phase12_test phase13_test phase14_test \
+                   phase16_test phase17_test phase18_test phase19_test \
+                   phase20_test phase21_test phase22_test phase23_test \
+                   phase24_test phase25_test phase26_test phase27_test \
+                   phase28_test phase29_test phase30_test phase31_test \
+                   phase32_test phase33_test phase34_test phase35_test \
+                   phase36_test phase37_test phase38_test; do
+            echo "================ $t"
+            if ! "$BIN" --headless --path . "res://tests/$t.tscn"; then
+              FAILED+=("$t")
+            fi
+          done
+          if [ ${#FAILED[@]} -ne 0 ]; then
+            echo "FEHLGESCHLAGEN: ${FAILED[*]}"
+            exit 1
+          fi
+          echo "Alle (p15 ausgenommen) Headless-Tests bestanden."
+
+      - name: P15 flakiness Isolations-Probe (nicht-blockierend)
+        continue-on-error: true
+        run: |
+          for i in 1 2 3; do
+            echo "== phase15_test Lauf $i"
+            godot-bin/Godot_v4.7.2-stable_linux.x86_64 --headless --path . res://tests/phase15_test.tscn || true
+          done
+
+      - name: perf_probe
+        if: always()
+        continue-on-error: true
+        run: godot-bin/Godot_v4.7.2-stable_linux.x86_64 --headless --path . res://tests/perf_probe.tscn || true

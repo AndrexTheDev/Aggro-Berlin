@@ -41,6 +41,8 @@ var _impulse_applied: bool = false
 var _player: Node3D = null
 var _rng := RandomNumberGenerator.new()
 var _collision: CollisionShape3D
+## Phase 38: Distanz-Akkumulator für NPC-Fußschritt-Cadenz.
+var _step_acc: float = 0.0
 
 
 func _ready() -> void:
@@ -92,6 +94,16 @@ func _physics_process(delta: float) -> void:
 	if get_slide_collision_count() > 0 and Vector2(velocity.x, velocity.z).length() < 0.3 and _idle_timer <= 0.0:
 		_pick_target()
 	var h_speed := Vector2(velocity.x, velocity.z).length()
+	# Phase 38: NPC-Fußschritte (HL2: $surfaceprop → Material-Sound).
+	if is_on_floor() and h_speed > 1.0:
+		_step_acc += h_speed * delta
+		if _step_acc >= 2.3:
+			_step_acc = 0.0
+			var _col := get_floor_collider()
+			var _surf := Sound.surface_for(_col) if _col != null else "hard"
+			Sound.play_footstep(global_position, _surf)
+	else:
+		_step_acc = 0.0
 	_rig.update_locomotion(delta, h_speed)
 	# Kopf folgt Spieler, wenn nah (Curiosity-Aim, gewichtet).
 	if _player == null or not is_instance_valid(_player):

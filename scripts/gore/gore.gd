@@ -472,6 +472,7 @@ func explode(pos: Vector3, radius: float = 5.0, force: float = 14.0, damage: flo
 	Game.add_shake(0.6)
 	Game.add_crime(15.0)   # Phase 5: Explosion ist ein Verbrechen.
 	Game.emit_danger(pos, true)
+	Sound.play_explosion(pos)   # Phase 38: Explosions-Sound (zentral).
 	Game.show_hint("Explosion!", 1.0)
 
 
