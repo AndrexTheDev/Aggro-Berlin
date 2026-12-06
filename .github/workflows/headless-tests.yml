@@ -254,6 +254,6 @@ jobs:
           echo "$OUT" | tail -4
           # Kernzahlen (Moduszeile + Geometrie/RAM/Nodes je Modus) als Annotation —
           # Actions-Logs sind EOF/Artefakt-Downloads blockiert, Metriken sonst unlesbar.
-          KEY=$(printf '%s' "$OUT" | grep -E '^\[PERF\] (---|Mesh-Instanzen|Surfaces|Dreiecke|CollisionShapes|MultiMesh-Inst|RAM|Nodes|DONE)' | tail -c 1500 | sed -e 's/%/%25/g' -e 's/\r//g' | tr '\n' '|')
+          KEY=$(printf '%s' "$OUT" | grep -E '^\[PERF\] (BASELINE|PHASE |---|Mesh-Instanzen|Surfaces|Dreiecke|CollisionShapes|MultiMesh-Inst|RAM|Nodes|DONE)' | tail -c 4000 | sed -e 's/%/%25/g' -e 's/\r//g' | tr '\n' '|')
           echo "::notice::perf_probe exit=$CODE metrics=$KEY"
           exit 0
