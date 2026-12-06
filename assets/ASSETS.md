@@ -55,6 +55,14 @@ Default-Theme `assets/ui/theme_kiez.tres` → gesamte Control-UI rendert
 ab jetzt Rubik statt Engine-Font; Buttons betont (Rubik-Bold).
 Provenienz: `assets/fonts/CREDITS.md`.
 
+### Modelle — `assets/models/buildings/` — **CC0-1.0** (NEU, Phase 42)
+3 Quaternius-Downtown-City-Megakit-GLBs (`q-downtown-building-large-2`,
+`q-downtown-building-medium-2-001`, `q-downtown-building-small-1`; **~20 MB**).
+Provenienz: `assets/models/CREDITS.md`. Verdrahtet in `DowntownCluster`
+(`scripts/world/downtown_cluster.gd`) — Gruppe um das prozedurale
+Potsdamer-Platz-Wahrzeichen (LOD0), `world_streamer._add_landmarks`.
+Kollision: BoxShape3D pro Gebäude; sichtbar nur im Potsdamer-Platz-Chunk.
+
 ### Modelle — `assets/models/nature/` — **CC0-1.0** (NEU, Phase 42)
 3 Quaternius-150-Low-Poly-Nature-Models (`q-nature150-pinetree-1`,
 `q-nature150-commontree-1`, `q-nature150-bush-1`; ~314 KB). Provenienz:
@@ -112,8 +120,7 @@ Ergebnis: kein HDRI-Import (spart 2–10 MB und widerspricht dem Look).
 
 ### Round-2 2026-12-07 — Grafische Aufstufung (Phase 42, Real Assets)
 
-| Quaternius `q-downtown-building-large-2` (7,8 MB) / `building-small-1` (6,1 MB) / `building-medium-2-001` (6,2 MB), keine ext. URIs | self-contained ✔ | **NICHT übernommen** — Dateigröße (× 6–8 MB) sprengt den Detail-Budget-Gedanken (3 × ~7 MB ≈ +21 MB für 3 Gebäude, statt der ganzen Altbau-Zeile zu ersetzen); Integrations-Aufwand (Chunk-Generator ist auf Boxen+
-Fassade gebaut) ungeklärt; **User-Entscheidung, falls Gebäude gewollt** |
+| Quaternius `q-downtown-building-large-2` / `building-medium-2-001` / `building-small-1` | self-contained ✔ (mit echten Bytes verifiziert: keine externen URIs; 15–19 eingebettete Texturen à 3,6–4,3 MB; 18k/26k/45k Tris) | **ÜBERNOMMEN** (User JA, 2026-12-07): 3 Tower um POTSDAMER_PLATZ, `DowntownCluster` LOD0, +20 MB. Hinweis: die frühere „self-contained ✔“-Notiz stammte aus einem 0-Byte-Contents-API-Download (>1 MB ⇒ `encoding=none`) — komplett neu verifiziert (CREDITS.md) |
 | ambientCG „Facade“ (`zuujis-cc0/ambientcg-materials-facade`, 1K-JPG, CC0 Legal Code geprüft, ~0,8–1,0 MB pro Set) | ✔ | **Abgelehnt** — Emission-Fenstergrid der originalen ambientCG-Mats passt nicht zur Berlin-Altbau-Nachtfensterlogik (MatLib: Albedo+Fenster-Emission moduliert); 1K-Texturen ohne Berliner Motiv; 512-PBR-Bestand (plaster/brick/concrete) deckt den Bedarf bereits ab |
 | `zuujis-cc0/ambientcg-materials-gravel` u. a. | ✔ (CC0-Spiegel) | **Parkplatz frei, aber ohne Bedarf identifiziert** — Parkwege nutzen `park_path` (MatLib), kein Mangel in dieser Runde |
 

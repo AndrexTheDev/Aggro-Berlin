@@ -138,3 +138,39 @@ Pipeline, 1 Draw Call pro Art, Farben als Vertex-Colors gebacken.
   eingebettete `colormap.png` — siehe Phase 33/35).
 - Gesamtimport: **~314 KB** (3 GLBs); Vegetations-Pipeline unverändert
   (MultiMesh, Schatten nur Bäume, 0 Lichter/Post).
+
+## Phase 42 — Quaternius Downtown City Megakit (CC0, Potsdamer Platz)
+Drei echte Downtown-Tower ersetzen die prozedurale Boxen-Gruppe rund um
+das Potsdamer-Platz-Wahrzeichen (`world_streamer._add_landmarks`, LOD0;
+`downtown_cluster.gd`). Die Box-Stadt-Berlin bleibt der Rest der Karte.
+
+| Datei | Original | Autor | Größe |
+|---|---|---|---|
+| `buildings/q-downtown-building-large-2.glb` | q-downtown-building-large-2 | Quaternius (Downtown City Megakit) | 7,76 MB |
+| `buildings/q-downtown-building-medium-2-001.glb` | q-downtown-building-medium-2-001 | Quaternius (Downtown City Megakit) | 6,23 MB |
+| `buildings/q-downtown-building-small-1.glb` | q-downtown-building-small-1 | Quaternius (Downtown City Megakit) | 6,12 MB |
+| **Summe** | | | **~20 MB** |
+
+- **Bezug:** `Touhid-HZ/shooter-asset-library` (`assets/buildings/…`,
+  git-blobs-API, base64). **Lizenz:** CC0-1.0 (ATTRIBUTION.md: „Quaternius
+  downtowncitymegakit | 153 | CC0“; AST zuletzt 2026-12-07 gegen
+  creativecommons.org/publicdomain/zero/1.0/ geprüft).
+- **Verifiziert mit den echten Bytes** (die 7,7/6,2/6,1-MB-GLBs wurden
+  vollständig geladen und der GLB-JSON-Chunk geparst): **keine externen
+  `images[].uri`/`buffers[].uri`** — 15–19 eingebettete Texturen
+  (Albedo/Normal/Fake-Interior, 3,6–4,3 MB pro Gebäude). Meshes:
+  18k–45k Tris je Gebäude, 12–13 Primitives. Material-Familien:
+  `MI_RedBrick(_Pale)`, `MI_Glass`, `MI_FakeInterior_*`, `MI_Trim*`.
+- **Bewusst NICHT importiert:** alle übrigen 150 Modelle des Packs
+  (Dächer/Wände/Möbel — kein Bedarf, Berlin bleibt Boxen) und die
+  1K-AmbientCG-Fassaden (CC0, aber Fenster-Emission passt nicht zur
+  Berlin-Nachtfenster-Logik).
+- Kollision: 1 BoxShape3D je Gebäude (AABB aus Accessor-min/max,
+  0,4 m eingefasst), StaticBody-Ebene 1 wie Landmarken; LOD0 only.
+- Budget: Repo von ~9 MB auf **~29 MB** getrackt; Ziel < 250 MB
+  unverändert; jede Datei < 25 MB (GitHub-Hardlimit), LFS nicht nötig.
+- Anmerkung: eine frühere „Self-contained ✔"-Notiz im Research-Log
+  stammte von einem 0-Byte-Download (Contents-API liefert bei >1 MB
+  `encoding=none`); die echte Prüfung (git-blobs, vollständige Bytes)
+  bestätigt die Aussage, wurde aber komplett neu gemacht und ist die
+  maßgebliche Quelle.

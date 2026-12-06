@@ -191,6 +191,14 @@ func _add_landmarks(root: Node3D, data: WorldChunk, lod: int) -> void:
 			node.position = pos
 			node.rotation.y = lm[3]
 			root.add_child(node)
+			# Phase 42: Potsdamer Platz bekommt ECHTE Quaternius-Tower
+			# (CC0, ~20 MB self-contained GLBs) als Gruppe um das
+			# prozedurale Wahrzeichen herum (nur LOD0).
+			if int(lm[2]) == BerlinMap.LM.POTSDAMER_PLATZ:
+				var cluster := DowntownCluster.build()
+				if cluster != null:
+					cluster.position = pos
+					root.add_child(cluster)
 		else:
 			var mi := MeshInstance3D.new()
 			mi.mesh = BerlinLandmarks.build_silhouette(lm[2])

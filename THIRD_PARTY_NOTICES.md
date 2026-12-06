@@ -14,6 +14,7 @@ Komponente ist im Repo erhalten**, wo eine solche Datei existiert.
 
 ## Assets — 3D-Modelle (`assets/models/`)
 | Quaternius „150 Low-Poly Nature Models“ (3 GLBs, ~314 KB) — `Touhid-HZ/shooter-asset-library` | **CC0-1.0** (ATTRIBUTION.md des Repos; Pack: 150 Low-Poly Nature Models, CC0) | `assets/models/CREDITS.md` (Phase 42) |
+| Quaternius „Downtown City Megakit“ (3 GLBs, ~20 MB) — `Touhid-HZ/shooter-asset-library` | **CC0-1.0** (ATTRIBUTION.md des Repos; Pack: Quaternius downtowncitymegakit, 153, CC0) | `assets/models/CREDITS.md` (Phase 42) |
 | Paket/Bezug | Lizenz | Detail |
 |---|---|---|
 | Quaternius „Cars“ (Sedan, Polizei, Taxi, SUV, Sport + Sturmgewehr) via `Touhid-HZ/shooter-asset-library` (CC0-Repack) | **CC0-1.0** | `assets/models/CREDITS.md` |
