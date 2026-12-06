@@ -144,15 +144,31 @@ Shader-Normale) — die `_n`-ohne-`_c`-Warnung ist erwünscht, nicht falsch.
 
 ## Stand / Grenzen (ehrlich)
 
+- **CI-Status (2026-12-06, Commit `59d5c78`): Audit-Suite läuft grün —
+  `exit=0`, 0 Fehler, 46 Warnungen, Gesamtzeit ≈ 2,6 s.** Alle 6 Module
+  laden und laufen im Headless-Runner (Breadcrump-Datei-Log bestätigt
+  Modul-Grenzen, Phase 7 lud die 3 Produktions-Szenen).
 - In dieser Umgebung existierte **kein** Godot-Binary (Download blockiert);
   Syntax-/Parse-Verifikation lief über tree-sitter + `gdtoolkit` (gdparse).
-  Der reale Headless-Lauf erfolgt über CI bzw. lokal:
-  `godot --headless --path . res://tests/audit_scene_integrity.tscn` usw.
+  Godots eigener Parser ist strenger (Variant-Inferenz gilt als Fehler,
+  `^` in RegEx matcht ohne `(?m)` nur den String-Anfang) — daher sind NUR
+  die CI-Annotationen belastbar, nicht lokale Syntax-Checks.
+- Der Runner lädt die Module erst im **ersten Frame** (`process_frame`),
+  weil Autoloads bis dahin global registriert sind; ein früherer Aufruf in
+  `_init()` führte zu `Identifier not found: MatLib` beim Kompilieren der
+  abhängigen Produktions-Skripte (z. B. `airfield.gd`) — Modulladung
+  schlug fehl, `quit()` wurde nie erreicht, Job lief ins 300-s-Timeout.
+- Shader-Checks matchen auf Kommentar-entferntem Code; sonst wäre z. B.
+  der `hint_screen_texture`-Kommentar in `water.gdshader` als Verstoß
+  gemeldet worden. `shader_type` wird zeilenweise gesucht.
 - Audit-Lauf läuft in CI als **non-blocking `audit`-Job** in
   `.github/workflows/headless-tests.yml` (User-Freigabe 2026-12-06):
-  Annotations sind Wahrheit (`audit exit=…` + [AUDIT]-Zeilen), der
-  Job-Status blockiert nichts. Bestehende Slices unverändert.
+  Annotations sind Wahrheit (`audit exit=…` + [AUDIT]-/[ERROR]-/[WARN]-Zeilen),
+  der Job-Status blockiert nichts. Bestehende Slices unverändert.
 - Laufzeit-Checks dieser Suite rendern nicht; Shader-Kompilierung prüfen
   die Phasentests beim Szenen-Laden.
 - `grenade_live`/`world_environment`/`world_streamer`: abgefragte Gruppen
   ohne Provider (Beleg über Repo-Grep, WARN).
+- Verbleibende 46 Warnungen sind bekannte, akzeptierte Projektmerkmale
+  (ui_accept/ui_cancel ohne Projektdefinition, Monolith-Skripte,
+  randomize() ohne Seed u. a.) — kein CI-Versagen.
