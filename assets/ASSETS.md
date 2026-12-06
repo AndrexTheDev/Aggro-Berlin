@@ -136,6 +136,7 @@ Ergebnis: kein HDRI-Import (spart 2–10 MB und widerspricht dem Look).
 | Emergency-Vehicles (Ambulanz/Feuerwehr) | — keine self-contained CC0-Treffer | **Offene Lücke** — Services bleiben prozedural |
 | UI-Icons (Pause/KiezFon/HUD/Mission-Passed) | `zuujis-cc0/free-game-assets-from-the-ground-up` (**CC0-1.0**, `LICENSE` vorhanden) — gemaltes 60-Icon-Set | **10 übernommen** (goto/progress/talk/chat/journal/upgrade/police/day/night/health), verdrahtet s.o.; Rest des Sets NICHT importiert (keine Karteileichen) |
 | Musik-Assets | weiterhin keine verwertbare CC0/OFL-Quelle auf GitHub (Suche leer) | SoundLib bleibt alleiniger Audio-Pfad; Phase 42 ergänzt GENAUSO prozedural Clips 16–19 (`ui_click` Menü-Tick, `coin_in` Geld, `register` Kasse, `mission_pass` Erfolgs-Dreiklang) — weiterhin 0 Fremdassets |
+| Berliner Stimmen/Funk (VoiceManager, Simlinerisch) | KEINE Fremdassets — synthetisiert (Selbe Technik wie SoundLib): Stimmen/Texte/Queue komplett prozedural | **Eingebaut** — 0 Assets, 0 Lizenzfragen (docs/VOICE_SYSTEM.md) |
 
 
 ## 4) Regeln für neue Assets

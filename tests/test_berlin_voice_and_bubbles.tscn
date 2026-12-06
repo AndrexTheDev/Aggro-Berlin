@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://spree_bvt"]
+
+[ext_resource type="Script" path="res://tests/test_berlin_voice_and_bubbles.gd" id="1"]
+
+[node name="BerlinVoiceBubblesTest" type="Node"]
+script = ExtResource("1")

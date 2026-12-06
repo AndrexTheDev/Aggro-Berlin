@@ -36,6 +36,8 @@ SkinLib="*res://scripts/core/skin_lib.gd"
 Game="*res://scripts/core/game.gd"
 ; Phase 38: HL2-Audio (prozedurale SoundLib + 3D-Wiedergabe).
 Sound="*res://scripts/core/sound.gd"
+; Phase 42 (Audio): Berliner Funk/BVG/Autoradio + Simlinerisch-NPC-Stimmen.
+VoiceManager="*res://scripts/voice/voice_manager.gd"
 Gore="*res://scripts/gore/gore.gd"
 ; Phase 12: Kiez-Mod (zerstörbare Welt). Nach MatLib/Game, vor den Missionen.
 Destruction="*res://scripts/destruction/destruction_system.gd"

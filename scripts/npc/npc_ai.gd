@@ -113,6 +113,10 @@ func _on_danger(pos: Vector3, _loud: bool) -> void:
 		# Phase 40: Panik-Schrei (ein globaler Cooldown im Sound-Autoload
 		# deckeltä die Menge — kein Chor aus 200 gleichzeitigen Schreien).
 		Sound.play_scream(global_position)
+		# Phase 42 (Audio): Simlinerisch-Panik-Äußerung (40-m-Budget &
+		# 6-Stimmen-Deckel greifen in VoiceManager selbst).
+		if get_node_or_null("/root/VoiceManager") != null:
+			VoiceManager.say_npc(self, "kiez_passant", "idle", "panisch", int(get_instance_id()))
 
 
 ## Phase 39: Steckt nahe ALLTAG-NPCs an (Panik-Kettenreaktion).
