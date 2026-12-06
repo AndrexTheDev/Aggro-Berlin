@@ -344,7 +344,7 @@ jobs:
           OUT=$(timeout 300 "$GODOT_BIN" --headless --path . --script res://tests/run_all_audits.gd 2>&1); CODE=$?
           printf '%s\n' "$OUT" | tail -40
           find "$HOME/.local/share/godot" -name audit_progress.log -exec sh -c 'echo "== $1"; tail -40 "$1"' _ {} \; > /tmp/audit_breadcrumbs.txt 2>&1 || true
-          SUMMARY=$(printf '%s' "$OUT" | grep -E '^\[AUDIT\]' | tail -c 3500 | sed -e 's/%/%25/g' -e 's/\r//g' | tr '\n' '|')
+          SUMMARY=$(printf '%s' "$OUT" | grep -E '^\[AUDIT\]|^ +\[(ERROR|WARN)\]' | tail -c 9000 | sed -e 's/%/%25/g' -e 's/\r//g' | tr '\n' '|')
           CRUMBS=$(tail -c 3000 /tmp/audit_breadcrumbs.txt | sed -e 's/%/%25/g' -e 's/\r//g' | tr '\n' '|')
           RAW=$(printf '%s' "$OUT" | grep -iE 'SCRIPT ERROR|Parse Error|Failed to load|Nonexistent|Cannot' | head -c 2500 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ /g')
           echo "::notice::audit exit=$CODE :: $SUMMARY"
