@@ -82,10 +82,10 @@ static func _check_asset(asset: Node3D, cfg: ValidationConfig, report: Validatio
 			"getaggtes Asset ohne VisualInstance3D-Kinder",
 			{"category": cat})
 		return
-	var local_aabb: AABB = combined["aabb"]
+	var local_aabb: AABB = combined["aabb"] as AABB
 	var size := local_aabb.size
-	var pmin: Vector3 = p["min"]
-	var pmax: Vector3 = p["max"]
+	var pmin: Vector3 = p["min"] as Vector3
+	var pmax: Vector3 = p["max"] as Vector3
 	var mid := (pmin + pmax) * 0.5
 
 	# Faktor-Härte (0.25 / 4.0) — immer ERROR.
@@ -144,8 +144,8 @@ static func _check_multimesh(mmi: MultiMeshInstance3D, p: Dictionary, cfg: Valid
 		return
 	if mm.mesh != null:
 		var mesh_size: Vector3 = mm.mesh.get_aabb().size
-		var pmin: Vector3 = p["min"]
-		var pmax: Vector3 = p["max"]
+		var pmin: Vector3 = p["min"] as Vector3
+		var pmax: Vector3 = p["max"] as Vector3
 		# Gebackenes Mesh darf maximal die Profil-Spanne sprengen; sonst
 		# ist das Quell-Asset unbrauchbar groß/klein.
 		if mesh_size.x < pmin.x * 0.25 or mesh_size.y < pmin.y * 0.25 or mesh_size.z < pmin.z * 0.25 \
@@ -184,7 +184,7 @@ static func combined_local_aabb(node: Node3D) -> Dictionary:
 	var empty := 0
 	var stack: Array[Node] = [node]
 	while not stack.is_empty():
-		var cur: Node = stack.pop_back()
+		var cur: Node = stack.pop_back() as Node
 		if cur is VisualInstance3D:
 			var vi := cur as VisualInstance3D
 			var a := vi.get_aabb()

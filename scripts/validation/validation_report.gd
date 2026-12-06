@@ -65,7 +65,7 @@ func _add(sev: String, category: String, node_path: Variant, position: Variant, 
 static func _fmt(f: Dictionary) -> String:
 	var pos_txt := ""
 	if f["position"] is Array:
-		var p: Array = f["position"]
+		var p: Array = f["position"] as Array
 		pos_txt = " @ (%.2f, %.2f, %.2f)" % [float(p[0]), float(p[1]), float(p[2])]
 	var metrics_txt := ""
 	if not f["metrics"].is_empty():
@@ -105,4 +105,4 @@ func to_json() -> String:
 			"by_category": _by_category,
 		},
 		"findings": findings,
-	}, "", "\t")
+	}, "\t")

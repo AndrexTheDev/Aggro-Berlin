@@ -28,7 +28,9 @@ const QUERY_MASK := 1 | 2 | 4 | 8 | 16   # Welt, Spieler, Props, NPC, Fahrzeug
 
 static func run(root: Node, cfg: ValidationConfig, report: ValidationReport) -> void:
 	print("[VALIDATE] physics: starte Prüfung …")
-	var world_3d := root.get_viewport().get_world_3d() if root.get_viewport() != null else null
+	var world_3d: World3D = null
+	if root.get_viewport() != null:
+		world_3d = root.get_viewport().get_world_3d()
 	if world_3d == null:
 		report.error("physics", str(root.get_path()), null,
 			"World3D nicht verfügbar — Physik-Checks nicht möglich", {})
@@ -81,7 +83,7 @@ static func _check_body(body: Node3D, cfg: ValidationConfig, report: ValidationR
 	var combined := AssetValidator.combined_local_aabb(body)
 	if int(combined["visuals"]) == 0:
 		return shapes.size()
-	var visual_aabb: AABB = combined["aabb"]
+	var visual_aabb: AABB = combined["aabb"] as AABB
 	var visual_volume := maxf(visual_aabb.size.x * visual_aabb.size.y * visual_aabb.size.z, 0.0001)
 
 	# Volumen VERGLEICHEN über die Summe aller Shapes (Shell-Konstruktionen
@@ -90,11 +92,11 @@ static func _check_body(body: Node3D, cfg: ValidationConfig, report: ValidationR
 	var total_collider_volume := 0.0
 	var evaluated := 0
 	for col in shapes:
-		var local_box := _shape_aabb(col.shape)
+		var local_box: Variant = _shape_aabb(col.shape)
 		if local_box == null:
 			continue   # nicht volumetrisch bewertbare Shapes (HeightMap …)
-		var rel := body_inv * col.global_transform
-		var placed := rel * local_box
+		var rel: Transform3D = body_inv * col.global_transform
+		var placed: AABB = rel * (local_box as AABB)
 		total_collider_volume += placed.size.x * placed.size.y * placed.size.z
 		evaluated += 1
 	if evaluated == 0:
@@ -146,7 +148,7 @@ static func _spawn_candidates(root: Node) -> Array[Node3D]:
 	var out: Array[Node3D] = []
 	var stack: Array[Node] = [root]
 	while not stack.is_empty():
-		var n: Node = stack.pop_back()
+		var n: Node = stack.pop_back() as Node
 		if n is VehicleBody3D or n is CharacterBody3D:
 			var n3 := n as Node3D
 			var is_fixture := n3.has_meta("validation_fixture") and bool(n3.get_meta("validation_fixture"))
@@ -182,7 +184,7 @@ static func _check_clearance(spawn: Node3D, space: PhysicsDirectSpaceState3D, cf
 		params.exclude = exclude_rids
 	var hits := space.collide_shape(params, 8)
 	for h in hits:
-		var collider: Object = h.get("collider")
+		var collider: Object = h.get("collider") as Object
 		var cpath: Variant = collider.get_path() if collider != null else "?"
 		report.error("physics", "%s → blockiert durch %s" % [spawn.get_path(), cpath], spawn.global_position,
 			"Spawn-/Wegpunkt-Freiraum belegt (Capsule r=%.2f h=%.2f)" % [radius, height],
@@ -202,10 +204,10 @@ static func _check_ground(spawn: Node3D, space: PhysicsDirectSpaceState3D, cfg: 
 		report.error("physics", spawn.get_path(), spawn.global_position,
 			"kein Boden unter Spawn-Punkt (Raycast von oben, %.0f m)" % cfg.GROUND_RAY_UP, {})
 		return false
-	var hit_y: float = hit["position"].y
+	var hit_y: float = float(hit["position"].y)
 	var delta: float = hit_y - spawn.global_position.y
 	if absf(delta) > cfg.GROUND_HIT_MAX_DELTA:
-		var collider: Object = hit.get("collider")
+		var collider: Object = hit.get("collider") as Object
 		report.warn("physics", spawn.get_path(), spawn.global_position,
 			"Spawn %.2f m %s der Trefferhöhe (Boden?)" % [absf(delta), "über" if delta < 0.0 else "unter"],
 			{"hit_y": hit_y, "spawn_y": spawn.global_position.y, "delta": delta,

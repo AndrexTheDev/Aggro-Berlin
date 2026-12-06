@@ -14,8 +14,14 @@
 ## Validierungs-Fixtures (1 Fahrzeug + 1 NPC-Dummy unter dem
 ## World-Knoten) haben feste Positionen.
 ##
+## HINWEIS (--script-Modus): Skripte werden BEVOR die Autoloads
+## registriert sind kompiliert. Deshalb wird KEIN globaler Klassenname
+## mit Autoload-Abhängigkeiten (ChunkGenerator → Airfield → MatLib …)
+## direkt im Code referenziert, sondern alles per load() zur Laufzeit
+## aufgelöst — dasselbe Muster wie tests/run_all_audits.gd.
+##
 ## Exit-Code: 1 sobald mind. EIN Validator einen ERROR meldet,
-## sonst 0. Summary + Befundliste auf stdout (CI-Annotations-tauglich).
+## sonst 0. Summary + Befundliste auf stdout (CI-Annotation-tauglich).
 ## ============================================================
 extends SceneTree
 
@@ -48,8 +54,8 @@ func _parse_args() -> void:
 		elif arg.begins_with("--chunks="):
 			print("[VALIDATE] Hinweis: --chunks ist reserviert und wird in v1 ignoriert (Welt streamt via WorldStreamer).")
 		elif arg.begins_with("--seed="):
-			print("[VALIDATE] Hinweis: --seed ist reserviert; WORLD_SEED=%d ist fix (ChunkGenerator)." % ChunkGenerator.WORLD_SEED)
-	print("[VALIDATE] Seed=%d (ChunkGenerator.WORLD_SEED) | JSON=%s" % [ChunkGenerator.WORLD_SEED, _json_path if _json_path != "" else "aus"])
+			print("[VALIDATE] Hinweis: --seed ist reserviert; WORLD_SEED des ChunkGenerator ist fix.")
+	print("[VALIDATE] JSON=%s" % (_json_path if _json_path != "" else "aus"))
 
 
 func _tick() -> void:
@@ -64,24 +70,33 @@ func _tick() -> void:
 
 
 func _load_world() -> void:
+	# Seed erst zur Laufzeit loggen (ChunkGenerator lädt transitiv Airfield →
+	# Autoload MatLib; im --script-Compile gab es deshalb "Identifier not found").
+	var cg = load("res://scripts/world/chunk_generator.gd")
+	if cg != null:
+		print("[VALIDATE] Seed=%d (ChunkGenerator.WORLD_SEED)" % cg.WORLD_SEED)
 	print("[VALIDATE] Lade Testkarte: %s" % WORLD_PATH)
 	_world = load(WORLD_PATH).instantiate()
 	root.add_child(_world)
 	# Validierungs-Fixtures: feste Positionen, eindeutige Meta-Tags.
 	# (Kiez-Fahrzeuge/NPCs der Welt werden über world.gd/npc_pool getaggt.)
-	var vehicle := SandboxVehicle.new()
-	vehicle.name = "ValidationVehicleFixture"
-	vehicle.position = Vector3(0.0, 0.35, 0.0)   # Radboden auf y=0 (wheel_radius 0.35)
-	vehicle.set_meta("validation_category", "vehicle")
-	vehicle.set_meta("validation_fixture", true)
-	_world.add_child(vehicle)
-	var npc := NpcDummy.new()
-	npc.name = "ValidationNpcFixture"
-	npc.position = Vector3(3.0, 0.1, -3.0)
-	npc.wander_radius = 0.0                       # ruhig stehen → AABB stabil
-	npc.set_meta("validation_category", "pedestrian")
-	npc.set_meta("validation_fixture", true)
-	_world.add_child(npc)
+	var vehicle_script = load("res://scripts/vehicle/sandbox_vehicle.gd")
+	if vehicle_script != null:
+		var vehicle = vehicle_script.new()
+		vehicle.name = "ValidationVehicleFixture"
+		vehicle.position = Vector3(0.0, 0.35, 0.0)   # Radboden auf y=0 (wheel_radius 0.35)
+		vehicle.set_meta("validation_category", "vehicle")
+		vehicle.set_meta("validation_fixture", true)
+		_world.add_child(vehicle)
+	var npc_script = load("res://scripts/npc/npc_dummy.gd")
+	if npc_script != null:
+		var npc = npc_script.new()
+		npc.name = "ValidationNpcFixture"
+		npc.position = Vector3(3.0, 0.1, -3.0)
+		npc.wander_radius = 0.0                       # ruhig stehen → AABB stabil
+		npc.set_meta("validation_category", "pedestrian")
+		npc.set_meta("validation_fixture", true)
+		_world.add_child(npc)
 	print("[VALIDATE] Welt instanziiert (Frame %d), Fixtures gesetzt." % _frames)
 
 

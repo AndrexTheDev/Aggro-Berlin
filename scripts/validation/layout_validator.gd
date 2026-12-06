@@ -48,12 +48,12 @@ static func run(world_root: Node, cfg: ValidationConfig, report: ValidationRepor
 	var ents: Array[Dictionary] = []
 	var lod2_skipped := 0
 	for coord in chunks:
-		var entry: Dictionary = chunks[coord]
+		var entry: Dictionary = chunks[coord] as Dictionary
 		var lod := int(entry.get("lod", 99))
 		if lod > 1:
 			lod2_skipped += 1
 			continue
-		var data: WorldChunk = entry.get("data")
+		var data: WorldChunk = entry.get("data") as WorldChunk
 		if data == null:
 			continue
 		_add_building_ents(ents, data)
@@ -125,7 +125,6 @@ static func _add_road_ent(ents: Array[Dictionary], data: WorldChunk) -> void:
 
 
 static func _add_tree_props_ents(ents: Array[Dictionary], data: WorldChunk, kind: String) -> void:
-	var origin := data.world_origin()
 	if kind == "tree":
 		for i in data.tree_count():
 			var p := data.trees[i]
@@ -174,7 +173,8 @@ static func _check_overlaps(ents: Array[Dictionary], cfg: ValidationConfig, repo
 	var grid: Dictionary = {}
 	for i in ents.size():
 		var e: Dictionary = ents[i]
-		var key := Vector2i(int(floor(e["center"].x / cfg.SPATIAL_CELL)), int(floor(e["center"].z / cfg.SPATIAL_CELL)))
+		var cpos: Vector3 = e["center"] as Vector3
+		var key := Vector2i(int(floor(cpos.x / cfg.SPATIAL_CELL)), int(floor(cpos.z / cfg.SPATIAL_CELL)))
 		if not grid.has(key):
 			grid[key] = []
 		(grid[key] as Array).append(i)
@@ -182,13 +182,14 @@ static func _check_overlaps(ents: Array[Dictionary], cfg: ValidationConfig, repo
 	var checks := 0
 	var seen: Dictionary = {}
 	for key in grid:
-		var cell: Array = grid[key]
-		for dx in [-1, 0, 1]:
-			for dz in [-1, 0, 1]:
+		var cell: Array = grid[key] as Array
+		var nb: Array[int] = [-1, 0, 1]
+		for dx in nb:
+			for dz in nb:
 				var other_key := Vector2i(key.x + dx, key.y + dz)
 				if not grid.has(other_key):
 					continue
-				var other: Array = grid[other_key]
+				var other: Array = grid[other_key] as Array
 				for i in cell:
 					for j in other:
 						if int(j) <= int(i):
@@ -214,7 +215,7 @@ static func _check_pair(a: Dictionary, b: Dictionary, margin: float, report: Val
 		return
 	if not _overlaps_2d(a, b, margin):
 		return
-	var pos: Vector3 = (a["center"] + b["center"]) * 0.5
+	var pos: Vector3 = ((a["center"] as Vector3) + (b["center"] as Vector3)) * 0.5
 	pos.y = 0.0
 	if pair == "building+building":
 		report.error("layout", "%s ↔ %s" % [a["label"], b["label"]], pos,
@@ -235,10 +236,10 @@ static func _check_pair(a: Dictionary, b: Dictionary, margin: float, report: Val
 
 
 static func _overlaps_2d(a: Dictionary, b: Dictionary, margin: float) -> bool:
-	var ac: Vector3 = a["center"]
-	var ah: Vector3 = a["half"]
-	var bc: Vector3 = b["center"]
-	var bh: Vector3 = b["half"]
+	var ac: Vector3 = a["center"] as Vector3
+	var ah: Vector3 = a["half"] as Vector3
+	var bc: Vector3 = b["center"] as Vector3
+	var bh: Vector3 = b["half"] as Vector3
 	return absf(ac.x - bc.x) < ah.x + bh.x + margin and absf(ac.z - bc.z) < ah.z + bh.z + margin
 
 
@@ -249,17 +250,19 @@ static func _check_border_heights(chunks: Dictionary, report: ValidationReport) 
 	var coords: Array = chunks.keys()
 	var present: Dictionary = {}
 	for c in coords:
-		present[Vector2i(c.x, c.y)] = true
+		var ck: Vector2i = c as Vector2i
+		present[ck] = true
+	var dirs: Array[Vector2i] = [Vector2i(1, 0), Vector2i(0, 1)]
 	for coord in coords:
-		var c2 := Vector2i(coord.x, coord.y)
-		for dir in [Vector2i(1, 0), Vector2i(0, 1)]:
-			var ncoord := c2 + dir
+		var c2: Vector2i = coord as Vector2i
+		for dir in dirs:
+			var ncoord: Vector2i = c2 + dir
 			if not present.has(ncoord):
 				continue
-			var a_entry: Dictionary = chunks[coord]
-			var b_entry: Dictionary = chunks[ncoord]
-			var a_data: WorldChunk = a_entry.get("data")
-			var b_data: WorldChunk = b_entry.get("data")
+			var a_entry: Dictionary = chunks[coord] as Dictionary
+			var b_entry: Dictionary = chunks[ncoord] as Dictionary
+			var a_data: WorldChunk = a_entry.get("data") as WorldChunk
+			var b_data: WorldChunk = b_entry.get("data") as WorldChunk
 			if a_data == null or b_data == null:
 				continue
 			if a_data.has_water or b_data.has_water:
