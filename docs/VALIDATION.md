@@ -160,16 +160,29 @@ Freigabe fürs blocking-Schalten ist beim User. Alle Test-Suites grün.
   den Zustand jetzt frisch (5★, force_clear, force_deploy ×2) und prüft
   denselben Vertrag deterministisch.
 
+### Behobene WARNs (2026-12-07, zweite Welle)
+
+- **vehicle 2-wheeler** (`c2ea9ad`): SandboxBike war als `vehicle` getaggt
+  und lag außerhalb des Pkw-Profils (0.50×2.02 m vs. min 1.4×2.8 m) →
+  WARN „Profil-Toleranz“. Neues Profil `vehicle_2wheeler` (0.35–0.8 ×
+  1.0–2.3 × 1.3–2.8 m), Tag im world.gd angepasst.
+- **building↔prop** (`79d1f83`): ChunkGenerator überspringt Props
+  (Fass/Kiste/Reifen) innerhalb einer Gebäude-Rotations-AABB (+0.6 m) —
+  ohne Re-Roll, rng-Sequenz unverändert.
+- **building↔Fahrbahn** (`79d1f83`): ROAD-Zone-Gebäude müssen 4.0 m +
+  eigene Halbmaße + 0.5 m Validator-Margin vom Straßenrand frei bleiben
+  (Korridor-Variante wie LayoutValidator). `GEN_VERSION` 4 → 5: nur
+  Platten-Cache invalidiert, Layout-Seed unverändert — die Welt bleibt
+  stabil.
+
 ### Verbleibende Befunde (Stand 2026-12-07, `exit=0`)
 
-Nur WARNs, alles generator-bekannt/akzeptiert:
+Nur noch 2 WARNs — beide gewollt (vereinfachte Collider vs. Visual-Meshes):
 
-- asset: `@VehicleBody3D@1008` Profil-Toleranz (0.50/2.02 m < Fahrzeug-
-  Sagittarii) — Fahrzeug-Profilfrage, blockiert nicht.
-- layout: 1× Gebäude↔Prop (ragt in Grundfläche), 1× Gebäude↔Fahrbahn
-  (Fahrbahn-Korridor-Marge 0.5 m) — Generator kennt den Korridor nicht.
-- physics: 2× „Collider winzig gegenüber Mesh“ (Safehouse-Player 0.9 %,
-  POIManager StaticBody 3.9 %) — bekannte Platzhalter-Collider.
+- `Safehouse/Player` — Player-Kapsel (r=0.35, h=1.8) vs. Visual-Volumen
+  (0.9 %) — Capsule statt Knochen-Mesh, Design.
+- `POIManager/@StaticBody3D@1061` (Bahnhof/Späti-POI bei 160,−160) —
+  vereinfachte POI-Collider (3.9 % Volumen) — Design.
 
 ### Nicht-determinismus
 
