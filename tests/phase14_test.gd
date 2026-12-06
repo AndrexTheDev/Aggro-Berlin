@@ -406,6 +406,20 @@ func _setup_assist() -> void:
 	_npc_b = NpcDummy.new()
 	add_child(_npc_b)
 	_npc_b.global_position = ARENA + Vector3(-1.4, 0.0, 12.0)
+	# Determinismus: der Assist liest get_nodes_in_group("npc") über die
+	# ganze offene Welt — ein dort streunender (oder panickender, Phase 39)
+	# NPC im Kegel kann den Lock abfangen, und die beiden Test-NPCs
+	# wandern selbst (WALK_SPEED 1.6, wander_radius 5). Für diesen
+	# Abschnitt alle Fremd-NPCs aus der Gruppe nehmen und die eigenen
+	# einfrieren — Positionen bleiben exakt, Lock ist reproduzierbar.
+	for n in get_tree().get_nodes_in_group("npc"):
+		if n == _npc_a or n == _npc_b:
+			continue
+		n.remove_from_group("npc")
+	_npc_a.set_physics_process(false)
+	_npc_b.set_physics_process(false)
+	_npc_a.velocity = Vector3.ZERO
+	_npc_b.velocity = Vector3.ZERO
 	Game.aim_assist_strength = AimAssist.Strength.SOFT
 	_player.get_aim_assist().strength = AimAssist.Strength.SOFT
 	# Zielen einschalten — echter Tastendruck.
