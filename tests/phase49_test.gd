@@ -59,7 +59,7 @@ func _check_wheels() -> void:
 
 ## (B) SkinLib: Fahrzeug + Waffe bekommen HL2-Finish, Mensch nicht.
 func _check_skinlib() -> void:
-	var sl := get_node_or_null("/root/SkinLib")
+	var sl = get_node_or_null("/root/SkinLib")  # untypisiert: SkinLib hat kein class_name
 	if sl == null:
 		_fail("SkinLib-Autoload fehlt")
 		return
@@ -70,7 +70,7 @@ func _check_skinlib() -> void:
 	if vmat == null:
 		_fail("Fahrzeug-Skin police leer/null")
 	elif absf(vmat.metallic - 0.45) > 0.01 or absf(vmat.roughness - 0.35) > 0.01:
-	_fail("Fahrzeug-Finish fehlt (m=%.2f r=%.2f)" % [vmat.metallic, vmat.roughness])
+		_fail("Fahrzeug-Finish fehlt (m=%.2f r=%.2f)" % [vmat.metallic, vmat.roughness])
 	_check_weapon_finish(sl)
 	var hd: Dictionary = sl.get_human_skin()
 	var hmat: StandardMaterial3D = null
@@ -79,11 +79,11 @@ func _check_skinlib() -> void:
 	if hmat == null:
 		_fail("Menschen-Skin leer/null")
 	elif hmat.metallic > 0.01 or hmat.roughness < 0.8:
-	_fail("Menschen-Finish veraendert (m=%.2f r=%.2f)" % [hmat.metallic, hmat.roughness])
+		_fail("Menschen-Finish veraendert (m=%.2f r=%.2f)" % [hmat.metallic, hmat.roughness])
 	_ok("SkinLib-Finish OK (Fahrzeug/Waffe HL2, Mensch unveraendert)")
 
 
-func _check_weapon_finish(sl: Node) -> void:
+func _check_weapon_finish(sl) -> void:  # untypisiert (SkinLib-Autoload)
 	var n: Node3D = sl.build_weapon_skin("pistol")
 	if n == null:
 		_fail("Waffen-Skin pistol null")
@@ -95,7 +95,7 @@ func _check_weapon_finish(sl: Node) -> void:
 	if wmat == null:
 		_fail("Waffen-Finish null")
 	elif absf(wmat.metallic - 0.70) > 0.01 or absf(wmat.roughness - 0.30) > 0.01:
-	_fail("Waffen-Finish fehlt (m=%.2f r=%.2f)" % [wmat.metallic, wmat.roughness])
+		_fail("Waffen-Finish fehlt (m=%.2f r=%.2f)" % [wmat.metallic, wmat.roughness])
 	n.free()
 
 
