@@ -1,7 +1,7 @@
 extends Node
 ## ============================================================
 ## Phase-38-Headless-Test: „Audio/HL2-Sound“ — SoundLib + HL2-Audio
-##  (A) SoundLib-Kontrakt: 14 Clips (22050 Hz mono 16-bit PCM),
+##  (A) SoundLib-Kontrakt: 15 Clips (22050 Hz mono 16-bit PCM),
 ##      shot_kind_for / footstep_id_for / surface_for_friction-Mapping.
 ##  (B) Sound-Autoload: get_stream/get_play_counts/surface_for (Meta-Tag
 ##      schlägt PhysikMaterial-Umkehrmap, Fallback „hard“).
@@ -58,13 +58,13 @@ func _process(_delta: float) -> void:
 ## (A) SoundLib: reine Synthese — Kontrakt ohne Welt.
 func _check_soundlib_api() -> void:
 	var ids: Array = SoundLib.IDS
-	if ids.size() != 14:
-		_fail("SoundLib.IDS != 14 (%d)" % ids.size())
+	if ids.size() != 15:
+		_fail("SoundLib.IDS != 15 (%d)" % ids.size())
 	else:
-		_ok("SoundLib.IDS=14 OK")
+		_ok("SoundLib.IDS=15 OK (inkl. scream, Phase 40)")
 	var built := SoundLib.build_all()
-	if built.size() != 14:
-		_fail("build_all() != 14 Streams (%d)" % built.size())
+	if built.size() != 15:
+		_fail("build_all() != 15 Streams (%d)" % built.size())
 	var all_wav := true
 	var total_bytes := 0
 	for id in ids:
@@ -82,7 +82,7 @@ func _check_soundlib_api() -> void:
 			_fail("Clip %s: mix_rate %d != 22050" % [id, wav.mix_rate])
 			all_wav = false
 	if all_wav:
-		_ok("Alle 14 Clips synthetisiert (22050 Hz mono 16-bit, gesamt %.0f KB PCM)" % [total_bytes / 1024.0])
+		_ok("Alle 15 Clips synthetisiert (22050 Hz mono 16-bit, gesamt %.0f KB PCM)" % [total_bytes / 1024.0])
 	# Waffen-Namen → Schuss-Kategorie (Ammu-Nation-Sortiment + HL2-Defaults).
 	var kinds := {
 		"Pistole 9mm": "pistol",
@@ -131,7 +131,7 @@ func _setup_arena() -> void:
 	for id in SoundLib.IDS:
 		if sound.call("get_stream", id) == null:
 			_fail("Sound.get_stream(%s) == null" % id)
-	_ok("Sound-Autoload OK (14 Streams bereit)")
+	_ok("Sound-Autoload OK (15 Streams bereit)")
 	# Meta-Tag schlägt PhysikMaterial-Umkehrmap > Fallback „hard“.
 	var tagged := StaticBody3D.new()
 	tagged.set_meta("sound_surface", "grass")

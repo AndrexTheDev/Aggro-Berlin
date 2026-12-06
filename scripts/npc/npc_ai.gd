@@ -96,6 +96,9 @@ func _on_danger(pos: Vector3, _loud: bool) -> void:
 		state = State.PANIK
 		_state_timer = 0.8
 		_panic_pulse_timer = PANIC_PULSE_INTERVAL   # erster Impuls nach 1 s
+		# Phase 40: Panik-Schrei (ein globaler Cooldown im Sound-Autoload
+		# deckeltä die Menge — kein Chor aus 200 gleichzeitigen Schreien).
+		Sound.play_scream(global_position)
 
 
 ## Phase 39: Steckt nahe ALLTAG-NPCs an (Panik-Kettenreaktion).

@@ -7,7 +7,7 @@ extends RefCounted
 ## still. Statt Fremddaten (Lizenz/Größe) erzeugt SoundLib alle
 ## Clips mathematisch (22050 Hz, mono, 16-bit PCM): Fußschritte je
 ## Materialoberfläche ($surfaceprop-Parität), Schüsse je Waffentyp,
-## Explosion, Rammstoß, Aufkommen, Fleisch.
+## Explosion, Rammstoß, Aufkommen, Fleisch und ein Panik-Schrei (Phase 40).
 ## ------------------------------------------------------------
 ## KOSTEN: einmalig ~120 KB PCM in _ready; geteilte Streams; 3D-
 ## Wiedergabe über gepoolte AudioStreamPlayer3D (max. 10, auto-free).
@@ -26,6 +26,7 @@ const IDS := [
 	"footstep_ice", "footstep_water",
 	"shot_pistol", "shot_smg", "shot_shotgun", "shot_rifle",
 	"explosion", "ram", "land", "flesh_hit",
+	"scream",
 ]
 
 
@@ -46,6 +47,7 @@ static func build_all() -> Dictionary:
 	out["ram"]            = _wav(_mix(_noise(0.09, 0.50, 600.0, 32), _tone(95.0, 55.0, 0.18, 0.48)))
 	out["land"]           = _wav(_mix(_noise(0.06, 0.42, 800.0, 33), _tone(80.0, 50.0, 0.12, 0.42)))
 	out["flesh_hit"]      = _wav(_mix(_noise(0.05, 0.48, 900.0, 34), _tone(140.0, 85.0, 0.10, 0.40)))
+	out["scream"]         = _wav(_mix(_scream_voice(0.95, 0.58), _bandpass(0.95, 0.34, 1300.0, 35)))
 	return out
 
 
@@ -161,6 +163,29 @@ static func _noise(dur: float, amp: float, cutoff_hz: float, seed: int) -> Packe
 		var white := rng.randf() * 2.0 - 1.0
 		lp += (white - lp) * k
 		out[i] = int(clampf(lp * NOISE_MAKEUP * env * amp, -1.0, 1.0) * 32767.0)
+	return out
+
+
+## Panik-Schrei (Phase 40): fallende Stimmkontur mit Vibrato, 3 Obertöne,
+## schnell einsetzende, langsam nachlassende Hüllkurve. Die Stimm-Spur
+## ist Seed-frei deterministisch; die "Atem"-Spur kommt aus _bandpass
+## darüber. Länge 0,95 s — ein kurzer, erschrockener Aufschrei, kein
+## Gesang, keine Melodie.
+static func _scream_voice(dur: float, amp: float) -> PackedInt32Array:
+	var n := int(dur * RATE)
+	var out := PackedInt32Array()
+	out.resize(n)
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var prog := t / dur
+		# Absteigende Kontur (760 → 470 Hz, leicht beschleunigt) + Vibrato.
+		var freq := lerpf(760.0, 470.0, pow(prog, 1.3)) + sin(TAU * 8.5 * t) * 55.0
+		phase += TAU * freq / RATE
+		# Hüllkurve: schneller Attack (~60 ms), exponenzieller Abfall.
+		var env := (1.0 - exp(-16.0 * t)) * exp(-3.4 * prog)
+		var s := sin(phase) * 0.72 + sin(phase * 2.0 + 0.6) * 0.22 + sin(phase * 3.0 + 1.7) * 0.10
+		out[i] = int(clampf(s * env * amp, -1.0, 1.0) * 32767.0)
 	return out
 
 

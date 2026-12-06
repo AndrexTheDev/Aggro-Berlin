@@ -16,11 +16,18 @@ const FOOTSTEP_DB := -6.0
 const SHOT_DB := -2.0
 const EXPLOSION_DB := 2.0
 const DEFAULT_DB := -3.0
+const SCREAM_DB := -2.0
+## Phase 40: globaler Mindestabstand zwischen zwei Panik-Schreien.
+## Bei einer Massenpanik füllen 200 NPCs sonst den Clip-Pool; der
+## HL2/GTA-Stil ist "Einzel-Schrei trägt die Szene".
+const SCREAM_COOLDOWN_S := 1.5
 
 var _streams: Dictionary = {}
 var _live: int = 0
 ## Diagnose/Test: Wiedergaben pro Clip-ID (Debug-Zähler, kein Hot-Path).
 var _play_counts: Dictionary = {}
+## Phase 40: nächster erlaubter Schrei (usec); 0 = sofort erlaubt.
+var _scream_next_usec: int = 0
 
 
 func _ready() -> void:
@@ -130,3 +137,15 @@ func play_land(pos: Vector3, strength: float = 1.0) -> void:
 
 func play_flesh_hit(pos: Vector3) -> void:
 	play_3d("flesh_hit", pos, DEFAULT_DB)
+
+
+## Phase 40: Panik-Schrei eines Zivilisten. Globaler Cooldown (1,5 s);
+## liefert true, wenn tatsächlich abgespielt wurde (sonst false) —
+## die Rückgabe macht den Cooldown testbar.
+func play_scream(pos: Vector3) -> bool:
+	var now := Time.get_ticks_usec()
+	if now < _scream_next_usec:
+		return false
+	_scream_next_usec = now + int(SCREAM_COOLDOWN_S * 1e6)
+	play_3d("scream", pos, SCREAM_DB, 55.0)
+	return true
