@@ -33,7 +33,7 @@ func get_vehicle_skin(role: String) -> Dictionary:
 		id = "suv"
 	elif role == "sport":
 		id = "sport"
-	return _get_normalized("vehicles/" + id, Vector3(1.7, 1.15, 3.5), 0.12, false)
+	return _get_normalized("vehicles/" + id, Vector3(1.7, 1.15, 3.5), 0.12, false, "vehicle")
 
 
 ## Menschen-Skin für die Fern-Crowd (ein Mesh, 1.8 m groß, Füße auf y=0).
@@ -68,7 +68,7 @@ func build_weapon_skin(type: String) -> Node3D:
 		"shotgun": file = "weapons/shotgun"; target_len = 0.62
 		"rifle": file = "weapons/rifle"; target_len = 0.72
 		_: return null
-	var data := _get_normalized(file, Vector3(0, 0, target_len), 0.0, true)
+	var data := _get_normalized(file, Vector3(0, 0, target_len), 0.0, true, "weapon")
 	if data.is_empty():
 		return null
 	var root := Node3D.new()
@@ -221,10 +221,10 @@ func _sample_tex(img: Image, uv: Vector2) -> Color:
 	return img.get_pixel(px, py)
 
 
-func _get_normalized(id: String, target: Vector3, base_y: float, uniform: bool, human: bool = false) -> Dictionary:
+func _get_normalized(id: String, target: Vector3, base_y: float, uniform: bool, finish: String = "", human: bool = false) -> Dictionary:
 	if _cache.has(id):
 		return _cache[id]
-	var raw := _load_merged(id, human)
+	var raw := _load_merged(id, human, finish)
 	if raw.is_empty():
 		_cache[id] = {}
 		return {}
@@ -258,7 +258,7 @@ func _get_normalized(id: String, target: Vector3, base_y: float, uniform: bool, 
 ## Lädt ein GLB, merged alle Oberflächen zu EINEM ArrayMesh und backt die
 ## Material-Farben als Vertex-Colors (1 Draw Call, mehrfarbig, keine externen
 ## Texturen nötig). Beim Menschen werden die Teile nach Namen eingefärbt.
-func _load_merged(id: String, human: bool) -> Dictionary:
+func _load_merged(id: String, human: bool, finish: String = "") -> Dictionary:
 	var path := MODEL_DIR + id + ".glb"
 	if not FileAccess.file_exists(path):
 		return {}
@@ -312,7 +312,16 @@ func _load_merged(id: String, human: bool) -> Dictionary:
 	var merged := st.commit()
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.8
+	# Phase 49 (HL2-Finish): Kfz-Lack und Waffenstahl — kein Charakter-Finish.
+	match finish:
+		"vehicle":
+			mat.metallic = 0.45
+			mat.roughness = 0.35
+		"weapon":
+			mat.metallic = 0.70
+			mat.roughness = 0.30
+		_:
+			mat.roughness = 0.8
 	_loaded += 1
 	return {"mesh": merged, "material": mat}
 

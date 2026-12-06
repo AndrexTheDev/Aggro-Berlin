@@ -53,9 +53,11 @@ func _build_mesh() -> void:
 	cst.begin(Mesh.PRIMITIVE_TRIANGLES)
 	WorldStreamer._append_box(cst, Transform3D(Basis(), Vector3(0, 1.25, -0.6)), Vector3(1.7, 0.9, 3.0))
 	cargo.mesh = cst.commit()
+	# Phase 49 (HL2-Finish): lackiertes Blech (Frachtkiste).
 	var cm := StandardMaterial3D.new()
 	cm.albedo_color = cargo_color
-	cm.roughness = 0.9
+	cm.metallic = 0.3
+	cm.roughness = 0.55
 	cargo.material_override = cm
 	add_child(cargo)
 
