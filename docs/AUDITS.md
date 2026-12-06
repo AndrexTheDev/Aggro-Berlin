@@ -144,8 +144,8 @@ Shader-Normale) — die `_n`-ohne-`_c`-Warnung ist erwünscht, nicht falsch.
 
 ## Stand / Grenzen (ehrlich)
 
-- **CI-Status (2026-12-06, Commit `0c9d554`): Audit-Suite läuft grün —
-  `exit=0`, 0 Fehler, 18 Warnungen, Gesamtzeit ≈ 1,6 s.** Alle 6 Module
+- **CI-Status (2026-12-06, Commit `f42f101`): Audit-Suite läuft grün —
+  `exit=0`, 0 Fehler, 17 Warnungen, Gesamtzeit ≈ 1,6 s.** Alle 6 Module
   laden und laufen im Headless-Runner (Breadcrump-Datei-Log bestätigt
   Modul-Grenzen, Phase 7 lud die 3 Produktions-Szenen).
   Das **VOLLBEFUND**-Diagramm (`AUDIT_FULL=1`) hängt den kompletten
@@ -189,11 +189,12 @@ Shader-Normale) — die `_n`-ohne-`_c`-Warnung ist erwünscht, nicht falsch.
   **Seeds**: NpcPool (world_seed=20261206), NpcDummy (wandern,
   wander_seed+Zähler), TrafficManager (world_seed=20261208) — keine
   randomize()-Aufrufe mehr.
-- Verbleibende 18 Warnungen (kein CI-Versagen):
+- Verbleibende 17 Warnungen (kein CI-Versagen):
   3× Gruppe in Testcode ohne Provider (phase14/phase32), 2× detail_n/
-  water_n (erwünscht, s.o.), 1× Navmesh-Referenzen (4 — bewusste
-  FSM-/Wegpunkt-KI, ehrlich geloggt), 1× weeks_elapsed(-1) (unclampter
-  Eingang, kein Crash), 11× Monolith-Skripte (bekannt, akzeptiert).
+  water_n (erwünscht, s.o.), 1× weeks_elapsed(-1) (unclampter Eingang,
+  kein Crash), 11× Monolith-Skripte (bekannt, akzeptiert).
+  (Navmesh-Irrläufer: der Census zählte die 4 Needles im Audit-Modul
+  selbst — `res://tests/` jetzt ausgenommen, Hinweis „0 Treffer" korrekt.)
 - Fehlalarm-Fixes dieser Runde: Animations-Census schloss `res://tests/`
   aus (Audit matchte seine eigenen Needles); SkinLib lädt Modelle über
   `MODEL_DIR + "characters/…"` — Familien-Stem als Suffix eines gequoteten
