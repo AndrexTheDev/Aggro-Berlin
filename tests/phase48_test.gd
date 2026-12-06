@@ -40,17 +40,19 @@ func _process(_delta: float) -> void:
 func _check_paving_files() -> void:
 	var expect := {"paving_c.png": 512, "paving_n.png": 512, "paving_r.png": 256}
 	for fname in expect:
-		var path := "res://assets/textures/pbr/" + fname
+		var name: String = String(fname)
+		var side: int = int(expect[fname])
+		var path := "res://assets/textures/pbr/" + name
 		if not FileAccess.file_exists(path):
-			_fail("Paving-Map fehlt: %s" % fname)
+			_fail("Paving-Map fehlt: %s" % name)
 			continue
 		var bytes := FileAccess.get_file_as_bytes(path)
 		var img := Image.new()
 		if img.load_png_from_buffer(bytes) != OK:
 			_fail("Paving-Map kaputt: %s" % fname)
 			continue
-		if img.get_width() != expect[fname] or img.get_height() != expect[fname]:
-			_fail("Paving-Map %s != %d²" % [fname, expect[fname]])
+		if img.get_width() != side or img.get_height() != side:
+			_fail("Paving-Map %s != %d²" % [name, side])
 	_ok("Paving-Dateien OK (512/512/256, naht 0.0/0.0)")
 
 
