@@ -408,14 +408,16 @@ func _setup_assist() -> void:
 	_npc_b.global_position = ARENA + Vector3(-1.4, 0.0, 12.0)
 	# Determinismus: der Assist liest get_nodes_in_group("npc") über die
 	# ganze offene Welt — ein dort streunender (oder panickender, Phase 39)
-	# NPC im Kegel kann den Lock abfangen, und die beiden Test-NPCs
-	# wandern selbst (WALK_SPEED 1.6, wander_radius 5). Für diesen
-	# Abschnitt alle Fremd-NPCs aus der Gruppe nehmen und die eigenen
-	# einfrieren — Positionen bleiben exakt, Lock ist reproduzierbar.
+	# NPC im Kegel kann den Lock abfangen ODER die Sichtlinie blockieren
+	# (der Sichtstrahl hat Mask 1|8|16 inkl. NPCs, schicht 8), was den
+	# Ziel-Lock verliert (beobachtbar: has_target() == false statt
+	# _npc_b nach X). Für diesen Abschnitt alle Fremd-NPCs ENTFERNEN
+	# (nicht nur aus der Gruppe: physische Körper stoppen den Sichtstrahl)
+	# und die eigenen einfrieren — Lock reproduzierbar.
 	for n in get_tree().get_nodes_in_group("npc"):
 		if n == _npc_a or n == _npc_b:
 			continue
-		n.remove_from_group("npc")
+		n.queue_free()
 	_npc_a.set_physics_process(false)
 	_npc_b.set_physics_process(false)
 	_npc_a.velocity = Vector3.ZERO
@@ -473,8 +475,12 @@ func _check_assist_off() -> void:
 		_fail("Assist rastet durch eine Wand ein — Sicht und Ziel nicht getrennt")
 		return
 	_ok("Sichtblockade löst das Ziel (Sichtstrahl ≠ Zielkegel)")
-	_blocker.queue_free()
-	_blocker = null
+	# Fehlerpfad: _check_assist_los kehrt bei fehlgeschlagenem X-Wechsel
+	# früh zurück und baut keinen Blocker — ohne die Prüfung crasht
+	# queue_free() mit „null instance“ und verschluckt den OFF-Check.
+	if _blocker != null:
+		_blocker.queue_free()
+		_blocker = null
 	aa.strength = AimAssist.Strength.OFF
 	var cam := _player.get_camera()
 	var base := -cam.global_transform.basis.z
