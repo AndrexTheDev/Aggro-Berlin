@@ -86,6 +86,7 @@ jobs:
       - name: Headless-Slice ${{ matrix.slice }}
         run: |
           set -uo pipefail
+          mkdir -p failures
           chmod +x "$GODOT_BIN" || true
           FAILED=()
           for t in ${{ matrix.tests }}; do
@@ -94,14 +95,27 @@ jobs:
             echo "$OUT" | tail -5
             if [ $CODE -ne 0 ]; then
               FAILED+=("$t")
-              echo "::error::$t exit=$CODE out=$(echo "$OUT" | tail -c 1800 | tr '\n' '|')"
+              {
+                echo "===== $t exit=$CODE"
+                echo "$OUT"
+                echo
+              } >> failures/slice-${{ matrix.slice }}.log
             fi
           done
+          rm -f failures/.gitkeep
           if [ ${#FAILED[@]} -ne 0 ]; then
             echo "FEHLGESCHLAGEN (Slice ${{ matrix.slice }}): ${FAILED[*]}"
             exit 1
           fi
           echo "Slice ${{ matrix.slice }}: alle Tests bestanden."
+
+      - name: Fehler-Artefakt hochladen
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failures-${{ matrix.slice }}
+          path: failures/
+          retention-days: 7
 
   phase15_probe:
     runs-on: ubuntu-latest
