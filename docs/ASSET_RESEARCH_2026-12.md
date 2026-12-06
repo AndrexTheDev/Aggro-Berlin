@@ -57,7 +57,7 @@ Bestand (vor dem Fix, mittlere abs. Wrap-Naht in 0..255):
 
 | Datei | Vorher | Nachher | Maßnahme |
 |---|---|---|---|
-| `textures/grass_c.png` (P, 256²) | 35.5 / 35.8 | **0.0 / 0.0** | Super-Tile 2×2 → 512² (`tools/make_seamless.py`) |
+| `textures/grass_c.png` (P, 256²) | 35.5 / 35.8 | 35.5 / 35.8 (unverändert) | Super-Tile ergab 145 KB > **Phase-32-Testlimit 130 KB/Datei** → verworfen; Gras-Tint kaschiert die Naht (Vegetationsbasis) |
 | `textures/pbr/metal_r.png` | 14.7 / 12.7 | **0.0 / 0.0** | Super-Tile → 512² |
 | `textures/pbr/metal_m.png` | 28.4 / 23.4 | **0.0 / 0.0** | Super-Tile → 512² |
 | `textures/pbr/plaster_r.png` | 8.3 / 8.4 | **0.0 / 0.0** | Super-Tile → 512² |
@@ -68,8 +68,9 @@ Bestand (vor dem Fix, mittlere abs. Wrap-Naht in 0..255):
 Bewusst **nicht** überarbeitet: `asphalt_c`/`concrete_c`/`brick_c` (Phase-32-
 Fallbacks, nur bei fehlendem PBR-Satz sichtbar — die PBR-Sets laden korrekt),
 sowie alle PBR-Albedo/Normal ≤ ~8 (visuell subliminal). 
-`wood_n.png` (1.9 MB) verdoppelt die Dateigröße des Sets — bleibt innerhalb des
-Budgets (größte Datei projektweit: 7.8 MB GLB; weiche Grenze 5 MB pro Datei).
+`wood_n.png` nach Supertile + exaktem 2×-Rückverkleinern auf 512² = **409 KB**
+(Naht 1.3/7.4 — der Rest ist normalmap-üblich durch die entfernten Planken-
+Kanten, subliminal). Phase-34-Cap 600 KB/Map unangetastet; PBR-Summe 5.76 MB < 6 MB.
 
 ## Prozedurale Detail-Verbesserungen (dieser Stand)
 

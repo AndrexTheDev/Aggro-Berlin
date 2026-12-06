@@ -62,6 +62,7 @@ unangetastet (keine neuen Lichter, kein GI/SSR/SSAO, keine GPU-Partikel).
 Für nahtlose Kachelung wurden folgende Maps als **512²-Super-Tiles**
 (2×2 gespiegelt, Naht exakt 0.0) gespeichert; Details bleiben 1:1:
 `metal_r`, `metal_m`, `plaster_r`, `concrete_r`, `wood_ao`, und `wood_n`
-(1024², R/G-Kanal normalmap-korrekt invertiert — Naht 35.7 → 8.0, Rest
-subliminal). Albedo/Normal ≤ 8 wurden bewusst unverändert gelassen.
+(R/G-Kanal normalmap-korrekt invertiert; Supertile 1024² anschließend exakt
+2× auf 512² gerollt — Naht 35.7 → 7.4, Größe 409 KB, unter der 600-KB-Cap).
+Albedo/Normal ≤ 8 wurden bewusst unverändert gelassen.
 Tool: `tools/make_seamless.py` (Messung VOR/NACH inklusive).

@@ -38,7 +38,3 @@ kein GI/SSR, keine GPU-Partikel).
 > (`*.png`), damit die Rohdateien ins Paket gelangen. Aktuell läuft das Projekt
 > direkt aus dem Quellordner (`--path .`).
 
-## Abänderung 2026-12-07 (Super-Tile)
-`grass_c.png` wurde von 256² (Palette) auf **512² Super-Tile** (2×2 gespiegelt,
-Naht exakt 0.0) umgewandelt — Details bleiben 1:1, keine Interpolation.
-Tool: `tools/make_seamless.py`. CC0 erlaubt das ausdrücklich.

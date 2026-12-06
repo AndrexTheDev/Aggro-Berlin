@@ -45,9 +45,11 @@ prozedurale Meshes zurück.
 
 ### Texturen — `assets/textures/` (14 Maps) + `textures/pbr/` (20 Maps) — **CC0-1.0**
 **2026-12-07 Audit:** alle 34 PNGs quantitativ geprüft (Größe, Modi, Wrap-Naht).
-6 PBR-/Albedo-Maps per **Super-Tile** (2×2 gespiegelt, Naht exakt 0.0) nahtlos
-gemacht + `grass_c` (35.8→0.0), `wood_n` (35.7→8.0, 1024²). Phasen-32-Fallbacks
-(`asphalt_c`/`concrete_c`/`brick_c`) bewusst unverändert (nur bei fehlendem PBR).
+6 PBR-Maps per **Super-Tile** (2×2 gespiegelt, Naht exakt 0.0) nahtlos gemacht:
+`metal_r`, `metal_m`, `plaster_r`, `concrete_r`, `wood_ao`, `wood_n`
+(Supertile 1024² → exakter 2×-Rollover auf 512² = 409 KB, Naht 35.7→7.4).
+`grass_c`-Supertile verworfen (145 KB > Phase-32-Cap 130 KB/Datei) — bleibt
+mit Naht 35.8 (Vegetations-Tint). Phasen-32-Fallbacks bewusst unverändert.
 Tool: `tools/make_seamless.py`. Research-Doku: `docs/ASSET_RESEARCH_2026-12.md`.
 Phase-32-Basis-Sets (color/normal, 256/128²) + PBR-Sets (albedo 512²,
 normal 512², rough/metal 256², AO nur Holz). Herkunft: `CREDITS.md` je
