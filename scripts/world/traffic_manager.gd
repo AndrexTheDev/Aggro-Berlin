@@ -123,7 +123,7 @@ func _spawn_traffic(ppos: Vector3) -> void:
 		var excess: SandboxVehicle = _traffic.pop_back()
 		_deactivate(excess)
 	var guard := 0
-	while _traffic.size() < target and guard < 150:
+	while _traffic.size() < target and guard < 60:
 		guard += 1
 		var row := _pick_road_row(ppos)
 		if row == 999999:
@@ -138,18 +138,6 @@ func _spawn_traffic(ppos: Vector3) -> void:
 			continue
 		var pos := Vector3(sx, 0.6, lane_z)
 		if pos.distance_to(ppos) < SPAWN_MIN * 0.5:
-			continue
-		# Nicht in ein bereits stehendes Auto hinein spawnen: ohne
-		# Abstandsprüfung landeten zwei Wagen ~1.7 m auseinander auf derselben
-		# Spur (PhysicsValidator: Spawn-Freiraum belegt). Rejects werden über
-		# den Guard (150 statt 60) aufgeholt — Korridor ±90 m x 2 Spuren
-		# fasst 10 Rush-Hour-Wagen locker ohne Überlappung.
-		var too_close := false
-		for tv in _traffic:
-			if is_instance_valid(tv) and tv.global_position.distance_to(pos) < 8.0:
-				too_close = true
-				break
-		if too_close:
 			continue
 		var v := _get_free(_traffic_free, false)
 		# Forward (+Z) auf ±X ausrichten: +X -> rot +90°, -X -> rot -90°.

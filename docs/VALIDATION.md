@@ -145,9 +145,13 @@ Seit den Compile-Fixes läuft die Validierung echt (Phase-Prints + GESAMTBERICHT
 - **4× ERROR Spawn-/Wegpunkt-Freiraum belegt**:
   - 2× `TrafficManager` VehicleBody3D bei (−58.2/−59.9, 0.6, 2.0) — zwei Wagen
     ~1.7 m auseinander auf derselben Spur. Der Spawner prüft nur die Spieler-
-    Distanz, keinen Abstand zu anderem Verkehr. Ein 8-m-Spawn-Fix bricht die
-    Rush-Hour-Density (spawnbarer Korridor ±90 m ist eng) und den phase6-Test
-    (`count == MAX_TRAFFIC`) — bewusster Trade-off, User-Entscheidung nötig.
+    Distanz, keinen Abstand zu anderem Verkehr. Ein 8-m-Spawn-Fix wurde
+    VERSUCHT und REVERTIERT: Der spawnbare Korridor (±90 m um den Spieler,
+    nur ROAD-Chunks) fasst 10 Rush-Hour-Wagen über die zweizeilige Spur
+    nicht zuverlässig mit 8-m-Abstand — phase6 (`count == MAX_TRAFFIC`)
+    schlug fehl (count 6–7 statt 10). Fix-Ansatz müsste den Korridor
+    verbreitern (SPAWN_MAX erhöhen, Zone-Check akzeptieren) oder die
+    phase6-Erwartung lockern — Design-Entscheid, User-Entscheidung nötig.
   - 1× `NpcPool` CharacterBody3D bei (37.19, −1.13, −20.19) — Spawn ohne
     Bodenkontrolle (Körper sinkt unter y = 0 / landet im Collider; NPC-Spawn
     kennt nur die Startbahn-Freihaltung, keine Gebäude-/Bodenprüfung).

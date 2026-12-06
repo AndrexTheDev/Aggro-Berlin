@@ -34,6 +34,10 @@ var _rng := RandomNumberGenerator.new()
 ## Chunk-Daten-Cache für die Gebäude-Prüfung (pro Koordinate einmal erzeugt;
 ## cap 64 Einträge). Rein datenseitig — unabhängig vom Node-Baum/LoD.
 var _chunk_cache: Dictionary = {}
+## Streaming-Welt (nur im Spiel vorhanden — Tests/Innenräume ohne
+## WorldStreamer bekommen die Spawn-Filter NICHT, sonst schlagen
+## Szenen ohne layer-1-Terrain fehl (phase5: 0 Zivilisten).
+var _streamer: Node = null
 
 
 func _ready() -> void:
@@ -106,6 +110,12 @@ func _manage() -> void:
 ## Mesh herausschieben — sichtbares Pop-in). Fail-open wäre falsch; bei
 ## kaputtem Raycast/Chunk-Generierung lieber den Kandidaten verwerfen.
 func _candidate_ok(candidate: Vector3) -> bool:
+	if not is_instance_valid(_streamer):
+		_streamer = get_tree().root.get_node_or_null("World/WorldStreamer")
+	if _streamer == null:
+		# Keine Streaming-Welt geladen (Safehouse/Tests): wie bisher
+		# unbeschränkt spawnen — der Boden-Check setzt layer-1-Terrain voraus.
+		return true
 	var space := get_world_3d().direct_space_state
 	var ray := PhysicsRayQueryParameters3D.create(
 		Vector3(candidate.x, 30.0, candidate.z), Vector3(candidate.x, -5.0, candidate.z), 1)
