@@ -626,15 +626,14 @@ func _upgrade_textures() -> void:
 	_apply_surface("rust", "metal", Color(0.56, 0.31, 0.17), 0.5, Vector3(2, 2, 2))
 	_apply_surface("hull", "metal", Color(0.32, 0.42, 0.54), 0.4, Vector3(2, 2, 2))
 	_apply_surface("gunmetal", "metal", Color(0.42, 0.44, 0.47), 0.4, Vector3(1, 1, 1))
-	# Vegetation / Rasen (Gras-Map grün getönt für Laub/Busch/Kiefer).
-	# Phase 42 (Detail): Gras-Kachelung vergrößert (2× statt 3–4×) — die
-	# verbleibende Binnen-Naht der CC0-Karte wird seltener wiederholt und
-	# die Halme wirken größer statt flimmernd-moiré.
-	_apply_surface("grass", "grass", Color(0.92, 1.0, 0.86), 0.5, Vector3(2, 2, 2))
-	_apply_surface("park_lawn", "grass", Color(0.92, 1.0, 0.86), 0.5, Vector3(2, 2, 2))
-	_apply_surface("leaf", "grass", Color(0.55, 0.85, 0.45), 0.4, Vector3(2, 2, 2))
-	_apply_surface("bush", "grass", Color(0.46, 0.76, 0.40), 0.4, Vector3(2, 2, 2))
-	_apply_surface("pine", "grass", Color(0.36, 0.62, 0.36), 0.4, Vector3(2, 2, 2))
+	# Vegetation / Rasen — Phase 43: CC0-PBR-Set Grass001 (ambientCG, s.
+	# ASSET_RESEARCH_2026-12.md): Albedo+Normal 512² Super-Tile (Naht exakt
+	# 0.00), Roughness 256². Ersetzt die nahtbehaftete Phase-32-Gras-Karte.
+	_apply_pbr("grass", "grass", Color(0.92, 1.0, 0.86), 0.7, Vector3(3, 3, 3))
+	_apply_pbr("park_lawn", "grass", Color(0.92, 1.0, 0.86), 0.7, Vector3(3, 3, 3))
+	_apply_pbr("leaf", "grass", Color(0.58, 0.88, 0.48), 0.5, Vector3(2, 2, 2))
+	_apply_pbr("bush", "grass", Color(0.48, 0.78, 0.42), 0.5, Vector3(2, 2, 2))
+	_apply_pbr("pine", "grass", Color(0.38, 0.64, 0.38), 0.5, Vector3(2, 2, 2))
 	# Fassaden: echtes Relief unter den prozeduralen Fenstern.
 	_upgrade_facade_normal("facade_alt", "brick", 0.9)
 	_upgrade_facade_normal("facade_platte", "concrete", 0.8)

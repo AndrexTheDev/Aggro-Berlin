@@ -87,6 +87,37 @@ Kanten, subliminal). Phase-34-Cap 600 KB/Map unangetastet; PBR-Summe 5.76 MB < 6
 - **SoundLib**: 4-ms-Attack-Rampe im BandPass-Pfad (weiße Rauschen-Klicks
   eliminiert) + 2-ms-Fade-Out in `_tone` (klickfreies Ausklingen) — reine
   Synthese-Hüllkurven, 0 Fremdassets, Test-Verträge unverändert.
+## Phase 43 — CC0-Gras-PBR-Import (2026-12-07, User-Wahl Option (a))
+
+Import nach der Naht-/Qualitäts-Runde 3: die naht­behaftete Phase-32-
+Gras-Karte (`textures/grass_c.png`, Naht 35.5/35.8, Super-Tile an der
+130-KB-Phase-32-Cap gescheitert) wird für die **Vegetations-PBR-Materialien**
+durch **ambientCG Grass001 (CC0 1.0)** ersetzt.
+
+- **Quelle:** Mirror `zuujis-cc0/ambientcg-materials-grass`
+  (https://github.com/zuujis-cc0/ambientcg-materials-grass), 1K-JPG,
+  Bezug via Git-Blob-API (base64), ~364-MB-Repo nicht geklont.
+  LICENSE = CC0 Legal Code (verifiziert); ambientCG-Original:
+  https://ambientcg.com (CC0, docs.ambientcg.com/license).
+- **Import:** `grass_c` 512² (Albedo, Super-Tile 2×2 → Naht **0.00**),
+  `grass_r` 256² (Roughness, Super-Tile → Naht **0.00**), `grass_n` 512²
+  (Normal GL, gespiegeltes 2×2 + 2×-Rückverkleinerung, R-Kanal
+  spiegelungskorrekt invertiert → Naht **4.8/5.5**, 485 KB).
+  Albedo 435 KB, Roughness 34 KB → jede Map unter der 600-KB-Cap.
+- **MatLib:** `grass`/`park_lawn` via `_apply_pbr("grass", …)` (Tint
+  0.92/1.0/0.86, UV 3×, normal_scale 0.7 — ersetzt `_apply_surface`);
+  `leaf`/`bush`/`pine` bleiben grün-getönt, jetzt mit Roughness-Map.
+- **Cap-Review (User-OK):** phase34 PBR-Gesamtbudget **6 MB → 7 MB**
+  (nur Summe; 600 KB/Map-Cap und Phase-32-Caps unverändert);
+  Datei-Anzahl 20 → **23**; aktuelle Summe **6 722 759 B (~6.4 MB)**.
+  phase32 (Top-Level, 16 PNGs, 700 KB, 130 KB/Datei) unangetastet.
+- **Bewusst nicht importiert:** Displacement + AO (Footprint; jederzeit
+  nachrüstbar, Grass001-AO liegt im Set bereit). Phase-32-Vegetations-
+  Materialien nutzen jetzt den PBR-Pfad; die alte `grass_c.png` bleibt
+  als Fallback im Repo.
+- Geteilt über `_tex_cache` → **0 neue Draw Calls**; iGPU-Gesetz
+  unverletzt (keine Lichter/GI/SSR/SSAO).
+
 - **Locomotion (HumanoidRig)**: sin^0.8-Fußsatz (aufsetzen schnell/abheben
   langsam), Arm-Pendelung phasenverzögert (−0.45 rad), Ellenbogen-Pump je nach
   Schwung, Torso-Yaw-Ausgleich, Hüft-Bob unverändert. Rein rotatorisch/Positions-

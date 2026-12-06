@@ -154,6 +154,18 @@ Ergebnis: kein HDRI-Import (spart 2–10 MB und widerspricht dem Look).
 | Audio-Synthese | Start-/Auslauf-Clicks gefunden | **4-ms-Attack (bandpass) + 2-ms-Fade-out (_tone)** in SoundLib — messbar klickfrei, 0 Fremdassets |
 | Neue Fremdassets | keine | **0 Importe** — nur Detail-Arbeit + `docs/ASSET_RESEARCH_2026-12.md` (ambientCG/Poly Haven/Kenney weiterhin CC0 — heute verifiziert; **Quaternius ab Aug-2026 QAL v1.0** → keine Neuzugänge ohne Review; Bestands-Downloads bleiben CC0) |
 
+### Round-4 2026-12-07 — CC0-Gras-PBR-Import (Phase 43, User-Wahl Option (a))
+
+| Kategorie | Ergebnis | Entscheidung |
+|---|---|---|
+| Gras-Quelle (ambientCG) | `ambientcg-materials-grass` Mirror (`zuujis-cc0/ambientcg-materials-grass`), LICENSE = **CC0-1.0** (Legal Code, verifiziert 2026-12-07); Grass001..008; 1K/2K-JPG | **Grass001 importiert** (heller Natur-Rasen, konsistent mit Berlin-Palette); 2K nicht (Phase-34-Cap) |
+| Import-Pipeline | 1K-JPG via Git-Blob-API (base64) → 512² (Albedo/Normal) + 256² (Roughness), Pillow/Lanczos | **23 PBR-PNGs, Summe 6 722 759 B (~6.4 MB)**; grass_c 425 KB, grass_n 485 KB, grass_r 34 KB — **jede < 600 KB/Map-Cap** |
+| Naht-Beseitigung | Super-Tile 2×2 (Albedo, Naht **0.00**; Roughness, Naht **0.00**; Normal via gespiegeltes Tile + 2×-Rückverkleinerung → **4.8/5.5**) | Nahtfreiheit ohne Fremdtool (eigenes `tools/make_seamless.py` + manuelles Spiegel-Roll) |
+| MatLib | `grass`/`park_lawn` jetzt `_apply_pbr("grass", …)` statt `_apply_surface` (Albedo+Normal+Roughness, Tint 0.92/1.0/0.86, UV 3×) | Farbe/Palette unverändert, PBR-Glanz neu; `leaf`/`bush`/`pine` mit Roughness |
+| Cap-Review (User-OK Option a) | phase34 PBR-Summe **6 MB → 7 MB** (nur Summe; 600 KB/Map-Cap, Phase-32-Caps **unverändert**); Datei-Anzahl 20 → **23** | dokumentiert in `tests/phase34_test.gd` + `docs/ASSET_RESEARCH_2026-12.md` + `assets/textures/pbr/CREDITS.md` |
+| Nicht importiert | Grass001 Displacement/AO (Footprint) | AO nachrüstbar bei Bedarf (Set liegt CC0 bereit) |
+| Alte `textures/grass_c.png` | bleibt als Fallback (Phase-32-Testbudget) | Vegetation nutzt jetzt PBR-Pfad |
+
 
 ## 4) Regeln für neue Assets
 

@@ -77,13 +77,17 @@ func _check_pbr_files() -> void:
 				_fail("PBR-Map zu groß: %s (%d KB)" % [f, int(sz / 1024)])
 				return
 	# Phase 35 (HL2): 512² Albedo/Normal + Holz-Set mit AO -> 20 PNGs.
-	if pngs.size() != 20:
-		_fail("Erwartet 20 PBR-PNGs, gefunden %d" % pngs.size())
+	# Phase 43 (User-Wahl Option a, 2026-12-07): + Grass001-Set (CC0,
+	# ambientCG, Albedo/Normal 512² Super-Tile, Roughness 256²) -> 23 PNGs.
+	# Cap-Review: Gesamtbudget 6 MB -> 7 MB (nur Summe; 600-KB-/Map-Cap
+	# unangetastet). Details: docs/ASSET_RESEARCH_2026-12.md.
+	if pngs.size() != 23:
+		_fail("Erwartet 23 PBR-PNGs, gefunden %d" % pngs.size())
 		return
-	if total > 6000 * 1024:
-		_fail("PBR-Budget überschritten: %d KB (> 6000 KB)" % int(total / 1024))
+	if total > 7000 * 1024:
+		_fail("PBR-Budget überschritten: %d KB (> 7000 KB)" % int(total / 1024))
 		return
-	_ok("PBR-Dateien OK (20 PNGs, %d KB < 6000 KB, jede < 600 KB, HL2 512²)" % int(total / 1024))
+	_ok("PBR-Dateien OK (23 PNGs, %d KB < 7000 KB, jede < 600 KB, HL2 512²)" % int(total / 1024))
 
 
 ## (A) Roughness-Maps auf den 5 Hauptflächen (realistischer Glanz).
