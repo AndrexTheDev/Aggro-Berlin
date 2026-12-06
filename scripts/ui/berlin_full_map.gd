@@ -73,18 +73,30 @@ func _draw() -> void:
 		var c := center + Vector2(lm[0], lm[1]) * scale
 		draw_circle(c, 3.0, Color(1.0, 0.85, 0.2, 0.95))
 		draw_string(font, c + Vector2(5, -3), str(lm[4]), HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1.0, 0.9, 0.5, 0.85))
-	# POIs (Typfarben-Quadrate).
+	# POIs (Typfarben-Quadrate; Polizei/Klinik als gemalte Icons, Phase 42).
+	var icon_police := UIIcons.tex("police")
+	var icon_health := UIIcons.tex("health")
+	var icon_goto := UIIcons.tex("goto")
 	for p in BerlinPOI.CATALOG:
 		var pp: Vector3 = p["pos"]
 		var c := center + Vector2(pp.x, pp.z) * scale
-		draw_rect(Rect2(c - Vector2(3, 3), Vector2(6, 6)), BerlinPOI.color_for(int(p["type"])), true)
-	# Auftragsziel (grüner Ring).
+		if int(p["type"]) == BerlinPOI.Type.POLIZEI and icon_police != null:
+			draw_texture_rect(icon_police, Rect2(c - Vector2(7, 7), Vector2(14, 14)), false)
+		elif int(p["type"]) == BerlinPOI.Type.KRANKENHAUS and icon_health != null:
+			draw_texture_rect(icon_health, Rect2(c - Vector2(7, 7), Vector2(14, 14)), false)
+		else:
+			draw_rect(Rect2(c - Vector2(3, 3), Vector2(6, 6)), BerlinPOI.color_for(int(p["type"])), true)
+	# Auftragsziel (grüner Ring + Karten-Pin, Phase 42 CC0).
 	if has_node("/root/Missions"):
 		var ms := get_node("/root/Missions")
 		if ms.get_active_id() != "" and ms._active.has("pos"):
 			var op: Vector3 = ms._active["pos"]
 			var c := center + Vector2(op.x, op.z) * scale
-			draw_arc(c, 8.0, 0.0, TAU, 24, Color(0.2, 1.0, 0.45, 0.9), 2.0)
+			draw_arc(c, 12.0, 0.0, TAU, 24, Color(0.2, 1.0, 0.45, 0.6), 2.0)
+			if icon_goto != null:
+				draw_texture_rect(icon_goto, Rect2(c - Vector2(11, 11), Vector2(22, 22)), false)
+			else:
+				draw_arc(c, 8.0, 0.0, TAU, 24, Color(0.2, 1.0, 0.45, 0.9), 2.0)
 	# Spieler (weiße Spitze).
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player != null:
@@ -105,7 +117,13 @@ func _draw() -> void:
 		[BerlinPOI.Type.FLUGHAFEN, "BER"], [BerlinPOI.Type.KRANKENHAUS, "Klinik"],
 	]
 	for t in types:
-		draw_rect(Rect2(Vector2(lx, ly - 8), Vector2(8, 8)), BerlinPOI.color_for(int(t[0])), true)
+		# Legende: Polizei/Klinik mit Icon (wie im Kartenfeld), Rest Farbfelder.
+		if int(t[0]) == BerlinPOI.Type.POLIZEI and icon_police != null:
+			draw_texture_rect(icon_police, Rect2(Vector2(lx, ly - 9), Vector2(10, 10)), false)
+		elif int(t[0]) == BerlinPOI.Type.KRANKENHAUS and icon_health != null:
+			draw_texture_rect(icon_health, Rect2(Vector2(lx, ly - 9), Vector2(10, 10)), false)
+		else:
+			draw_rect(Rect2(Vector2(lx, ly - 8), Vector2(8, 8)), BerlinPOI.color_for(int(t[0])), true)
 		draw_string(font, Vector2(lx + 12, ly), str(t[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.8, 0.85, 0.9))
 		lx += 12.0 + float(str(t[1]).length()) * 6.0 + 14.0
 

@@ -17,7 +17,7 @@ Namensnennung erforderlich.
   (`api.github.com/.../contents/sprites/icons/<datei>.webp`, base64),
   nicht das Gesamt-Repo.
 
-## Importierte Icons (9 Dateien, ~40 KB)
+## Importierte Icons (10 Dateien, ~44 KB)
 | Datei | Motiv | Einsatz im Spiel |
 |---|---|---|
 | `goto.webp` | Karten-Pin auf Straßenkarte | Pause-Tab „Karte" (TabContainer-Icon) |
@@ -27,6 +27,7 @@ Namensnennung erforderlich.
 | `journal.webp` | Offenes Buch | KiezFon-Tab „Aufträge" (Aufträge/Storyketten) |
 | `upgrade.webp` | Wachsende Pflanze/Pfeil | KiezFon-Tab „Börse" (Wachstum/Positionen) |
 | `police.webp` | Goldener Stern-Schild | Wanted-HUD (Abzeichen links neben den Sternen) |
+| `health.webp` | Grünes Kreuz-Schild | Berlin-Vollkarte: Klinik-POI + Legende |
 | `day.webp` / `night.webp` | Sonne / Sichel | KiezFon-Kopfzeile: Tag/Nacht neben der Uhrzeit (07:00–17:30 = Tag, saisonal ≈ Berlin) |
 
 ## Format & Einbindung
@@ -34,5 +35,5 @@ Namensnennung erforderlich.
 (Editor/CI `--import`); im Spiel lädt `UIIcons` (`scripts/ui/ui_icons.gd`)
 die Texturen gecacht und hängt sie an Buttons/Headers (`icon_max_width`
 22 px bzw. 20 px Kopfzeilen-Icon). Kein Icon wird außerhalb des Codes
-verteilt; die Auswahl ist bewusst klein (9 Dateien) — Motivkatalog ist
+verteilt; die Auswahl ist bewusst klein (10 Dateien) — Motivkatalog ist
 bei Bedarf erweiterbar (Regel: nur, was auch verdrahtet ist — keine Karteileichen).
