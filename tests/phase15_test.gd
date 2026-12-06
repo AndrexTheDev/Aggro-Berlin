@@ -150,10 +150,25 @@ func _revive() -> void:
 func _diag() -> String:
 	if _plane == null or not is_instance_valid(_plane):
 		return "plane=null"
-	return "pos=(%.1f,%.2f,%.1f) v_tot=%.1f km/h fwd=%.1f km/h yaw=%.1f° aoa=%.2f° thr=%.2f" % [
+	# Telemetrie + Engine-Timing (beweist Physik-Schritte pro Frame) und
+	# ein Vorwärts-Raycast (nennt, was dem Vogel den Weg abschneidet).
+	var ray := "ray=?"
+	var space := get_viewport().world_3d.direct_space_state
+	var origin := _plane.global_position + Vector3.UP * 1.0
+	var fwd3 := -_plane.global_transform.basis.z
+	var q := PhysicsRayQueryParameters3D.create(origin, origin + fwd3 * 60.0)
+	q.exclude = [_plane.get_rid()]
+	var hit := space.intersect_ray(q)
+	if hit.is_empty():
+		ray = "ray=frei(60m)"
+	else:
+		var c: Object = hit.get("collider")
+		ray = "ray=%s@%.0fm" % [str(c).left(80), (hit["position"] as Vector3).distance_to(origin)]
+	return "pos=(%.1f,%.2f,%.1f) v_tot=%.1f fwd=%.1f km/h yaw=%.1f° aoa=%.2f° thr=%.2f crash=%s physticks=%d frames=%d %s" % [
 		_plane.global_position.x, _plane.global_position.y, _plane.global_position.z,
 		_plane.linear_velocity.length() * 3.6, _plane.get_airspeed_kmh(),
-		rad_to_deg(_plane.rotation.y), rad_to_deg(_plane.get_aoa()), _plane.get_throttle()]
+		rad_to_deg(_plane.rotation.y), rad_to_deg(_plane.get_aoa()), _plane.get_throttle(), str(_plane.is_crashed()),
+		Engine.get_physics_frames(), Engine.get_process_frames(), ray]
 
 
 # ------------------------------------------------------------
