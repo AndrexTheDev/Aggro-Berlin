@@ -1,6 +1,10 @@
 name: Diagnose (warum schlagen die Tests fehl?)
 
 on:
+  push:
+    branches: ["arena/**"]
+    paths:
+      - ".github/workflows/diagnose.yml"
   workflow_dispatch:
 
 jobs:
