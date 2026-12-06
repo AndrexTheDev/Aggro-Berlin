@@ -33,7 +33,7 @@ func _ready() -> void:
 		WorldStreamer.street_signs_enabled = false
 		print("[PERF] BASELINE: Phase-12-Deko AUS")
 	else:
-		print("[PERF] PHASE 28: Deko + Wasser + Kampf + Luft + Straße + Rennen/Garage/Rettung/Feuerwehr + Terrain/Vegetation/Parks + Nebenjobs/Seasons + Panzer/Bug-MG/Immobilien/Feuer-Spread + Tram/Sperren/Abschleppen + Heli/Kurier/Heist + SEK/Drift/Anhänger/Safehouse + Gas/Neon/Boots-Trailer/Innenraum + Verhaftung/Xenon/Kennzeichen/Kleiderschrank/TV/Drehleiter + Verwahrstelle/Hydraulik/Seilwinde/Deko + Profil/Asservatenkammer/Ergeben + Bewährung/Widerstand/Sozialstunden + Börse/Ammu-Nation/Straßen-Detail/Leben + CC0-Texturen + Low-Poly-Skins + Realismus-Push (PBR + realist. Menschen) AN")
+		print("[PERF] PHASE 28: Deko + Wasser + Kampf + Luft + Straße + Rennen/Garage/Rettung/Feuerwehr + Terrain/Vegetation/Parks + Nebenjobs/Seasons + Panzer/Bug-MG/Immobilien/Feuer-Spread + Tram/Sperren/Abschleppen + Heli/Kurier/Heist + SEK/Drift/Anhänger/Safehouse + Gas/Neon/Boots-Trailer/Innenraum + Verhaftung/Xenon/Kennzeichen/Kleiderschrank/TV/Drehleiter + Verwahrstelle/Hydraulik/Seilwinde/Deko + Profil/Asservatenkammer/Ergeben + Bewährung/Widerstand/Sozialstunden + Börse/Ammu-Nation/Straßen-Detail/Leben + CC0-Texturen + Low-Poly-Skins + Realismus-Push (PBR + realist. Menschen) + HL2-Grafik (512² PBR/AO + Hero-Skin + Gore+) AN")
 	_world = load("res://scenes/world/world.tscn").instantiate()
 	add_child(_world)
 
@@ -70,7 +70,7 @@ func _report() -> void:
 		surfaces += mi.mesh.get_surface_count()
 		tris += _mesh_tris(mi.mesh)
 	var colliders := _world.find_children("*", "CollisionShape3D", true, false).size()
-	var mode := "BASELINE (P11-Deko)" if _baseline else "PHASE 34"
+	var mode := "BASELINE (P11-Deko)" if _baseline else "PHASE 35"
 	print("[PERF] --- %s ---" % mode)
 	print("[PERF] Mesh-Instanzen : %d" % visible_mi)
 	print("[PERF] Surfaces       : %d   <- Draw-Call-Obergrenze" % surfaces)
@@ -310,6 +310,24 @@ func _report() -> void:
 				pbr_maps += 1
 	print("[PERF] P34 Realismus: %d PBR-Flächen (Roughness), PBR %.1f KB + Menschen %.1f KB, Crowd=%d realist. Varianten, keine Blocky-Menschen" % [
 		pbr_maps, pbr_bytes / 1024.0, char_bytes / 1024.0, variants])
+	# Phase 35: HL2-Grafikziel — 512²-PBR + AO (Holz), skulpturaler Hero-Skin
+	# (nicht blockig), Gore+ (Blutpfützen), Waffen-Koexistenz (Skin/Assembler),
+	# GitHub-Größenlimit (Repo < 1 GB, Datei < 100 MB) statt Arena-Cap.
+	var hero35 := false
+	var plr35 := get_tree().get_first_node_in_group("player")
+	if plr35 != null and plr35.has_method("get_body_mesh"):
+		var bm35 = plr35.call("get_body_mesh")
+		if bm35 != null and bm35.has_method("get_rig"):
+			var rg35 = bm35.call("get_rig")
+			hero35 = rg35 != null and rg35.get("hero") == true
+	var woodao35 := false
+	if ml != null:
+		var wm35 := ml.call("get_mat", "wood") as StandardMaterial3D
+		woodao35 = wm35 != null and wm35.ao_enabled
+	var destr35 := get_node_or_null("/root/Destruction")
+	var struct35 := int(destr35.call("get_structure_count")) if destr35 != null else 0
+	print("[PERF] P35 HL2: Hero-Skin=%s (nicht blockig), 512²-PBR + Holz-AO=%s, Gore+ (Blutpfützen), Waffen Skin/Assembler, Destruction=%d Strukturen, GitHub-Limit < 1 GB" % [
+		str(hero35), str(woodao35), struct35])
 	# Phase 16: Straße & Zufall — Motorrad/Busse immer da, Taxi/Event nur bei Bedarf.
 	var bikes := get_tree().get_nodes_in_group("bike").size()
 	var taxi := get_tree().get_first_node_in_group("taxi_service")

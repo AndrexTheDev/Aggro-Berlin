@@ -195,6 +195,8 @@ func die(dir: Vector3, hit_pos: Vector3) -> void:
 	var pol: Variant = get("is_police")
 	Game.report_kill(pol != null and bool(pol))
 	Gore.register_corpse(self)
+	# Phase 35: Blutpfütze an der Todesstelle (HL2-Gore-Verbesserung).
+	Gore.spawn_blood_pool(Vector3(global_position.x, 0.03, global_position.z), randf_range(1.5, 2.2))
 	var d := 1e9
 	if _player != null and is_instance_valid(_player):
 		d = global_position.distance_to(_player.global_position)

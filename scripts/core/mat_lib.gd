@@ -139,11 +139,22 @@ func _build_all() -> void:
 	_make_flat_mat("grip", Color(0.07, 0.07, 0.08), 0.8)
 	_make_flat_mat("accent", Color(0.55, 0.28, 0.08), 0.5)
 	_make_flat_mat("police", Color(0.10, 0.18, 0.45), 0.6)
-	# --- Phase 2: Humanoid (Vertex-Colors statt 4 Materialien -> 1 Draw Call pro Körperteil) ---
+	# --- Phase 2/35: Humanoid (Vertex-Colors -> 1 Draw Call pro Körperteil).
+	# Phase 35: feines Stoff-/Haut-Relief (Normal-Map) + lineare Filter für
+	# den skulpturalen Hero-Skin — HL2-Tiefe ohne Geometrie-Kosten.
 	var humanoid := StandardMaterial3D.new()
 	humanoid.vertex_color_use_as_albedo = true
-	humanoid.roughness = 0.85
-	humanoid.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	humanoid.roughness = 0.8
+	humanoid.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var fab := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGB8)
+	for y in TEX_SIZE:
+		for x in TEX_SIZE:
+			var fn := _noise.get_noise_2d(float(x) * 6.0, float(y) * 6.0) * 0.5 + 0.5
+			fab.set_pixel(x, y, Color(fn, fn, fn))
+	humanoid.normal_enabled = true
+	humanoid.normal_texture = _height_to_normal(fab, 0.6)
+	humanoid.normal_scale = 0.25
+	humanoid.uv1_scale = Vector3(4, 4, 4)
 	_materials["humanoid"] = humanoid
 	# --- Phase 2: Gore — Fleisch-Cap (nass, dunkelrot) + Knochen-Stub (elfenbein) ---
 	var flesh := StandardMaterial3D.new()
@@ -484,6 +495,13 @@ func _apply_pbr(mat_name: String, tex_id: String, tint: Color, nstrength: float,
 	if met != null:
 		m.metallic_texture = met
 		m.metallic = 1.0    # Map bestimmt den Metall-Anteil
+	# Phase 35 (HL2): Ambient-Occlusion-Map für weiche Crevice-Tiefe
+	# (approximation der baked Radiosity-Lightmaps, iGPU-sicher).
+	var ao := _load_pbr(tex_id + "_ao.png")
+	if ao != null:
+		m.ao_enabled = true
+		m.ao_texture = ao
+		m.ao_light_affect = 0.5
 
 
 ## Legt Albedo + Normal einer CC0-Oberfläche auf ein bestehendes Material.
@@ -528,18 +546,18 @@ func _upgrade_facade_normal(mat_name: String, tex_id: String, nstrength: float) 
 func _upgrade_textures() -> void:
 	# Straßen / Gehwege / Boden. Phase 34: Hauptflächen mit vollem PBR
 	# (Albedo + Normal + Roughness) — realistischer Glanz statt Noise.
-	_apply_pbr("asphalt", "asphalt", Color(0.92, 0.92, 0.95), 0.8, Vector3(2, 2, 2))
-	_apply_pbr("concrete", "concrete", Color(1, 1, 1), 0.6, Vector3(2, 2, 2))
-	_apply_pbr("park_path", "concrete", Color(0.80, 0.74, 0.62), 0.5, Vector3(3, 3, 3))
+	_apply_pbr("asphalt", "asphalt", Color(0.92, 0.92, 0.95), 1.0, Vector3(2, 2, 2))
+	_apply_pbr("concrete", "concrete", Color(1, 1, 1), 0.85, Vector3(2, 2, 2))
+	_apply_pbr("park_path", "concrete", Color(0.80, 0.74, 0.62), 0.7, Vector3(3, 3, 3))
 	_apply_surface("riverbed", "rock", Color(0.58, 0.54, 0.42), 0.5, Vector3(3, 3, 3))
 	_apply_surface("roof", "rock", Color(0.46, 0.39, 0.35), 0.6, Vector3(2, 2, 2))
 	# Gebäude / Holz / Metall. Phase 34: Backstein/Putz/Metall mit PBR
 	# (Metall zusätzlich mit Metallic-Map für echten Metall-Glanz).
-	_apply_pbr("brick", "brick", Color(1, 1, 1), 0.7, Vector3(2, 2, 2))
-	_apply_pbr("plaster", "plaster", Color(0.85, 0.78, 0.66), 0.5, Vector3(2, 2, 2))
-	_apply_surface("wood", "wood", Color(1, 1, 1), 0.6, Vector3(1.5, 1.5, 1.5))
-	_apply_surface("deck", "wood", Color(0.86, 0.73, 0.56), 0.6, Vector3(2, 2, 2))
-	_apply_pbr("metal", "metal", Color(1, 1, 1), 0.5, Vector3(2, 2, 2))
+	_apply_pbr("brick", "brick", Color(1, 1, 1), 1.0, Vector3(2, 2, 2))
+	_apply_pbr("plaster", "plaster", Color(0.85, 0.78, 0.66), 0.7, Vector3(2, 2, 2))
+	_apply_pbr("wood", "wood", Color(1, 1, 1), 0.8, Vector3(1.5, 1.5, 1.5))
+	_apply_pbr("deck", "wood", Color(0.86, 0.73, 0.56), 0.7, Vector3(2, 2, 2))
+	_apply_pbr("metal", "metal", Color(1, 1, 1), 0.6, Vector3(2, 2, 2))
 	_apply_surface("rust", "metal", Color(0.56, 0.31, 0.17), 0.5, Vector3(2, 2, 2))
 	_apply_surface("hull", "metal", Color(0.32, 0.42, 0.54), 0.4, Vector3(2, 2, 2))
 	_apply_surface("gunmetal", "metal", Color(0.42, 0.44, 0.47), 0.4, Vector3(1, 1, 1))

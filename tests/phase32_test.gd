@@ -100,14 +100,15 @@ func _check_surfaces() -> void:
 
 
 func _check_dims() -> void:
+	# Phase 35 (HL2-Look): Hauptflächen jetzt 512² Albedo + 512² Normal.
 	var a: StandardMaterial3D = _ml.get_mat("asphalt")
-	if a.albedo_texture.get_width() != 256 or a.albedo_texture.get_height() != 256:
-		_fail("Albedo nicht 256² (%dx%d)" % [a.albedo_texture.get_width(), a.albedo_texture.get_height()])
+	if a.albedo_texture.get_width() != 512 or a.albedo_texture.get_height() != 512:
+		_fail("Albedo nicht 512² (%dx%d)" % [a.albedo_texture.get_width(), a.albedo_texture.get_height()])
 		return
-	if a.normal_texture.get_width() != 128 or a.normal_texture.get_height() != 128:
-		_fail("Normal nicht 128² (%dx%d)" % [a.normal_texture.get_width(), a.normal_texture.get_height()])
+	if a.normal_texture.get_width() != 512 or a.normal_texture.get_height() != 512:
+		_fail("Normal nicht 512² (%dx%d)" % [a.normal_texture.get_width(), a.normal_texture.get_height()])
 		return
-	_ok("Auflösung OK (Albedo 256², Normal 128² — iGPU-freundlich)")
+	_ok("Auflösung OK (Albedo 512², Normal 512² — HL2-Detail, iGPU-freundlich)")
 
 
 func _check_vegetation() -> void:

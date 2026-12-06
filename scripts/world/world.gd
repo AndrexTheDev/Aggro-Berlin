@@ -20,8 +20,11 @@ func _ready() -> void:
 	for we in find_children("*", "WorldEnvironment", true, false):
 		var env: Environment = (we as WorldEnvironment).environment
 		if env != null:
-			env.fog_density = 0.0035
-			env.fog_aerial_perspective = 0.5
+			# Phase 35 (HL2-Look): etwas mehr Distanz-Haze + aerial perspective
+			# für atmosphärische Tiefe (Streaming-Grenze bleibt im Fog verborgen).
+			env.fog_enabled = true
+			env.fog_density = 0.0042
+			env.fog_aerial_perspective = 0.6
 	# Schatten-Distanz der Sonne für Open World erhöhen (weiterhin 2 Cascades, 2048²).
 	for sun in find_children("*", "DirectionalLight3D", true, false):
 		(sun as DirectionalLight3D).directional_shadow_max_distance = 120.0

@@ -189,6 +189,7 @@ func craft_current() -> void:
 	var idx: int = _candidate_idx.get(_slot, -1)
 	if idx == -1:
 		_working.set_module(_slot as WeaponResource.Slot, null)
+		_working.is_customized = true   # Phase 35: Modul-Änderung -> Assembler-Visual
 		_rebuild_preview()
 		_update_hud()
 		Game.show_hint("Modul entfernt", 0.8)
@@ -200,6 +201,7 @@ func craft_current() -> void:
 			Game.show_hint("Nicht genug Komponenten für " + m.display_name, 1.2)
 			return
 	_working.set_module(_slot as WeaponResource.Slot, m)
+	_working.is_customized = true   # Phase 35: Modul-Änderung -> Assembler-Visual
 	_rebuild_preview()
 	_update_hud()
 	Game.show_hint("Eingebaut: " + m.display_name, 1.0)
@@ -207,6 +209,7 @@ func craft_current() -> void:
 
 func tune(d: float) -> void:
 	_working.tuning = clampf(_working.tuning + d, -1.0, 1.0)
+	_working.is_customized = true   # Phase 35: Tuning -> Assembler-Visual
 	_update_hud()
 
 

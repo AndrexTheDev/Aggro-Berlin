@@ -94,12 +94,36 @@ func spawn_decal(pos: Vector3, normal: Vector3, size: float = 0.9) -> void:
 	var t := Vector3.UP if absf(z.dot(Vector3.UP)) < 0.99 else Vector3.RIGHT
 	var x := t.cross(z).normalized()
 	var y := z.cross(x).normalized()
-	var basis := Basis(x, y, z).scaled(Vector3(size, size, size))
+	# Phase 35: zufällige Rotation um die Normale + Größen-Jitter -> varied,
+	# realistischere Blut-Splats (nicht alle gleich ausgerichtet).
+	var ang := randf_range(0.0, TAU)
+	var xr := x * cos(ang) + y * sin(ang)
+	var yr := -x * sin(ang) + y * cos(ang)
+	var sz := size * randf_range(0.85, 1.15)
+	var basis := Basis(xr, yr, z).scaled(Vector3(sz, sz, sz))
 	var xf := Transform3D(basis, pos + z * 0.015)
 	var mm := _decal_mm.multimesh
 	mm.set_instance_transform(i, xf)
 	var shade := randf_range(0.7, 1.0)
 	mm.set_instance_color(i, Color(shade, shade, shade, randf_range(0.75, 1.0)))
+
+
+## Phase 35: größere, dunkle Blutpfütze am Boden (Todesstelle einer Figur).
+## Nutzt denselben Ring-Buffer (1 Aufruf = 1 Decal), normal = UP.
+func spawn_blood_pool(pos: Vector3, size: float = 1.8) -> void:
+	var i := _decal_index
+	_decal_index = (_decal_index + 1) % MAX_DECALS
+	_decals_written += 1
+	var z := Vector3.UP
+	var x := Vector3.RIGHT
+	var y := z.cross(x).normalized()
+	var ang := randf_range(0.0, TAU)
+	var xr := x * cos(ang) + y * sin(ang)
+	var yr := -x * sin(ang) + y * cos(ang)
+	var basis := Basis(xr, yr, z).scaled(Vector3(size, size, size))
+	var mm := _decal_mm.multimesh
+	mm.set_instance_transform(i, Transform3D(basis, pos + z * 0.02))
+	mm.set_instance_color(i, Color(0.42, 0.42, 0.42, 0.95))   # dunkle Pfütze
 
 
 # ------------------------------------------------------------

@@ -21,6 +21,7 @@ var _grabber: PhysicsGrabber
 func _ready() -> void:
 	_player = get_parent() as PlayerController
 	_rig = HumanoidRig.new()
+	_rig.hero = true   # Phase 35: Hauptcharakter-Skin (skulptural, nicht blockig)
 	add_child(_rig)
 	_grabber = _player.get_node("Grabber") as PhysicsGrabber
 

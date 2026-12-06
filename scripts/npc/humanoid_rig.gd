@@ -39,8 +39,14 @@ const SPECS := [
 ]
 
 static var _mesh_cache: Dictionary = {}
+static var _hero_mesh_cache: Dictionary = {}
 static var _cap_cache: Dictionary = {}
 static var _wound_shader: Shader = null
+
+## Phase 35: Hero-Skin (nur Spieler) — skulpturale, nicht-blockige Körperteile
+## (gerundete Limbs, Ei-Kopf mit Gesicht, Hände/Füße) statt Boxen. Struktur
+## (Bones/Parts/Material) bleibt identisch -> Gore/Outfit/IK/Ragdoll funktionieren.
+var hero: bool = false
 
 var bones: Dictionary = {}        # name -> Node3D (Pivot)
 var parts: Dictionary = {}        # name -> MeshInstance3D
@@ -79,7 +85,7 @@ func _build() -> void:
 		bones[n] = pivot
 		_bind[n] = pivot.transform
 		var mi := MeshInstance3D.new()
-		mi.mesh = _get_part_mesh(spec)
+		mi.mesh = _get_hero_mesh(spec) if hero else _get_part_mesh(spec)
 		mi.material_override = base_mat
 		mi.position = spec["off"]
 		pivot.add_child(mi)
@@ -280,6 +286,107 @@ static func _get_part_mesh(spec: Dictionary) -> ArrayMesh:
 	var mesh := st.commit()
 	_mesh_cache[key] = mesh
 	return mesh
+
+
+# ------------------------------------------------------------
+# Phase 35: Hero-Skin — skulpturale, nicht-blockige Körperteile.
+# Gerundete Capsule-Limbs, Ei-Kopf mit Gesicht (Augen/Braue/Nase/Haar),
+# Hände und Stiefel. Vertex-Colors + UVs bleiben -> geteiltes Humanoid-
+# Material (Gore/Outfit) funktioniert unverändert.
+# ------------------------------------------------------------
+
+static func _get_hero_mesh(spec: Dictionary) -> ArrayMesh:
+	var key := "hero_%s_%s" % [spec["n"], str(spec["size"])]
+	if _hero_mesh_cache.has(key):
+		return _hero_mesh_cache[key]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n: String = spec["n"]
+	var size: Vector3 = spec["size"]
+	var col: Color = spec["col"]
+	if n == "head":
+		var sph := SphereMesh.new()
+		sph.radius = size.x * 0.5
+		sph.height = size.y
+		sph.radial_segments = 16
+		sph.rings = 12
+		_append_prim_color(st, sph, col, Transform3D())
+		var fz := -size.z * 0.5
+		# Augen (dunkel), Nase (Haut dunkler), Haar-Kappe (oben/hinten).
+		var eye := SphereMesh.new()
+		eye.radius = 0.026
+		eye.height = 0.052
+		eye.radial_segments = 8
+		eye.rings = 6
+		_append_prim_color(st, eye, Color(0.10, 0.09, 0.09), Transform3D(Basis(), Vector3(-0.052, 0.03, fz)))
+		_append_prim_color(st, eye, Color(0.10, 0.09, 0.09), Transform3D(Basis(), Vector3(0.052, 0.03, fz)))
+		var nose := SphereMesh.new()
+		nose.radius = 0.022
+		nose.height = 0.05
+		nose.radial_segments = 8
+		nose.rings = 6
+		_append_prim_color(st, nose, col.darkened(0.12), Transform3D(Basis(), Vector3(0, -0.015, fz - 0.012)))
+		var hair := SphereMesh.new()
+		hair.radius = size.x * 0.53
+		hair.height = size.y * 0.55
+		hair.radial_segments = 14
+		hair.rings = 8
+		_append_prim_color(st, hair, Color(0.10, 0.08, 0.07), Transform3D(Basis().scaled(Vector3(1.0, 0.7, 1.0)), Vector3(0, 0.085, 0.015)))
+	elif n == "body":
+		var cap := CapsuleMesh.new()
+		cap.radius = size.x * 0.5
+		cap.height = size.y
+		cap.radial_segments = 14
+		cap.rings = 6
+		# Elliptischer Querschnitt (Taille Tiefe < Breite).
+		_append_prim_color(st, cap, col, Transform3D(Basis().scaled(Vector3(1, 1, size.z / size.x)), Vector3.ZERO))
+	else:
+		var cap2 := CapsuleMesh.new()
+		cap2.radius = size.x * 0.5
+		cap2.height = size.y
+		cap2.radial_segments = 12
+		cap2.rings = 4
+		_append_prim_color(st, cap2, col, Transform3D())
+		if n.begins_with("forearm"):
+			var hand := SphereMesh.new()
+			hand.radius = size.x * 0.55
+			hand.height = size.x * 1.15
+			hand.radial_segments = 10
+			hand.rings = 8
+			_append_prim_color(st, hand, COL_SKIN, Transform3D(Basis(), Vector3(0, -size.y * 0.5, 0)))
+		if spec.get("boot", false):
+			var foot := BoxMesh.new()
+			foot.size = Vector3(0.15, 0.10, 0.26)
+			_append_prim_color(st, foot, COL_BOOTS, Transform3D(Basis(), Vector3(0, -size.y * 0.5, -0.06)))
+	var mesh := st.commit()
+	_hero_mesh_cache[key] = mesh
+	return mesh
+
+
+## Primitive-Mesh mit Vertex-Color + UV/Normal in einen SurfaceTool appenden.
+static func _append_prim_color(st: SurfaceTool, prim: Mesh, color: Color, xf: Transform3D) -> void:
+	var arr := prim.surface_get_arrays(0)
+	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL] if arr[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+	var uvs: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV] if arr[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+	var has_n := norms.size() == verts.size()
+	var has_uv := uvs.size() == verts.size()
+	var order: PackedInt32Array = idx if idx.size() > 0 else _seq(verts.size())
+	for i in order:
+		st.set_color(color)
+		st.set_normal((xf.basis * norms[i]).normalized() if has_n else Vector3.UP)
+		if has_uv:
+			st.set_uv(uvs[i])
+		st.add_vertex(xf * verts[i])
+
+
+static func _seq(n: int) -> PackedInt32Array:
+	var a := PackedInt32Array()
+	a.resize(n)
+	for i in n:
+		a[i] = i
+	return a
 
 
 ## Liefert das gecachte Limb-Mesh für einen Bone-Namen (von Ragdoll/Chunks geteilt).

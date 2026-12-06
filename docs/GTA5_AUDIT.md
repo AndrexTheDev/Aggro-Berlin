@@ -1,4 +1,4 @@
-# GTA5-Abgleich — SPREE-SANDBOX (Stand Phase 34)
+# GTA5-Abgleich — SPREE-SANDBOX (Stand Phase 35)
 
 Systematischer Soll/Ist-Abgleich: jedes GTA5-Kernsystem, wie es sich in
 **Berlin** wiederfindet. Ziel: ein vollwertiger GTA-Klon, nur halt Berlin.
@@ -40,13 +40,15 @@ Legende: ✅ umgesetzt · 🟡 teilweise · ⬜ geplant (Folgephase).
 |---|---|---|
 | Waffenrad (Tab halten) | Radiales Waffenrad, Mauswahl, Loslassen rüstet | ✅ |
 | Waffen-Inventar | Waffen-Locker (max 8), serialisiert + persistiert | ✅ |
-| Waffen anpassen | Werkbank: 7 Slots, 24 Module, Tuning, Cross-Crafting | ✅ |
+| Waffen anpassen | Werkbank: 7 Slots, 24 Module, Tuning, Cross-Crafting. **Phase 35: Koexistenz mit Skins — Standard-Waffen = Low-Poly-Skin, Werkbank-veränderte Waffen = modularer Assembler (sichtbare Aufsätze, `is_customized`), beide mit Muzzle; phase3 PASS** | ✅ |
 | Ammu-Nation (Waffenladen) | **Phase 31: 2 Filialen (Mitte, Neukölln), E-Menü mit 4 Waffen (Pistole €550 / MP €1200 / Pump €1500 / AK €2500), Munition €24 (füllt Magazin), Schutzweste €250. Gekaufte Waffen = „owned" → Weapon-Locker (recoverbar). Rüstung absorbiert 50 % des Schadens (100 → 0.5), bei Busted/Wasted konfisziert (GTA Ammu-Nation)** | ✅ |
 | Munition/Nachladen | Magazin + `R`, Ammo-HUD oben rechts | ✅ |
 | Fäuste | Slot 0 im Rad (Waffe ablegen) | ✅ |
 | Deckungssystem | `Q` andocken, entlanggleiten, niedrige Deckung ducken, Peek/Blindfeuer, Übersteigen, Cover-to-Cover — **zerstörbar** (Vanquish) | ✅ |
 | Ziel-Assist | Kegel 14°, getrennter Sichtstrahl, `X` Zielwechsel, 3 Stärken (aus/sanft/stark), persistiert | ✅ |
 | Granaten/Wurfobjekte | `H` halten = Bogen-Vorschau, Loslassen = Wurf, Abbruch, Zünder 3 s, Explosion carve't Deckung; Kauf + Persistenz. Dazu Physik-Wurf (Greifer) + Gasflaschen | ✅ |
+| Gore/Blut/Ragdolls | Treffer-Wunden-Shader (max 12), Blut-Decals (MultiMesh-Ring 150), Gliedmaßen-Abtrennung (`sever` + Caps), Ragdoll-LOD, GPU-Partikel-Pool (one-shot). **Phase 35: Gore+ — varied Blut-Splats (Rotation/Jitter) + Blutpfützen an Todesstellen (`spawn_blood_pool`); komplettes System verifiziert (phase2 PASS: IK/Gore/Ragdoll/Decals/Partikel/Explosion)** | ✅ |
+| Zerstörbare Umgebung (Red Faction) | **Geo-Mod (Kiez-Mod): prozedurale Voxel-Zellen + `carve` (Waffen-Ray/Explosion → Zellen entfernen), 48 Trümmer-Physik-Pool, 7+ Strukturen pro Chunk, 21 Strukturen gesamt. Phase 35 verifiziert (phase12 PASS: Carve/Trümmer/Strukturen/Waffen-Ray)** | ✅ |
 
 ## Polizei & Wanted
 | GTA5 | SPREE-SANDBOX | Status |
@@ -137,7 +139,9 @@ Legende: ✅ umgesetzt · 🟡 teilweise · ⬜ geplant (Folgephase).
 | Texturierte Fassaden | Fenster-Raster + Normal-Maps + Nacht-Emission (Altbau/Platte) | ✅ |
 | Materialien mit Tiefe | Normal-Maps auf Beton/Asphalt/Backstein/Putz. **Phase 32: echte CC0-Albedo+Normal-Maps (256²/128²) auf allen natürlichen Oberflächen (Asphalt/Beton/Backstein/Putz/Holz/Metall/Rost/Gras/Dach/Flussbett/Boot/Waffen/Vegetation), geteilt, Runtime-Load, ~391 KB Repo, 0 neue Draw Calls** | ✅ |
 | Freie Textur-Assets (CC0) | **Phase 32: 14 kachelbare CC0-1.0-Maps aus `andrewnakas/skate-base-cc0-pack` fest im Repo (`assets/textures/` + CREDITS.md), Colour 256² (128-Farb-Palette, kein Dithering) + Normal 128², Budget < 420 KB; GDScript bleibt 100 % eigen** | ✅ |
-| PBR-Texturen (Roughness/Metallic) | **Phase 34: scan-basierte ambientCG-CC0-PBR-Maps (Albedo 256² + Normal 128² + Roughness 128² [+ Metallic]) für Asphalt/Beton/Backstein/Putz/Metall + Parkwege, 16 PNGs ~651 KB fest im Repo (`assets/textures/pbr/` + CREDITS.md). Realistischer Glanz (nasser Asphalt, matter Beton, glänzendes Metall), geteilt → 0 neue Draw Calls, iGPU-sicher** | ✅ |
+| PBR-Texturen (Roughness/Metallic) | **Phase 34: scan-basierte ambientCG-CC0-PBR-Maps für Asphalt/Beton/Backstein/Putz/Metall + Parkwege. Phase 35 (HL2): auf 512² Albedo/Normal + 256² Roughness gehoben, Holz-Set mit AO-Map ergänzt (20 PNGs ~5,1 MB, `assets/textures/pbr/` + CREDITS.md). Realistischer Glanz + Crevice-Tiefe, geteilt → 0 neue Draw Calls, iGPU-sicher** | ✅ |
+| HL2-Grafikziel (Normal/Specular/AO/HDR) | **Phase 35: Half-Life-2/Source-Look iGPU-sicher angenähert — 512²-Normal-Maps + vertieftes Relief, Roughness/Metallic (Phong-artige breite Highlights), AO-Map (≈ baked Radiosity), Sky-Reflections auf Metall (= $envmap-Cubemap), FILMIC-Tonemapping + entsättigter Industrie-Ton (sat 1.06/Kontrast 1.08), Distanz-Fog (0.0042). Kein Echtzeit-GI/SSR/SSAO. Detail-Recherche docs/PHASE35_RESEARCH.md** | ✅ |
+| Hauptcharakter-Skin | **Phase 35: skulpturaler, nicht-blockiger Hero-Körper (gerundete Limbs, Ei-Kopf mit Gesicht, Hände/Stiefel) statt Boxen, Stoff-/Haut-Normal-Relief. Geteiltes 10-Bone-HumanoidRig bleibt → Gore/Outfit/Aim-IK/Ragdoll unverändert. CC0-GLB-Kandidaten (Polygonal Mind 100 Avatars) für Voll-Modell dokumentiert** | ✅ |
 | Low-Poly-Modelle (Menschen/Waffen/Fahrzeuge) | **Phase 33: 8 CC0-1.0-GLBs (Kenney/Quaternius, `Touhid-HZ/shooter-asset-library`) fest im Repo (`assets/models/` + CREDITS.md, ~825 KB). SkinLib lädt zur Laufzeit (GLTFDocument), merged zu 1 Mesh + Vertex-Color-Baking (1 Draw Call/Modell), normalisiert aufs Spiel. Fahrzeuge: Karosserie-Skin (Sedan/Polizei/Taxi), Collider/Räder/Physik/Paint bleiben. Menschen: Crowd-MultiMesh-Mesh (120 Passanten). Waffen: FP/TP-Skin mit Muzzle (Pistole/MP/Pump/AK), Werkbank bleibt modular** | ✅ |
 | Fahrzeug-Modelle (Karosserie) | **Phase 33: echte Low-Poly-Karosserien statt 2-Box-Körper; Wunsch-Lack tönt das Vertex-Material, Standard-Lack zeigt die Modell-Lackierung; Polizei-Livery im Modell** | ✅ |
 | Realistische Menschen (keine Blocky) | **Phase 34: 4 realistische, durchgehende Scitizia-Menschen (CC0-1.0, `kayquer/scitizia-pessoas-64`, ~1,2k Tris, eingebettete 256×512-PNG-Textur, Männer/Frauen/Alt/Jung) ersetzen die Kenney-Blocky-Figur. Animationen gestrippt (~695 KB), SkinLib-Textur-Pfad (UV+Textur bleiben), Crowd = 4 MultiMesh-Varianten (1 Draw Call/Variante), 120 Passanten Round-Robin. Assets gesamt 2,40 MiB < 4-MiB-Budget** | ✅ |

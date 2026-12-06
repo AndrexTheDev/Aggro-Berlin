@@ -34,6 +34,10 @@ const STAT_KEYS := ["damage", "impulse", "fire_rate", "spread", "recoil", "weigh
 @export var is_manipulator: bool = false       # Gravitations-Manipulator
 @export var tuning: float = 0.0                # -1..1 (Aggressivität)
 @export var modules: Dictionary = {}           # Slot(int) -> AttachmentModule
+## Phase 35: true, wenn der Spieler die Waffe an der Werkbank verändert hat
+## (Module/Tuning). Dann zeigt das Visual den modularen Assembler (sichtbare
+## Aufsätze), sonst den Low-Poly-Skin. Standard-Waffen bleiben beim Skin.
+@export var is_customized: bool = false
 @export var current_ammo: int = 12
 @export var durability: float = 100.0
 

@@ -79,10 +79,13 @@ func equip(w: WeaponResource) -> void:
 	Game.show_hint(w.display_name + " ausgerüstet", 1.5)
 
 
-## Phase 33: Waffen-Visual — Low-Poly-GLB-Skin, wenn verfügbar, sonst
-## prozeduraler Modul-Assembler. Beide liefern einen "Muzzle"-Marker.
+## Phase 33/35: Waffen-Visual — Low-Poly-GLB-Skin für Standard-Waffen,
+## prozeduraler Modul-Assembler für an der Werkbank veränderte Waffen
+## (sichtbare Aufsätze) und nicht gemappte Waffen (Manipulator …).
+## Beide liefern einen "Muzzle"-Marker. So funktionieren Modul-Waffen
+## UND Skins nebeneinander: Customizing bleibt sichtbar, Stock = Skin.
 func _weapon_visual(w: WeaponResource) -> Node3D:
-	if has_node("/root/SkinLib"):
+	if not w.is_customized and has_node("/root/SkinLib"):
 		var wtype: String = SkinLib.weapon_type_for(w)
 		if wtype != "":
 			var skin: Node3D = SkinLib.build_weapon_skin(wtype)

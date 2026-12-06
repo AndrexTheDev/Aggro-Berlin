@@ -73,16 +73,17 @@ func _check_pbr_files() -> void:
 			pngs.append(f)
 			var sz := FileAccess.get_size(PBR_DIR + f)
 			total += sz
-			if sz > 150 * 1024:
+			if sz > 600 * 1024:
 				_fail("PBR-Map zu groß: %s (%d KB)" % [f, int(sz / 1024)])
 				return
-	if pngs.size() != 16:
-		_fail("Erwartet 16 PBR-PNGs, gefunden %d" % pngs.size())
+	# Phase 35 (HL2): 512² Albedo/Normal + Holz-Set mit AO -> 20 PNGs.
+	if pngs.size() != 20:
+		_fail("Erwartet 20 PBR-PNGs, gefunden %d" % pngs.size())
 		return
-	if total > 800 * 1024:
-		_fail("PBR-Budget überschritten: %d KB (> 800 KB)" % int(total / 1024))
+	if total > 6000 * 1024:
+		_fail("PBR-Budget überschritten: %d KB (> 6000 KB)" % int(total / 1024))
 		return
-	_ok("PBR-Dateien OK (16 PNGs, %d KB < 800 KB, jede < 150 KB)" % int(total / 1024))
+	_ok("PBR-Dateien OK (20 PNGs, %d KB < 6000 KB, jede < 600 KB, HL2 512²)" % int(total / 1024))
 
 
 ## (A) Roughness-Maps auf den 5 Hauptflächen (realistischer Glanz).
@@ -202,11 +203,13 @@ func _check_anim_stripped() -> void:
 
 ## (E) Repo-Größenbudget: gesamte Assets bleiben klein (< 4 MiB).
 func _check_repo_budget() -> void:
+	# Phase 35: GitHub-Limit statt Arena-Cap — Repo ideal < 1 GB (Free/Pro ~2 GB),
+	# Einzeldatei hart < 100 MB. Assets dürfen für HL2-Detail wachsen (< 256 MiB).
 	var total := _dir_bytes("res://assets")
-	if total > 4096 * 1024:
-		_fail("Asset-Budget überschritten: %.2f MiB (> 4 MiB)" % (total / 1048576.0))
+	if total > 256 * 1024 * 1024:
+		_fail("Asset-Budget überschritten: %.2f MiB (> 256 MiB)" % (total / 1048576.0))
 		return
-	_ok("Repo-Budget OK (Assets %.2f MiB < 4 MiB, weit unter Plattform-Limit)" % (total / 1048576.0))
+	_ok("Repo-Budget OK (Assets %.2f MiB < 256 MiB, GitHub-Limit ~1-2 GB)" % (total / 1048576.0))
 
 
 func _dir_bytes(path: String) -> int:
