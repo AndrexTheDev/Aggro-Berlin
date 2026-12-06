@@ -21,7 +21,7 @@ liegen aggregiert in **`THIRD_PARTY_NOTICES.md`**, Herkunft im Detail in
 den jeweiligen `CREDITS.md`. Audio ist bewusst vollständig prozedural
 (`SoundLib`), Himmel dynamisch (Tag/Nacht) — keine Fremd-Audios/HDRIs.
 
-## Status: Phase 1–41 + Validate grün (alle CI-Suites grün — 2026-12-07, Run 47685197913; Validate exit=0, 0 ERRORs / 2 gewollte WARNs; **Phase 42**=UI-Detail: 10 CC0-Icons (Pause/KiezFon/HUD/Mission-Passed/Vollkarte), weiche Gore-Partikel, SoundLib Clip 16 `ui_click` (Pause/KiezFon-Tick))
+## Status: Phase 1–41 + Validate grün (alle CI-Suites grün — 2026-12-07, Run 47686032122; Validate exit=0, 0 ERRORs / 2 gewollte WARNs; **Phase 42**=UI-Detail: 10 CC0-Icons (Pause/KiezFon/HUD/Mission-Passed/Vollkarte), weiche Gore-Partikel, SoundLib Clip 16 `ui_click` (Pause/KiezFon-Tick), echte CC0-Vegetation (Quaternius q-nature150 in MultiMesh: Wald/Park/Busch))
 
 **Phase 1** (Fundament), **Phase 2** (Animation/Gore), **Phase 3**
 (Waffen-Werkbank), **Phase 4** (Open-World-Streaming), **Phase 5**
