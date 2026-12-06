@@ -57,6 +57,11 @@ func _process(_delta: float) -> void:
 		50: _check_airfield()
 		70: _check_plane_board()
 		80: _start_throttle()
+		120: _ok("diag @120: %s" % _diag())
+		300: _ok("diag @300: %s" % _diag())
+		500: _ok("diag @500: %s" % _diag())
+		700: _ok("diag @700: %s" % _diag())
+		850: _ok("diag @850: %s" % _diag())
 		898: _check_gear_and_hud()
 		901: _check_takeoff()
 		902: _check_bail()
@@ -138,6 +143,17 @@ func _revive() -> void:
 	_player.health = 100.0
 	_player.process_mode = Node.PROCESS_MODE_INHERIT
 	_player.visible = true
+
+
+## Voll-Diagnosezeile für Flake-Analyse (erscheint nur in FAIL-Meldungen
+## bzw. als Debug-Print bei niedrigen Frame-Nummern).
+func _diag() -> String:
+	if _plane == null or not is_instance_valid(_plane):
+		return "plane=null"
+	return "pos=(%.1f,%.2f,%.1f) v_tot=%.1f km/h fwd=%.1f km/h yaw=%.1f° aoa=%.2f° thr=%.2f" % [
+		_plane.global_position.x, _plane.global_position.y, _plane.global_position.z,
+		_plane.linear_velocity.length() * 3.6, _plane.get_airspeed_kmh(),
+		rad_to_deg(_plane.rotation.y), rad_to_deg(_plane.get_aoa()), _plane.get_throttle()]
 
 
 # ------------------------------------------------------------
@@ -304,8 +320,8 @@ func _check_takeoff() -> void:
 		return
 	var alt := _plane.get_altitude()
 	if alt < 2.5:
-		_fail("Flugzeug hebt nicht ab (Höhe %.2f m, Fahrt %.1f km/h, AoA %.1f°)" % [
-			alt, _plane.get_airspeed_kmh(), rad_to_deg(_plane.get_aoa())])
+		_fail("Flugzeug hebt nicht ab (Höhe %.2f m, Fahrt %.1f km/h, AoA %.1f°) [%s]" % [
+			alt, _plane.get_airspeed_kmh(), rad_to_deg(_plane.get_aoa()), _diag()])
 		return
 	_ok("Abgehoben: Höhe %.2f m, %.1f km/h, AoA %.1f°" % [
 		alt, _plane.get_airspeed_kmh(), rad_to_deg(_plane.get_aoa())])
@@ -324,7 +340,7 @@ func _check_gear_and_hud() -> void:
 	await get_tree().process_frame
 	Input.action_release("landing_gear")
 	if _plane.gear_down == was:
-		_fail("L schaltet das Fahrwerk nicht")
+		_fail("L schaltet das Fahrwerk nicht [%s]" % _diag())
 		return
 	_plane.toggle_gear()
 	Game._update_air_hud()
