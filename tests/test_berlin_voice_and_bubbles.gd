@@ -46,8 +46,11 @@ func _process(_delta: float) -> void:
 		50: _finish()
 
 
-func _vm() -> VoiceManager:
-	return get_node_or_null("/root/VoiceManager") as VoiceManager
+## Autoload-Zugriff dynamisch (Autoload-Skripte deklarieren bewusst KEIN
+## class_name — sonst „Class hides an autoload singleton“-Parse-Fehler;
+## vgl. Sound/Game). Variant => dynamische Dispatch ohne statische Typannahme.
+func _vm() -> Variant:
+	return get_node_or_null("/root/VoiceManager")
 
 
 ## (A) Autoloads & Kernklassen.

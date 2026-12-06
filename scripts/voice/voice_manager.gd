@@ -1,4 +1,3 @@
-class_name VoiceManager
 extends Node
 ## ============================================================
 ## VoiceManager — Zentrale Simlinerisch-Stimmen-API (Autoload)
