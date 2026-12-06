@@ -73,11 +73,21 @@ postiert daher alle Zeugen **< 40 m** von der Quelle.
   `get_panic_intensity`), FLUCHT-Velocity/Timer skaliert, 1 Reset bei ALLTAG.
   Kein neues Physik-/Audio-/Material-Feature; iGPU-neutral; Repo +~9 KB (Test).
 
+## Nachschlag: P15-Flake behoben (2026-12-06, Runs 47652363174 → 47654936900)
+Der P15-Flake ist **gelöst** (3/3 Läufe PASS, Run 47654936900). Telemetrie aus
+den CI-Annotations (Telemetrie-Erweiterungen `db5835a`/`ea98406`, Artefakt-
+Upload `b876be0`, diag-Annotation `af80ff5`): physticks ≈ frames (1:1),
+`ray=frei(60m)`, `crash=false`, Position/Tempo identisch in allen Läufen —
+die frame-fixen Gates (780/898/901) feuerten, **bevor** das Rotationstempo
+erreicht wurde (anämische Startbeschleunigung, R(v) ≈ 600 + 4,75·v + 3,0·v² N).
+Fix: Rotations-Wächter (S bei `rotation_speed`), waypoint-basierte Kette ab
+Abheben (kein Frame-Zähler mehr), isolierte Flug-Arena y=400, Runway-/Helipad-
+Reibung 0,02, Watchdog @3000. Diagnose-Infrastruktur (Voll-Logs-Artefakt,
+`colliding_bodies`/Raycast/Physik-Ticks in FAIL-Meldungen) bleibt im Repo.
+
 ## Offene Punkte
-1. **P15-Flake** — Ursache jetzt bekannt (siehe Annotation: „L schaltet das
-   Fahrwerk nicht“ / „Flugzeug hebt nicht ab (Fahrt ~92 km/h, AoA 10,5°)“ in
-   lauf1+lauf3 des letzten Probe-Laufs; lauf2 PASS). Nächster Kandidat:
-   Phase-15-Das-Flugzeug deterministisch machen (unabhängiger Sub-Test).
+1. ~~P15-Flake~~ — **ERLEDIGT** (siehe Nachschlag oben): deterministisch grün,
+   3/3 Läufe PASS (Run 47654936900).
 2. **Fahrzeug-Suspension-Tuning** (Konstanten `sandbox_vehicle.gd` L175–179 /
    `sandbox_bike.gd` L82–98).
 3. **Gore/Ragdoll-Politur**.
