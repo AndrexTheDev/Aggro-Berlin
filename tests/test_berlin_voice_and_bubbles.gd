@@ -55,7 +55,7 @@ func _vm() -> Variant:
 
 ## (A) Autoloads & Kernklassen.
 func _check_autoloads() -> void:
-	var vm := _vm()
+	var vm: Variant = _vm()
 	if vm == null:
 		_fail("VoiceManager-Autoload fehlt (/root/VoiceManager)")
 		return
@@ -183,14 +183,14 @@ func _check_engine() -> void:
 
 ## (D) Sprechblasen: Aktivierung, Text, Freigabe, Pooling.
 func _check_bubble_flow() -> void:
-	var vm := _vm()
+	var vm: Variant = _vm()
 	if vm == null:
 		return
 	var speaker := Node3D.new()
 	speaker.name = "FakeNpcA"
 	add_child(speaker)
 	var u := BerlinDialogueBank.build_utterance("spaeti_besitzer", "spaeti", "entspannt", 4242)
-	var id := vm.say_npc(speaker, "spaeti_besitzer", "spaeti", "entspannt", 4242)
+	var id: Variant = vm.say_npc(speaker, "spaeti_besitzer", "spaeti", "entspannt", 4242)
 	if id < 0:
 		_fail("say_npc() lieferte -1 trotz gültigem Sprecher")
 	else:
@@ -198,14 +198,14 @@ func _check_bubble_flow() -> void:
 			_fail("Aktive Stimmen != 1 nach say_npc (%d)" % vm.get_active_voice_count())
 		else:
 			_ok("say_npc() OK (utterance #%d, 1 aktive Stimme)" % id)
-		var shown := vm.get_bubble_controller().bubble_text_for(speaker)
+		var shown: Variant = vm.get_bubble_controller().bubble_text_for(speaker)
 		if shown != str(u.get("text")):
 			_fail("Blasen-Text falsch.\n  erwartet: %s\n  gezeigt:  %s" % [
 				str(u.get("text")), shown])
 		else:
 			_ok("Sprechblase zeigt korrekt den Berliner Klartext")
 	# Blase sichtbar & über Speaker gebunden.
-	var bubble := vm.get_bubble_controller().bubble_node_for(speaker)
+	var bubble: Variant = vm.get_bubble_controller().bubble_node_for(speaker)
 	if bubble == null:
 		_fail("Keine Bubble-Node für Sprecher gefunden")
 	else:
@@ -216,11 +216,11 @@ func _check_bubble_flow() -> void:
 	else:
 		_ok("stop_speaking() OK (Stimme + Blase freigegeben)")
 	# Custom-Text per Blase sichtbar.
-	var id2 := vm.say_npc(speaker, "kiez_passant", "bump", "genervt", 1, "Ey, kiek uff de Straße, wa!")
+	var id2: Variant = vm.say_npc(speaker, "kiez_passant", "bump", "genervt", 1, "Ey, kiek uff de Straße, wa!")
 	if id2 < 0:
 		_fail("say_npc(custom_text) lieferte -1")
 	else:
-		var shown2 := vm.get_bubble_controller().bubble_text_for(speaker)
+		var shown2: Variant = vm.get_bubble_controller().bubble_text_for(speaker)
 		if not shown2.contains("Ey, kiek uff de Straße"):
 			_fail("Custom-Text nicht in Blase: '%s'" % shown2)
 		else:
@@ -228,10 +228,10 @@ func _check_bubble_flow() -> void:
 	vm.stop_speaking(speaker)
 	# Pool wächst nicht unbegrenzt über Zyklen.
 	for i in 3:
-		var id3 := vm.say_npc(speaker, "kiez_passant", "idle", "neutral", 100 + i)
+		var id3: Variant = vm.say_npc(speaker, "kiez_passant", "idle", "neutral", 100 + i)
 		if id3 >= 0:
 			vm.stop_speaking(speaker)
-	var layer := vm.get_bubble_controller().get_child(0)
+	var layer: Variant = vm.get_bubble_controller().get_child(0)
 	if layer != null and layer.get_child_count() > SpeechBubbleController.MAX_BUBBLES:
 		_fail("Bubble-Pool wuchs über MAX_BUBBLES (%d)" % layer.get_child_count())
 	else:
@@ -241,12 +241,12 @@ func _check_bubble_flow() -> void:
 
 ## (E) Radio: Busse + Effektketten + Priorität/Unterbrechen/Resume.
 func _check_radio_priority() -> void:
-	var vm := _vm()
+	var vm: Variant = _vm()
 	if vm == null:
 		return
-	var radio := vm.get_radio_system()
+	var radio: Variant = vm.get_radio_system()
 	# Busse vorhanden mit Effektketten.
-	var layout := radio.get_bus_layout()
+	var layout: Variant = radio.get_bus_layout()
 	for channel in ["PoliceDispatch", "TransitPA", "CarRadio"]:
 		if not layout.has(channel):
 			_fail("Bus fehlt: %s" % channel)
@@ -268,17 +268,17 @@ func _check_radio_priority() -> void:
 	radio.clear_queue()
 	_radio_events.clear()
 	_radio_preempted.clear()
-	var car_id := vm.broadcast_radio("car_radio", "traffic", "KiezFunk Probelauf — Verkehrsmeldung", 0)
+	var car_id: Variant = vm.broadcast_radio("car_radio", "traffic", "KiezFunk Probelauf — Verkehrsmeldung", 0)
 	if car_id < 0 or radio.current_channel() != "CarRadio":
 		_fail("CarRadio startete nicht (id=%d, current=%s)" % [car_id, radio.current_channel()])
 	else:
 		_ok("CarRadio aktiv OK (prio 1 zuerst bei freiem Kanal)")
-	var transit_id := vm.broadcast_radio("transit", "", "Testdurchsage zweiundvierzig", 0)
+	var transit_id: Variant = vm.broadcast_radio("transit", "", "Testdurchsage zweiundvierzig", 0)
 	if transit_id < 0 or radio.current_channel() != "TransitPA":
 		_fail("BVG unterbrach nicht (id=%d, current=%s)" % [transit_id, radio.current_channel()])
 	else:
 		_ok("BVG unterbrach Auto OK (prio 2 > 1)")
-	var police_id := vm.broadcast_radio("police", "", "Koppel Testdurchsage", 0)
+	var police_id: Variant = vm.broadcast_radio("police", "", "Koppel Testdurchsage", 0)
 	if police_id < 0 or radio.current_channel() != "PoliceDispatch":
 		_fail("Polizei unterbrach nicht (id=%d, current=%s)" % [police_id, radio.current_channel()])
 	else:
@@ -317,17 +317,17 @@ func _on_test_broadcast_preempted(channel: String, _text: String) -> void:
 
 ## (F) announce_transit mit Stations-Knoten und Liniennamen.
 func _check_transit_announce() -> void:
-	var vm := _vm()
+	var vm: Variant = _vm()
 	if vm == null:
 		return
-	var radio := vm.get_radio_system()
+	var radio: Variant = vm.get_radio_system()
 	var station := Node.new()
 	station.name = "Kotti"
 	add_child(station)
 	radio.stop_all()
 	radio.clear_queue()
 	_radio_events.clear()
-	var id := vm.announce_transit(station, "M10")
+	var id: Variant = vm.announce_transit(station, "M10")
 	if id < 0:
 		_fail("announce_transit() lieferte -1")
 	else:
@@ -348,7 +348,7 @@ func _check_transit_announce() -> void:
 
 ## (G) Budget: 8 Sprecher → ≤ 6 aktive Stimmen; danach sauber leer.
 func _check_voice_budget() -> void:
-	var vm := _vm()
+	var vm: Variant = _vm()
 	if vm == null:
 		return
 	var speakers: Array = []
@@ -359,7 +359,7 @@ func _check_voice_budget() -> void:
 		speakers.append(s)
 	for i in speakers.size():
 		vm.say_npc(speakers[i], "kiez_passant", "idle", "neutral", 9000 + i)
-	var active := vm.get_active_voice_count()
+	var active: Variant = vm.get_active_voice_count()
 	if active > VoiceManager.MAX_ACTIVE_VOICES:
 		_fail("Budget verletzt: %d aktive Stimmen > %d" % [active, VoiceManager.MAX_ACTIVE_VOICES])
 	else:
@@ -375,17 +375,17 @@ func _check_voice_budget() -> void:
 
 ## (H) Radio-HUD: Textzeile zeigt die laufende Durchsage.
 func _check_radio_hud() -> void:
-	var vm := _vm()
+	var vm: Variant = _vm()
 	if vm == null:
 		return
-	var radio := vm.get_radio_system()
+	var radio: Variant = vm.get_radio_system()
 	radio.stop_all()
 	radio.clear_queue()
-	var id := vm.broadcast_radio("car_radio", "kiez", "KiezFunk Probelauf Neunneunzig", 0)
+	var id: Variant = vm.broadcast_radio("car_radio", "kiez", "KiezFunk Probelauf Neunneunzig", 0)
 	if id < 0:
 		_fail("broadcast_radio lieferte -1")
 		return
-	var hud_text := vm.get_radio_hud_text()
+	var hud_text: Variant = vm.get_radio_hud_text()
 	if not vm.is_radio_hud_visible():
 		_fail("Radio-HUD nicht sichtbar während Durchsage")
 	elif not hud_text.contains("KiezFunk Probelauf Neunneunzig"):
@@ -397,7 +397,7 @@ func _check_radio_hud() -> void:
 
 
 func _finish() -> void:
-	var vm := _vm()
+	var vm: Variant = _vm()
 	if vm != null:
 		vm.stop_speaking(null)   # no-op Sicherung
 	if _failures.is_empty():
