@@ -1,0 +1,766 @@
+class_name SandboxVehicle
+extends VehicleBody3D
+## ============================================================
+## SandboxVehicle — Raycast-Wheel-Fahrzeug (Phase 5)
+## ------------------------------------------------------------
+## PERFORMANCE:
+##  * VehicleBody3D + 4 VehicleWheel3D = Raycast-Federung (kein echter
+##    Reifen-Collider, keine Concave-Meshes). Jolt-kompatibel.
+##  * EIN Chassis-Mesh (gemergt) + 4 Rad-Meshes (geteilt) = ~5 Draw Calls.
+##  * Drift = Rear-friction_slip senken (Handbremse), kein Extra-Body.
+##  * Crash = 1 Impuls-Check + Panel aus Gore-Pool (max 12), kein Dauer-Scan.
+##  * Fahrer-Modus: Spieler deaktiviert, eigene Kamera (make_current).
+## ============================================================
+
+const ENGINE_FORCE := 900.0
+const MAX_STEER := 0.5
+## Phase 36 (HL2/GTA-Parität): geschwindigkeitsabhängige Lenkbegrenzung —
+## volle Sperre nur bis ~15 m/s; darüber linear fallend bis MIN_STEER_FACTOR
+## bei STEER_SPEED_FALLOFF m/s. Verhindert Übersteuern/Ausbrechen bei Tempo.
+const STEER_SPEED_FALLOFF := 55.0
+const MIN_STEER_FACTOR := 0.28
+const BRAKE_FORCE := 60.0
+const HANDBRAKE_SLIP := 0.6
+const GRIP_SLIP := 3.2
+const CRASH_SPEED := 10.0
+const PANEL_COOLDOWN := 0.6
+## Phase 37 (HL2/GTA-Kern): Ab dieser Geschwindigkeit ist ein Fahrzeug-
+## Treffer ein kinetischer Fleisch-Impakt (Ragdoll-Katapult + Schaden).
+## Darunter (Parkrempler) bleibt es bei Physik-Kontakt ohne Schaden.
+const FLESH_MIN_SPEED := 5.0
+## Pro-Opfer-Anti-Doppeltrigger: body_entered feuert pro Kontakt-Eintritt;
+## eine Sekunde Gnadenfrist je Opfer schützt vor Mehrfach-Triggern bei
+## engem Kontakt, erlaubt aber das Niedermähen einer Gruppe (GTA).
+const FLESH_PER_VICTIM_GRACE := 1.0
+const FLESH_MAX_TRACKED := 32
+
+var _driver: PlayerController = null
+var _camera: Camera3D
+var _wheels: Array[VehicleWheel3D] = []
+var _rear_wheels: Array[VehicleWheel3D] = []
+var _last_speed: float = 0.0
+var _panel_cooldown: float = 0.0
+var _flesh_hits: Dictionary = {}   # instance_id → Zeit (s) der letzten Impakt-Gutschrift
+var _flesh_clock: float = 0.0
+var _panel_slots: Array = []
+var _panel_index: int = 0
+
+# Phase 6: KI-Fahrmodi — Verkehr (Spurfolge) und Polizei-Verfolgung.
+enum DriveMode { PLAYER, TRAFFIC, POLICE }
+var drive_mode: DriveMode = DriveMode.PLAYER
+var is_police_car: bool = false
+# Phase 11: Tuning-Upgrades (Motor/Lackierung/Panzerung), persistierbar.
+var vehicle_id: String = ""
+var engine_level: int = 0
+var armor_level: int = 0
+var paint_color: Color = Color(0, 0, 0)   # (0,0,0) = Standard-Lack (Metal/Polizei)
+var _chassis_mi: MeshInstance3D = null
+# Phase 33: Low-Poly-Karosserie-Skin (CC0-GLB). _skin_mat = Atlas-Material.
+var _skinned: bool = false
+var _skin_mat: Material = null
+var cruise_speed: float = 9.0
+## Phase 23: Nagelstreifen platzt Reifen → Tempo ×0,45 + Lenk-Zug.
+var tires_burst: bool = false
+## Phase 24: Panzerfeste Reifen (Bulletproof Tires) — immun gegen Spike.
+var tires_bulletproof: bool = false
+## Phase 25: Low-Grip-Reifen (Drift) + Reifenrauch-Farbe ("" = aus).
+var tires_low_grip: bool = false
+var tire_smoke_color: String = ""
+var _smoke_mi: MeshInstance3D = null
+var _smoke_mat: StandardMaterial3D = null
+## Phase 26: Neon-Unterboden ("" = aus) + Felgen-Stil (WheelLib).
+var neon_color_id: String = ""
+var wheel_style: String = "stock"
+# Phase 27: Xenon-Scheinwerfer + Kennzeichen-Text (Tuning, persistiert).
+var xenon_color_id: String = ""
+var plate_text: String = ""
+var _xenon_mi: MeshInstance3D = null
+var _xenon_mat: StandardMaterial3D = null
+var _plate_mi: MeshInstance3D = null
+var _plate_label: Label3D = null
+# Phase 28: Verwahrstelle (is_impounded) + Lowrider-Hydraulik (0–3).
+var is_impounded: bool = false
+var hydraulic_level: int = 0
+var _hydraulic_hold: float = 0.0
+var _neon_mi: MeshInstance3D = null
+var _neon_mat: StandardMaterial3D = null
+var _wheel_vis: Array[MeshInstance3D] = []
+var _lane_dir: Vector3 = Vector3.RIGHT   # Verkehrs-Fahrtrichtung (±X)
+var _lane_z: float = 0.0                 # Spur-Mittenlinie (Welt-Z)
+var _chase_target: Node3D = null         # Polizei-Ziel (Spieler)
+var _ai_ray: PhysicsRayQueryParameters3D
+
+
+func _ready() -> void:
+	mass = 900.0
+	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	center_of_mass = Vector3(0, -0.3, 0)
+	collision_layer = 16          # vehicle
+	collision_mask = 1 | 2 | 4 | 8 | 16
+	can_sleep = true
+	contact_monitor = true
+	max_contacts_reported = 4
+	body_entered.connect(_on_body_entered)
+	add_to_group("vehicle")   # Phase 8: Lieferaufträge finden fahrende Wagen.
+	# KI-Hindernis-Raycast (Welt/Props/Fahrzeuge), gecacht — keine Allokation pro Tick.
+	_ai_ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1 | 4 | 16)
+	_ai_ray.exclude = [get_rid()]
+	_build_chassis()
+	_build_wheels()
+	_build_camera()
+	# Abwerfbare Karosserie-Panels (Positionen am Chassis).
+	_panel_slots = [
+		{"pos": Vector3(0, 0.55, -1.5), "size": Vector3(1.5, 0.1, 0.8)},   # Motorhaube
+		{"pos": Vector3(-0.9, 0.5, 0.0), "size": Vector3(0.1, 0.6, 1.4)},  # Tür links
+		{"pos": Vector3(0.9, 0.5, 0.0), "size": Vector3(0.1, 0.6, 1.4)},   # Tür rechts
+		{"pos": Vector3(0, 0.55, 1.5), "size": Vector3(1.5, 0.1, 0.7)},    # Kofferraum
+	]
+
+
+func _build_chassis() -> void:
+	var col := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(1.8, 0.9, 3.6)
+	col.shape = bs
+	col.position = Vector3(0, 0.45, 0)
+	add_child(col)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_box(st, Transform3D(Basis(), Vector3(0, 0.35, 0)), Vector3(1.8, 0.5, 3.6))
+	_append_box(st, Transform3D(Basis(), Vector3(0, 0.85, 0.2)), Vector3(1.5, 0.55, 1.8))
+	var mi := MeshInstance3D.new()
+	# Phase 33: Low-Poly-Karosserie (CC0-GLB) statt 2-Box-Körper; Collider/
+	# Räder/Physik bleiben unverändert. Fallback: prozedurales Mesh.
+	var role := "sedan"
+	if is_police_car:
+		role = "police"
+	elif vehicle_id.contains("taxi"):
+		role = "taxi"
+	elif vehicle_id.contains("suv"):
+		role = "suv"
+	elif vehicle_id.contains("sport") or vehicle_id.contains("flitzer"):
+		role = "sport"
+	var skin: Dictionary = SkinLib.get_vehicle_skin(role) if has_node("/root/SkinLib") else {}
+	if not skin.is_empty():
+		mi.mesh = skin["mesh"]
+		_skin_mat = skin["material"]
+		_skinned = true
+	else:
+		mi.mesh = st.commit()
+	mi.material_override = MatLib.get_mat("police" if is_police_car else "metal")
+	add_child(mi)
+	_chassis_mi = mi
+	_apply_paint()
+	if is_police_car and not _skinned:
+		# Blaues Lichtdach (1 kleines Mesh, geteiltes Polizei-Material).
+		var bar := MeshInstance3D.new()
+		var bb := BoxMesh.new()
+		bb.size = Vector3(0.9, 0.12, 0.3)
+		bar.mesh = bb
+		bar.material_override = MatLib.get_mat("police")
+		bar.position = Vector3(0, 1.18, 0.2)
+		add_child(bar)
+
+
+func _build_wheels() -> void:
+	var positions := [
+		Vector3(-0.9, 0.0, -1.2), Vector3(0.9, 0.0, -1.2),   # vorne (Lenkung)
+		Vector3(-0.9, 0.0, 1.3), Vector3(0.9, 0.0, 1.3),     # hinten (Antrieb)
+	]
+	for i in 4:
+		var w := VehicleWheel3D.new()
+		w.position = positions[i]
+		w.wheel_radius = 0.35
+		w.wheel_rest_length = 0.25
+		w.suspension_travel = 0.25
+		w.suspension_stiffness = 40.0
+		w.suspension_max_force = 6000.0
+		w.damping_compression = 0.5
+		w.damping_relaxation = 0.6
+		w.wheel_friction_slip = GRIP_SLIP
+		w.use_as_steering = i < 2
+		w.use_as_traction = i >= 2
+		add_child(w)
+		_wheels.append(w)
+		if i >= 2:
+			_rear_wheels.append(w)
+		# Rad-Visual (Cylinder, geteiltes Mesh).
+		var vis := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.35
+		cm.bottom_radius = 0.35
+		cm.height = 0.25
+		cm.radial_segments = 12
+		vis.mesh = cm
+		vis.material_override = MatLib.get_mat("boots")
+		vis.rotation_degrees = Vector3(0, 0, 90)
+		w.add_child(vis)
+		_wheel_vis.append(vis)
+
+
+func _build_camera() -> void:
+	_camera = Camera3D.new()
+	# Verfolgerkamera HINTER dem Wagen (Vorwärts = +Z).
+	_camera.position = Vector3(0, 3.2, -7.0)
+	_camera.fov = 70.0
+	_camera.far = 700.0
+	add_child(_camera)
+	_camera.look_at_from_position(_camera.position, Vector3(0, 0.5, 0), Vector3.UP)
+
+
+func _physics_process(delta: float) -> void:
+	_panel_cooldown = maxf(0.0, _panel_cooldown - delta)
+	_flesh_clock += delta
+	_last_speed = linear_velocity.length()
+	# Phase 25: Reifenrauch nur unter Spieler-Kontrolle (KI raucht nicht).
+	if drive_mode != DriveMode.PLAYER and _smoke_mi != null:
+		_smoke_mi.visible = false
+	match drive_mode:
+		DriveMode.PLAYER:
+			_drive_player()
+		DriveMode.TRAFFIC:
+			_drive_traffic()
+		DriveMode.POLICE:
+			_drive_police()
+	# Phase 36: Lenkbegrenzung nach Tempo (zentral, gilt für Spieler + KI).
+	var steer_scale := clampf(1.0 - _last_speed / STEER_SPEED_FALLOFF, MIN_STEER_FACTOR, 1.0)
+	steering *= steer_scale
+
+
+## Spieler-Steuerung (WASD + Handbremse/Drift + E Ausstieg).
+func _drive_player() -> void:
+	if _driver == null or Game.input_blocked():
+		engine_force = 0.0
+		brake = 2.0
+		steering = 0.0
+		if _smoke_mi != null:
+			_smoke_mi.visible = false
+		return
+	var throttle := Input.get_axis("move_back", "move_forward")
+	var steer := Input.get_axis("move_right", "move_left")
+	# Geschwindigkeitsabhängige Kraft (weniger Schub bei Tempo).
+	var speed_factor := clampf(1.0 - _last_speed / 40.0, 0.2, 1.0)
+	# Phase 11: Motor-Tuning (+25 % Schub pro Stufe).
+	engine_force = throttle * ENGINE_FORCE * (1.0 + float(engine_level) * 0.25) * speed_factor
+	steering = steer * MAX_STEER
+	# Phase 23: geplatzte Reifen — weniger Schub + konstanter Lenk-Zug.
+	if tires_burst:
+		engine_force *= PoliceLib.BURST_SPEED_FACTOR
+		steering = clampf(steering + PoliceLib.BURST_STEER_PULL, -MAX_STEER, MAX_STEER)
+	var handbrake := Input.is_action_pressed("jump")
+	brake = 0.0
+	if absf(throttle) < 0.1:
+		brake = BRAKE_FORCE * 0.3
+	# Phase 25: Low-Grip halbiert die Hinterachs-Haftung (Drift-Tuning).
+	var grip := DriftLib.grip_slip(GRIP_SLIP, tires_low_grip)
+	for w in _rear_wheels:
+		w.wheel_friction_slip = HANDBRAKE_SLIP if handbrake else grip
+		w.brake = BRAKE_FORCE if handbrake else 0.0
+	_update_tire_smoke(handbrake, steer)
+	# Phase 28: Lowrider-Hydraulik (B tippen = Hop, B + WASD = Tilt).
+	_tick_hydraulic(get_physics_process_delta_time(), throttle, steer)
+	if Input.is_action_just_pressed("interact"):
+		_exit()
+
+
+## Phase 28: Hydraulik-Steuerung. Hop = Aufwärts-Impuls, Tilt = Drehimpuls.
+## Kein Top-Speed-Effekt (GTA: Hydraulik ändert nur Federung/Show).
+func _tick_hydraulic(delta: float, throttle: float, steer: float) -> void:
+	if hydraulic_level <= 0:
+		return
+	if Input.is_action_just_pressed("hydraulic"):
+		hydraulic_hop()
+	if Input.is_action_pressed("hydraulic"):
+		_hydraulic_hold += delta
+		# Richtung halten → Neigen (Front/Heck via throttle, Seite via steer).
+		if absf(throttle) > 0.2 or absf(steer) > 0.2:
+			hydraulic_tilt(Vector2(steer, throttle))
+	else:
+		_hydraulic_hold = 0.0
+
+
+## Phase 28: Hop (Hüpfen) — zentraler Aufwärts-Impuls, skaliert mit Stufe.
+func hydraulic_hop() -> void:
+	if hydraulic_level <= 0:
+		return
+	apply_central_impulse(Vector3.UP * HydraulicLib.hop_impulse(hydraulic_level))
+
+
+## Phase 28: Tilt (Neigen) — Drehimpuls um Quer-/Längsachse.
+func hydraulic_tilt(dir: Vector2) -> void:
+	if hydraulic_level <= 0:
+		return
+	var t := HydraulicLib.tilt_impulse(hydraulic_level)
+	# dir.x = Seite (Rollen um Z), dir.y = Front/Heck (Nicken um X).
+	var axis := global_transform.basis.x * (-dir.y) + global_transform.basis.z * dir.x
+	if axis.length() > 0.001:
+		apply_torque_impulse(axis.normalized() * t)
+
+
+## Verkehrs-KI: folgt der Spur (±X), bremst bei Hindernis voraus.
+## 1 Seek-Servo + 1 Raycast pro Tick — kein Pfadfinder, keine Allokation.
+func _drive_traffic() -> void:
+	var ahead := global_position + _lane_dir * 25.0
+	ahead.z = _lane_z
+	steering = _seek_steer(ahead)
+	var speed_factor := clampf(1.0 - _last_speed / cruise_speed, 0.0, 1.0)
+	if _obstacle_ahead():
+		engine_force = 0.0
+		brake = BRAKE_FORCE
+	else:
+		engine_force = ENGINE_FORCE * 0.45 * speed_factor
+		brake = 0.0
+
+
+## Polizei-KI: verfolgt den Spieler (Seek), rammt bei Kontakt.
+func _drive_police() -> void:
+	if _chase_target == null or not is_instance_valid(_chase_target):
+		_chase_target = get_tree().get_first_node_in_group("player") as Node3D
+	if _chase_target == null:
+		engine_force = 0.0
+		brake = BRAKE_FORCE
+		return
+	var target := _chase_target.global_position
+	var d := global_position.distance_to(target)
+	steering = _seek_steer(target)
+	var speed_factor := clampf(1.0 - _last_speed / 22.0, 0.15, 1.0)
+	if d > 4.0:
+		engine_force = ENGINE_FORCE * 0.8 * speed_factor
+		brake = 0.0
+	else:
+		engine_force = 0.0
+		brake = BRAKE_FORCE
+
+
+## Lenkwinkel-Servo: signed_angle zwischen Fahrzeug-Forward (-Z) und Ziel.
+func _seek_steer(target: Vector3) -> float:
+	var to := target - global_position
+	to.y = 0.0
+	if to.length() < 0.1:
+		return 0.0
+	# Vorwärts ist +Z (Godot VehicleBody: positiver Antrieb schiebt entlang +Z).
+	var fwd := global_transform.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var ang := fwd.signed_angle_to(to.normalized(), Vector3.UP)
+	return clampf(-ang * 2.0, -MAX_STEER, MAX_STEER)
+
+
+## Hindernis voraus? Ein gecachter Raycast (9 m), nur für Verkehrs-KI.
+func _obstacle_ahead() -> bool:
+	var fwd := global_transform.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var from := global_position + Vector3.UP * 0.5 + fwd * 2.0
+	_ai_ray.from = from
+	_ai_ray.to = from + fwd * 9.0
+	var hit := get_world_3d().direct_space_state.intersect_ray(_ai_ray)
+	return not hit.is_empty()
+
+
+## Verkehrs-Setup (vom TrafficManager): Spurrichtung + Mittenlinie.
+func setup_traffic(lane_dir: Vector3, lane_z: float) -> void:
+	drive_mode = DriveMode.TRAFFIC
+	_lane_dir = lane_dir.normalized()
+	_lane_z = lane_z
+
+
+## Polizei-Setup (vom TrafficManager): Verfolgungsziel.
+func setup_police(target: Node3D) -> void:
+	drive_mode = DriveMode.POLICE
+	is_police_car = true
+	_chase_target = target
+
+
+## Phase 23: Nagelstreifen — Reifen platzen (GTA: veer + langsam).
+func burst_tires() -> void:
+	if tires_burst or tires_bulletproof:
+		return
+	tires_burst = true
+	if _driver != null:
+		Game.show_hint("Reifen geplatzt! Tempo raus, zieht zur Seite — Werkstatt hilft", 2.5)
+		Game.add_shake(0.25)
+
+
+func repair_tires() -> void:
+	tires_burst = false
+
+
+func has_burst_tires() -> bool:
+	return tires_burst
+
+
+## Phase 24: Panzerfeste Reifen (Tuning-Upgrade, immun gegen Nagelstreifen).
+func set_bulletproof_tires(v: bool) -> void:
+	tires_bulletproof = v
+	if v:
+		tires_burst = false
+
+
+func has_bulletproof_tires() -> bool:
+	return tires_bulletproof
+
+
+## Phase 25: Low-Grip-Reifen (Drift-Tuning, halbe Hinterachs-Haftung).
+func set_low_grip(v: bool) -> void:
+	tires_low_grip = v
+
+
+func has_low_grip() -> bool:
+	return tires_low_grip
+
+
+## Phase 25: Reifenrauch-Farbe setzen ("" = aus). Baut das Rauch-Mesh
+## lazy (3 Quads in EINEM Mesh = 1 Draw Call, SandboxFire-Muster).
+func set_tire_smoke(id: String) -> void:
+	tire_smoke_color = id
+	if id == "":
+		if _smoke_mi != null:
+			_smoke_mi.visible = false
+		return
+	if _smoke_mi == null:
+		_build_tire_smoke()
+	var c := DriftLib.smoke_color(id)
+	_smoke_mat.albedo_color = Color(c.r, c.g, c.b, 0.45)
+
+
+func _build_tire_smoke() -> void:
+	_smoke_mi = MeshInstance3D.new()
+	_smoke_mi.name = "TireSmoke"
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Je Hinterrad eine aufsteigende Quad-Säule (hinten = -Z, Vorwärts +Z).
+	for side in [-1.0, 1.0]:
+		var x := float(side) * 0.95
+		SandboxFire._append_quad(st, Vector3(x, 0.7, -1.5), 0.55)
+		SandboxFire._append_quad(st, Vector3(x, 1.4, -1.7), 0.75)
+		SandboxFire._append_quad(st, Vector3(x, 2.2, -1.9), 0.95)
+	_smoke_mi.mesh = st.commit()
+	_smoke_mat = StandardMaterial3D.new()
+	_smoke_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_smoke_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_smoke_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_smoke_mi.material_override = _smoke_mat
+	_smoke_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_smoke_mi.visible = false
+	add_child(_smoke_mi)
+
+
+## Burnout/Drift-Erkennung (DriftLib) — Rauch nur wenn Farbe gekauft.
+func _update_tire_smoke(handbrake: bool, steer: float) -> void:
+	if _smoke_mi == null:
+		return
+	_smoke_mi.visible = tire_smoke_color != "" and DriftLib.is_smoking(handbrake, _last_speed, steer, tires_low_grip)
+
+
+func is_tire_smoking() -> bool:
+	return _smoke_mi != null and _smoke_mi.visible
+
+
+## Phase 26: Neon-Unterboden — 1 dünne Box unter dem Chassis, unshaded
+## + Alpha (KEIN Licht, iGPU-Gesetz). "" = aus. Lazy gebaut.
+func set_neon(id: String) -> void:
+	neon_color_id = id
+	if id == "":
+		if _neon_mi != null:
+			_neon_mi.visible = false
+		return
+	if _neon_mi == null:
+		_neon_mi = MeshInstance3D.new()
+		_neon_mi.name = "NeonUnderglow"
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		WorldStreamer._append_box(st, Transform3D(Basis(), Vector3(0, 0.12, 0)), Vector3(2.5, 0.02, 4.7))
+		_neon_mi.mesh = st.commit()
+		_neon_mat = StandardMaterial3D.new()
+		_neon_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_neon_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_neon_mi.material_override = _neon_mat
+		_neon_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_neon_mi)
+	var c := NeonLib.neon_color(id)
+	_neon_mat.albedo_color = Color(c.r, c.g, c.b, 0.5)
+	_neon_mi.visible = true
+
+
+func has_neon() -> bool:
+	return _neon_mi != null and _neon_mi.visible
+
+
+## Phase 27: Xenon-Scheinwerfer (XenonLib) — 2 Emissive-Quads vorn (+Z),
+## EIN Mesh, unshaded, KEIN echtes Licht (iGPU-Gesetz). "" = aus.
+func set_xenon(id: String) -> void:
+	xenon_color_id = id
+	if id == "" or XenonLib.color(id) == Color(0, 0, 0, 0):
+		if _xenon_mi != null:
+			_xenon_mi.visible = false
+		return
+	if _xenon_mi == null:
+		_xenon_mi = MeshInstance3D.new()
+		_xenon_mi.name = "XenonHeadlights"
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for sx in [-0.6, 0.6]:
+			WorldStreamer._append_box(st, Transform3D(Basis(), Vector3(sx, 0.45, 1.81)), Vector3(0.32, 0.14, 0.04))
+		_xenon_mi.mesh = st.commit()
+		_xenon_mat = StandardMaterial3D.new()
+		_xenon_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_xenon_mi.material_override = _xenon_mat
+		_xenon_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_xenon_mi)
+	_xenon_mat.albedo_color = XenonLib.color(id)
+	_xenon_mi.visible = true
+
+
+func has_xenon() -> bool:
+	return _xenon_mi != null and _xenon_mi.visible
+
+
+## Phase 27: Kennzeichen (PlateLib) — weiße Platte + Label3D hinten (−Z).
+## Text A–Z/0–9/Space, max 8 Zeichen. "" = keine Platte (idle-neutral).
+func set_plate(text: String) -> void:
+	plate_text = PlateLib.sanitize(text)
+	if plate_text == "":
+		if _plate_mi != null:
+			_plate_mi.visible = false
+		if _plate_label != null:
+			_plate_label.visible = false
+		return
+	if _plate_mi == null:
+		_plate_mi = MeshInstance3D.new()
+		_plate_mi.name = "LicensePlate"
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.52, 0.16, 0.03)
+		_plate_mi.mesh = bm
+		_plate_mi.material_override = MatLib.get_mat("poi_white")
+		_plate_mi.position = Vector3(0, 0.35, -1.81)
+		_plate_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_plate_mi)
+		_plate_label = Label3D.new()
+		_plate_label.font_size = 32
+		_plate_label.pixel_size = 0.003
+		_plate_label.modulate = Color(0.05, 0.05, 0.05)
+		_plate_label.outline_size = 0
+		_plate_label.position = Vector3(0, 0.35, -1.84)
+		_plate_label.rotation.y = PI   # Schrift zeigt nach hinten (−Z)
+		add_child(_plate_label)
+	_plate_label.text = plate_text
+	_plate_mi.visible = true
+	_plate_label.visible = true
+
+
+func has_plate() -> bool:
+	return _plate_mi != null and _plate_mi.visible
+
+
+## Phase 28: Lowrider-Hydraulik-Stufe (0 = Serie, 1–3 = HydraulicLib).
+func set_hydraulic(level: int) -> void:
+	hydraulic_level = clampi(level, 0, HydraulicLib.MAX_LEVEL)
+
+
+func has_hydraulic() -> bool:
+	return hydraulic_level > 0
+
+
+## Phase 26: Felgen-Stil (WheelLib) — Rad-Visual + Physics-Radius.
+func set_wheel_style(id: String) -> void:
+	var s := WheelLib.style_by_id(id)
+	wheel_style = str(s["id"])
+	var mat := WheelLib.material_for(wheel_style)
+	for i in _wheel_vis.size():
+		var vis := _wheel_vis[i]
+		var cm := CylinderMesh.new()
+		cm.top_radius = float(s["radius"])
+		cm.bottom_radius = float(s["radius"])
+		cm.height = float(s["width"])
+		cm.radial_segments = 12
+		vis.mesh = cm
+		vis.material_override = mat
+		if i < _wheels.size():
+			_wheels[i].wheel_radius = float(s["radius"])
+
+
+## Einstieg (vom Greifer-E aufgerufen, wenn Fahrzeug nah).
+func on_interact(player: Node) -> void:
+	if _driver != null:
+		return
+	var p := player as PlayerController
+	if p == null:
+		return
+	# Phase 28: eingezogenen Wagen besteigen = klauen → 2★ (GTA-Regel).
+	if is_impounded:
+		var svc := get_tree().get_first_node_in_group("impound_service")
+		if svc != null and svc.has_method("steal"):
+			svc.call("steal", self)
+	_driver = p
+	p.process_mode = Node.PROCESS_MODE_DISABLED
+	p.visible = false
+	_camera.make_current()
+	Game.show_hint("Fahrzeug: WASD fahren | Space Handbremse (Drift) | E aussteigen", 3.0)
+
+
+func _exit() -> void:
+	if _driver == null:
+		return
+	var p := _driver
+	_driver = null
+	p.process_mode = Node.PROCESS_MODE_INHERIT
+	p.visible = true
+	p.global_position = global_position + global_transform.basis.x * 2.2 + Vector3.UP * 0.5
+	p.get_camera().make_current()
+	engine_force = 0.0
+	brake = BRAKE_FORCE
+	Game.show_hint("Ausgestiegen", 1.0)
+
+
+func _on_body_entered(body: Node) -> void:
+	# Phase 37 (HL2/GTA-Kern): Fahrzeug trifft Fleisch. Ein ~1,4-t-Sedan bei
+	# Tempo ist kein Rempler, sondern ein kinetischer Wurf — Spieler und
+	# NPCs werden per apply_damage("ram") katapultiert. Gilt für ALLE
+	# Fahrmodi (vorher galt Schadens-Logik nur für die Polizei).
+	# Pro Opfer 1 s Gnadenfrist (body_entered feuert pro Kontakt-Eintritt);
+	# Niedermähen einer Gruppe bleibt möglich und bremst den Wagen.
+	if _last_speed >= FLESH_MIN_SPEED and (body is PlayerController or (body is CharacterBody3D and body.is_in_group("npc"))):
+		var key := body.get_instance_id()
+		var last: float = float(_flesh_hits.get(key, -10.0))
+		if _flesh_clock - last >= FLESH_PER_VICTIM_GRACE:
+			if _flesh_hits.size() >= FLESH_MAX_TRACKED:
+				_flesh_hits.clear()   # grob entsorgen (wenige Opfer, selten)
+			_flesh_hits[key] = _flesh_clock
+			var b3d := body as Node3D
+			var dir: Vector3 = (b3d.global_position - global_position).normalized()
+			dir.y = maxf(dir.y, 0.3)
+			dir = dir.normalized()
+			if body is PlayerController:
+				var dmg := clampf(10.0 + _last_speed * 1.6, 18.0, 65.0)
+				body.apply_damage(dmg, b3d.global_position + Vector3.UP, dir, "ram", false)
+				Game.add_shake(0.6)
+				Sound.play_flesh_hit(b3d.global_position)   # Phase 38
+				Game.emit_danger(b3d.global_position, true)   # Phase 39: Zeugen geraten in Panik
+				linear_velocity *= 0.72
+			else:
+				var dmg2 := clampf(16.0 + _last_speed * 2.6, 25.0, 140.0)
+				var can_dismember := _last_speed >= 16.0
+				body.call("apply_damage", dmg2, b3d.global_position + Vector3.UP * 0.5, dir, "ram", can_dismember)
+				Sound.play_flesh_hit(b3d.global_position)   # Phase 38
+				Game.emit_danger(b3d.global_position, true)   # Phase 39: Zeugen geraten in Panik
+				linear_velocity *= 0.78
+	if _panel_cooldown > 0.0 or _last_speed < CRASH_SPEED:
+		return
+	_panel_cooldown = PANEL_COOLDOWN
+	_detach_panel()
+	Game.add_shake(0.5)
+	Sound.play_ram(global_position)   # Phase 38: Crash-Sound (Panel-Treffer).
+	Game.emit_danger(global_position, true)   # Phase 39: lauter Crash — Zeugen geraten in Panik
+	# Phase 12: mit Tempo in eine Wand fahren reißt ein Loch hinein.
+	if body is Destructible and has_node("/root/Destruction"):
+		var contact := global_position + global_transform.basis.z * 2.0
+		get_node("/root/Destruction").carve(contact, clampf(_last_speed * 0.16, 1.2, 3.4), _last_speed / 12.0)
+	if body is RigidBody3D:
+		var rb := body as RigidBody3D
+		var dir := (rb.global_position - global_position).normalized()
+		rb.apply_central_impulse(dir * _last_speed * rb.mass * 0.5)
+
+
+## Wirft ein Karosserie-Panel ab (Gore-Pool, radialer Impuls).
+func _detach_panel() -> void:
+	if _panel_slots.is_empty():
+		return
+	var slot: Dictionary = _panel_slots[_panel_index % _panel_slots.size()]
+	_panel_index += 1
+	var xf := global_transform * Transform3D(Basis(), slot["pos"])
+	var impulse := global_transform.basis.x * 60.0 + Vector3.UP * 80.0 + global_transform.basis.z * 40.0
+	Gore.spawn_panel(slot["size"], xf, impulse * 8.0)
+
+
+func is_driven() -> bool:
+	return _driver != null
+
+
+func get_speed() -> float:
+	return _last_speed
+
+
+# ------------------------------------------------------------
+# Phase 11: Tuning-Upgrades (Motor / Lackierung / Panzerung)
+# ------------------------------------------------------------
+
+func set_engine_level(level: int) -> void:
+	engine_level = clampi(level, 0, 3)
+
+
+func set_armor_level(level: int) -> void:
+	armor_level = clampi(level, 0, 2)
+	mass = 900.0 + float(armor_level) * 250.0   # Panzerung = mehr Masse
+
+
+func set_paint(color: Color) -> void:
+	paint_color = color
+	_apply_paint()
+
+
+func _apply_paint() -> void:
+	if _chassis_mi == null:
+		return
+	# Phase 33: Skin-Karosserie — Atlas-Material behalten (Standard-Lack zeigt
+	# die Modell-Lackierung), Wunsch-Lack tönt das Atlas-Material ein.
+	if _skinned and _skin_mat != null:
+		if paint_color == Color(0, 0, 0):
+			_chassis_mi.material_override = _skin_mat
+		else:
+			var sm := _skin_mat.duplicate() as StandardMaterial3D
+			if sm != null:
+				sm.albedo_color = paint_color
+				_chassis_mi.material_override = sm
+		return
+	if paint_color == Color(0, 0, 0):
+		_chassis_mi.material_override = MatLib.get_mat("police" if is_police_car else "metal")
+	else:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = paint_color
+		m.metallic = 0.6
+		m.roughness = 0.35
+		_chassis_mi.material_override = m
+
+
+func get_upgrade_data() -> Dictionary:
+	return {"engine": engine_level, "armor": armor_level, "tires_bulletproof": tires_bulletproof,
+		"tires_low_grip": tires_low_grip, "tire_smoke": tire_smoke_color,
+		"neon": neon_color_id, "wheels": wheel_style,
+		"xenon": xenon_color_id, "plate": plate_text,
+		"hydraulic": hydraulic_level,
+		"paint": [paint_color.r, paint_color.g, paint_color.b]}
+
+
+func apply_upgrade_data(d: Dictionary) -> void:
+	set_engine_level(int(d.get("engine", 0)))
+	set_armor_level(int(d.get("armor", 0)))
+	set_bulletproof_tires(bool(d.get("tires_bulletproof", false)))
+	set_low_grip(bool(d.get("tires_low_grip", false)))
+	set_tire_smoke(str(d.get("tire_smoke", "")))
+	set_neon(str(d.get("neon", "")))
+	set_wheel_style(str(d.get("wheels", "stock")))
+	set_xenon(str(d.get("xenon", "")))
+	set_plate(str(d.get("plate", "")))
+	set_hydraulic(int(d.get("hydraulic", 0)))
+	var p: Array = d.get("paint", [0.0, 0.0, 0.0])
+	set_paint(Color(float(p[0]), float(p[1]), float(p[2])))
+
+
+## Box append (CW-Winding) für das Chassis-Merge.
+static func _append_box(st: SurfaceTool, xf: Transform3D, size: Vector3) -> void:
+	var h := size * 0.5
+	var faces := [
+		[Vector3(0, 0, 1), [Vector3(-h.x, -h.y, h.z), Vector3(h.x, -h.y, h.z), Vector3(h.x, h.y, h.z), Vector3(-h.x, h.y, h.z)]],
+		[Vector3(0, 0, -1), [Vector3(h.x, -h.y, -h.z), Vector3(-h.x, -h.y, -h.z), Vector3(-h.x, h.y, -h.z), Vector3(h.x, h.y, -h.z)]],
+		[Vector3(1, 0, 0), [Vector3(h.x, -h.y, h.z), Vector3(h.x, -h.y, -h.z), Vector3(h.x, h.y, -h.z), Vector3(h.x, h.y, h.z)]],
+		[Vector3(-1, 0, 0), [Vector3(-h.x, -h.y, -h.z), Vector3(-h.x, -h.y, h.z), Vector3(-h.x, h.y, h.z), Vector3(-h.x, h.y, -h.z)]],
+		[Vector3(0, 1, 0), [Vector3(-h.x, h.y, h.z), Vector3(h.x, h.y, h.z), Vector3(h.x, h.y, -h.z), Vector3(-h.x, h.y, -h.z)]],
+		[Vector3(0, -1, 0), [Vector3(-h.x, -h.y, -h.z), Vector3(h.x, -h.y, -h.z), Vector3(h.x, -h.y, h.z), Vector3(-h.x, -h.y, h.z)]],
+	]
+	var tri_order := [0, 2, 1, 0, 3, 2]
+	for face in faces:
+		st.set_normal(xf.basis * face[0])
+		var verts: Array = face[1]
+		for i in 6:
+			st.add_vertex(xf * verts[tri_order[i]])

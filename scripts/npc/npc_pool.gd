@@ -1,0 +1,188 @@
+class_name NpcPool
+extends Node3D
+## ============================================================
+## NpcPool — Gepoolte NPC-Verwaltung um den Spieler (Phase 5).
+## ------------------------------------------------------------
+## PERFORMANCE:
+##  * Hartes Budget: max 8 Zivilisten + max 5 Polizei (abhängig vom
+##    Wanted-Level).Nodes werden wiederverwendet (Free-List), kein
+##    queue_free im Betrieb -> keine GC-Spikes.
+##  * Despawn > 140 m: Node deaktivieren (process_mode DISABLED,
+##    collision_layer 0) statt löschen; Reuse reaktiviert sie.
+##  * Verwaltung nur 1 Hz, Distanz-Checks einfach.
+##  * Polizei-Aggro über Game.wanted_level (kein permanenter Scan).
+## ============================================================
+
+const MAX_CIV := 16
+const MAX_POL := 5
+const SPAWN_MIN := 25.0
+const SPAWN_MAX := 55.0
+const DESPAWN := 140.0
+## Versuche, eine Spawn-Position AUSSERHALB der Startbahn-/Helipad-
+## Freihaltezone zu ziehen, bevor der Spawn übersprungen wird.
+const MAX_SPAWN_TRIES := 8
+## Seed für reproduzierbare NPC-Belegung (Tests/Audit); Export überschreibbar.
+@export var world_seed: int = 20261206
+
+var _active: Array[NpcAI] = []
+var _free: Array[NpcAI] = []
+var _player: Node3D = null
+var _timer: float = 0.0
+var _rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	_rng.seed = world_seed
+	_player = get_tree().get_first_node_in_group("player") as Node3D
+	add_to_group("npc_pool")
+
+
+func _process(delta: float) -> void:
+	_timer += delta
+	if _timer < 1.0:
+		return
+	_timer = 0.0
+	if _player == null or not is_instance_valid(_player):
+		_player = get_tree().get_first_node_in_group("player") as Node3D
+	if _player == null:
+		return
+	_manage()
+
+
+func _manage() -> void:
+	var ppos := _player.global_position
+	# Ferne NPCs despawnen (zurück in die Free-List).
+	for i in range(_active.size() - 1, -1, -1):
+		var npc := _active[i]
+		if not is_instance_valid(npc) or npc.global_position.distance_to(ppos) > DESPAWN:
+			if is_instance_valid(npc):
+				_despawn(npc)
+			_active.remove_at(i)
+	var civ := 0
+	var pol := 0
+	for npc in _active:
+		if npc.is_police:
+			pol += 1
+		else:
+			civ += 1
+	# Phase 31: Tagesplan — nachts weniger Passanten, Rush-Hour voll.
+	var target_civ := LifeLib.civ_target(MAX_CIV, _current_hour())
+	while civ < target_civ:
+		_spawn(false, ppos)
+		civ += 1
+	if civ > target_civ:
+		for i in range(_active.size() - 1, -1, -1):
+			if civ <= target_civ:
+				break
+			var nc := _active[i]
+			if not nc.is_police:
+				_despawn(nc)
+				_active.remove_at(i)
+				civ -= 1
+	var target_pol := clampi(Game.wanted_level - 1, 0, MAX_POL)
+	while pol < target_pol:
+		_spawn(true, ppos)
+		pol += 1
+	if pol > target_pol:
+		for i in range(_active.size() - 1, -1, -1):
+			if pol <= target_pol:
+				break
+			var npc2 := _active[i]
+			if npc2.is_police:
+				_despawn(npc2)
+				_active.remove_at(i)
+				pol -= 1
+
+
+func _spawn(police: bool, ppos: Vector3) -> void:
+	# Erst die Position auswürfeln: Nicht auf Startbahn/Helipad spawnen
+	# (Flugbetrieb) — sonst ggf. gar nicht spawnen (Target-Loop bricht ab).
+	var pos := Vector3.ZERO
+	var found := false
+	for attempt in range(MAX_SPAWN_TRIES):
+		var ang := _rng.randf() * TAU
+		var rad := _rng.randf_range(SPAWN_MIN, SPAWN_MAX)
+		var candidate := ppos + Vector3(cos(ang) * rad, 0.1, sin(ang) * rad)
+		if Airfield.blocks_runway(Vector2(candidate.x, candidate.z), 5.0):
+			continue
+		pos = candidate
+		found = true
+		break
+	if not found:
+		return
+	var npc := _get_free(police)
+	npc.process_mode = Node.PROCESS_MODE_INHERIT
+	npc.visible = true
+	npc.respawn()
+	npc.global_position = pos
+	npc._spawn_pos = pos
+	npc.state = NpcAI.State.ALLTAG
+	npc.set_meta("validation_category", "pedestrian")
+	_active.append(npc)
+
+
+func _despawn(npc: NpcAI) -> void:
+	if npc.is_dead():
+		npc.respawn()   # Ragdoll freigeben, bevor die Node in den Pool geht.
+	npc.process_mode = Node.PROCESS_MODE_DISABLED
+	npc.visible = false
+	npc.collision_layer = 0
+	npc.collision_mask = 0
+	_free.append(npc)
+
+
+func _get_free(police: bool) -> NpcAI:
+	for i in range(_free.size() - 1, -1, -1):
+		var npc := _free[i]
+		if npc.is_police == police:
+			_free.remove_at(i)
+			return npc
+	var npc := NpcAI.new()
+	npc.is_police = police
+	add_child(npc)
+	return npc
+
+
+## Phase 31: Spielstunde für den Tagesplan (Default 8 Uhr = Rush, wenn
+## keine DayNight im Baum ist — hält Tests deterministisch bei voller Dichte).
+func _current_hour() -> float:
+	var dn := get_tree().get_first_node_in_group("day_night")
+	if dn != null and dn.has_method("get_hour"):
+		return float(dn.call("get_hour"))
+	return 8.0
+
+
+## Öffentlicher Spawn für Tests/gezielte Platzierung.
+func spawn_npc(pos: Vector3, police: bool = false) -> NpcAI:
+	var npc := _get_free(police)
+	npc.process_mode = Node.PROCESS_MODE_INHERIT
+	npc.visible = true
+	npc.respawn()
+	npc.global_position = pos
+	npc._spawn_pos = pos
+	_active.append(npc)
+	return npc
+
+
+## Phase 10: NPC an die Gang übergeben (aus der Pool-Verwaltung lösen,
+## ohne Despawn — die GangSystem übernimmt Besitz + Folgen).
+func release(npc: NpcAI) -> void:
+	var i := _active.find(npc)
+	if i >= 0:
+		_active.remove_at(i)
+
+
+func get_active_count() -> int:
+	return _active.size()
+
+
+func get_police_count() -> int:
+	var n := 0
+	for npc in _active:
+		if npc.is_police:
+			n += 1
+	return n
+
+
+func force_manage() -> void:
+	_manage()

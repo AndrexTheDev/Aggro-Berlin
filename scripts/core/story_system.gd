@@ -1,0 +1,483 @@
+class_name StorySystem
+extends Node
+## ============================================================
+## StorySystem — Kiez-Bosse, Auftragsketten, Cutscenes (Phase 11)
+## ------------------------------------------------------------
+## GTA5-Aufbau: Kontakt ruft an -> Briefing-Cutscene (Letterbox +
+## Untertitel + Kamerafahrt) -> Auftrag wird angenommen -> nach
+## Abschluss meldet sich der Boss mit dem nächsten Kapitel.
+## Drei Bosse mit je 2 Kapiteln = die 6 Aufträge als Story-Kette.
+## ------------------------------------------------------------
+## Muster (nur Architektur adaptiert, MIT): nathanhoad/godot_
+## dialogue_manager (stateless Dialogzeilen + Conditions),
+## khoulihan/digression (sequentielle Cutscene-Schritte),
+## dgm55/open-theft-auto (phone.gd als Kontaktliste).
+## ------------------------------------------------------------
+## PERFORMANCE: EINE zusätzliche Kamera nur während der Cutscene,
+## danach make_current() zurück. Letterbox = 2 ColorRects, keine
+## Shader/Post-Prozess. Kein Tick außerhalb aktiver Cutscenes.
+## ============================================================
+
+signal story_advanced(contact_id: String, chapter: int)
+signal cutscene_finished(contact_id: String)
+
+const LINE_TIME := 4.0
+const CAM_LERP := 2.6
+const LETTERBOX := 0.11
+
+## Kontakte: Bosse haben Kapitel (Auftragskette), Services eine Aktion.
+static var CONTACTS: Array[Dictionary] = [
+	{
+		"id": "murat", "name": "Murat", "role": "Späti-Imperium · Kreuzberg",
+		"chapters": [
+			{
+				"mission": "delivery_oberbaum",
+				"lines": [
+					["Murat", "Hör zu, Kleiner. Die Ware muss über die Oberbaumbrücke. Heute Nacht.", "wide"],
+					["Murat", "Nimm einen Wagen. Und wenn die Grünen fragen: Du lieferst Döner.", "close"],
+					["Du", "Döner. Klar. Und wenn jemand schießt?", "low"],
+					["Murat", "Dann lieferst du schneller.", "wide"],
+				],
+			},
+			{
+				"mission": "target_rathaus",
+				"lines": [
+					["Murat", "Sauber geliefert. Aber da ist einer am Roten Rathaus, der redet zu viel.", "wide"],
+					["Murat", "Er kennt meine Lager. Und meine Preise. Beides bleibt in der Familie.", "close"],
+					["Du", "Ich rede mit ihm.", "low"],
+					["Murat", "Reden. Genau. Nimm was mit, das überzeugt.", "wide"],
+				],
+			},
+		],
+	},
+	{
+		"id": "ronny", "name": "Ronny", "role": "Plattenbau-Kombinat · Marzahn",
+		"chapters": [
+			{
+				"mission": "sabotage_schoeneweide",
+				"lines": [
+					["Ronny", "Oberschöneweide. Die haben meine Halle dichtgemacht. Drei Akten, drei Öfen.", "wide"],
+					["Ronny", "Mach sie kaputt. Aber laut, ja? Die sollen wissen, wer es war.", "close"],
+					["Du", "Laut kann ich.", "low"],
+				],
+			},
+			{
+				"mission": "delivery_turm",
+				"lines": [
+					["Ronny", "Die Halle brennt noch. Gut. Jetzt die Lieferung zum Fernsehturm.", "wide"],
+					["Ronny", "Touristen gucken weg, das ist der Trick. Fahr zügig, der Lift wartet nicht.", "close"],
+				],
+			},
+		],
+	},
+	{
+		"id": "jenny", "name": "Jenny", "role": "Checkpoint-Crew · Mitte",
+		"chapters": [
+			{
+				"mission": "escape_safehouse",
+				"lines": [
+					["Jenny", "Sie haben dein Safehouse. Abschnitt 53, zwei Streifen, ein sehr schlechter Tag.", "wide"],
+					["Jenny", "Fahr raus aus dem Kiez und schüttel sie ab. Dann bist du wieder ein Geist.", "close"],
+					["Du", "Und wenn sie dranbleiben?", "low"],
+					["Jenny", "Dann fahr schneller als dein Ruf.", "wide"],
+				],
+			},
+			{
+				"mission": "target_checkpoint",
+				"lines": [
+					["Jenny", "Letzter Job. Am Checkpoint steht der, der dich verkauft hat.", "wide"],
+					["Jenny", "Danach gehört der Kiez uns. Und du bekommst deinen Anteil.", "close"],
+					["Du", "Dann machen wir es ordentlich.", "low"],
+				],
+			},
+		],
+	},
+	{"id": "kalle", "name": "Kalle", "role": "Werkstatt · Wagenlieferung", "service": "tuning"},
+	{"id": "bvg", "name": "BVG-Leitstelle", "role": "Bahn & Schnellreise", "service": "transit"},
+	{"id": "taxi", "name": "Taxi-Zentrale", "role": "Taxi rufen · Mitfahrt", "service": "taxi"},
+	{"id": "garage", "name": "Kiez-Garage", "role": "Fahrzeuge einlagern · herausholen", "service": "garage"},
+	{"id": "medic", "name": "Rettungsleitstelle", "role": "Paramedic · Patienten retten", "service": "medic"},
+	{"id": "fire", "name": "Feuerwehr-Leitstelle", "role": "Firefighter · Brände löschen", "service": "fire"},
+	{"id": "vigilante", "name": "Polizei-Revier", "role": "Vigilante · Verbrecher jagen", "service": "vigilante"},
+	{"id": "taxi_job", "name": "Taxi-Schicht", "role": "Taxi fahren · Fahrgäste bewerten", "service": "taxi_job"},
+	{"id": "race", "name": "Renn-Serie", "role": "3 Kurse · Championat", "service": "race"},
+	{"id": "warstock", "name": "Kiez-Warstock", "role": "Panzer · bewaffnetes Boot", "service": "warstock"},
+	{"id": "tow", "name": "Abschleppdienst", "role": "Pannenwagen abschleppen · Prämie", "service": "tow"},
+	{"id": "courier", "name": "Kiez-Kurier", "role": "Pakete liefern · Depot-Asset", "service": "courier"},
+	{"id": "heist", "name": "Lasse", "role": "Der Große Kiez-Coup · Planung", "service": "heist"},
+	{"id": "spedition", "name": "Kiez-Spedition", "role": "Anhänger hängen · Fracht liefern", "service": "trailer"},
+	{"id": "boots_spedition", "name": "Boots-Spedition", "role": "Boot zu Wasser · aufladen · Reederei", "service": "boat_haul"},
+]
+
+var _layer: CanvasLayer = null
+var _root: Control = null
+var _speaker: Label = null
+var _text: Label = null
+var _progress_label: Label = null
+var _cam: Camera3D = null
+var _prev_cam: Camera3D = null
+var _lines: Array = []
+var _index: int = 0
+var _timer: float = 0.0
+var _contact_id: String = ""
+var _pending_mission: String = ""
+var _cam_target: Vector3 = Vector3.ZERO
+var _look_target: Vector3 = Vector3.ZERO
+var _focus: Vector3 = Vector3.ZERO
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	add_to_group("story_system")
+	_build_ui()
+	# Auftragsabschluss treibt die Kette voran (GTA5-Kapitelfortschritt).
+	if has_node("/root/Missions"):
+		get_node("/root/Missions").mission_completed.connect(_on_mission_completed)
+
+
+func _build_ui() -> void:
+	_layer = CanvasLayer.new()
+	_layer.layer = 18
+	_layer.visible = false
+	add_child(_layer)
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_layer.add_child(_root)
+	# Letterbox-Balken (GTA5-Cinematic).
+	var top := ColorRect.new()
+	top.color = Color(0, 0, 0, 1)
+	top.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	top.offset_bottom = 80.0
+	_root.add_child(top)
+	var bottom := ColorRect.new()
+	bottom.color = Color(0, 0, 0, 1)
+	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	bottom.offset_top = -80.0
+	_root.add_child(bottom)
+	_speaker = Label.new()
+	_speaker.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_speaker.offset_top = -152.0
+	_speaker.offset_left = 60.0
+	_speaker.offset_bottom = -126.0
+	_speaker.add_theme_font_size_override("font_size", 20)
+	_speaker.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
+	_root.add_child(_speaker)
+	_text = Label.new()
+	_text.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_text.offset_top = -124.0
+	_text.offset_left = 60.0
+	_text.offset_right = -60.0
+	_text.offset_bottom = -86.0
+	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_text.add_theme_font_size_override("font_size", 18)
+	_root.add_child(_text)
+	_progress_label = Label.new()
+	_progress_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_progress_label.position = Vector2(-260, -74)
+	_progress_label.add_theme_font_size_override("font_size", 13)
+	_progress_label.add_theme_color_override("font_color", Color(0.7, 0.75, 0.8))
+	_progress_label.text = "[E] weiter"
+	_root.add_child(_progress_label)
+
+
+# ------------------------------------------------------------
+# Öffentliche API
+# ------------------------------------------------------------
+
+static func contact_by_id(id: String) -> Dictionary:
+	for c in CONTACTS:
+		if str(c["id"]) == id:
+			return c
+	return {}
+
+
+## Fortschritt (abgeschlossene Kapitel) eines Bosses.
+func get_chapter(contact_id: String) -> int:
+	return int(Game.story_progress.get(contact_id, 0))
+
+
+## Nächster offener Auftrag der Kette ("" wenn Kette fertig).
+func get_next_mission(contact_id: String) -> String:
+	var c := contact_by_id(contact_id)
+	if c.is_empty() or not c.has("chapters"):
+		return ""
+	var chapters: Array = c["chapters"]
+	var idx := get_chapter(contact_id)
+	if idx >= chapters.size():
+		return ""
+	return str(chapters[idx]["mission"])
+
+
+## Vom KiezFon aufgerufen: Kontakt anrufen.
+func call_contact(id: String) -> void:
+	var c := contact_by_id(id)
+	if c.is_empty():
+		return
+	var service := str(c.get("service", ""))
+	if service == "tuning":
+		_deliver_to_player()
+		return
+	if service == "transit":
+		var p := _player_pos()
+		var near := BerlinPOI.nearest(p)
+		if near.is_empty():
+			return
+		Game.show_hint("BVG: Nächster Halt %s — Fahrkarte am Schalter (E)" % str(near["name"]), 4.0)
+		return
+	if service == "taxi":
+		var ts := get_tree().get_first_node_in_group("taxi_service")
+		if ts != null and ts.has_method("call_taxi"):
+			ts.call("call_taxi")
+		return
+	if service == "garage":
+		var gs := get_tree().get_first_node_in_group("garage_system")
+		if gs != null and gs.has_method("open_menu"):
+			gs.call("open_menu")
+		return
+	if service == "medic":
+		var ms := get_tree().get_first_node_in_group("medic_service")
+		if ms != null and ms.has_method("start"):
+			ms.call("start")
+		return
+	if service == "fire":
+		var fs := get_tree().get_first_node_in_group("fire_service")
+		if fs != null and fs.has_method("start"):
+			fs.call("start")
+		return
+	if service == "vigilante":
+		var vs := get_tree().get_first_node_in_group("vigilante_service")
+		if vs != null and vs.has_method("start"):
+			vs.call("start")
+		return
+	if service == "warstock":
+		var ws := get_tree().get_first_node_in_group("warstock")
+		if ws != null and ws.has_method("open_menu"):
+			ws.call("open_menu")
+		return
+	if service == "tow":
+		var ts := get_tree().get_first_node_in_group("tow_service")
+		if ts != null and ts.has_method("start"):
+			ts.call("start")
+		return
+	if service == "courier":
+		var cs := get_tree().get_first_node_in_group("courier_service")
+		if cs != null and cs.has_method("start"):
+			cs.call("start")
+		return
+	if service == "heist":
+		var hs := get_tree().get_first_node_in_group("heist_service")
+		if hs != null and hs.has_method("open_menu"):
+			hs.call("open_menu")
+		return
+	if service == "trailer":
+		var trs := get_tree().get_first_node_in_group("trailer_service")
+		if trs != null and trs.has_method("start"):
+			trs.call("start")
+		return
+	if service == "boat_haul":
+		var bhs := get_tree().get_first_node_in_group("boat_haul_service")
+		if bhs != null and bhs.has_method("start"):
+			bhs.call("start")
+		return
+	if service == "taxi_job":
+		var tj := get_tree().get_first_node_in_group("taxi_job")
+		if tj != null and tj.has_method("start"):
+			tj.call("start")
+		return
+	if service == "race":
+		var rs := get_tree().get_first_node_in_group("race_system")
+		if rs != null and rs.has_method("start_series"):
+			rs.call("start_series")
+		return
+	var idx := get_chapter(id)
+	var chapters: Array = c["chapters"]
+	if idx >= chapters.size():
+		Game.show_hint("%s: Der Kiez gehört dir. Ruf mich, wenn es brennt." % str(c["name"]), 3.5)
+		return
+	start_cutscene(id, idx)
+
+
+## Cutscene starten: Letterbox, Kamerafahrt, Untertitel-Zeilen.
+func start_cutscene(contact_id: String, chapter: int) -> void:
+	var c := contact_by_id(contact_id)
+	if c.is_empty() or not c.has("chapters"):
+		return
+	var chapters: Array = c["chapters"]
+	if chapter < 0 or chapter >= chapters.size():
+		return
+	var ch: Dictionary = chapters[chapter]
+	_contact_id = contact_id
+	_lines = ch["lines"]
+	_pending_mission = str(ch["mission"])
+	_index = 0
+	_timer = 0.0
+	_focus = _player_pos()
+	Game.cutscene_active = true
+	_layer.visible = true
+	_prev_cam = get_viewport().get_camera_3d()
+	if _cam == null:
+		_cam = Camera3D.new()
+		_cam.name = "CutsceneCamera"
+		_cam.fov = 55.0
+		_cam.near = 0.05
+		_cam.far = 700.0
+		var host := get_tree().current_scene
+		if host == null:
+			host = get_parent()
+		host.add_child(_cam)
+	_apply_shot(str(_lines[0][2]), true)
+	_cam.make_current()
+	_show_line()
+
+
+## Eine Zeile weiter (E / Klick / Ablauf der Zeit).
+func advance() -> void:
+	if not Game.cutscene_active:
+		return
+	_index += 1
+	_timer = 0.0
+	if _index >= _lines.size():
+		end_cutscene()
+		return
+	_apply_shot(str(_lines[_index][2]), false)
+	_show_line()
+
+
+## Cutscene beenden: Kamera zurück, Auftrag annehmen.
+func end_cutscene() -> void:
+	if not Game.cutscene_active:
+		return
+	Game.cutscene_active = false
+	_layer.visible = false
+	if _prev_cam != null and is_instance_valid(_prev_cam):
+		_prev_cam.make_current()
+	_prev_cam = null
+	var cid := _contact_id
+	var mission := _pending_mission
+	_pending_mission = ""
+	_contact_id = ""
+	emit_signal("cutscene_finished", cid)
+	if mission != "" and has_node("/root/Missions"):
+		get_node("/root/Missions").accept_mission(mission)
+
+
+func is_active() -> bool:
+	return Game.cutscene_active
+
+
+func get_line_index() -> int:
+	return _index
+
+
+func get_line_count() -> int:
+	return _lines.size()
+
+
+func get_camera() -> Camera3D:
+	return _cam
+
+
+# ------------------------------------------------------------
+# Intern
+# ------------------------------------------------------------
+
+func _show_line() -> void:
+	var line: Array = _lines[_index]
+	_speaker.text = str(line[0]).to_upper()
+	_text.text = str(line[1])
+	_progress_label.text = "[E] weiter   %d/%d" % [_index + 1, _lines.size()]
+
+
+## Kamerafahrt relativ zum Spieler (GTA5: wide / close / low).
+func _apply_shot(shot: String, snap: bool) -> void:
+	if _cam == null:
+		return
+	match shot:
+		"close":
+			_cam_target = _focus + Vector3(1.7, 1.75, -2.6)
+			_look_target = _focus + Vector3(0, 1.5, 0)
+		"low":
+			_cam_target = _focus + Vector3(-3.4, 0.75, -3.8)
+			_look_target = _focus + Vector3(0, 1.1, 0)
+		_:
+			_cam_target = _focus + Vector3(6.0, 4.4, -8.0)
+			_look_target = _focus + Vector3(0, 1.2, 0)
+	if snap:
+		_cam.global_position = _cam_target
+	_update_camera(1.0)
+
+
+func _update_camera(t: float) -> void:
+	if _cam == null or not _cam.is_inside_tree():
+		return
+	_cam.global_position = _cam.global_position.lerp(_cam_target, clampf(t, 0.0, 1.0))
+	if _cam.global_position.distance_to(_look_target) > 0.05:
+		_cam.look_at(_look_target, Vector3.UP)
+
+
+func _player_pos() -> Vector3:
+	var p := get_tree().get_first_node_in_group("player") as Node3D
+	if p != null:
+		return p.global_position
+	return Vector3.ZERO
+
+
+func _process(delta: float) -> void:
+	if not Game.cutscene_active:
+		return
+	_update_camera(delta * CAM_LERP)
+	if Game.paused:
+		return
+	_timer += delta
+	if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("ui_accept"):
+		advance()
+		return
+	if _timer >= LINE_TIME:
+		advance()
+
+
+## Kapitelfortschritt, wenn ein Auftrag der Kette abgeschlossen wird.
+func _on_mission_completed(id: String) -> void:
+	for c in CONTACTS:
+		if not c.has("chapters"):
+			continue
+		var chapters: Array = c["chapters"]
+		var idx := get_chapter(str(c["id"]))
+		if idx < chapters.size() and str(chapters[idx]["mission"]) == id:
+			Game.story_progress[str(c["id"])] = idx + 1
+			emit_signal("story_advanced", str(c["id"]), idx + 1)
+			var next := get_next_mission(str(c["id"]))
+			if next != "":
+				Game.show_hint("%s hat ein neues Kapitel — KiezFon (P) → Anrufen" % str(c["name"]), 4.0)
+			else:
+				Game.show_hint("%s: Kiez gesichert. Alle Kapitel abgeschlossen." % str(c["name"]), 4.0)
+			Game.save_game()
+			return
+
+
+## Kalle liefert den Personal-Wagen direkt zum Spieler (GTA5-Mechaniker).
+func _deliver_to_player() -> void:
+	if not Game.spend_money(VehicleTuning.DELIVERY_PRICE):
+		Game.show_hint("Kalle: Lieferung kostet %d € — du bist pleite." % VehicleTuning.DELIVERY_PRICE, 3.0)
+		return
+	var car := SandboxVehicle.new()
+	car.vehicle_id = "personal"
+	car.name = "PersonalCar"
+	var host := get_tree().current_scene
+	if host == null:
+		host = get_parent()
+	host.add_child(car)
+	car.global_position = _player_pos() + Vector3(5.0, 1.0, 3.0)
+	if Game.vehicle_upgrades.has("personal"):
+		car.apply_upgrade_data(Game.vehicle_upgrades["personal"])
+	Game.show_hint("Kalle: Wagen steht neben dir. Lack hält, Motor zieht.", 3.0)
+
+
+## Save/Load (in Game.save_game eingebettet).
+func get_save_data() -> Dictionary:
+	return {"progress": Game.story_progress}
+
+
+func load_save_data(d: Dictionary) -> void:
+	Game.story_progress = d.get("progress", {})
