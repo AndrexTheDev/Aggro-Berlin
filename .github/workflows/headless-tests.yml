@@ -85,7 +85,7 @@ jobs:
 
       - name: Headless-Slice ${{ matrix.slice }}
         run: |
-          set -uo pipefail
+          set +euo pipefail   # GitHub-Wrapper ruft bash -e auf — -e hier explizit AUS, sonst bricht der Schritt beim ersten Test-Fehlschlag ab (kein Log, kein Artefakt)
           mkdir -p failures
           chmod +x "$GODOT_BIN" || true
           FAILED=()
