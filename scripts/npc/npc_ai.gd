@@ -140,15 +140,26 @@ func _physics_process(delta: float) -> void:
 	if in_vehicle:
 		return   # Phase 16: sitzt im Fahrzeug — GangSystem koppelt die Position.
 	_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
-	# Phase 10: Gang-Mitglieder laufen die FSM wie alle anderen —
-	# FOLLOW (Formation hinter dem Spieler) bzw. ANGRIFF (Ziel vorhanden).
+	# Phase 10: Rekrutierte Gang-Mitglieder (gang_system setzt state=FOLLOW)
+	# laufen die eigene FSM: FOLLOW = Formation hinter dem Spieler, gültiges
+	# gang_target → ANGRIFF, Ziel verloren → zurück zu FOLLOW. Unrekrutierte
+	# is_gang-NPCs (z. B. Panik-Tests) bleiben ALLTAG (Wander-FSM).
 	if is_gang:
-		var enemy := gang_target
-		if enemy != null and (not is_instance_valid(enemy)
-				or (enemy is NpcDummy and (enemy as NpcDummy).is_dead())):
-			enemy = null
-			gang_target = null
-		state = State.ANGRIFF if enemy != null else State.FOLLOW
+		if state == State.FOLLOW or state == State.ANGRIFF:
+			var enemy := gang_target
+			if enemy != null and (not is_instance_valid(enemy)
+					or (enemy is NpcDummy and (enemy as NpcDummy).is_dead())):
+				enemy = null
+				gang_target = null
+			state = State.ANGRIFF if enemy != null else State.FOLLOW
+		match state:
+			State.FOLLOW:
+				_tick_follow(delta)
+			State.ANGRIFF:
+				_tick_gang(delta)
+			_:
+				super._physics_process(delta)   # ALLTAG: wandern (nicht rekrutiert)
+		return
 	elif is_police and Game.wanted_level >= 2 and state != State.ANGRIFF:
 		state = State.ANGRIFF
 	# Phase 39: Panik springt auf Nachbarn über (1×/s, nur in Panik/Flucht).
