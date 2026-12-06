@@ -55,6 +55,13 @@ Default-Theme `assets/ui/theme_kiez.tres` → gesamte Control-UI rendert
 ab jetzt Rubik statt Engine-Font; Buttons betont (Rubik-Bold).
 Provenienz: `assets/fonts/CREDITS.md`.
 
+### Modelle — `assets/models/nature/` — **CC0-1.0** (NEU, Phase 42)
+3 Quaternius-150-Low-Poly-Nature-Models (`q-nature150-pinetree-1`,
+`q-nature150-commontree-1`, `q-nature150-bush-1`; ~314 KB). Provenienz:
+`assets/models/CREDITS.md` (Phase 42). Verdrahtet in `VegetationLib`
+(→ MultiMesh: Wald/Park/Büsche; Farben als Vertex-Colors gebacken,
+prozedurale Meshes bleiben Fallback). Keine externen URIs verifiziert.
+
 ### UI-Icons — `assets/ui/icons/` — **CC0-1.0** (NEU, Phase 42)
 10 gemalte Icons (`goto`, `progress`, `talk`, `chat`, `journal`, `upgrade`,
 `police`, `day`, `night`, `health`; ~44 KB), Provenienz: `assets/ui/icons/CREDITS.md`.
@@ -102,6 +109,18 @@ Ergebnis: kein HDRI-Import (spart 2–10 MB und widerspricht dem Look).
 | Boot/Schiff-GLBs (Phase 35 Spree) | Kenney „Watercraft" im CC0-Repack referenziert externe `Textures/colormap.png` — **fehlt im Repack** (gleicher Defekt wie k-cars, Phase 33 verworfen); `iwenzhou/kenney` (CC0, 2016) ohne Watercraft/Colormap | **Abgelehnt** — Spree-Boote bleiben prozedural (SandboxBoat), Dokumentiert in den Modell-CREDITS |
 | Heli-/Plane-GLB (Phase 17/24) | Keine lizenzklaren Treffer (CC0/MIT, self-contained) via GitHub-Suche | **Abgelehnt** — PoliceHeli bleibt prozedural |
 | VFX-Particle-Sprites (Smoke/Sparks) | Keine verwertbaren CC0-Sprite-Packs auf den freigegebenen Hosts (Suche „particle/smoke/explosion sprites" leer) | **Engine-Lösung**: `gore.gd` erzeugt ein weiches radiales Sprite zur Laufzeit (smoothstep-Gradient) — weiche Blut/Funken/Rauch-Partikel ohne Datei, 0 KB; dokumentiert hier |
+
+### Round-2 2026-12-07 — Grafische Aufstufung (Phase 42, Real Assets)
+
+| Kandidat (GitHub-API) | Self-contained? | Entscheidung |
+|---|---|---|
+| Kenney `k-car-ambulance/firetruck/garbage-truck` (Touhid-Repack) | ✗ externe `Textures/colormap.png` | **Abgelehnt** — wie Phase 33/35/40: Repack ohne mitgelieferte Farb-Atlas-Datei; Touhid-Kenney-Fundus grundsätzlich NICHT nutzbar (Autos/Züge/Wasser/Gebäude) |
+| Kenney `k-train-train-tram-*` | ✗ externe `colormap.png` | **Abgelehnt** (gleiche Ursache) — `transit_bus.gd`/`tram_line.gd` (prozedural) bleiben |
+| Quaternius `q-cars-normalcar2/sportscar2` | ✔ (keine Images) | **Nur notiert** — Mehrwert über die 5 vorhandenen Fahrzeuge zu gering |
+| Quaternius `q-nature150-*` (pinetree-1, commontree-1, bush-1) | ✔ keine Images/Buffer-URIs | **ÜBERNOMMEN** (~314 KB) → `VegetationLib` (MultiMesh Wald/Park/Busch, Vertex-Color-Bake, Fallback → Prozedural) |
+| Quaternius `q-stylized-nature-*` (2,4–2,8 MB) | JSON ohne meshes/materials | **Abgelehnt** — Dateigröße + konsistenzzweifelhafter Parse |
+| Quaternius `q-trees-*` (textured-lowpoly-trees) | ✔ | **Abgelehnt** — 30-KB-Variante deutlich primitiver; Stil-Match schlechter |
+| Emergency-Vehicles (Ambulanz/Feuerwehr) | — keine self-contained CC0-Treffer | **Offene Lücke** — Services bleiben prozedural |
 | UI-Icons (Pause/KiezFon/HUD/Mission-Passed) | `zuujis-cc0/free-game-assets-from-the-ground-up` (**CC0-1.0**, `LICENSE` vorhanden) — gemaltes 60-Icon-Set | **10 übernommen** (goto/progress/talk/chat/journal/upgrade/police/day/night/health), verdrahtet s.o.; Rest des Sets NICHT importiert (keine Karteileichen) |
 | Musik-Assets | weiterhin keine verwertbare CC0/OFL-Quelle auf GitHub (Suche leer) | SoundLib bleibt alleiniger Audio-Pfad; Phase 42 ergänzt GENAUSO prozedural Clip 16 `ui_click` (Menü-Tick) — weiterhin 0 Fremdassets |
 

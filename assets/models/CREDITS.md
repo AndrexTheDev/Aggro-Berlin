@@ -112,3 +112,29 @@ GPU-Partikel). GDScript bleibt 100 % eigen.
 
 > Für einen späteren PCK-Export die GLBs in den Export-Include-Filter aufnehmen
 > (`*.glb`). Aktuell läuft das Projekt direkt aus dem Quellordner (`--path .`).
+
+## Phase 42 — Quaternius Nature (CC0, Baumbestand)
+Die prozeduralen Kegel-/Kugel-Vegetation-Meshes (VegetationLib, Phase 20)
+wurden durch kleine, echte Quaternius-Modelle ersetzt — gleiche MultiMesh-
+Pipeline, 1 Draw Call pro Art, Farben als Vertex-Colors gebacken.
+
+| Datei | Original | Autor | Kategorie |
+|---|---|---|---|
+| `nature/q-nature150-pinetree-1.glb` | q-nature150-pinetree-1 | Quaternius (150 Low-Poly Nature Models) | Wald-Kiefer (FOREST) |
+| `nature/q-nature150-commontree-1.glb` | q-nature150-commontree-1 | Quaternius (150 Low-Poly Nature Models) | Laubbaum (PARK) |
+| `nature/q-nature150-bush-1.glb` | q-nature150-bush-1 | Quaternius (150 Low-Poly Nature Models) | Busch/Unterbewuchs |
+
+- **Bezug:** `Touhid-HZ/shooter-asset-library` (`assets/nature/…`, siehe Phase 33
+  für Repo-Details). **Lizenz:** CC0-1.0 (ATTRIBUTION.md: „Quaternius
+  150-lowpoly-nature-models | 150 | CC0“).
+- **Verifiziert self-contained:** GLB-JSON-Chunk geprüft — **keine
+  `images[]`/`buffers[]` mit `uri`** (keinerlei externe Textur-/Buffer-URIs);
+  Materialien sind Einzel-PBR-Materialien mit `baseColorFactor` (flat), die als
+  Vertex-Colors in ein einziges ArrayMesh gebacken werden.
+- **Bewusst NICHT kopiert:** `q-stylized-nature-*` (2,4–2,8 MB, ungeeignet
+  groß & Parse-Verdacht 0 meshes), `q-trees-*` (T3-Basis, 30 KB, schick wäre
+  das gemeinere Laubbaummodell — der Low-Poly-Mix der `q-nature150`-Serie
+  passt besser zur Kiez-Berlin-Stilistik), `k-*`-Nature (Kenney-Repack OHNE
+  eingebettete `colormap.png` — siehe Phase 33/35).
+- Gesamtimport: **~314 KB** (3 GLBs); Vegetations-Pipeline unverändert
+  (MultiMesh, Schatten nur Bäume, 0 Lichter/Post).
