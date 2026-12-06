@@ -16,7 +16,7 @@ const WORLD_SEED := 20261204
 ## Generierungs-Version: invalidiert den Platten-Cache, wenn sich die
 ## Erzeugungs-LOGIK ändert (z. B. Startbahn-Freihaltung), OHNE das
 ## Welt-Layout neu zu würfeln. Der RNG hängt nur am Layout-Seed.
-const GEN_VERSION := 4  # Gebäude-Überlappung per Rotations-AABB abgewiesen (Re-Roll; unüberlappende Gebäude behalten ihre Layout-Position, nur der Platten-Cache ändert sich).
+const GEN_VERSION := 5  # +Props weichen Gebäuden aus (Skip ohne Re-Roll) und ROAD-Gebäude meiden den Fahrbahn-Korridor (Re-Roll in 8 Versuchen, sonst Entfall); Gebäude-Überlappung unverändert abgewiesen. Layout-Seed stabil — Welt bleibt, nur Cache neu.
 
 
 ## Cache-Seed trägt Karten- UND Generierungs-Version: alte Caches werden
@@ -97,14 +97,17 @@ static func generate(coord: Vector2i, world_seed: int = WORLD_SEED) -> WorldChun
 		WorldChunk.Zone.ROAD:
 			c.has_road = true
 			if rng.randf() < 0.4:
-				_buildings(c, rng, origin, half, 1, Vector2(10, 14), Vector2(10, 15), 0)
+				# Korridor-Variante wie beim LayoutValidator: x%4==0 & y%4≠0 →
+				# Straße läuft entlang Z, sonst entlang X (Zeile/Spalte).
+				var corridor := 2 if coord.x % 4 == 0 and coord.y % 4 != 0 else 1
+				_buildings(c, rng, origin, half, 1, Vector2(10, 14), Vector2(10, 15), 0, corridor)
 			_props(c, rng, origin, half, rng.randi_range(1, 3))
 		WorldChunk.Zone.WATER:
 			c.has_water = true
 	return c
 
 
-static func _buildings(c: WorldChunk, rng: RandomNumberGenerator, origin: Vector3, half: float, count: int, wrange: Vector2, hrange: Vector2, module: int) -> void:
+static func _buildings(c: WorldChunk, rng: RandomNumberGenerator, origin: Vector3, half: float, count: int, wrange: Vector2, hrange: Vector2, module: int, corridor: int = 0) -> void:
 	# Überlappungs-Guard (LayoutValidator building↔building): platzierte
 	# Gebäude (rotations-AABB wie im Validator) merken und kollidierende
 	# Kandidaten neu würfeln. Sonst stehen Gebäude ineinander — die
@@ -131,6 +134,15 @@ static func _buildings(c: WorldChunk, rng: RandomNumberGenerator, origin: Vector
 			var ex := cr * w * 0.5 + sr * d * 0.5
 			var ez := sr * w * 0.5 + cr * d * 0.5
 			var fits := true
+			# Fahrbahn-Korridor (nur ROAD-Zone): Gebäude müssen 4.0 m + eigene
+			# Halbmaße + 0.5 m LayoutValidator-Margin vom Straßenrand frei
+			# bleiben — sonst steht das Haus im Asphalt (layout-Warnung
+			# „Gebäude steht im Fahrbahn-Korridor").
+			if corridor != 0:
+				var cross := absf(pz - origin.z) if corridor == 1 else absf(px - origin.x)
+				var span := ez if corridor == 1 else ex
+				if cross < 4.0 + span + 0.5:
+					continue
 			for pl in placed:
 				if absf(px - pl[0]) < ex + pl[2] + 1.0 \
 						and absf(pz - pl[1]) < ez + pl[3] + 1.0:
@@ -148,6 +160,23 @@ static func _buildings(c: WorldChunk, rng: RandomNumberGenerator, origin: Vector
 		placed.append([px, pz, ex_f, ez_f])
 		c.buildings.append_array([px, pz, w, h, d, rot, float(module), 1.0])
 
+
+## Props (barrel/crate/tire) vs. Gebäude-Grundflächen — Rotations-AABB
+## wie beim LayoutValidator, plus Margin.
+static func _inside_any_building(c: WorldChunk, px: float, pz: float, margin: float) -> bool:
+	for i in range(0, c.buildings.size(), 8):
+		var bx: float = c.buildings[i]
+		var bz: float = c.buildings[i + 1]
+		var w: float = c.buildings[i + 2]
+		var d: float = c.buildings[i + 4]
+		var rot: float = c.buildings[i + 5]
+		var cr := absf(cos(rot))
+		var sr := absf(sin(rot))
+		var ex := cr * w * 0.5 + sr * d * 0.5 + margin
+		var ez := sr * w * 0.5 + cr * d * 0.5 + margin
+		if absf(px - bx) < ex and absf(pz - bz) < ez:
+			return true
+	return false
 
 static func _trees(c: WorldChunk, rng: RandomNumberGenerator, origin: Vector3, half: float, count: int) -> void:
 	# Phase 20: Bäume sitzen auf der Terrain-Höhe (Kern bleibt flach = 0).
@@ -170,5 +199,10 @@ static func _props(c: WorldChunk, rng: RandomNumberGenerator, origin: Vector3, h
 		var pz := origin.z + rng.randf_range(-half + 3, half - 3)
 		if BerlinPOI.blocks(Vector2(px, pz), 2.0) \
 				or Airfield.blocks_runway(Vector2(px, pz), 2.0):
+			continue
+		# LayoutValidator building↔prop: Props nicht in Gebäude-Grundflächen
+		# — sonst ragen Fässer/Kisten/Reifen ins Mauerwerk. Überspringen
+		# ohne Re-Roll → die rng-Sequenz des Chunks bleibt unverändert.
+		if _inside_any_building(c, px, pz, 0.6):
 			continue
 		c.props.append_array([typ, px, 0.5, pz])
