@@ -73,13 +73,27 @@ static func _check_shaders(report, shader_files: Array, gd_files: Array) -> void
     var rx_default := _re("=\\s*([0-9.eE+-]+)\\s*;")
     for f in shader_files:
         var txt := FileAccess.get_file_as_string(f)
-        # shader_type Pflicht
-        if _re("^\\s*shader_type\\s+(spatial|canvas_item|particles)").search(txt) == null:
+        # Kommentare (Zeilenkommentare) entfernen, damit Deklarationen NICHT
+        # in Kommentarzeilen gematcht / gemeldet werden.
+        var code_lines: Array = []
+        for raw in txt.split("\n"):
+            var comment_at := raw.find("//")
+            code_lines.append(raw if comment_at == -1 else raw.substr(0, comment_at))
+        var code := "\n".join(code_lines)
+        # shader_type Pflicht (zeilenweise suchen: RegEx ^ matcht ohne (?m) nur String-Anfang)
+        var found_type := false
+        var rx_type := _re("^\\s*shader_type\\s+(spatial|canvas_item|particles)")
+        for raw in code_lines:
+            if rx_type.search(raw) != null:
+                found_type = true
+                break
+        if not found_type:
             report.error("[statisch] Shader-Struktur", f, "shader_type", "Keine shader_type-Deklaration — Godot kompiliert den Shader nicht")
-        # Klammern balanciert?
+        # Klammern balanciert? (Kommentar-Rumpf mitrechnen — Zeichen in
+        # Kommentaren sind fuer die Balanzirung egal)
         var depth := 0
         var ok := true
-        for ch in txt:
+        for ch in code:
             if ch == "{":
                 depth += 1
             elif ch == "}":
@@ -89,12 +103,12 @@ static func _check_shaders(report, shader_files: Array, gd_files: Array) -> void
                     break
         if not ok or depth != 0:
             report.error("[statisch] Shader-Struktur", f, "Klammern", "Geschweifte Klammern nicht balanciert — Parse-Fehler im Shader")
-        # iGPU-Gesetz: keine Screen-/Depth-Reads
+        # iGPU-Gesetz: keine Screen-/Depth-Reads (NUR Code, nicht Kommentare)
         for forbidden in ["hint_screen_texture", "hint_depth_texture", "hint_depth_normal_texture"]:
-            if txt.contains(forbidden):
+            if code.contains(forbidden):
                 report.error("[statisch] iGPU-Gesetz", f, forbidden, "Projekt-Konvention: Screen-/Depth-Read-Texturen kosten einen Backbuffer-Copy — auf der Zielhardware verboten")
-        # hint_range: Default innerhalb der Range?
-        for raw in txt.split("\n"):
+        # hint_range: Default innerhalb der Range? (Kommentarzeilen auslassen)
+        for raw in code_lines:
             if not raw.contains("hint_range"):
                 continue
             var mr := rx_range.search(raw)
@@ -110,9 +124,13 @@ static func _check_shaders(report, shader_files: Array, gd_files: Array) -> void
     var samplers := {}     # shader path -> {name: true}
     for f in shader_files:
         var txt := FileAccess.get_file_as_string(f)
+        var code_lines: Array = []
+        for raw0 in txt.split("\n"):
+            var comment_at := raw0.find("//")
+            code_lines.append(raw0 if comment_at == -1 else raw0.substr(0, comment_at))
         var u := {}
         var s := {}
-        for raw in txt.split("\n"):
+        for raw in code_lines:
             var mu := rx_uniform.search(raw)
             if mu != null:
                 u[mu.get_string(2)] = true
