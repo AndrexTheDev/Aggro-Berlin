@@ -18,9 +18,11 @@ const MAX_POL := 5
 const SPAWN_MIN := 25.0
 const SPAWN_MAX := 55.0
 const DESPAWN := 140.0
-## Versuche, eine Spawn-Position AUSSERHALB der Startbahn-/Helipad-
-## Freihaltezone zu ziehen, bevor der Spawn übersprungen wird.
-const MAX_SPAWN_TRIES := 8
+## Versuche, eine gültige Spawn-Position zu ziehen (keine Startbahn/Helipad,
+## kein Gebäude-Innenraum, kein Spawn ohne Boden), bevor der Spawn
+## übersprungen wird. 24 statt 8: mit Gebäude-/Bodenausschluss steigt die
+## Ablehnungsrate im dichten Altbau — phase5 (16 Zivilisten) braucht Reserve.
+const MAX_SPAWN_TRIES := 24
 ## Seed für reproduzierbare NPC-Belegung (Tests/Audit); Export überschreibbar.
 @export var world_seed: int = 20261206
 
@@ -29,6 +31,9 @@ var _free: Array[NpcAI] = []
 var _player: Node3D = null
 var _timer: float = 0.0
 var _rng := RandomNumberGenerator.new()
+## Chunk-Daten-Cache für die Gebäude-Prüfung (pro Koordinate einmal erzeugt;
+## cap 64 Einträge). Rein datenseitig — unabhängig vom Node-Baum/LoD.
+var _chunk_cache: Dictionary = {}
 
 
 func _ready() -> void:
@@ -94,6 +99,42 @@ func _manage() -> void:
 				pol -= 1
 
 
+## Spawn-Kandidat prüfen: (1) Boden unter den Füßen (sonst sinkt die Kapsel
+## über Wasser/Aussparungen unter y = 0 bis in den Collider), (2) kein
+## Gebäude-Innenraum (deterministisch aus ChunkGenerator-Daten; der
+## Kollisions-Kapselbereich wäre sonst belegt und Jolt würde den NPC aus dem
+## Mesh herausschieben — sichtbares Pop-in). Fail-open wäre falsch; bei
+## kaputtem Raycast/Chunk-Generierung lieber den Kandidaten verwerfen.
+func _candidate_ok(candidate: Vector3) -> bool:
+	var space := get_world_3d().direct_space_state
+	var ray := PhysicsRayQueryParameters3D.create(
+		Vector3(candidate.x, 30.0, candidate.z), Vector3(candidate.x, -5.0, candidate.z), 1)
+	if space.intersect_ray(ray).is_empty():
+		return false
+	var coord := Vector2i(int(floor(candidate.x / WorldChunk.CHUNK_SIZE)),
+			int(floor(candidate.z / WorldChunk.CHUNK_SIZE)))
+	var data: WorldChunk = _chunk_cache.get(coord) as WorldChunk
+	if data == null:
+		data = ChunkGenerator.generate(coord)
+		if _chunk_cache.size() > 64:
+			_chunk_cache.clear()
+		_chunk_cache[coord] = data
+	const M := 0.9   # NPC-Kapsel-Radius + Sicherheitsmargin
+	for i in data.building_count():
+		var b := i * 8
+		var px: float = data.buildings[b]
+		var pz: float = data.buildings[b + 1]
+		var w: float = data.buildings[b + 2]
+		var d: float = data.buildings[b + 4]
+		var rot: float = data.buildings[b + 5]
+		var cr := absf(cos(rot))
+		var sr := absf(sin(rot))
+		var ex := cr * w * 0.5 + sr * d * 0.5 + M
+		var ez := sr * w * 0.5 + cr * d * 0.5 + M
+		if absf(candidate.x - px) < ex and absf(candidate.z - pz) < ez:
+			return false
+	return true
+
 func _spawn(police: bool, ppos: Vector3) -> void:
 	# Erst die Position auswürfeln: Nicht auf Startbahn/Helipad spawnen
 	# (Flugbetrieb) — sonst ggf. gar nicht spawnen (Target-Loop bricht ab).
@@ -104,6 +145,8 @@ func _spawn(police: bool, ppos: Vector3) -> void:
 		var rad := _rng.randf_range(SPAWN_MIN, SPAWN_MAX)
 		var candidate := ppos + Vector3(cos(ang) * rad, 0.1, sin(ang) * rad)
 		if Airfield.blocks_runway(Vector2(candidate.x, candidate.z), 5.0):
+			continue
+		if not _candidate_ok(candidate):
 			continue
 		pos = candidate
 		found = true

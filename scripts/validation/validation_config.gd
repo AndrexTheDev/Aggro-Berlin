@@ -88,7 +88,11 @@ const PROFILES: Dictionary = {
 	},
 	"prop_street": {
 		"min": Vector3(0.1, 0.1, 0.1), "max": Vector3(1.6, 1.7, 1.6),
-		"check_factor": true, "pivot_mode": "origin_relative", "max_pivot_offset": 0.65,
+		# Factor bewusst aus: flache/gestreckte Props (liegender Reifen
+		# 0.72×0.14×0.72, Heizkörper 1.2×0.9×0.2) erfüllen die
+		# Würfel-Mitten-Heuristik strukturell nicht — wie road_segment.
+		# Intervall- + Pivot-Checks bleiben aktiv.
+		"check_factor": false, "pivot_mode": "origin_relative", "max_pivot_offset": 0.65,
 	},
 	"road_segment": {
 		"min": Vector3(6.0, 0.01, 6.0), "max": Vector3(70.0, 0.6, 70.0),
