@@ -6,7 +6,9 @@ extends RefCounted
 ## PERFORMANCE:
 ##  * ALLE Module werden EINMALIG als geteilte Resources erzeugt
 ##    (static var). Waffen referenzieren sie nur -> kein Duplikat im RAM.
-##  * Kein Asset-Import: Meshes entstehen prozedural im WeaponMeshAssembler
+##  * Meshes kommen ab Phase 52 aus echten CC0-GLBs (SkinLib: Basisteile
+##    = Pistol/SMG/Shotgun/Rifle-Receiver + Kenney-Blaster-Module); der
+##    WeaponMeshAssembler montiert nur noch echte Modelle.
 ##    aus mesh_key. Rezepte sind reine Daten (Dictionary).
 ##  * Cross-Crafting: Unterlauf-Kettensäge/Flammenwerfer & Gravitations-
 ##    Manipulator entstehen aus Komponenten verschiedener Domänen.

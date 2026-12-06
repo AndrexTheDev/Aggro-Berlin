@@ -195,7 +195,8 @@ Modellbestand ~195k Tris, 33 MB (Ziel < 250 MB, Hardlimit 25 MB/Datei).
   (https://creativecommons.org/publicdomain/zero/1.0/), Attributierung nicht
   erforderlich (kenney.nl/support erwünscht, hier zitiert).
 - **Kits:** 3d/car (Car Kit), 3d/train (Train Kit), 3d/watercraft (Watercraft
-  Kit), 3d/blaster (Blaster Kit).
+  Kit), 3d/blaster (Blaster Kit), 3d/prototype (Prototype Kit — nur die beiden
+  Kopfbedeckungen `hat-cap`/`hat-hard`, 32/48 Tris).
 - Aus dem Car-Kit wurde der reine Würfel `box.glb` (12 Tris, kein Lkw-Körper)
   ebenso verworfen wie `boat-row-small.glb` (Orientierung/Größe unpassend).
 
@@ -229,6 +230,8 @@ Modellbestand ~195k Tris, 33 MB (Ziel < 250 MB, Hardlimit 25 MB/Datei).
 | `weapons/scope_large.glb` | blaster/scope-large-a | Visier-Modul (Zielfernrohr) |
 | `weapons/clip_small.glb` | blaster/clip-small | Magazin-Modul |
 | `weapons/clip_large.glb` | blaster/clip-large | Magazin-Modul (groß) |
+| `props/hat_cap.glb` | prototype/hat-cap | Polizei-Mütze (Prop am head-Bone) |
+| `props/hat_hard.glb` | prototype/hat-hard | NOOSE/SEK-Helm (Prop am head-Bone) |
 
 ### Quelle B — Scitizia „Pessoas" (kayquer/kkyqr), CC0-1.0
 - **Bezug:** `kayquer/scitizia-pessoas-64` — https://github.com/kayquer/scitizia-pessoas-64
@@ -261,6 +264,40 @@ Modellbestand ~195k Tris, 33 MB (Ziel < 250 MB, Hardlimit 25 MB/Datei).
   Retro-Urban (`truck-green/grey(-cargo)`) wurde NICHT übernommen — die
   GLBs referenzieren ein inhaltlich fremdes `truck_alien.png`.
 
-### Einbindung
-Siehe Abschnitte unten; der Code-Pfad (SkinLib-Getter, Vehicle-/Weapon-
-Integration) wird in denselben Phase-52-Commits nachgezogen.
+### Einbindung (Code-Pfad, Phase 52)
+- **Oberflächen-Treue:** `SkinLib._load_merged` merged ein Modell zur Laufzeit in
+  EIN ArrayMesh, erhält aber **eine Oberfläche pro GLB-Primitive** (UVs, Index,
+  Normalen, Original-Materialien mit eingebetteter Colormap-Textur bzw. flachen
+  Farben). Das frühere Vertex-Color-Baking ist ersatzlos entfallen — sonst
+  rendern die texturierten Kenney-GLBs weiß. `_bake_transform` skaliert/
+  versetzt das Mesh (Normalen via inverser Skalierung), Materialien bleiben.
+- **Fahrzeuge:** `get_vehicle_skin(rolle)` — Tabelle `VEHICLE_SKINS`, Zielmaße +
+  Basis-Y pro Fahrzeug (Truck 2.2×2.1×4.6 m etc.). Normalisierung nicht-uniform
+  exakt auf die Zielbox, Bug = +Z (Spielkonvention; Boote/Tram verifiziert
+  anhand der Vertices: Bug schmaler am +Z-Ende). SandboxVehicle mappt
+  `vehicle_id`/Feuerwehr/Rettung/Tow/Müll/Taxi/Race auf diese Rollen;
+  ziviler Verkehr bekommt zufällige GLB-Karosserien.
+- **Räder:** `get_wheel_skin(kind)` — echte Kenney-Räder (default/dark/racing/
+  truck), Radachse = X (VehicleWheel3D-Konvention), Durchmesser 0.7 m,
+  Zentrum-auf-Ursprung. 4× Draw Calls pro Fahrzeug (geteiltes Mesh).
+- **Boote:** Kenney-Watercraft-Rümpfe (`boat_speed*`, `boat_fishing_small`),
+  `base_y=-0.25` (Tiefgang). **Tram:** 3× `tram.glb`-Wagenträger à 5.7 m
+  (17.1 m Gelenkwagen), Stromabnehmer bleibt Symbol-Geometrie.
+- **Waffen (Werkbank):** `build_receiver_skin` = kompletter GLB-Receiver
+  (pistol/smg/shotgun/rifle, zentriert, Länge 0.34/0.46/0.62/0.72 m);
+  `build_attachment_skin` = echte Kenney-Blaster-Teile (scope/silencer/clip)
+  für Visier/Mündung/Magazin. Module ohne reales Gegenstück (Läufe,
+  Kettensäge, Unterlauf) sind reine Stat-Module — der Assembler erzeugt für
+  sie KEIN Mesh mehr, nur noch leere Slot-Knoten (`set_explode` bleibt).
+  `WeaponMeshAssembler` erzeugt ausschließlich GLB-basierte Teile.
+- **Charaktere:** `GLBHumanoidRig extends HumanoidRig` — Scitizia-Skinned-Mesh
+  aus `instantiate_character()` (GLTFDocument-Prototyp + `duplicate()`; Meshes/
+  Materialien geteilt, Skelett+Animationen erhalten). Gleiche Aufrufer-API wie
+  das prozedurale Rig (bones/update_locomotion/flinch/sever/reset_bind_pose/
+  apply_outfit/start_death_fall). Lokomotion = echte Clips (parado/andar/correr,
+  Blend 0,25 s, Speed-Scale), Hit/Land = Wurzel-Federimpuls, Wunden = Discs am
+  nächsten BoneAttachment (max 12), Sever = Bone-Pose-Scale 0 + Stumpf-Caps,
+  Tod = gewurzelte Pose-Animation (kein Physik-Ragdoll für GLB-Rigs).
+  NpcDummy-Standard = GLB-Zivilist (Fallback prozedural); Player = CODY;
+  Polizei/NOOSE = `piloto_*` + Kenney-Kappe/Helm am head-Bone.
+- **Crowd:** unverändert — `_get_textured_human` (UVs + Textur, 1.8 m).

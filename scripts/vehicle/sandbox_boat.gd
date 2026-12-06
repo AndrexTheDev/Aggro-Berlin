@@ -111,26 +111,32 @@ func _build_model() -> void:
 	_mesh_root = Node3D.new()
 	_mesh_root.name = "Model"
 	add_child(_mesh_root)
-	# Rumpf: keilförmige Box (Bug schmaler) aus 3 Segmenten, 1 Mesh.
-	var hull_st := SurfaceTool.new()
-	hull_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	WorldStreamer._append_box(hull_st, Transform3D(Basis(), Vector3(0, 0, 0.4)), Vector3(HULL_BEAM, HULL_HEIGHT, HULL_LENGTH * 0.75))
-	WorldStreamer._append_box(hull_st, Transform3D(Basis(), Vector3(0, 0.05, -HULL_LENGTH * 0.42)), Vector3(HULL_BEAM * 0.55, HULL_HEIGHT * 0.85, HULL_LENGTH * 0.22))
-	var hull := MeshInstance3D.new()
-	hull.mesh = hull_st.commit()
-	hull.material_override = MatLib.get_mat("hull")
-	_mesh_root.add_child(hull)
-	# Aufbau: Deck + Steuerhaus + Reling, 1 Mesh (Holz).
-	var deck_st := SurfaceTool.new()
-	deck_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	WorldStreamer._append_box(deck_st, Transform3D(Basis(), Vector3(0, HULL_HEIGHT * 0.5, 0.3)), Vector3(HULL_BEAM * 0.92, 0.12, HULL_LENGTH * 0.7))
-	WorldStreamer._append_box(deck_st, Transform3D(Basis(), Vector3(0, HULL_HEIGHT * 0.5 + 0.55, 0.9)), Vector3(HULL_BEAM * 0.7, 1.0, 1.6))
-	WorldStreamer._append_box(deck_st, Transform3D(Basis(), Vector3(-HULL_BEAM * 0.46, HULL_HEIGHT * 0.5 + 0.35, 0.3)), Vector3(0.08, 0.6, HULL_LENGTH * 0.7))
-	WorldStreamer._append_box(deck_st, Transform3D(Basis(), Vector3(HULL_BEAM * 0.46, HULL_HEIGHT * 0.5 + 0.35, 0.3)), Vector3(0.08, 0.6, HULL_LENGTH * 0.7))
-	var deck := MeshInstance3D.new()
-	deck.mesh = deck_st.commit()
-	deck.material_override = MatLib.get_mat("deck")
-	_mesh_root.add_child(deck)
+	# Phase 52: echter CC0-Modelle-Rumpf (Kenney Watercraft Kit, eingebettete
+	# Textur) statt Box-Segmenten. Fallback: prozedurale Boxen.
+	var boat: Dictionary = SkinLib.get_vehicle_skin("boat_speed") if has_node("/root/SkinLib") else {}
+	if not boat.is_empty():
+		var hull := MeshInstance3D.new()
+		hull.mesh = boat["mesh"]
+		_mesh_root.add_child(hull)
+	else:
+		var hull_st := SurfaceTool.new()
+		hull_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		WorldStreamer._append_box(hull_st, Transform3D(Basis(), Vector3(0, 0, 0.4)), Vector3(HULL_BEAM, HULL_HEIGHT, HULL_LENGTH * 0.75))
+		WorldStreamer._append_box(hull_st, Transform3D(Basis(), Vector3(0, 0.05, -HULL_LENGTH * 0.42)), Vector3(HULL_BEAM * 0.55, HULL_HEIGHT * 0.85, HULL_LENGTH * 0.22))
+		var hull := MeshInstance3D.new()
+		hull.mesh = hull_st.commit()
+		hull.material_override = MatLib.get_mat("hull")
+		_mesh_root.add_child(hull)
+		var deck_st := SurfaceTool.new()
+		deck_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		WorldStreamer._append_box(deck_st, Transform3D(Basis(), Vector3(0, HULL_HEIGHT * 0.5, 0.3)), Vector3(HULL_BEAM * 0.92, 0.12, HULL_LENGTH * 0.7))
+		WorldStreamer._append_box(deck_st, Transform3D(Basis(), Vector3(0, HULL_HEIGHT * 0.5 + 0.55, 0.9)), Vector3(HULL_BEAM * 0.7, 1.0, 1.6))
+		WorldStreamer._append_box(deck_st, Transform3D(Basis(), Vector3(-HULL_BEAM * 0.46, HULL_HEIGHT * 0.5 + 0.35, 0.3)), Vector3(0.08, 0.6, HULL_LENGTH * 0.7))
+		WorldStreamer._append_box(deck_st, Transform3D(Basis(), Vector3(HULL_BEAM * 0.46, HULL_HEIGHT * 0.5 + 0.35, 0.3)), Vector3(0.08, 0.6, HULL_LENGTH * 0.7))
+		var deck := MeshInstance3D.new()
+		deck.mesh = deck_st.commit()
+		deck.material_override = MatLib.get_mat("deck")
+		_mesh_root.add_child(deck)
 	# Kollision: EINE Box, direkt am Body (Phase-12-Lehre).
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()

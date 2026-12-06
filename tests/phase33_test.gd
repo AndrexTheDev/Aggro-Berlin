@@ -1,9 +1,9 @@
 extends Node
 ## ============================================================
-## Phase-33-Headless-Test: Low-Poly-Skins — CC0-GLBs für Menschen,
-## Waffen, Fahrzeuge; Runtime-Load + Vertex-Color-Baking (1 Draw Call),
-## Normalisierung aufs Spiel, Integration (Chassis/Crowd/FP-Waffe),
-## Physik/Stats/Paint bleiben, Fallback, iGPU-Gesetz, Repo-Budget.
+## Phase-33/52-Headless-Test: Low-Poly-Skins — CC0-GLBs für Menschen,
+## Waffen, Fahrzeuge; Runtime-Load mit eingebetteten Colormap-Texturen## (1 Knoten, Oberflächen = GLB-Primitive), Normalisierung aufs Spiel,
+## Integration (Chassis/Crowd/FP-Waffe), Physik/Stats/Paint bleiben,
+## Fallback, iGPU-Gesetz, Repo-Budget.
 ## Start: godot --headless --path . res://tests/phase33_test.tscn
 ## ============================================================
 
@@ -66,47 +66,47 @@ func _setup() -> void:
 func _check_files_budget() -> void:
 	var total := 0
 	var count := 0
-	for sub in ["vehicles", "weapons", "characters"]:
+	for sub in ["vehicles", "weapons", "characters", "props"]:
 		for f in DirAccess.get_files_at(MD + sub):
 			if f.ends_with(".glb"):
 				var sz := FileAccess.get_size(MD + sub + "/" + f)
 				total += sz; count += 1
-				if sz > 250 * 1024:
+				if sz > 1024 * 1024:
 					_fail("Modell zu groß: %s (%d KB)" % [f, int(sz / 1024)])
 					return
-	# Phase 36: + 4 Crowd-Varianten (Phase 34: 4 statt 1 -> 11; Phase 36: 8 -> 15) + SUV/Sport (2) = 17 GLBs.
-	# Animationen gestrippt (Crowd driftet prozedural), jede Datei < 250 KB.
-	if count != 17:
-		_fail("Erwartet 17 GLBs, gefunden %d" % count)
+	# Phase 52: 26 Fahrzeug-GLBs (Autos/Boote/Tram/Räder) + 14 Waffen-GLBs
+	# + 30 Charakter-GLBs (22 benannte Scitizia + 8 Crowd/Human) + 2 Props.
+	# Alle selbst-konfiguriert (eingebettete Texturen), Scitizia ≤ ~390 KB.
+	if count != 72:
+		_fail("Erwartet 72 GLBs, gefunden %d" % count)
 		return
-	if total > 2600 * 1024:
-		_fail("Repo-Budget überschritten: %d KB (> 2600 KB)" % int(total / 1024))
+	if total > 32 * 1024 * 1024:
+		_fail("Repo-Budget überschritten: %.1f MB (> 32 MB)" % (total / 1048576.0))
 		return
-	_ok("Dateien/Budget OK (17 GLBs, %d KB < 2600 KB, jede < 250 KB)" % int(total / 1024))
+	_ok("Dateien/Budget OK (72 GLBs, %.1f MB < 32 MB, jede < 1 MB)" % (total / 1048576.0))
 
 
 func _check_vehicle_skins() -> void:
-	# Phase 36: 5 Fahrzeuge + 4 Waffen + 8 Menschen-Varianten = 17 Modelle.
-	if _sl.loaded_model_count() != 17:
-		_fail("SkinLib hat nicht 17 Modelle geladen (%d)" % _sl.loaded_model_count())
+	# Phase 52: Laden erfolgt on-demand und wird gecacht — mindestens die in
+	# _setup() angeforderten 3 Fahrzeuge + 1 Mensch + 4 Waffen = 8.
+	if _sl.loaded_model_count() < 8:
+		_fail("SkinLib hat zu wenige Modelle geladen (%d)" % _sl.loaded_model_count())
 		return
 	for role in ["sedan", "police", "taxi"]:
 		var d: Dictionary = _sl.get_vehicle_skin(role)
 		if d.is_empty():
 			_fail("Fahrzeug-Skin %s leer" % role); return
 		var mesh: ArrayMesh = d["mesh"]
-		if mesh.get_surface_count() != 1:
-			_fail("Fahrzeug %s nicht 1 Surface (%d)" % [role, mesh.get_surface_count()]); return
+		if mesh.get_surface_count() < 1:
+			_fail("Fahrzeug %s ohne Oberflächen" % role); return
 		var sz := mesh.get_aabb().size
 		if absf(sz.z - 3.5) > 0.05 or absf(sz.x - 1.7) > 0.05:
 			_fail("Fahrzeug %s nicht normalisiert (%s)" % [role, str(sz)]); return
-		var col: PackedColorArray = mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
-		if col.is_empty():
-			_fail("Fahrzeug %s ohne Vertex-Colors" % role); return
-		var mat := d["material"] as StandardMaterial3D
-		if mat == null or not mat.vertex_color_use_as_albedo:
-			_fail("Fahrzeug %s Material nicht vertex-color" % role); return
-	_ok("Fahrzeug-Skins OK (3 Rollen, 1 Surface, normalisiert 1.7×3.5, Vertex-Colors)")
+		for s in mesh.get_surface_count():
+			var mat := mesh.surface_get_material(s) as StandardMaterial3D
+			if mat == null:
+				_fail("Fahrzeug %s Surface %d ohne Material (eingebettete GLB-Farbe/Textur fehlt)" % [role, s]); return
+	_ok("Fahrzeug-Skins OK (3 Rollen, ≥1 Oberflächen, normalisiert 1.7×3.5, GLB-Materialien erhalten)")
 
 
 func _check_human_skin() -> void:
@@ -160,8 +160,8 @@ func _check_vehicle_integration() -> void:
 	if not car._skinned:
 		_fail("Fahrzeug nicht geskinnt (_skinned=false)")
 		return
-	if car._chassis_mi == null or car._chassis_mi.mesh.get_surface_count() != 1:
-		_fail("Chassis-Mesh nicht 1 Surface")
+	if car._chassis_mi == null or car._chassis_mi.mesh.get_surface_count() < 1:
+		_fail("Chassis-Mesh ohne Oberflächen")
 		return
 	# Collider unverändert (Physik bleibt): Box 1.8×0.9×3.6.
 	var col_ok := false
@@ -186,14 +186,13 @@ func _check_paint() -> void:
 	car.set_paint(Color(0.9, 0.1, 0.1))
 	if car.paint_color != Color(0.9, 0.1, 0.1):
 		_fail("paint_color nicht gesetzt"); return
-	var m := car._chassis_mi.material_override as StandardMaterial3D
+	var m := car._chassis_mi.get_surface_override_material(0) as StandardMaterial3D
 	if m == null or absf(m.albedo_color.r - 0.9) > 0.01:
 		_fail("Wunsch-Lack tönt Skin nicht ein"); return
 	car.set_paint(Color(0, 0, 0))
-	var def := car._chassis_mi.material_override as StandardMaterial3D
-	if def == null or not def.vertex_color_use_as_albedo:
-		_fail("Standard-Lack zeigt nicht das Atlas/Vertex-Material"); return
-	_ok("Paint OK (Wunsch-Lack tönt, Standard-Lack = Modell-Lackierung, paint_color erhalten)")
+	if car._chassis_mi.get_surface_override_material(0) != null:
+		_fail("Standard-Lack zeigt nicht die Modell-Lackierung (Override nicht geleert)"); return
+	_ok("Paint OK (Wunsch-Lack tönt über Surface-Override, Standard-Lack = Modell-Lackierung)")
 
 
 func _check_crowd() -> void:

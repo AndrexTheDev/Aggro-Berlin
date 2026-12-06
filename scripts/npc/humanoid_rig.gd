@@ -66,6 +66,10 @@ var _severed: Dictionary = {}
 var _caps: Array[MeshInstance3D] = []
 
 
+func is_glb() -> bool:
+	return false
+
+
 func _ready() -> void:
 	_build()
 
