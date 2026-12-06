@@ -144,8 +144,8 @@ Shader-Normale) — die `_n`-ohne-`_c`-Warnung ist erwünscht, nicht falsch.
 
 ## Stand / Grenzen (ehrlich)
 
-- **CI-Status (2026-12-06, Commit `75706bc`): Audit-Suite läuft grün —
-  `exit=0`, 0 Fehler, 26 Warnungen, Gesamtzeit ≈ 1,7 s.** Alle 6 Module
+- **CI-Status (2026-12-06, Commit `0c9d554`): Audit-Suite läuft grün —
+  `exit=0`, 0 Fehler, 18 Warnungen, Gesamtzeit ≈ 1,6 s.** Alle 6 Module
   laden und laufen im Headless-Runner (Breadcrump-Datei-Log bestätigt
   Modul-Grenzen, Phase 7 lud die 3 Produktions-Szenen).
   Das **VOLLBEFUND**-Diagramm (`AUDIT_FULL=1`) hängt den kompletten
@@ -178,13 +178,22 @@ Shader-Normale) — die `_n`-ohne-`_c`-Warnung ist erwünscht, nicht falsch.
   die Phasentests beim Szenen-Laden.
 - `grenade_live`/`world_environment`/`world_streamer`: abgefragte Gruppen
   ohne Provider (Beleg über Repo-Grep, WARN).
-- Verbleibende 26 Warnungen (kein CI-Versagen):
-  5× Szenen-Integrität (ui_cancel/ui_accept ohne Projektdefinition — Menüs
-  reagieren zur Laufzeit nicht auf Tastatur; 3× Gruppe in Testcode ohne
-  Provider), 1× FOLLOW (toter Enum-State), 2× detail_n/water_n
-  (erwünscht, s.o.), 3× Navigation (blocks_runway-Hinweis im NpcPool,
-  randomize() ohne Seed, Navmesh-Referenzen (4)), 4× Gameplay
-  (u. a. weeks_elapsed(-1)), 11× Monolith-Skripte (bekannt, akzeptiert).
+- Benutzer-freigegebene Fixes (2026-12-06, `ddb736c`/`0c9d554`):
+  **FOLLOW** ist jetzt echter FSM-Zweig (Formation hinter dem Spieler;
+  GangSystem rekrutiert mit state=FOLLOW, FOLLOW↔ANGRIFF folgt
+  gang_target-Validität; unrekrutierte is_gang-NPCs bleiben ALLTAG —
+  Panik-Immunität wie zuvor, P39/P40/P41 verifizieren das);
+  **ui_accept/ui_cancel** in project.godot definiert (Menüs reagieren zur
+  Laufzeit auf Tastatur); **NpcPool** spawnt nicht mehr auf Startbahn/
+  Helipad (Airfield.blocks_runway, 5 m Margin, sonst kein Spawn);
+  **Seeds**: NpcPool (world_seed=20261206), NpcDummy (wandern,
+  wander_seed+Zähler), TrafficManager (world_seed=20261208) — keine
+  randomize()-Aufrufe mehr.
+- Verbleibende 18 Warnungen (kein CI-Versagen):
+  3× Gruppe in Testcode ohne Provider (phase14/phase32), 2× detail_n/
+  water_n (erwünscht, s.o.), 1× Navmesh-Referenzen (4 — bewusste
+  FSM-/Wegpunkt-KI, ehrlich geloggt), 1× weeks_elapsed(-1) (unclampter
+  Eingang, kein Crash), 11× Monolith-Skripte (bekannt, akzeptiert).
 - Fehlalarm-Fixes dieser Runde: Animations-Census schloss `res://tests/`
   aus (Audit matchte seine eigenen Needles); SkinLib lädt Modelle über
   `MODEL_DIR + "characters/…"` — Familien-Stem als Suffix eines gequoteten
