@@ -35,7 +35,7 @@ Blocking erst nach grüner Baseline, mit expliziter Freigabe).
 | `res://scripts/validation/validation_report.gd` | Befund-Sammler; Schema `{severity, category, node_path, position, message, metrics}`; Summary + JSON (`ValidationReport`) |
 | `res://scripts/validation/asset_validator.gd` | AssetValidator — Basis-Skala/Determinante aller Node3D; kombinierter AABB getaggter Assets vs. Profil; MultiMesh-Instanz-Skalen |
 | `res://scripts/validation/layout_validator.gd` | LayoutValidator — Daten-Modus (WorldChunk): Straßen-Streifen ↔ Gebäude (margin), paarweise Gebäude/Spawn/Ramp-Überlappung (räumlicher Hash, 32-m-Zellen), y-Höhenübergänge an Chunk-Grenzen (> 0.15 m) |
-| `res://scripts/validation/physics_validator.gd` | PhysicsValidator — fehlende `CollisionShape3D` (shape == null), Collider- vs. Visual-AABB-Volumen (Summe aller Shapes), Spawn-Freiraum via `collide_shape()`, Boden-Raycast von oben |
+| `res://scripts/validation/physics_validator.gd` | PhysicsValidator — fehlende `CollisionShape3D` (shape == null), Collider- vs. Visual-AABB-Volumen (Summe aller Shapes), Spawn-Freiraum via `collide_shape()` (Kontaktpunkte; `intersect_shape()` nur zur Collider-Diagnose), Boden-Raycast von oben |
 | `res://tests/validate_world.gd` | Headless-CLI-Runner (SceneTree-Pattern wie `run_all_audits.gd`) |
 
 **Kartendaten ↔ Instanziierung:** Der Layout-Validator arbeitet auf den

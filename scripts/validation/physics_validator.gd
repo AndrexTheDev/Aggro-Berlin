@@ -182,14 +182,23 @@ static func _check_clearance(spawn: Node3D, space: PhysicsDirectSpaceState3D, cf
 	if spawn is CollisionObject3D:
 		var exclude_rids: Array[RID] = [(spawn as CollisionObject3D).get_rid()]
 		params.exclude = exclude_rids
-	var hits := space.collide_shape(params, 8)
-	for h in hits:
-		var collider: Object = h.get("collider") as Object
-		var cpath: Variant = collider.get_path() if collider != null else "?"
-		report.error("physics", "%s → blockiert durch %s" % [spawn.get_path(), cpath], spawn.global_position,
-			"Spawn-/Wegpunkt-Freiraum belegt (Capsule r=%.2f h=%.2f)" % [radius, height],
-			{"collider": str(cpath), "class": collider.get_class() if collider != null else ""})
-	return hits.size()
+	# collide_shape liefert PackedVector3Array (Kontaktpunkte) — die eigentliche
+	# Freiraum-Entscheidung. intersect_shape liefert die Collider dazu (nur
+	# Diagnose-Namen, bewusst defensiv).
+	var points: PackedVector3Array = space.collide_shape(params, 8)
+	if points.is_empty():
+		return 0
+	var names: Array = []
+	var intersections: Array = space.intersect_shape(params, 8)
+	for entry in intersections:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var col: Object = entry.get("collider") as Object
+		names.append(str(col.get_path()) if col != null else "?")
+	report.error("physics", spawn.get_path(), spawn.global_position,
+		"Spawn-/Wegpunkt-Freiraum belegt (Capsule r=%.2f h=%.2f, %d Kontaktpunkte)" % [radius, height, points.size()],
+		{"contacts": points.size(), "colliders": names})
+	return points.size()
 
 
 static func _check_ground(spawn: Node3D, space: PhysicsDirectSpaceState3D, cfg: ValidationConfig, report: ValidationReport) -> bool:
