@@ -86,7 +86,7 @@ liefern keinen Linux-Editor; `apt` ohne Rechte). Daher:
    **alle 205 .gd-Dateien — 0 Parse-Fehler**. `gdparse` (gdtoolkit) auf den
    neuen Dateien OK; `gdlint` nur vorbestehende Stil-Klassen (Zeilenlänge).
 2. **Exakte Integer-Simulation des Synthese-Pfads in Python**
-   (PackedInt16Array-Semantik gespiegelt): **14/14 Clips** rendern,
+   (PackedInt32Array (Godot 4 hat kein PackedInt16Array) gespiegelt; Werte vor encode_s16 auf int16 geklemmt): **14/14 Clips** rendern,
    **0 geclippte Samples**, deterministische Peaks/Dauern/Bytes
    (Gesamtpayload 115.978 B = 113 KB), `encode_s16`-Wertebereich sicher.
 3. **GDScript-API-Review gegen Godot 4.7** (manuell): `AudioStreamWAV`

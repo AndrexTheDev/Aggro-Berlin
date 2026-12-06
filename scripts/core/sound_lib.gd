@@ -101,7 +101,7 @@ static func surface_for_friction(f: float) -> String:
 # Synthese-Innereien
 # ------------------------------------------------------------
 
-static func _wav(samples: PackedInt16Array) -> AudioStreamWAV:
+static func _wav(samples: PackedInt32Array) -> AudioStreamWAV:
 	var wav := AudioStreamWAV.new()
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = RATE
@@ -114,9 +114,9 @@ static func _wav(samples: PackedInt16Array) -> AudioStreamWAV:
 	return wav
 
 
-static func _mix(a: PackedInt16Array, b: PackedInt16Array) -> PackedInt16Array:
+static func _mix(a: PackedInt32Array, b: PackedInt32Array) -> PackedInt32Array:
 	var n := maxi(a.size(), b.size())
-	var out := PackedInt16Array()
+	var out := PackedInt32Array()
 	out.resize(n)
 	for i in n:
 		var va := float(a[i]) if i < a.size() else 0.0
@@ -126,9 +126,9 @@ static func _mix(a: PackedInt16Array, b: PackedInt16Array) -> PackedInt16Array:
 	return out
 
 
-static func _tone(freq_a: float, freq_b: float, dur: float, amp: float, shape: String = "sine") -> PackedInt16Array:
+static func _tone(freq_a: float, freq_b: float, dur: float, amp: float, shape: String = "sine") -> PackedInt32Array:
 	var n := int(dur * RATE)
-	var out := PackedInt16Array()
+	var out := PackedInt32Array()
 	out.resize(n)
 	for i in n:
 		var t := float(i) / RATE
@@ -147,11 +147,11 @@ static func _tone(freq_a: float, freq_b: float, dur: float, amp: float, shape: S
 	return out
 
 
-static func _noise(dur: float, amp: float, cutoff_hz: float, seed: int) -> PackedInt16Array:
+static func _noise(dur: float, amp: float, cutoff_hz: float, seed: int) -> PackedInt32Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var n := int(dur * RATE)
-	var out := PackedInt16Array()
+	var out := PackedInt32Array()
 	out.resize(n)
 	var lp := 0.0
 	var k := 1.0 - exp(-2.0 * PI * cutoff_hz / float(RATE))
@@ -164,11 +164,11 @@ static func _noise(dur: float, amp: float, cutoff_hz: float, seed: int) -> Packe
 	return out
 
 
-static func _bandpass(dur: float, amp: float, cutoff_hz: float, seed: int) -> PackedInt16Array:
+static func _bandpass(dur: float, amp: float, cutoff_hz: float, seed: int) -> PackedInt32Array:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var n := int(dur * RATE)
-	var out := PackedInt16Array()
+	var out := PackedInt32Array()
 	out.resize(n)
 	var k := 1.0 - exp(-2.0 * PI * cutoff_hz / float(RATE))
 	var lp := 0.0
