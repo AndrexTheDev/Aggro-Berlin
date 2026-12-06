@@ -16,7 +16,7 @@ const WORLD_SEED := 20261204
 ## Generierungs-Version: invalidiert den Platten-Cache, wenn sich die
 ## Erzeugungs-LOGIK ändert (z. B. Startbahn-Freihaltung), OHNE das
 ## Welt-Layout neu zu würfeln. Der RNG hängt nur am Layout-Seed.
-const GEN_VERSION := 3  # Phase 20: Terrain-Höhe in Baum-Platzierung (nur Platten-Cache, Layout bleibt).
+const GEN_VERSION := 4  # Gebäude-Überlappung per Rotations-AABB abgewiesen (Re-Roll; unüberlappende Gebäude behalten ihre Layout-Position, nur der Platten-Cache ändert sich).
 
 
 ## Cache-Seed trägt Karten- UND Generierungs-Version: alte Caches werden
@@ -105,17 +105,47 @@ static func generate(coord: Vector2i, world_seed: int = WORLD_SEED) -> WorldChun
 
 
 static func _buildings(c: WorldChunk, rng: RandomNumberGenerator, origin: Vector3, half: float, count: int, wrange: Vector2, hrange: Vector2, module: int) -> void:
+	# Überlappungs-Guard (LayoutValidator building↔building): platzierte
+	# Gebäude (rotations-AABB wie im Validator) merken und kollidierende
+	# Kandidaten neu würfeln. Sonst stehen Gebäude ineinander — die
+	# Platzierung hatte bisher keinerlei Abstands-Check.
+	var placed: Array = []
 	for i in count:
 		var w := rng.randf_range(wrange.x, wrange.y)
 		var h := rng.randf_range(hrange.x, hrange.y)
 		var d := rng.randf_range(wrange.x * 0.7, wrange.y * 0.7)
-		var px := origin.x + rng.randf_range(-half + w * 0.6, half - w * 0.6)
-		var pz := origin.z + rng.randf_range(-half + d * 0.6, half - d * 0.6)
-		# Phase 9: POI-Flächen freihalten (Späti/Bahnhof/BER brauchen Platz).
-		if BerlinPOI.blocks(Vector2(px, pz), maxf(w, d) * 0.5) \
-				or Airfield.blocks_runway(Vector2(px, pz), maxf(w, d) * 0.5):
+		var ok := false
+		var px := origin.x
+		var pz := origin.z
+		var rot := 0.0
+		for _try in range(8):
+			px = origin.x + rng.randf_range(-half + w * 0.6, half - w * 0.6)
+			pz = origin.z + rng.randf_range(-half + d * 0.6, half - d * 0.6)
+			# Phase 9: POI-Flächen freihalten (Späti/Bahnhof/BER brauchen Platz).
+			if BerlinPOI.blocks(Vector2(px, pz), maxf(w, d) * 0.5) \
+					or Airfield.blocks_runway(Vector2(px, pz), maxf(w, d) * 0.5):
+				continue
+			rot = 0.0 if rng.randf() < 0.7 else PI * 0.5
+			var cr := absf(cos(rot))
+			var sr := absf(sin(rot))
+			var ex := cr * w * 0.5 + sr * d * 0.5
+			var ez := sr * w * 0.5 + cr * d * 0.5
+			var fits := true
+			for pl in placed:
+				if absf(px - pl[0]) < ex + pl[2] + 1.0 \
+						and absf(pz - pl[1]) < ez + pl[3] + 1.0:
+					fits = false
+					break
+			if fits:
+				ok = true
+				break
+		if not ok:
+			# Kein freier Platz im Chunk — Gebäude entfällt (wie beim
+			# POI-/Startbahn-Fall: lieber weniger Gebäude als überlappende).
 			continue
-		var rot := 0.0 if rng.randf() < 0.7 else PI * 0.5
+		var ex_f := absf(cos(rot)) * w * 0.5 + absf(sin(rot)) * d * 0.5
+		var ez_f := absf(sin(rot)) * w * 0.5 + absf(cos(rot)) * d * 0.5
+		placed.append([px, pz, ex_f, ez_f])
 		c.buildings.append_array([px, pz, w, h, d, rot, float(module), 1.0])
 
 
