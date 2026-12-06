@@ -1,0 +1,258 @@
+class_name SandboxTram
+extends AnimatableBody3D
+## ============================================================
+## SandboxTram — BVG MetroTram M10 (Phase 23)
+## ------------------------------------------------------------
+## GTA5-Metro (Grand Theft Wiki/GTABase): feste Schleife, hält an
+## Stationen, stoppt bei Hindernis, unzerstörbar. Berlin: M10
+## (Turmstr. ↔ Warschauer Str.), Flexity-Optik, BVG-Gelb.
+## AnimatableBody3D auf Bogenlänge s (TramLib.pos_at) — kein
+## PathFollow3D, kein Rad-Solver. Schiebt Autos weg (sync_to_physics),
+## Fußgänger werden über eine Crush-Area geplättet (wie Panzer).
+## KI fährt die Linie; Spieler darf kapern und selbst fahren
+## (Sandbox-Freiheit — in GTA V nur Mitfahrt).
+## ------------------------------------------------------------
+## PERFORMANCE: 1 AnimatableBody, ~3 Draw Calls (Karosserie gelb,
+## Fenster/Bogies dunkel, Stromabnehmer), 1 Box-Collider + 1 Area.
+## ============================================================
+
+enum Mode { AI, PLAYER }
+
+var s: float = 0.0                 # Bogenlänge auf der Schleife
+var speed: float = 0.0             # m/s entlang der Schiene
+var mode: Mode = Mode.AI
+var _state: int = 0                # 0 = Fahrt, 1 = Halt (Dwell)
+var _dwell: float = 0.0
+var _driver: PlayerController = null
+var _camera: Camera3D = null
+var _ai_ray: PhysicsRayQueryParameters3D = null
+var _last_station: String = ""
+
+
+func _init() -> void:
+	collision_layer = 16
+	collision_mask = 1 | 4 | 16     # ohne 8 (NPCs) — Crush-Area statt Klemmen
+	# false: Transform wird sofort gesetzt (auch außerhalb Physik-Tick),
+	# schiebt RigidBodies trotzdem über die Bewegungs-Delta-Geschwindigkeit.
+	sync_to_physics = false
+
+
+func _ready() -> void:
+	add_to_group("tram")
+	add_to_group("interactable_tram")
+	_build_model()
+	_ai_ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1 | 4 | 16)
+	_ai_ray.exclude = [get_rid()]
+	_apply_transform()
+
+
+func _build_model() -> void:
+	# Karosserie: 3 Flexity-Segmente (BVG-Gelb), 1 Mesh.
+	var body_st := SurfaceTool.new()
+	body_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 3:
+		var z := (float(i) - 1.0) * 6.0
+		WorldStreamer._append_box(body_st, Transform3D(Basis(), Vector3(0, 1.5, z)), Vector3(2.4, 2.6, 5.7))
+	var body := MeshInstance3D.new()
+	body.mesh = body_st.commit()
+	body.material_override = MatLib.get_mat("poi_yellow")
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(body)
+	# Fensterband + Bogies (dunkel), 1 Mesh.
+	var dark_st := SurfaceTool.new()
+	dark_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 3:
+		var z := (float(i) - 1.0) * 6.0
+		WorldStreamer._append_box(dark_st, Transform3D(Basis(), Vector3(-1.21, 1.9, z)), Vector3(0.04, 0.9, 5.0))
+		WorldStreamer._append_box(dark_st, Transform3D(Basis(), Vector3(1.21, 1.9, z)), Vector3(0.04, 0.9, 5.0))
+		WorldStreamer._append_box(dark_st, Transform3D(Basis(), Vector3(0, 0.35, z)), Vector3(2.0, 0.5, 2.2))
+	var dark := MeshInstance3D.new()
+	dark.mesh = dark_st.commit()
+	dark.material_override = MatLib.get_mat("poi_dark")
+	dark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(dark)
+	# Stromabnehmer (1 Mesh, gunmetal).
+	var pa_st := SurfaceTool.new()
+	pa_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	WorldStreamer._append_box(pa_st, Transform3D(Basis(), Vector3(0, 3.0, 0)), Vector3(0.1, 0.5, 0.1))
+	WorldStreamer._append_box(pa_st, Transform3D(Basis(), Vector3(0, 3.3, 0)), Vector3(1.4, 0.06, 0.1))
+	var pa := MeshInstance3D.new()
+	pa.mesh = pa_st.commit()
+	pa.material_override = MatLib.get_mat("gunmetal")
+	pa.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(pa)
+	# Kollision: EINE Box direkt am Body.
+	var col := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(2.4, 3.0, 18.0)
+	col.shape = bs
+	col.position = Vector3(0, 1.5, 0)
+	add_child(col)
+	# Crush-Area für Fußgänger (Mask 8) — Tram plättet, prallt nicht ab.
+	var zone := Area3D.new()
+	zone.collision_layer = 0
+	zone.collision_mask = 8
+	zone.monitorable = false
+	var zs := BoxShape3D.new()
+	zs.size = Vector3(2.6, 2.0, 18.4)
+	var zc := CollisionShape3D.new()
+	zc.shape = zs
+	zc.position = Vector3(0, 1.0, 0)
+	zone.add_child(zc)
+	add_child(zone)
+	zone.body_entered.connect(_on_crush_body)
+	# Verfolgerkamera (hinter dem Wagen, Vorwärts = +Z).
+	_camera = Camera3D.new()
+	_camera.position = Vector3(0, 5.0, -16.0)
+	_camera.fov = 72.0
+	_camera.far = 700.0
+	add_child(_camera)
+	_camera.look_at_from_position(_camera.position, Vector3(0, 1.0, 2.0), Vector3.UP)
+
+
+func _physics_process(delta: float) -> void:
+	if mode == Mode.PLAYER and _driver != null:
+		_drive_player(delta)
+	else:
+		_drive_ai(delta)
+	s = fposmod(s + speed * delta, TramLib.TOTAL_LEN)
+	_apply_transform()
+
+
+func _apply_transform() -> void:
+	var p := TramLib.pos_at(s)
+	global_position = Vector3(p.x, TramLib.TRAM_Y, p.z)
+	rotation.y = TramLib.yaw_at(s)
+
+
+## KI: Fahrt → Bremsen vor Station/Hindernis → 4 s Halt → weiter.
+func _drive_ai(delta: float) -> void:
+	if _state == 1:
+		speed = 0.0
+		_dwell -= delta
+		if _dwell <= 0.0:
+			_state = 0
+		return
+	var target := TramLib.next_station_s(s)
+	var dist := target - s
+	# Hindernis voraus? (1 Ray, mask Welt/Props/Fahrzeuge)
+	var dir := TramLib.dir_at(s)
+	var from := global_position + Vector3.UP * 0.8 + dir * 9.5
+	_ai_ray.from = from
+	_ai_ray.to = from + dir * (TramLib.braking_distance(speed) + 6.0)
+	var hit := get_world_3d().direct_space_state.intersect_ray(_ai_ray)
+	if not hit.is_empty() or TramLib.should_stop_for_station(dist, speed):
+		speed = maxf(0.0, speed - TramLib.BRAKE * delta)
+	else:
+		speed = minf(TramLib.MAX_SPEED, speed + TramLib.ACCEL * delta)
+	# Ankunft an der Station.
+	if dist < 1.0 and speed <= 0.4:
+		s = fposmod(target, TramLib.TOTAL_LEN)
+		speed = 0.0
+		_state = 1
+		_dwell = TramLib.DWELL
+		_last_station = str(TramLib.STATIONS[TramLib.station_near(s, 2.0)]["name"])
+		_apply_transform()
+
+
+## Spieler: W/S Gas/Bremse entlang der Schiene (kein Lenken nötig).
+func _drive_player(delta: float) -> void:
+	if Game.input_blocked():
+		speed = maxf(0.0, speed - TramLib.BRAKE * delta)
+		return
+	var throttle := Input.get_axis("move_back", "move_forward")
+	if throttle > 0.1:
+		speed = minf(TramLib.MAX_SPEED, speed + TramLib.ACCEL * delta)
+	elif throttle < -0.1:
+		speed = maxf(0.0, speed - TramLib.BRAKE * delta)
+	else:
+		speed = maxf(0.0, speed - TramLib.ACCEL * 0.4 * delta)
+	if Input.is_action_just_pressed("interact"):
+		_exit()
+
+
+func _on_crush_body(body: Node) -> void:
+	if speed >= 3.0 and body.has_method("apply_damage"):
+		var dir := (body as Node3D).global_position - global_position
+		body.call("apply_damage", 200.0, global_position, dir.normalized(), "ram", true)
+
+
+# ------------------------------------------------------------
+# Ein-/Ausstieg + Unzerstörbarkeit
+# ------------------------------------------------------------
+
+func on_interact(player: Node) -> void:
+	if _driver != null:
+		return
+	var p := player as PlayerController
+	if p == null:
+		return
+	_driver = p
+	mode = Mode.PLAYER
+	_state = 0
+	p.process_mode = Node.PROCESS_MODE_DISABLED
+	p.visible = false
+	_camera.make_current()
+	Game.show_hint("Tram M10: W/S Gas/Bremse entlang der Schiene | E aussteigen", 3.5)
+
+
+func _exit() -> void:
+	if _driver == null:
+		return
+	var p := _driver
+	_driver = null
+	mode = Mode.AI
+	p.process_mode = Node.PROCESS_MODE_INHERIT
+	p.visible = true
+	p.global_position = global_position + global_transform.basis.x * 2.5 + Vector3.UP * 0.6
+	p.get_camera().make_current()
+	Game.show_hint("Tram verlassen — KI fährt die Linie weiter", 1.5)
+
+
+## GTA-Tram ist unzerstörbar — Schaden wirkungslos.
+func apply_damage(_amount: float, _hit_pos: Vector3, _dir: Vector3, _type: String = "bullet", _can_dismember: bool = false) -> void:
+	pass
+
+
+# ------------------------------------------------------------
+# Test-/Status-Getter
+# ------------------------------------------------------------
+
+func is_driven() -> bool:
+	return _driver != null
+
+
+func get_s() -> float:
+	return s
+
+
+func get_speed() -> float:
+	return speed
+
+
+func is_dwell() -> bool:
+	return _state == 1
+
+
+func get_next_station_name() -> String:
+	var idx := TramLib.station_near(TramLib.next_station_s(s), 2.0)
+	if idx >= 0:
+		return str(TramLib.STATIONS[idx]["name"])
+	return str(TramLib.STATIONS[0]["name"])
+
+
+func get_last_station() -> String:
+	return _last_station
+
+
+func set_s(new_s: float) -> void:
+	s = fposmod(new_s, TramLib.TOTAL_LEN)
+	speed = 0.0
+	_state = 0
+	_apply_transform()
+
+
+func get_interact_hint() -> String:
+	if _driver != null:
+		return "[E] Aussteigen"
+	return "[E] Tram M10 besteigen"

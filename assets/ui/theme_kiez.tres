@@ -1,0 +1,18 @@
+; Kiez-Default-Theme (Aggro-Berlin) — projekt-weiter Default-Font.
+; Wird über [gui] theme/custom in project.godot geladen. Alle Controls
+; (HUD, Kiez-Phone, Wanted-Level, Werkbank, Menüs) erben Rubik statt
+; des Engine-Fonts; Buttons rendern betont (Rubik-Bold) für die
+; Straßen-Plakat-Optik. Label3D (3D-Schriftzüge) erben das nicht.
+[gd_resource type="Theme" format=3]
+
+[ext_resource type="FontFile" path="res://assets/fonts/Rubik-Regular.ttf" id="1_rubik"]
+[ext_resource type="FontFile" path="res://assets/fonts/Rubik-Bold.ttf" id="2_bold"]
+
+[resource]
+
+default_font = ExtResource("1_rubik")
+default_font_size = 16
+Button/fonts/font = ExtResource("2_bold")
+Button/fonts/font_hovered = ExtResource("2_bold")
+Button/fonts/font_pressed = ExtResource("2_bold")
+OptionButton/fonts/font = ExtResource("2_bold")

@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://street_phase27test"]
+
+[ext_resource type="Script" path="res://tests/phase27_test.gd" id="1"]
+
+[node name="Phase27Test" type="Node"]
+script = ExtResource("1")

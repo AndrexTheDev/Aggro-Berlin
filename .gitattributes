@@ -1,0 +1,27 @@
+# Binär-Assets — keine Text-Diffs, korrekte Behandlung bei Checkout.
+# (LFS ist aktuell NICHT aktiv; siehe assets/ASSETS.md für die Budget-Policy.)
+
+*.glb    binary
+*.gltf   binary
+*.bin    binary
+*.png    binary
+*.tga    binary
+*.jpg    binary
+*.jpeg   binary
+*.webp   binary
+*.dds    binary
+*.exr    binary
+*.hdr    binary
+*.ttf    binary
+*.otf    binary
+*.woff   binary
+*.woff2  binary
+*.wav    binary
+*.ogg    binary
+*.mp3    binary
+*.opus   binary
+*.flac   binary
+*.pck    binary
+*.ico    binary
+*.png.import -diff
+*.ttf.import -diff

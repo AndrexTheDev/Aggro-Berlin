@@ -1,0 +1,176 @@
+# Low-Poly-Modell-Assets — Provenienz & Lizenz
+
+Alle Modelle in diesem Ordner sind **CC0 1.0 Universal (Public Domain)**.
+Freie Nutzung (auch kommerziell), Veränderung und Weitergabe erlaubt; keine
+Namensnennung erforderlich. Diese Datei dokumentiert die Herkunft.
+
+## Quelle
+- **Sammlung:** `Touhid-HZ/shooter-asset-library` — 3.300+ CC0-GLBs, repackt
+  aus den CC0-Packs von **Kenney** (kenney.nl) und **Quaternius** (quaternius.com).
+- **Repo:** https://github.com/Touhid-HZ/shooter-asset-library
+- **Lizenz:** CC0-1.0, belegt durch `ATTRIBUTION.md` des Repos („All 3D models
+  … released under the Creative Commons CC0 1.0 Universal license").
+- **Bezug:** ausschließlich die 8 benötigten GLB-Dateien über die GitHub-API
+  (`api.github.com/.../contents/assets/<kategorie>/<datei>.glb`, base64),
+  **nicht** das 274-MB-Gesamt-Repo.
+
+## Importierte Modelle (17 GLBs, ~2.466 KB)
+| Datei | Original | Autor | Kategorie |
+|---|---|---|---|
+| `vehicles/sedan.glb` | q-cars-normalcar1 | Quaternius | Zivilfahrzeug |
+| `vehicles/police.glb` | q-cars-cop | Quaternius | Polizeifahrzeug |
+| `vehicles/taxi.glb` | q-cars-taxi | Quaternius | Taxi |
+| `vehicles/suv.glb` | q-cars-suv | Quaternius | SUV |
+| `vehicles/sport.glb` | q-cars-sportscar | Quaternius | Sportwagen |
+| `characters/human.glb` | scitizia multidao_01 | kayquer (kkyqr) | Fußgänger (realistisch) |
+| `characters/crowd_1.glb` | scitizia multidao_02 | kayquer (kkyqr) | Fußgängerin (realistisch) |
+| `characters/crowd_2.glb` | scitizia multidao_03 | kayquer (kkyqr) | Älterer Fußgänger (realistisch) |
+| `characters/crowd_3.glb` | scitizia multidao_04 | kayquer (kkyqr) | Ältere Fußgängerin (realistisch) |
+| `characters/crowd_4.glb` | scitizia multidao_05 | kayquer (kkyqr) | Passant (realistisch) |
+| `characters/crowd_5.glb` | scitizia multidao_06 | kayquer (kkyqr) | Passantin (realistisch) |
+| `characters/crowd_6.glb` | scitizia multidao_07 | kayquer (kkyqr) | Passant (realistisch) |
+| `characters/crowd_7.glb` | scitizia multidao_08 | kayquer (kkyqr) | Passantin (realistisch) |
+| `weapons/pistol.glb` | k-weapon-pistol | Kenney | Pistole |
+| `weapons/smg.glb` | k-weapon-machinegun | Kenney | MP/SMG |
+| `weapons/shotgun.glb` | k-weapon-shotgun | Kenney | Pumpgun |
+| `weapons/rifle.glb` | q-guns50-assaultrifle-1 | Quaternius | Sturmgewehr |
+
+## Phase 36 — SUV/Sportwagen (Quaternius „Cars“-Pack)
+Phase 33 importierte Fahrzeuge waren drei; Phase 36 ergänzt **zwei weitere
+Modelle** desselben Pakets:
+- `vehicles/suv.glb` ← `q-cars-suv` (via `Touhid-HZ/shooter-asset-library`,
+  `assets/vehicles/q-cars-suv.glb`),
+- `vehicles/sport.glb` ← `q-cars-sportscar` (ebenfalls via Touhid-HZ-Repack).
+
+**Lizenz (verifiziert 2026-12-04):** Quaternius-Pack-Seite „Cars Pack"
+(https://quaternius.com/packs/cars.html) nennt als License explizit
+**CC0** mit Link auf https://creativecommons.org/publicdomain/zero/1.0/ .
+Das Touhid-HZ-ATTRIBUTION.md stuft alle Modelle des Repos ebenfalls als
+CC0-1.0 ein. Die beiden GLBs referenzieren **keine externen Texturen**
+(materialfarben, 6/7 Materialien, per `trimesh` konvertiert) → self-contained.
+Kenney `k-cars-*` wurden NICHT übernommen: sie verweisen auf eine im Repack
+fehlende externe `Textures/colormap.png` (unbrauchbar, in Phase 33 bereits
+verworfen).
+
+## Phase 34 — realistische Menschen (Scitizia, CC0)
+Die blockige Kenney-Figur (`human.glb`, Phase 33) wurde durch **realistische,
+durchgehende Scitizia-Menschen** ersetzt (ausdrücklich „keine Blocky-Menschen").
+- **Quelle:** `kayquer/scitizia-pessoas-64` — https://github.com/kayquer/scitizia-pessoas-64
+  (Itch: https://kkyqr.itch.io/scitizia-people). **Lizenz: CC0-1.0**, belegt durch
+  die `LICENSE`-Datei des Repos („Creative Commons Legal Code — CC0 1.0 Universal").
+- **Auswahl:** 8 Crowd-Varianten (`multidao_01..08`, „Multidão"-Figuranten):
+  Mann/Frau/älterer Mann/ältere Frau + vier weitere Figuren, verschiedene Kleidung. Je **ein durchgehendes
+  Skinned-Mesh** (~1.166–1.226 Tris, 19-Bone-Rig; größte Datei crowd_6 mit
+  198 KB) mit **eingebetteter 256×512-PNG-Textur**
+  (Y up, Blick nach +Z, Füße auf y = 0, Höhe 1,57–1,93 m).
+- **Bezug:** nur die 8 benötigten GLBs über die GitHub-API (base64), nicht das
+  37-MB-Gesamt-Repo. crowd_4..7 wurden in Phase 36 ergänzt (gleiche Provenienz,
+  gleiche CC0-Lizenz); größte Datei ist crowd_6 mit ~198 KB (unter dem
+  200-KB-Limit, im Test geprüft).
+- **Footprint-Optimierung:** die 10 Skelett-Animations-Clips wurden aus den GLBs
+  **gestrippt** (die Fern-Crowd driftet prozedural, MultiMesh kann keine
+  Per-Instanz-Skelett-Animation) → je Datei ~165–179 KB statt ~250–271 KB
+  (`.cache/strip_glb_anim.py`, kompakter BIN-Chunk, Khronos-konform).
+- **Lizenzhinweis Quaternius:** Die bereits in Phase 33 importierten Quaternius-
+  Kopien (Autos/Gewehr) bleiben CC0 (Provenienz oben). Für **neue** Assets wird
+  Quaternius gemieden, da die aktuelle QAL v1.0 (28.08.2026) Roh-Redistribution
+  verbietet; Scitizia ist explizit CC0 und unkritisch.
+
+## Anpassungen („passend gemacht")
+- **Self-contained:** Quaternius-Autos und alle Waffen nutzen flache
+  Material-Farben (keine externen Texturen). Die Scitizia-Menschen bringen ihre
+  **PNG-Textur eingebettet** im GLB mit (kein externer Download, keine fehlende
+  Referenz) — die benötigte `.png` steckt fest in der Datei.
+- **Fahrzeuge/Waffen — Vertex-Color-Baking:** `SkinLib` merged zur Laufzeit alle
+  Oberflächen zu **einem** ArrayMesh und backt die Material-Farben als Vertex-Colors
+  → **1 Draw Call pro Modell**, mehrfarbig, keine Textur-Abhängigkeit.
+- **Menschen — Textur-Pfad (Phase 34):** `SkinLib._get_textured_human` behält UVs
+  und die echte PNG-Textur (realistischer Look statt Blocky), backt zusätzlich
+  Vertex-Colors aus der Textur (Kompatibilität/Fallback) und normalisiert auf 1.8 m.
+  Gerendert wird die Textur (`vertex_color_use_as_albedo = false`), 1 Mesh/Draw Call.
+- **Normalisierung:** Autos auf die Spiel-Karosserie (1.7 × 1.15 × 3.5 m,
+  Basis y ≈ 0.12), Mensch auf 1.8 m (Füße y = 0), Waffen auf typische Länge
+  (0.34–0.72 m, Lauf nach −Z, Muzzle-Marker am vorderen Ende).
+
+## Einbindung
+`SkinLib` (Autoload) lädt die GLBs zur Laufzeit via `GLTFDocument.append_from_file`
+→ `generate_scene` (kein Editor-Import, Template-Build-tauglich), merged + backt
++ normalisiert einmalig und cached die Meshes (geteilt). Integration:
+- **Fahrzeuge:** `SandboxVehicle._chassis_mi` nutzt den Karosserie-Skin; Collider,
+  Räder, Physik und `paint_color` bleiben unverändert (Wunsch-Lack tönt das
+  Vertex-Material ein, Standard-Lack zeigt die Modell-Lackierung).
+- **Menschen:** `CrowdSystem` nutzt **8 realistische Varianten** (`get_human_variants`),
+  je eine MultiMeshInstance (1 Draw Call pro Variante), Round-Robin verteilt →
+  120 Fern-Passanten, lebendige Vielfalt statt einheitlicher Blocky-Menschen.
+  Nahe NPCs/Spieler behalten ihr prozedurales Rig (Animation/Gore/Outfit-Kompatibilität).
+- **Waffen:** FP/TP-Visual nutzt den Waffen-Skin (mit Muzzle-Marker); der modulare
+  `WeaponMeshAssembler` bleibt für Werkbank/Vorschau und nicht gemappte Waffen.
+
+Fehlende Modelle fallen automatisch auf die prozeduralen Meshes zurück. Das
+iGPU-Gesetz bleibt unangetastet (keine neuen Lichter, kein GI/SSR, keine
+GPU-Partikel). GDScript bleibt 100 % eigen.
+
+> Für einen späteren PCK-Export die GLBs in den Export-Include-Filter aufnehmen
+> (`*.glb`). Aktuell läuft das Projekt direkt aus dem Quellordner (`--path .`).
+
+## Phase 42 — Quaternius Nature (CC0, Baumbestand)
+Die prozeduralen Kegel-/Kugel-Vegetation-Meshes (VegetationLib, Phase 20)
+wurden durch kleine, echte Quaternius-Modelle ersetzt — gleiche MultiMesh-
+Pipeline, 1 Draw Call pro Art, Farben als Vertex-Colors gebacken.
+
+| Datei | Original | Autor | Kategorie |
+|---|---|---|---|
+| `nature/q-nature150-pinetree-1.glb` | q-nature150-pinetree-1 | Quaternius (150 Low-Poly Nature Models) | Wald-Kiefer (FOREST) |
+| `nature/q-nature150-commontree-1.glb` | q-nature150-commontree-1 | Quaternius (150 Low-Poly Nature Models) | Laubbaum (PARK) |
+| `nature/q-nature150-bush-1.glb` | q-nature150-bush-1 | Quaternius (150 Low-Poly Nature Models) | Busch/Unterbewuchs |
+
+- **Bezug:** `Touhid-HZ/shooter-asset-library` (`assets/nature/…`, siehe Phase 33
+  für Repo-Details). **Lizenz:** CC0-1.0 (ATTRIBUTION.md: „Quaternius
+  150-lowpoly-nature-models | 150 | CC0“).
+- **Verifiziert self-contained:** GLB-JSON-Chunk geprüft — **keine
+  `images[]`/`buffers[]` mit `uri`** (keinerlei externe Textur-/Buffer-URIs);
+  Materialien sind Einzel-PBR-Materialien mit `baseColorFactor` (flat), die als
+  Vertex-Colors in ein einziges ArrayMesh gebacken werden.
+- **Bewusst NICHT kopiert:** `q-stylized-nature-*` (2,4–2,8 MB, ungeeignet
+  groß & Parse-Verdacht 0 meshes), `q-trees-*` (T3-Basis, 30 KB, schick wäre
+  das gemeinere Laubbaummodell — der Low-Poly-Mix der `q-nature150`-Serie
+  passt besser zur Kiez-Berlin-Stilistik), `k-*`-Nature (Kenney-Repack OHNE
+  eingebettete `colormap.png` — siehe Phase 33/35).
+- Gesamtimport: **~314 KB** (3 GLBs); Vegetations-Pipeline unverändert
+  (MultiMesh, Schatten nur Bäume, 0 Lichter/Post).
+
+## Phase 42 — Quaternius Downtown City Megakit (CC0, Potsdamer Platz)
+Drei echte Downtown-Tower ersetzen die prozedurale Boxen-Gruppe rund um
+das Potsdamer-Platz-Wahrzeichen (`world_streamer._add_landmarks`, LOD0;
+`downtown_cluster.gd`). Die Box-Stadt-Berlin bleibt der Rest der Karte.
+
+| Datei | Original | Autor | Größe |
+|---|---|---|---|
+| `buildings/q-downtown-building-large-2.glb` | q-downtown-building-large-2 | Quaternius (Downtown City Megakit) | 7,76 MB |
+| `buildings/q-downtown-building-medium-2-001.glb` | q-downtown-building-medium-2-001 | Quaternius (Downtown City Megakit) | 6,23 MB |
+| `buildings/q-downtown-building-small-1.glb` | q-downtown-building-small-1 | Quaternius (Downtown City Megakit) | 6,12 MB |
+| **Summe** | | | **~20 MB** |
+
+- **Bezug:** `Touhid-HZ/shooter-asset-library` (`assets/buildings/…`,
+  git-blobs-API, base64). **Lizenz:** CC0-1.0 (ATTRIBUTION.md: „Quaternius
+  downtowncitymegakit | 153 | CC0“; AST zuletzt 2026-12-07 gegen
+  creativecommons.org/publicdomain/zero/1.0/ geprüft).
+- **Verifiziert mit den echten Bytes** (die 7,7/6,2/6,1-MB-GLBs wurden
+  vollständig geladen und der GLB-JSON-Chunk geparst): **keine externen
+  `images[].uri`/`buffers[].uri`** — 15–19 eingebettete Texturen
+  (Albedo/Normal/Fake-Interior, 3,6–4,3 MB pro Gebäude). Meshes:
+  18k–45k Tris je Gebäude, 12–13 Primitives. Material-Familien:
+  `MI_RedBrick(_Pale)`, `MI_Glass`, `MI_FakeInterior_*`, `MI_Trim*`.
+- **Bewusst NICHT importiert:** alle übrigen 150 Modelle des Packs
+  (Dächer/Wände/Möbel — kein Bedarf, Berlin bleibt Boxen) und die
+  1K-AmbientCG-Fassaden (CC0, aber Fenster-Emission passt nicht zur
+  Berlin-Nachtfenster-Logik).
+- Kollision: 1 BoxShape3D je Gebäude (AABB aus Accessor-min/max,
+  0,4 m eingefasst), StaticBody-Ebene 1 wie Landmarken; LOD0 only.
+- Budget: Repo von ~9 MB auf **~29 MB** getrackt; Ziel < 250 MB
+  unverändert; jede Datei < 25 MB (GitHub-Hardlimit), LFS nicht nötig.
+- Anmerkung: eine frühere „Self-contained ✔"-Notiz im Research-Log
+  stammte von einem 0-Byte-Download (Contents-API liefert bei >1 MB
+  `encoding=none`); die echte Prüfung (git-blobs, vollständige Bytes)
+  bestätigt die Aussage, wurde aber komplett neu gemacht und ist die
+  maßgebliche Quelle.
