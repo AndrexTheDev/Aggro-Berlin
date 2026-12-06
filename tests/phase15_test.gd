@@ -400,12 +400,12 @@ func _flight_watch() -> void:
 		if _plane.get_airspeed_kmh() >= rot_kmh:
 			Input.action_press("move_back")   # S = Nase hoch
 			_rotate_watch = 1
-			_ok("Rotation eingeleitet bei %.1f km/h (Rotationstempo %.1f)" % [_plane.get_airspeed_kmh(), rot_kmh])
+			_ok("Rotation eingeleitet bei %.1f km/h (Rotationstempo %.1f, Bahnlänge %.0f m)" % [_plane.get_airspeed_kmh(), rot_kmh, ARENA_FLIGHT.distance_to(_plane.global_position)])
 	elif _rotate_watch == 1:
 		if _plane.get_altitude() >= _alt_base + 3.0:
 			Input.action_release("move_back")
 			_rotate_watch = 2
-			_ok("Abgehoben bei %.1f km/h — S losgelassen" % _plane.get_airspeed_kmh())
+			_ok("Abgehoben bei %.1f km/h — S losgelassen (Bahnlänge %.0f m)" % [_plane.get_airspeed_kmh(), ARENA_FLIGHT.distance_to(_plane.global_position)])
 			_after_liftoff()   # async: kompletter Absprung→Finale-Pfad
 
 
