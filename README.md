@@ -21,7 +21,7 @@ liegen aggregiert in **`THIRD_PARTY_NOTICES.md`**, Herkunft im Detail in
 den jeweiligen `CREDITS.md`. Audio ist bewusst vollständig prozedural
 (`SoundLib`), Himmel dynamisch (Tag/Nacht) — keine Fremd-Audios/HDRIs.
 
-## Status: Phase 1–41 + Validate grün (alle CI-Suites grün — 2026-12-07, Run 47683607439; Validate exit=0, 0 ERRORs / 2 gewollte WARNs; **Phase 42**=UI-Icon-Detail: 6 CC0-Icons verdrahtet, weiche Gore-Partikel)
+## Status: Phase 1–41 + Validate grün (alle CI-Suites grün — 2026-12-07, Run 47684233747; Validate exit=0, 0 ERRORs / 2 gewollte WARNs; **Phase 42**=UI-Icon-Detail: 9 CC0-Icons verdrahtet (Pause/KiezFon/HUD/Mission-Passed), weiche Gore-Partikel)
 
 **Phase 1** (Fundament), **Phase 2** (Animation/Gore), **Phase 3**
 (Waffen-Werkbank), **Phase 4** (Open-World-Streaming), **Phase 5**
