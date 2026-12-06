@@ -177,12 +177,19 @@ jobs:
         if: steps.importcache.outputs.cache-hit != 'true'
         run: $GODOT_BIN --headless --path . --import
         timeout-minutes: 15
-      - name: P15 flakiness, 3 Isolations-Läufe
+      - name: P15 flakiness, 3 Isolations-Läufe (Ergebnisse als Annotation)
         run: |
           chmod +x "$GODOT_BIN" || true
           for i in 1 2 3; do
             echo "== phase15_test Lauf $i"
-            timeout 180 "$GODOT_BIN" --headless --path . res://tests/phase15_test.tscn || true
+            OUT=$(timeout 180 "$GODOT_BIN" --headless --path . res://tests/phase15_test.tscn 2>&1); CODE=$?
+            echo "$OUT" | tail -8
+            MSG=$(printf '%s' "$OUT" | tail -c 1100 | sed -e 's/%/%25/g' -e 's/\r//g' | tr '\n' ' ')
+            if [ $CODE -ne 0 ]; then
+              echo "::error::phase15 lauf$i exit=$CODE out=$MSG"
+            else
+              echo "::notice::phase15 lauf$i PASS out=$MSG"
+            fi
           done
 
   perf_probe:
