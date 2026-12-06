@@ -186,9 +186,11 @@ jobs:
         run: |
           set +e
           chmod +x "$GODOT_BIN" || true
+          mkdir -p phase15_logs
           for i in 1 2 3; do
             echo "== phase15_test Lauf $i"
             OUT=$(timeout 180 "$GODOT_BIN" --headless --path . res://tests/phase15_test.tscn 2>&1); CODE=$?
+            printf '%s' "$OUT" > phase15_logs/phase15_lauf$i.log
             echo "$OUT" | tail -8
             MSG=$(printf '%s' "$OUT" | tail -c 1100 | sed -e 's/%/%25/g' -e 's/\r//g' | tr '\n' ' ')
             if [ $CODE -ne 0 ]; then
@@ -198,6 +200,13 @@ jobs:
               echo "::notice::phase15 lauf$i PASS out=$MSG"
             fi
           done
+      - name: P15 Voll-Logs hochladen (Diagnose)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase15-logs
+          path: phase15_logs/
+          retention-days: 7
 
   perf_probe:
     runs-on: ubuntu-latest
