@@ -34,13 +34,29 @@ static func run(report: AuditReport) -> void:
     var gd_files := _list_files("res://", [".gd"])
     var tscn_files := _list_files("res://", [".tscn"])
     var godot_txt := FileAccess.get_file_as_string("res://project.godot")
+    print("[AUDIT] Szene-Integrität startet: %d .gd, %d .tscn" % [gd_files.size(), tscn_files.size()])
+    var t := Time.get_ticks_msec()
+    print("[AUDIT] Phase 1/7 Ressourcenpfade …")
     _check_resource_paths(report, gd_files, tscn_files)
+    print("[AUDIT] Ressourcenpfade ok (%d ms)" % (Time.get_ticks_msec() - t)); t = Time.get_ticks_msec()
+    print("[AUDIT] Phase 2/7 Szenen-Graph …")
     _check_tscn(report, tscn_files)
+    print("[AUDIT] Szenen-Graph ok (%d ms)" % (Time.get_ticks_msec() - t)); t = Time.get_ticks_msec()
+    print("[AUDIT] Phase 3/7 Autoloads …")
     _check_autoloads(report, godot_txt, gd_files)
+    print("[AUDIT] Autoloads ok (%d ms)" % (Time.get_ticks_msec() - t)); t = Time.get_ticks_msec()
+    print("[AUDIT] Phase 4/7 Input-Map …")
     _check_input_actions(report, godot_txt, gd_files)
+    print("[AUDIT] Input-Map ok (%d ms)" % (Time.get_ticks_msec() - t)); t = Time.get_ticks_msec()
+    print("[AUDIT] Phase 5/7 Collision-Layer …")
     _check_collision_layers(report, godot_txt, gd_files, tscn_files)
+    print("[AUDIT] Collision-Layer ok (%d ms)" % (Time.get_ticks_msec() - t)); t = Time.get_ticks_msec()
+    print("[AUDIT] Phase 6/7 Gruppen …")
     _check_groups(report, gd_files, tscn_files)
+    print("[AUDIT] Gruppen ok (%d ms)" % (Time.get_ticks_msec() - t)); t = Time.get_ticks_msec()
+    print("[AUDIT] Phase 7/7 Szenen-Laden …")
     _check_tscn_loadable(report, tscn_files)
+    print("[AUDIT] Szenen-Laden ok (%d ms)" % (Time.get_ticks_msec() - t))
 
 
 ## ---------- Hilfsfunktionen ----------
@@ -493,7 +509,19 @@ static func _check_groups(report: AuditReport, gd_files: Array, tscn_files: Arra
 ## ---------- 7) .tscn ladbar (laufzeitnah) ----------
 
 static func _check_tscn_loadable(report: AuditReport, tscn_files: Array) -> void:
+    var i := 0
+    var total := 0
     for f in tscn_files:
+        if f.begins_with("res://tests/"):
+            continue   # Test-Szenen sind Runner, keine Spiel-Ressourcen
+        total += 1
+    for f in tscn_files:
+        if f.begins_with("res://tests/"):
+            continue
+        i += 1
+        if i % 10 == 0:
+            print("[AUDIT]   ...Szene %d/%d (%s)" % [i, total, f.get_file()])
         var ps = load(f)
         if ps == null:
             report.error("[laufzeit] Szenen-Laden", f, "", "PackedScene konnte headless nicht geladen werden — fehlende/kaputte Ressource oder Parse-Fehler")
+    print("[AUDIT]   Szenen-Laden: %d Szenen geprueft" % i)
