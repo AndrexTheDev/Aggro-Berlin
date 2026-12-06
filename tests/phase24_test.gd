@@ -196,6 +196,17 @@ func _check_heli_deploy5() -> void:
 
 
 func _heli_retreat() -> void:
+	# Deterministisch gegen Runner-Geschwindigkeit: Auf langsamen CI-Runners
+	# kann Heat-Decay die Helis schon vor diesem Frame auf Level < 3 gebracht
+	# haben — dann stehen sie längst auf RETREAT und sind beim Despawn-
+	# Abstand verschwunden; "Helis ziehen bei 0★ nicht zurück (0)" war
+	# frame-/runner-abhängig (flaky). Darum: frisch definierter Zustand —
+	# 5★, 2 aktive Helis, dann clear_wanted → RETREAT auf beiden.
+	_air.force_clear()
+	Game.wanted_heat = 100.0
+	Game.wanted_level = 5
+	_air.force_deploy()
+	_air.force_deploy()
 	Game.clear_wanted()
 
 
