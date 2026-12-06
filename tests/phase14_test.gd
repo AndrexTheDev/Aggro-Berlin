@@ -15,6 +15,10 @@ var _failures: Array[String] = []
 
 ## Testarena auf Land, weit weg von Gewässern.
 const ARENA := Vector3(200, 0, 200)
+## Isolierte Arena für den Aim-Assist-Abschnitt (in 400 m Höhe):
+## der Sichtstrahl (Mask 1|8|16) gilt sonst wandernden Welt-NPCs bzw.
+## Fahrzeugen als blockiert — die Locks waren intermittierend falsch.
+const ASSIST_ORIGIN := Vector3(0, 400, 0)
 var _wall: Destructible = null
 var _low_wall: Destructible = null
 var _far_wall: StaticBody3D = null
@@ -396,28 +400,33 @@ func _check_destroy_result() -> void:
 
 func _setup_assist() -> void:
 	_release_all()
-	_player.global_position = ARENA + Vector3(0, 1.0, 20.0)
+	# Isolierte Assist-Arena in 400 m Höhe bauen: Welt-NPCs (8) und —
+	# entscheidend — Welt-FAHRZEUGE (16) können die Sichtlinie hier nie
+	# kreuzen, der Lock ist reproduzierbar. Die Welt bleibt unangetastet.
+	var assist_node := Node3D.new()
+	assist_node.name = "P41AssistArena"
+	assist_node.position = ASSIST_ORIGIN
+	add_child(assist_node)
+	var floor_body := StaticBody3D.new()
+	var cshape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(30.0, 1.0, 30.0)
+	cshape.shape = box
+	cshape.position = Vector3(0.0, -0.5, 12.0)
+	floor_body.add_child(cshape)
+	assist_node.add_child(floor_body)
+
+	_player.global_position = ASSIST_ORIGIN + Vector3(0, 1.0, 20.0)
 	_player.velocity = Vector3.ZERO
 	_player.rotation.y = 0.0    # Blick -Z
 	_player._pitch = 0.0
 	_npc_a = NpcDummy.new()
 	add_child(_npc_a)
-	_npc_a.global_position = ARENA + Vector3(0.9, 0.0, 12.0)
+	_npc_a.global_position = ASSIST_ORIGIN + Vector3(0.9, 0.0, 12.0)
 	_npc_b = NpcDummy.new()
 	add_child(_npc_b)
-	_npc_b.global_position = ARENA + Vector3(-1.4, 0.0, 12.0)
-	# Determinismus: der Assist liest get_nodes_in_group("npc") über die
-	# ganze offene Welt — ein dort streunender (oder panickender, Phase 39)
-	# NPC im Kegel kann den Lock abfangen ODER die Sichtlinie blockieren
-	# (der Sichtstrahl hat Mask 1|8|16 inkl. NPCs, schicht 8), was den
-	# Ziel-Lock verliert (beobachtbar: has_target() == false statt
-	# _npc_b nach X). Für diesen Abschnitt alle Fremd-NPCs ENTFERNEN
-	# (nicht nur aus der Gruppe: physische Körper stoppen den Sichtstrahl)
-	# und die eigenen einfrieren — Lock reproduzierbar.
-	for n in get_tree().get_nodes_in_group("npc"):
-		if n == _npc_a or n == _npc_b:
-			continue
-		n.queue_free()
+	_npc_b.global_position = ASSIST_ORIGIN + Vector3(-1.4, 0.0, 12.0)
+	# Eigene Test-NPCs einfrieren (deterministische Kegel-Winkel).
 	_npc_a.set_physics_process(false)
 	_npc_b.set_physics_process(false)
 	_npc_a.velocity = Vector3.ZERO
@@ -466,7 +475,7 @@ func _check_assist_los() -> void:
 		return
 	_ok("Zielwechsel per X funktioniert")
 	# Sichtblockade: Wand direkt vor den NPC stellen.
-	_blocker = _static_box(ARENA + Vector3(0, 1.5, 15.0), Vector3(7.0, 3.0, 0.5))
+	_blocker = _static_box(ASSIST_ORIGIN + Vector3(0, 1.5, 15.0), Vector3(7.0, 3.0, 0.5))
 
 
 func _check_assist_off() -> void:
@@ -506,8 +515,19 @@ func _check_assist_dead() -> void:
 # ------------------------------------------------------------
 # 5) Granaten: Parität, Wurf, Abbruch, Sperren, Explosion
 # ------------------------------------------------------------
+## Nach dem Assist-Abschnitt zurück an die Kampf-Arena (die Granaten-
+## Sektion baut auf der Deckungsmauer bei ARENA auf). Beide Test-NPCs
+## bleiben (eingefroren bzw. tot) in der Assist-Arena oben — der
+## Granaten-Abschnitt benötigt keine NPCs.
+func _restore_player_position() -> void:
+	_player.global_position = ARENA + Vector3(0, 1.0, 20.0)
+	_player.velocity = Vector3.ZERO
+	_player.rotation.y = 0.0
+	_player._pitch = 0.0
+
 
 func _check_arc_parity() -> void:
+	_restore_player_position()
 	var aa := _player.get_aim_assist()
 	# Der Assist darf sofort auf den anderen, lebenden NPC wechseln —
 	# nur das TOTE Ziel darf nicht gehalten werden. Prüfung VOR dem
