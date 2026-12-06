@@ -14,6 +14,9 @@ extends RefCounted
 ##  * 1 StaticBody3D je Gebäude + 1 BoxShape3D (Convex-schnell,
 ##    wie Landmarks), 3 MeshInstance3D-Hierarchien, 12-13 Prims je
 ##    GLB (~89k Tris gesamt), Schatten an.
+##  * Phase 51 (HL2-LOD): ab 100 m Dither-Fade GLB → 12-Tris-Box
+##    (Fassade `facade_platte`, kein Schatten) bis Chunk-Entladung —
+##    Innenstadt spart draw calls/Tris in der LOD0↔LOD1-Grauzone.
 ##  * Nur bei LOD0 gespawnt (world_streamer._add_landmarks, wie die
 ##    Landmarken selbst); in LOD1/2 bleibt die Box-Silhouette.
 ##  * GLTFDocument-Runtime-Load (Template-tauglich, kein Editor-
@@ -23,6 +26,14 @@ extends RefCounted
 const BUILDING_DIR := "res://assets/models/buildings/"
 ## offset relativ zum Landmark; rot = Rotations-Y in rad; aabb =
 ## AABB des GLBs (aus Accessor-min/max gemessen): [size, center].
+## Phase 51: Sichtweiten (m, Kamera→Instanz). GLB blendet 100→120 m
+## aus (Dither/FADE_SELF), LoD-Box blendet dafür ein; beide FADE_SELF
+## (Screen-Door, kein Sortierproblem, iGPU-tauglich).
+const NEAR_END := 120.0
+const NEAR_FADE := 20.0
+const FAR_BEGIN := NEAR_END - NEAR_FADE
+const FAR_END := 250.0
+
 const BUILDINGS := [
 	{"file": "q-downtown-building-large-2.glb", "offset": Vector3(-46.0, 0.0, 18.0), "rot": 0.61,
 	 "aabb_size": Vector3(20.6, 28.0, 16.6), "aabb_center": Vector3(1.0, 14.0, -8.0)},
@@ -51,14 +62,32 @@ static func build() -> Node3D:
 		body.collision_mask = 0
 		body.position = Vector3(b["offset"])
 		body.rotation.y = float(b["rot"])
+		var aabb_size := Vector3(b["aabb_size"])
+		var aabb_center := Vector3(b["aabb_center"])
 		scene.position = Vector3.ZERO
 		_apply_shadow(scene)
+		_set_vis_range(scene, 0.0, 0.0, NEAR_END, NEAR_FADE)
 		body.add_child(scene)
+		# Phase 51: LOD1 — 12-Tris-Box in exakt der GLB-AABB, Fassade
+		# (facade_platte) aus MatLib geteilt, kein Schatten, Dither-Fade.
+		var box := BoxMesh.new()
+		box.size = aabb_size
+		var lod1 := MeshInstance3D.new()
+		lod1.name = "LOD1"
+		lod1.mesh = box
+		lod1.material_override = MatLib.get_mat("facade_platte")
+		lod1.position = aabb_center
+		lod1.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		lod1.visibility_range_begin = FAR_BEGIN
+		lod1.visibility_range_begin_margin = NEAR_FADE
+		lod1.visibility_range_end = FAR_END
+		lod1.visibility_range_end_margin = 0.0
+		lod1.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		body.add_child(lod1)
 		var col := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
-		var aabb_size := Vector3(b["aabb_size"])
 		shape.size = aabb_size - Vector3(0.4, 0.0, 0.4)   # leicht eingefasst: kein Klemm-Rand beim Vorbeifahren
-		col.position = Vector3(b["aabb_center"])
+		col.position = aabb_center
 		body.add_child(col)
 		root.add_child(body)
 		any = true
@@ -66,6 +95,20 @@ static func build() -> Node3D:
 		root.free()
 		return null
 	return root
+
+
+## Phase 51 (LOD): Sichtbereich aller MeshInstance3D im GLB-Baum setzen.
+static func _set_vis_range(node: Node, begin: float, begin_margin: float,
+		end: float, end_margin: float) -> void:
+	if node is MeshInstance3D:
+		var mi := node as MeshInstance3D
+		mi.visibility_range_begin = begin
+		mi.visibility_range_begin_margin = begin_margin
+		mi.visibility_range_end = end
+		mi.visibility_range_end_margin = end_margin
+		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	for c in node.get_children():
+		_set_vis_range(c, begin, begin_margin, end, end_margin)
 
 
 static func _apply_shadow(node: Node) -> void:
