@@ -16,6 +16,9 @@ const TEX_SIZE := 256
 # Putz-Flecken deutlich schärfer (kostenloses Qualitäts-Upgrade beim
 # einmaligen Aufbau; kein Draw-Call-/VRAM-Effekt außerhalb der Kachel).
 const FACADE_TEX := 512
+# Phase 47 (HL2): Warnstreifen in 512² statt 256² — nahezu ein Detail-
+# Unterschied an Pollern/Toren in Armreichweite.
+const HAZARD_TEX := 512
 
 var _materials: Dictionary = {}
 var _noise: FastNoiseLite
@@ -500,12 +503,12 @@ func _make_blood_texture() -> ImageTexture:
 
 
 func _make_hazard_mat() -> void:
-	var img := Image.create(TEX_SIZE, TEX_SIZE, false, Image.FORMAT_RGB8)
+	var img := Image.create(HAZARD_TEX, HAZARD_TEX, false, Image.FORMAT_RGB8)
 	var yellow := Color(0.85, 0.65, 0.05)
 	var black := Color(0.08, 0.08, 0.08)
-	for y in TEX_SIZE:
-		for x in TEX_SIZE:
-			var s := (x + y) % 64
+	for y in HAZARD_TEX:
+		for x in HAZARD_TEX:
+			var s := (x + y) % 128
 			# Verwitterung: Streifenkante erodiert unregelmäßig (Noise-Warp),
 			# Gelb vergraut stellenweise — Berliner Straßenmobiliar sieht so aus.
 			var w := _noise.get_noise_2d(float(x) * 2.3 + 300.0, float(y) * 2.3 + 300.0) * 9.0

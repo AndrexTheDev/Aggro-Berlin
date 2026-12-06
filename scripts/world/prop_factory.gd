@@ -96,7 +96,7 @@ static func _phys_kind_for(mat: String) -> String:
 			return "wood"
 
 
-static func _make_body(parent: Node3D, pos: Vector3, mesh: Mesh, shape: Shape3D, mat: String, mass: float, rot: Vector3 = Vector3.ZERO, script: Script = null) -> RigidBody3D:
+static func _make_body(parent: Node3D, pos: Vector3, mesh: Mesh, shape: Shape3D, mat: String, mass: float, rot: Vector3 = Vector3.ZERO, script: Script = null, buoyant: bool = false) -> RigidBody3D:
 	var body := RigidBody3D.new()
 	if script != null:
 		body.set_script(script)
@@ -111,6 +111,15 @@ static func _make_body(parent: Node3D, pos: Vector3, mesh: Mesh, shape: Shape3D,
 	body.angular_damp = 0.1
 	# Phase 36 (HL2/$surfaceprop): Reibung/Elastizität an Material-Kategorie.
 	body.physics_material_override = PhysicsMatLib.get_material(_phys_kind_for(mat))
+	# Phase 46 (HL2-Physik): Schwimmfähige Props melden sich bei der
+	# Buoyancy-Autoload (Holz/Kunststoffe treiben, Eisen/Stahl sinken).
+	# HL2-Impact: Props zerlegen NPCs/Gasflaschen über kinetische Energie.
+	body.add_to_group("props")
+	body.contact_monitor = true
+	body.max_contacts_reported = 4
+	if buoyant:
+		body.add_to_group("buoyant")
+		body.set_meta("buoy_radius", _buoy_radius(shape))
 	body.position = pos
 	body.rotation = rot
 	var mi := MeshInstance3D.new()
@@ -128,13 +137,13 @@ static func _make_body(parent: Node3D, pos: Vector3, mesh: Mesh, shape: Shape3D,
 static func spawn_barrel(parent: Node3D, pos: Vector3) -> RigidBody3D:
 	var mesh := _get_mesh("barrel", Vector3(0.32, 0.95, 0), "cylinder")
 	var shape := _get_shape("barrel", Vector3(0.32, 0.95, 0), "cylinder")
-	return _make_body(parent, pos, mesh, shape, "rust", 25.0)
+	return _make_body(parent, pos, mesh, shape, "rust", 25.0, Vector3.ZERO, null, true)   # leere Tonne schwimmt
 
 
 static func spawn_crate(parent: Node3D, pos: Vector3) -> RigidBody3D:
 	var mesh := _get_mesh("crate", Vector3(0.6, 0.6, 0.6), "box")
 	var shape := _get_shape("crate", Vector3(0.6, 0.6, 0.6), "box")
-	return _make_body(parent, pos, mesh, shape, "wood", 12.0, Vector3(0, randf_range(0, 0.4), 0))
+	return _make_body(parent, pos, mesh, shape, "wood", 12.0, Vector3(0, randf_range(0, 0.4), 0), null, true)   # Holzkiste schwimmt
 
 
 static func spawn_chair(parent: Node3D, pos: Vector3) -> RigidBody3D:
@@ -150,7 +159,7 @@ static func spawn_chair(parent: Node3D, pos: Vector3) -> RigidBody3D:
 				_append_box(st, Transform3D(Basis(), Vector3(lx, 0.22, lz)), Vector3(0.05, 0.45, 0.05))
 		_mesh_cache[key] = st.commit()
 	var shape := _get_shape("chair", Vector3(0.45, 0.9, 0.45), "box")
-	return _make_body(parent, pos, _mesh_cache[key], shape, "wood", 6.0)
+	return _make_body(parent, pos, _mesh_cache[key], shape, "wood", 6.0, Vector3.ZERO, null, true)   # Holzstuhl schwimmt
 
 
 static func spawn_gas_bottle(parent: Node3D, pos: Vector3) -> RigidBody3D:
@@ -174,7 +183,7 @@ static func spawn_gas_bottle(parent: Node3D, pos: Vector3) -> RigidBody3D:
 static func spawn_tire(parent: Node3D, pos: Vector3) -> RigidBody3D:
 	var mesh := _get_mesh("tire", Vector3(0.22, 0.36, 0), "torus")
 	var shape := _get_shape("tire", Vector3(0.36, 0.22, 0), "cylinder")
-	var body := _make_body(parent, pos, mesh, shape, "boots", 8.0)
+	var body := _make_body(parent, pos, mesh, shape, "boots", 8.0, Vector3.ZERO, null, true)   # Reifen schwimmt
 	body.rotation = Vector3(PI * 0.5, 0, 0)   # liegend
 	return body
 
@@ -183,6 +192,17 @@ static func spawn_radiator(parent: Node3D, pos: Vector3) -> RigidBody3D:
 	var mesh := _get_mesh("radiator", Vector3(1.2, 0.9, 0.2), "box")
 	var shape := _get_shape("radiator", Vector3(1.2, 0.9, 0.2), "box")
 	return _make_body(parent, pos, mesh, shape, "metal", 60.0)
+
+
+static func _buoy_radius(shape: Shape3D) -> float:
+	if shape is CylinderShape3D:
+		return maxf(0.12, (shape as CylinderShape3D).radius)
+	if shape is BoxShape3D:
+		var bs := (shape as BoxShape3D).size
+		return maxf(0.12, maxf(bs.x, bs.z) * 0.5)
+	if shape is SphereShape3D:
+		return maxf(0.12, (shape as SphereShape3D).radius)
+	return 0.35
 
 
 ## Hilfsfunktion: Box in SurfaceTool (für Stuhl-Merge), Clockwise-Winding.
