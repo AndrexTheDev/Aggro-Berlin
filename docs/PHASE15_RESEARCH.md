@@ -226,3 +226,27 @@ keine GDExtension, keine Compute-Shader** — 100 % eigenes GDScript,
 `gl_compatibility`, 1280×720. Ausgeschlossen: C#-Repos (mlavik1, Feeflak),
 lizenzlose Repos (mp3928482, owentech30/Jetsim, kevzettler) und ein
 kostenpflichtiges itch.io-Paket.
+
+---
+
+## Nachschlag (2026-12-06) — Tempelhof-Viabilität + anämische Startbeschleunigung
+**Befund (CI-Telemetrie, Runs 47652363174…47656446730):** der Vogel accelerierte
+auf der Bahn mit a ≈ 4,4 → 0,8 m/s² (R(v) ≈ 600 + 4,75·v + 3,0·v² N) — Rotation
+erst nach ~246 m, hinter dem Bahnende; auf der realen Bahn physikalisch
+unmöglich. Aggravator: die Chunk-„Ground“-Böden (Oberkante y = 0,
+Default-Reibung 1,0) trugen den Kontakt, nicht der Bahn-Collider (μ = 0,02).
+**Fix:**
+1. `FlightLib.THRUST` 4200 → **5000 N** (+19 %; Top-Speed-Theorie 100 → 109 m/s,
+   weiterhin < MAX_SPEED×1,6-Deckel 120; Rotations-/Level-Speeds unverändert).
+2. **Runway-/Helipad-Platte** (Mesh + Collider) bei y = **+0,25 über** den
+   Chunk-Böden (`SLAB_TOP` in `airfield.gd`) — das Flugzeug rollt jetzt auf
+   μ = 0,02 statt auf μ = 1,0.
+3. Probe-Diagnostik misst jetzt die Bahnlänge: **Rotate 103,7 km/h @ 158 m,
+   Abheben @ 206 m — 3/3 Läufe identisch** (Run 47656446730).
+**Resträtsel (ehrlich):** der Rest-Widerstand (~600 N + 4,75·v + 3,0·v² N) ist
+keine herleitbare Konstante aus dem FlightLib-Modell (Aero-Drag nur 0,42·v²) —
+Vermutungen (Kontakt-Impulse der fixen Fahrwerk-Kugeln, Solver-Combine-Regel)
+sind nicht solver-verifiziert. Der Fix greift über Schub und Flächen-Disposition,
+nicht über einen bewiesenen Kraftausdruck.
+**Nicht geändert:** Bahn-Länge 260 m, Welt-Layout, Landmarken, FlightLib-Lift/Drag;
+reine Balance-Konstanten + Collider-Disposition. iGPU-neutral.
