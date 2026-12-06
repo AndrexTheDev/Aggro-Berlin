@@ -1,4 +1,3 @@
-class_name AuditBreadcrumb
 extends RefCounted
 ## Datei-Breadcrumbs fuer CI-Diagnose: ueberleben einen timeout-Kill,
 ## anders als stdout (block-gepuffert, geht beim Kill verloren).

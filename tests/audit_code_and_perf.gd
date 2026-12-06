@@ -27,7 +27,7 @@ const HOT_FUNCS := ["_process", "_physics_process"]
 const HOT_PATTERNS := ["get_node", "find_child", "load", "preload", "instantiate", "print", "prints"]
 
 
-static func run(report: AuditReport) -> void:
+static func run(report) -> void:
     report.module_start(MODULE)
     var gd_files := _list_files("res://scripts", [".gd"])
     var all_files := _list_files("res://", [".gd", ".tscn"])
@@ -90,7 +90,7 @@ static func _count_word_call(txt: String, word: String) -> int:
 
 ## ---------- 1) Hot-Loop-Anti-Patterns ----------
 
-static func _hot_loop_patterns(report: AuditReport, gd_files: Array) -> void:
+static func _hot_loop_patterns(report, gd_files: Array) -> void:
     for f in gd_files:
         var txt := FileAccess.get_file_as_string(f)
         for fname in HOT_FUNCS:
@@ -103,7 +103,7 @@ static func _hot_loop_patterns(report: AuditReport, gd_files: Array) -> void:
 
 ## ---------- 2) Monolithen ----------
 
-static func _monoliths(report: AuditReport, gd_files: Array) -> void:
+static func _monoliths(report, gd_files: Array) -> void:
     for f in gd_files:
         var txt := FileAccess.get_file_as_string(f)
         var lines := txt.count("\n") + 1
@@ -113,7 +113,7 @@ static func _monoliths(report: AuditReport, gd_files: Array) -> void:
 
 ## ---------- 3) Ungenutzte Signale ----------
 
-static func _unused_signals(report: AuditReport, gd_files: Array, all_files: Array) -> void:
+static func _unused_signals(report, gd_files: Array, all_files: Array) -> void:
     var haystack := ""
     for f in all_files:
         haystack += FileAccess.get_file_as_string(f) + "\n"
@@ -134,7 +134,7 @@ static func _unused_signals(report: AuditReport, gd_files: Array, all_files: Arr
 
 ## ---------- 4) Untypisierte @export ----------
 
-static func _untyped_exports(report: AuditReport, gd_files: Array) -> void:
+static func _untyped_exports(report, gd_files: Array) -> void:
     var rx := _re("^\\s*@export\\s+var\\s+[A-Za-z_][A-Za-z0-9_]*\\s*(=.*)?$")
     for f in gd_files:
         var txt := FileAccess.get_file_as_string(f)
@@ -148,7 +148,7 @@ static func _untyped_exports(report: AuditReport, gd_files: Array) -> void:
 
 ## ---------- 5) print()-Uebermaessig ----------
 
-static func _print_spam(report: AuditReport, gd_files: Array) -> void:
+static func _print_spam(report, gd_files: Array) -> void:
     var rx := _re("\\bprint[s]?\\(")
     for f in gd_files:
         var txt := FileAccess.get_file_as_string(f)
@@ -159,7 +159,7 @@ static func _print_spam(report: AuditReport, gd_files: Array) -> void:
 
 ## ---------- 6) Node-Zaehler je Szene ----------
 
-static func _scene_node_counts(report: AuditReport) -> void:
+static func _scene_node_counts(report) -> void:
     for f in _list_files("res://scenes", [".tscn"]):
         var txt := FileAccess.get_file_as_string(f)
         var count := 0
@@ -172,7 +172,7 @@ static func _scene_node_counts(report: AuditReport) -> void:
 
 ## ---------- 7) Laufzeit-Monitore (Messung) ----------
 
-static func _perf_monitors(report: AuditReport) -> void:
+static func _perf_monitors(report) -> void:
     var fps := Performance.get_monitor(Performance.TIME_FPS)
     var static_mem := Performance.get_monitor(Performance.MEMORY_STATIC)
     var nodes := Performance.get_monitor(Performance.OBJECT_NODE_COUNT)

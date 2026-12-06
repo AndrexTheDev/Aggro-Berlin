@@ -26,7 +26,7 @@ const MODULE := "audit_materials_and_shaders"
 const MAX_TEXTURE_DIM := 2048
 
 
-static func run(report: AuditReport) -> void:
+static func run(report) -> void:
     report.module_start(MODULE)
     var gd_files := _list_files("res://", [".gd"])
     var tscn_files := _list_files("res://", [".tscn"])
@@ -66,7 +66,7 @@ static func _re(pattern: String) -> RegEx:
 
 ## ---------- 1+2) Shader-Struktur, iGPU-Gesetz, Uniform-Vertrag ----------
 
-static func _check_shaders(report: AuditReport, shader_files: Array, gd_files: Array) -> void:
+static func _check_shaders(report, shader_files: Array, gd_files: Array) -> void:
     var rx_uniform := _re("^\\s*uniform\\s+([A-Za-z0-9_]+)\\s+([A-Za-z_][A-Za-z0-9_]*)")
     var rx_sampler := _re("^\\s*uniform\\s+sampler2D\\s+([A-Za-z_][A-Za-z0-9_]*)")
     var rx_range := _re("hint_range\\(\\s*([0-9.eE+-]+)\\s*,\\s*([0-9.eE+-]+)\\s*\\)")
@@ -149,7 +149,7 @@ static func _check_shaders(report: AuditReport, shader_files: Array, gd_files: A
 
 ## ---------- 3) Extreme Materialwerte ----------
 
-static func _check_material_values(report: AuditReport, files: Array) -> void:
+static func _check_material_values(report, files: Array) -> void:
     var rx := _re("\\b(roughness|metallic)\\s*=\\s*([0-9.eE+-]+)")
     for f in files:
         var txt := FileAccess.get_file_as_string(f)
@@ -176,7 +176,7 @@ static func _png_dimensions(path: String) -> Vector2i:
     return Vector2i(w, h)
 
 
-static func _asset_inventory(report: AuditReport, gd_files: Array, tscn_files: Array) -> void:
+static func _asset_inventory(report, gd_files: Array, tscn_files: Array) -> void:
     var files := _list_files("res://assets", [".png", ".jpg", ".jpeg", ".webp", ".glb", ".md"])
     var by_group := {}
     var by_group_bytes := {}

@@ -32,7 +32,7 @@ const RIG_FILE := "res://scripts/npc/humanoid_rig.gd"
 const PARA_FILE := "res://scripts/player/parachute.gd"
 
 
-static func run(report: AuditReport) -> void:
+static func run(report) -> void:
     report.module_start(MODULE)
     _framework_census(report)
     _npc_state_reachability(report)
@@ -91,7 +91,7 @@ static func _func_body(txt: String, fname: String) -> String:
     return rest.substr(0, next.get_start() + 1)
 
 
-static func _require_fragments(report: AuditReport, file: String, func_name: String, required: Array, why: String) -> void:
+static func _require_fragments(report, file: String, func_name: String, required: Array, why: String) -> void:
     var txt := FileAccess.get_file_as_string(file)
     var body := _func_body(txt, func_name)
     if body == "":
@@ -117,7 +117,7 @@ static func _count_call_sites(symbol: String) -> int:
 
 ## ---------- 1) Standard-Animations-Frameworks ----------
 
-static func _framework_census(report: AuditReport) -> void:
+static func _framework_census(report) -> void:
     var hits := {}
     var needles := ["AnimationPlayer", "AnimationTree", "AnimationNodeStateMachine", "AnimationMixer"]
     for f in _list_files("res://", [".gd", ".tscn"]):
@@ -137,7 +137,7 @@ static func _framework_census(report: AuditReport) -> void:
 
 ## ---------- 2) NpcAI-State-Enum: tote Zustaende ----------
 
-static func _npc_state_reachability(report: AuditReport) -> void:
+static func _npc_state_reachability(report) -> void:
     var txt := _strip_comments(FileAccess.get_file_as_string(AI_FILE))
     var m := _re("enum\\s+State\\s*\\{([^}]*)\\}").search(txt)
     if m == null:
@@ -161,7 +161,7 @@ static func _npc_state_reachability(report: AuditReport) -> void:
 
 ## ---------- 3) Reset-/Cleanup-Invarianten ----------
 
-static func _reset_invariants(report: AuditReport) -> void:
+static func _reset_invariants(report) -> void:
     _require_fragments(report, PLAYER_FILE, "_respawn",
         ["_player_dead = false", "health = 100.0", "velocity = Vector3.ZERO"],
         "Respawn muss Dead-Flag, HP und Geschwindigkeit zurücksetzen — sonst Geisterfahrten/Unsterblichkeit")
@@ -193,7 +193,7 @@ static func _reset_invariants(report: AuditReport) -> void:
 
 ## ---------- 4) Spring-Konvergenz (laufzeitnah, deterministisch) ----------
 
-static func _spring_convergence(report: AuditReport) -> void:
+static func _spring_convergence(report) -> void:
     var s := ProcAnim.Spring.new(90.0, 14.0)
     var t := 0.0
     for i in range(600):
@@ -216,7 +216,7 @@ static func _spring_convergence(report: AuditReport) -> void:
 
 ## ---------- 5) damp_angle Wrap-Check ----------
 
-static func _damp_angle_check(report: AuditReport) -> void:
+static func _damp_angle_check(report) -> void:
     var current := deg_to_rad(350.0)
     var target := deg_to_rad(10.0)   # 20° über den 0/360-Wrap hinweg
     var last := current

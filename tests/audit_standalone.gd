@@ -4,6 +4,8 @@
 ## mit Exit-Code 1 bei >= 1 ERROR (sonst 0).
 extends Node
 
+const AuditReport := preload("res://tests/audit_report.gd")
+
 @export var audit_module: String = ""
 
 

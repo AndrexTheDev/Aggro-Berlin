@@ -26,7 +26,7 @@ const MODULE := "audit_navigation_and_ai"
 const SEED := 20261206
 
 
-static func run(report: AuditReport) -> void:
+static func run(report) -> void:
     report.module_start(MODULE)
     _navmesh_census(report)
     _spawn_hysteresis(report)
@@ -70,7 +70,7 @@ static func _section_float(txt: String, const_name: String) -> float:
 
 ## ---------- 1) Navmesh-Census ----------
 
-static func _navmesh_census(report: AuditReport) -> void:
+static func _navmesh_census(report) -> void:
     var needles := ["NavigationRegion3D", "NavigationAgent3D", "NavigationServer", "NavigationMesh"]
     var hits := 0
     for f in _list_files("res://", [".gd", ".tscn"]):
@@ -86,7 +86,7 @@ static func _navmesh_census(report: AuditReport) -> void:
 
 ## ---------- 2) Spawn-Hysterese + Bahn-Check im Pool ----------
 
-static func _spawn_hysteresis(report: AuditReport) -> void:
+static func _spawn_hysteresis(report) -> void:
     var txt := FileAccess.get_file_as_string("res://scripts/npc/npc_pool.gd")
     var smin := _section_float(txt, "SPAWN_MIN")
     var smax := _section_float(txt, "SPAWN_MAX")
@@ -102,7 +102,7 @@ static func _spawn_hysteresis(report: AuditReport) -> void:
 
 ## ---------- 3) blocks_runway Vertrag ----------
 
-static func _runway_probes(report: AuditReport) -> void:
+static func _runway_probes(report) -> void:
     var p: Dictionary = BerlinPOI.by_id("flugplatz_tempelhof")
     if p.is_empty():
         report.error("[laufzeit] Startbahn-Freihaltezone", "res://scripts/world/berlin_poi.gd", "", "POI 'flugplatz_tempelhof' fehlt — blocks_runway kann nicht pruefen")
@@ -155,7 +155,7 @@ static func _runway_probes(report: AuditReport) -> void:
 
 ## ---------- 4) Immobilien/POI vs. Freihaltezone ----------
 
-static func _property_and_poi_vs_runway(report: AuditReport) -> void:
+static func _property_and_poi_vs_runway(report) -> void:
     for prop in PropertyLib.CATALOG:
         var pos: Vector3 = prop["pos"]
         if Airfield.blocks_runway(Vector2(pos.x, pos.z), 0.0):
@@ -170,7 +170,7 @@ static func _property_and_poi_vs_runway(report: AuditReport) -> void:
 
 ## ---------- 5) Determinismus der Spawn-Logik ----------
 
-static func _spawn_determinism(report: AuditReport) -> void:
+static func _spawn_determinism(report) -> void:
     for f in ["res://scripts/npc/npc_pool.gd", "res://scripts/world/crowd_system.gd"]:
         var txt := FileAccess.get_file_as_string(f)
         if txt.contains(".randomize()"):

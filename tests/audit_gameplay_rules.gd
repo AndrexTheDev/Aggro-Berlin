@@ -30,7 +30,7 @@ extends RefCounted
 const MODULE := "audit_gameplay_rules"
 
 
-static func run(report: AuditReport) -> void:
+static func run(report) -> void:
     report.module_start(MODULE)
     _flight_rules(report)
     _bike_rules(report)
@@ -75,7 +75,7 @@ static func _finite(v: float) -> bool:
 
 ## ---------- FlightLib ----------
 
-static func _flight_rules(report: AuditReport) -> void:
+static func _flight_rules(report) -> void:
     var rot := FlightLib.rotation_speed()
     var top := FlightLib.top_speed()
     if not _finite(rot) or rot <= 0.0:
@@ -96,7 +96,7 @@ static func _flight_rules(report: AuditReport) -> void:
 
 ## ---------- BikeLib ----------
 
-static func _bike_rules(report: AuditReport) -> void:
+static func _bike_rules(report) -> void:
     if absf(BikeLib.turn_radius(0.0) - 10000.0) > 0.01:
         report.error("[laufzeit] BikeLib", "turn_radius(0)", str(BikeLib.turn_radius(0.0)), "Geradeausfahrt muss Fast-Unendlich-Radius liefern — Divisions-Schutz defekt")
     var r90 := BikeLib.turn_radius(PI / 2.0)
@@ -118,7 +118,7 @@ const MAX_LEAN_GUARD := 1.6   # > MAX_LEAN (rad, ~60°) als Fehlersignal
 
 ## ---------- LifeLib ----------
 
-static func _life_rules(report: AuditReport) -> void:
+static func _life_rules(report) -> void:
     for h in range(24):
         var d := LifeLib.density(float(h))
         if not _finite(d) or d < 0.0 or d > 1.0:
@@ -137,7 +137,7 @@ static func _life_rules(report: AuditReport) -> void:
 
 ## ---------- PropertyLib ----------
 
-static func _property_rules(report: AuditReport) -> void:
+static func _property_rules(report) -> void:
     var seen := {}
     for p in PropertyLib.CATALOG:
         var id := str(p.get("id", ""))
@@ -181,7 +181,7 @@ static func _property_rules(report: AuditReport) -> void:
 
 ## ---------- BerlinPOI ----------
 
-static func _poi_rules(report: AuditReport) -> void:
+static func _poi_rules(report) -> void:
     var seen := {}
     for p in BerlinPOI.CATALOG:
         var id := str(p.get("id", ""))
@@ -201,7 +201,7 @@ static func _poi_rules(report: AuditReport) -> void:
 
 ## ---------- Save/Load Roundtrip ----------
 
-static func _save_determinism(report: AuditReport) -> void:
+static func _save_determinism(report) -> void:
     var sample := {
         "active": "quellholz_01",
         "completed": ["a", "b", "c"],
@@ -267,7 +267,7 @@ static func _strip_strings(line: String) -> String:
     return out
 
 
-static func _static_checks(report: AuditReport) -> void:
+static func _static_checks(report) -> void:
     var rx_div := _re("[/%]\\s*0+(\\.0+)?(?:$|[^0-9.])")
     for f in _list_files("res://scripts", [".gd"]) + _list_files("res://tests", [".gd"]):
         var txt := FileAccess.get_file_as_string(f)

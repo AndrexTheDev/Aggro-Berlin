@@ -1,4 +1,3 @@
-class_name AuditReport
 extends RefCounted
 ## ============================================================
 ## AuditReport — gemeinsamer Befund-Sammler aller Audit-Module (Phase 42)

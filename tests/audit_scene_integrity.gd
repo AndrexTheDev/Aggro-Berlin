@@ -26,51 +26,53 @@ extends RefCounted
 ## Start über Runner: godot --headless --path . --script res://tests/run_all_audits.gd
 ## ============================================================
 
+const Crumb := preload("res://tests/audit_breadcrumb.gd")
+
 const MODULE := "audit_scene_integrity"
 
 
-static func run(report: AuditReport) -> void:
+static func run(report) -> void:
     report.module_start(MODULE)
     var gd_files := _list_files("res://", [".gd"])
     var tscn_files := _list_files("res://", [".tscn"])
     var godot_txt := FileAccess.get_file_as_string("res://project.godot")
-    AuditBreadcrumb.mark("scene: files gelistet %d gd / %d tscn" % [gd_files.size(), tscn_files.size()])
+    Crumb.mark("scene: files gelistet %d gd / %d tscn" % [gd_files.size(), tscn_files.size()])
     print("[AUDIT] Szene-Integrität startet: %d .gd, %d .tscn" % [gd_files.size(), tscn_files.size()])
     var t := Time.get_ticks_msec()
     print("[AUDIT] Phase 1/7 Ressourcenpfade …")
-    AuditBreadcrumb.mark("phase1 start")
+    Crumb.mark("phase1 start")
     _check_resource_paths(report, gd_files, tscn_files)
     print("[AUDIT] Ressourcenpfade ok (%d ms)" % (Time.get_ticks_msec() - t)); t = Time.get_ticks_msec()
-    AuditBreadcrumb.mark("phase1 done")
+    Crumb.mark("phase1 done")
     print("[AUDIT] Phase 2/7 Szenen-Graph …")
-    AuditBreadcrumb.mark("phase2 start")
+    Crumb.mark("phase2 start")
     _check_tscn(report, tscn_files)
-    AuditBreadcrumb.mark("phase2 done")
+    Crumb.mark("phase2 done")
     print("[AUDIT] Szenen-Graph ok (%d ms)" % (Time.get_ticks_msec() - t)); t = Time.get_ticks_msec()
     print("[AUDIT] Phase 3/7 Autoloads …")
-    AuditBreadcrumb.mark("phase3 start")
+    Crumb.mark("phase3 start")
     _check_autoloads(report, godot_txt, gd_files)
-    AuditBreadcrumb.mark("phase3 done")
+    Crumb.mark("phase3 done")
     print("[AUDIT] Autoloads ok (%d ms)" % (Time.get_ticks_msec() - t)); t = Time.get_ticks_msec()
     print("[AUDIT] Phase 4/7 Input-Map …")
-    AuditBreadcrumb.mark("phase4 start")
+    Crumb.mark("phase4 start")
     _check_input_actions(report, godot_txt, gd_files)
-    AuditBreadcrumb.mark("phase4 done")
+    Crumb.mark("phase4 done")
     print("[AUDIT] Input-Map ok (%d ms)" % (Time.get_ticks_msec() - t)); t = Time.get_ticks_msec()
     print("[AUDIT] Phase 5/7 Collision-Layer …")
-    AuditBreadcrumb.mark("phase5 start")
+    Crumb.mark("phase5 start")
     _check_collision_layers(report, godot_txt, gd_files, tscn_files)
-    AuditBreadcrumb.mark("phase5 done")
+    Crumb.mark("phase5 done")
     print("[AUDIT] Collision-Layer ok (%d ms)" % (Time.get_ticks_msec() - t)); t = Time.get_ticks_msec()
     print("[AUDIT] Phase 6/7 Gruppen …")
-    AuditBreadcrumb.mark("phase6 start")
+    Crumb.mark("phase6 start")
     _check_groups(report, gd_files, tscn_files)
-    AuditBreadcrumb.mark("phase6 done")
+    Crumb.mark("phase6 done")
     print("[AUDIT] Gruppen ok (%d ms)" % (Time.get_ticks_msec() - t)); t = Time.get_ticks_msec()
     print("[AUDIT] Phase 7/7 Szenen-Laden …")
-    AuditBreadcrumb.mark("phase7 start")
+    Crumb.mark("phase7 start")
     _check_tscn_loadable(report, tscn_files)
-    AuditBreadcrumb.mark("phase7 done")
+    Crumb.mark("phase7 done")
     print("[AUDIT] Szenen-Laden ok (%d ms)" % (Time.get_ticks_msec() - t))
 
 
@@ -184,7 +186,7 @@ static func _func_params(script_txt: String, func_name: String) -> int:
 
 ## ---------- 1) Lade-/Preload-Pfade ----------
 
-static func _check_resource_paths(report: AuditReport, gd_files: Array, tscn_files: Array) -> void:
+static func _check_resource_paths(report, gd_files: Array, tscn_files: Array) -> void:
     var rx := _re("(?:preload|load)\\s*\\(\\s*\"([^\"]+)\"")
     for f in gd_files + tscn_files:
         var txt := FileAccess.get_file_as_string(f)
@@ -204,7 +206,7 @@ static func _check_resource_paths(report: AuditReport, gd_files: Array, tscn_fil
 
 ## ---------- 2) .tscn-Graph: NodePaths, Signale, UniqueName ----------
 
-static func _check_tscn(report: AuditReport, tscn_files: Array) -> void:
+static func _check_tscn(report, tscn_files: Array) -> void:
     var rx_name := _re("name=\"([^\"]+)\"")
     var rx_parent := _re("parent=\"([^\"]*)\"")
     var rx_groups := _re("groups=\\[([^\\]]*)\\]")
@@ -304,7 +306,7 @@ static func _resolve_rel(base: String, rel: String) -> String:
     return "/".join(segs)
 
 
-static func _check_nodepath(report: AuditReport, scene: String, nodes: Dictionary, uniques: Dictionary, owner_path: String, np: String) -> void:
+static func _check_nodepath(report, scene: String, nodes: Dictionary, uniques: Dictionary, owner_path: String, np: String) -> void:
     if np == "":
         return
     if np.begins_with("/root/"):
@@ -323,7 +325,7 @@ static func _check_nodepath(report: AuditReport, scene: String, nodes: Dictionar
         report.error("[statisch] NodePath", scene, owner_path + " -> " + np, "NodePath löst zu keinem Node im Szenen-Graphen auf")
 
 
-static func _check_signal_method(report: AuditReport, scene: String, nodes: Dictionary, ext: Dictionary, signal_name: String, to_p: String, method: String) -> void:
+static func _check_signal_method(report, scene: String, nodes: Dictionary, ext: Dictionary, signal_name: String, to_p: String, method: String) -> void:
     var target = nodes.get(to_p)
     if target == null:
         return
@@ -364,7 +366,7 @@ static func _first_func_body(txt: String, fname: String) -> String:
     return rest if next == null else rest.substr(0, next.get_start() + 1)
 
 
-static func _check_autoloads(report: AuditReport, godot_txt: String, gd_files: Array) -> void:
+static func _check_autoloads(report, godot_txt: String, gd_files: Array) -> void:
     var rx_sec := _re("\\[autoload\\]")
     var m := rx_sec.search(godot_txt)
     if m == null:
@@ -437,7 +439,7 @@ static func _check_autoloads(report: AuditReport, godot_txt: String, gd_files: A
 
 ## ---------- 4) Input-Map ----------
 
-static func _check_input_actions(report: AuditReport, godot_txt: String, gd_files: Array) -> void:
+static func _check_input_actions(report, godot_txt: String, gd_files: Array) -> void:
     var m := _re("\\[input\\]").search(godot_txt)
     var defined := {}
     if m != null:
@@ -469,7 +471,7 @@ static func _check_input_actions(report: AuditReport, godot_txt: String, gd_file
 
 ## ---------- 5) Collision Layer/Masken ----------
 
-static func _check_collision_layers(report: AuditReport, godot_txt: String, gd_files: Array, tscn_files: Array) -> void:
+static func _check_collision_layers(report, godot_txt: String, gd_files: Array, tscn_files: Array) -> void:
     var m := _re("\\[layer_names\\]").search(godot_txt)
     var defined := 0
     if m != null:
@@ -496,7 +498,7 @@ static func _check_collision_layers(report: AuditReport, godot_txt: String, gd_f
 
 ## ---------- 6) Gruppen ----------
 
-static func _check_groups(report: AuditReport, gd_files: Array, tscn_files: Array) -> void:
+static func _check_groups(report, gd_files: Array, tscn_files: Array) -> void:
     var added := {}
     var queried := {}
     var rx_add := _re("add_to_group\\(\\s*\"([^\"]+)\"")
@@ -523,7 +525,7 @@ static func _check_groups(report: AuditReport, gd_files: Array, tscn_files: Arra
 
 ## ---------- 7) .tscn ladbar (laufzeitnah) ----------
 
-static func _check_tscn_loadable(report: AuditReport, tscn_files: Array) -> void:
+static func _check_tscn_loadable(report, tscn_files: Array) -> void:
     var i := 0
     var total := 0
     for f in tscn_files:
@@ -534,7 +536,7 @@ static func _check_tscn_loadable(report: AuditReport, tscn_files: Array) -> void
         if f.begins_with("res://tests/"):
             continue
         i += 1
-        AuditBreadcrumb.mark("load szene %d/%d %s" % [i, total, f])
+        Crumb.mark("load szene %d/%d %s" % [i, total, f])
         if i % 10 == 0:
             print("[AUDIT]   ...Szene %d/%d (%s)" % [i, total, f.get_file()])
         var ps = load(f)
