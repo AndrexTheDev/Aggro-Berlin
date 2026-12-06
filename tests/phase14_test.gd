@@ -13,12 +13,13 @@ var _world: Node = null
 var _player: PlayerController = null
 var _failures: Array[String] = []
 
-## Testarena: garantiert gebäude- und hindernisfrei (Startbahn +X-Ende,
-## Tempelhof). Das frühere (200, 0, 200) brach deterministisch: der
+## Die frühere Position (200, 0, 200) brach deterministisch: der
 ## Cover-to-Cover-Cast (9 m) traf einen durch die Layout-Re-Rolls in den
-## Arena-Korridor gewanderten Welt-Bau — der Spieler teleportierte daran
-## statt zur Test-Wand (z = 201.17 < ARENA+3).
-const ARENA := Vector3(-150.0, 0.25, 700.0)
+## Arena-Korridor gewanderten Welt-Bau. y MUSS 0.0 bleiben — die Height-
+## Messung der niedrigen Deckung vergleicht gegen absolute Y-Werte
+## (LOW_COVER_MAX); schon +0.25 slab-height bricht das (getestet).
+## Wände/Spieler sinken minimal in den Asphalt — headless unsichtbar.
+const ARENA := Vector3(-150.0, 0.0, 700.0)
 ## Isolierte Arena für den Aim-Assist-Abschnitt (in 400 m Höhe):
 ## der Sichtstrahl (Mask 1|8|16) gilt sonst wandernden Welt-NPCs bzw.
 ## Fahrzeugen als blockiert — die Locks waren intermittierend falsch.
