@@ -114,9 +114,12 @@ func _on_danger(pos: Vector3, _loud: bool) -> void:
 		# deckeltä die Menge — kein Chor aus 200 gleichzeitigen Schreien).
 		Sound.play_scream(global_position)
 		# Phase 42 (Audio): Simlinerisch-Panik-Äußerung (40-m-Budget &
-		# 6-Stimmen-Deckel greifen in VoiceManager selbst).
-		if get_node_or_null("/root/VoiceManager") != null:
-			VoiceManager.say_npc(self, "kiez_passant", "idle", "panisch", int(get_instance_id()))
+		# 6-Stimmen-Deckel greifen im VoiceManager selbst). Autoload-
+		# Zugriff dynamisch: bare `VoiceManager` resolved sonst zur
+		# Klasse (class_name) — Non-Static-Call wär ein Compile-Fehler.
+		var voice := get_node_or_null("/root/VoiceManager")
+		if voice != null:
+			voice.call("say_npc", self, "kiez_passant", "idle", "panisch", int(get_instance_id()))
 
 
 ## Phase 39: Steckt nahe ALLTAG-NPCs an (Panik-Kettenreaktion).
