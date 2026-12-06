@@ -57,7 +57,7 @@ func _ready() -> void:
 	var bike := SandboxBike.new()
 	bike.position = Vector3(5, 0.6, 15)
 	bike.vehicle_id = "kiez_bike"
-	bike.set_meta("validation_category", "vehicle")
+	bike.set_meta("validation_category", "vehicle_2wheeler")
 	add_child(bike)
 	# Phase 6: Verkehr + Polizei-Eskalation (Verfolgung/Straßensperren).
 	var traffic := TrafficManager.new()

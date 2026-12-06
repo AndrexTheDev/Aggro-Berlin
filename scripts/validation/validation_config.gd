@@ -9,8 +9,8 @@ extends RefCounted
 ## hier (dokumentiert in docs/VALIDATION.md).
 ##
 ## Kategorien (Meta "validation_category" am Asset-Root):
-##   vehicle · pedestrian · building_small · building_large
-##   prop_tree · prop_street · road_segment
+##   vehicle · vehicle_2wheeler · pedestrian · building_small
+##   building_large · prop_tree · prop_street · road_segment
 ## Assets ohne Meta laufen nur durch generische Checks
 ## (Skala/Determinante), NICHT durch Größenprofile → keine
 ## False-Positives auf fremden Nodes.
@@ -68,6 +68,12 @@ const CLEARANCE_HEIGHT := {"vehicle": 2.0, "pedestrian": 1.8, "default": 1.6}
 const PROFILES: Dictionary = {
 	"vehicle": {
 		"min": Vector3(1.4, 0.9, 2.8), "max": Vector3(2.3, 1.9, 5.0),
+		"check_factor": true, "pivot_mode": "ground_zero", "max_pivot_offset": 0.55,
+	},
+	"vehicle_2wheeler": {
+		# Motorrad/Moped (SandboxBike): schmale Silhouette, deutlich
+		# kleiner als Pkw — war fälschlich als „vehicle“ getaggt.
+		"min": Vector3(0.35, 1.0, 1.3), "max": Vector3(0.8, 2.3, 2.8),
 		"check_factor": true, "pivot_mode": "ground_zero", "max_pivot_offset": 0.55,
 	},
 	"pedestrian": {
