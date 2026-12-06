@@ -144,10 +144,12 @@ Shader-Normale) — die `_n`-ohne-`_c`-Warnung ist erwünscht, nicht falsch.
 
 ## Stand / Grenzen (ehrlich)
 
-- **CI-Status (2026-12-06, Commit `59d5c78`): Audit-Suite läuft grün —
-  `exit=0`, 0 Fehler, 46 Warnungen, Gesamtzeit ≈ 2,6 s.** Alle 6 Module
+- **CI-Status (2026-12-06, Commit `75706bc`): Audit-Suite läuft grün —
+  `exit=0`, 0 Fehler, 26 Warnungen, Gesamtzeit ≈ 1,7 s.** Alle 6 Module
   laden und laufen im Headless-Runner (Breadcrump-Datei-Log bestätigt
   Modul-Grenzen, Phase 7 lud die 3 Produktions-Szenen).
+  Das **VOLLBEFUND**-Diagramm (`AUDIT_FULL=1`) hängt den kompletten
+  Befund (ohne Top-N-Cap) an das Job-Log an.
 - In dieser Umgebung existierte **kein** Godot-Binary (Download blockiert);
   Syntax-/Parse-Verifikation lief über tree-sitter + `gdtoolkit` (gdparse).
   Godots eigener Parser ist strenger (Variant-Inferenz gilt als Fehler,
@@ -158,6 +160,13 @@ Shader-Normale) — die `_n`-ohne-`_c`-Warnung ist erwünscht, nicht falsch.
   `_init()` führte zu `Identifier not found: MatLib` beim Kompilieren der
   abhängigen Produktions-Skripte (z. B. `airfield.gd`) — Modulladung
   schlug fehl, `quit()` wurde nie erreicht, Job lief ins 300-s-Timeout.
+- **Godot-Import extrahiert eingebettete GLB-Texturen neben die Quellen**
+  (`characters/crowd_1_multidao_02.png` usw., untracked) und schreibt
+  `.import`/`.gd.uid`-Sidecars — bei Import-Cache-Miss (Job-Protokoll
+  belegt das: 26 Modell-Dateien statt 18). Der Audit-Job entfernt
+  daher vor dem Lauf die untrackten `assets/`-Artefakte
+  (`git clean -fd -- assets`, Beleg per `import_artifacts=…`-Annotation);
+  geprüfter Stand = exakt der getrackte Baum.
 - Shader-Checks matchen auf Kommentar-entferntem Code; sonst wäre z. B.
   der `hint_screen_texture`-Kommentar in `water.gdshader` als Verstoß
   gemeldet worden. `shader_type` wird zeilenweise gesucht.
@@ -169,6 +178,15 @@ Shader-Normale) — die `_n`-ohne-`_c`-Warnung ist erwünscht, nicht falsch.
   die Phasentests beim Szenen-Laden.
 - `grenade_live`/`world_environment`/`world_streamer`: abgefragte Gruppen
   ohne Provider (Beleg über Repo-Grep, WARN).
-- Verbleibende 46 Warnungen sind bekannte, akzeptierte Projektmerkmale
-  (ui_accept/ui_cancel ohne Projektdefinition, Monolith-Skripte,
-  randomize() ohne Seed u. a.) — kein CI-Versagen.
+- Verbleibende 26 Warnungen (kein CI-Versagen):
+  5× Szenen-Integrität (ui_cancel/ui_accept ohne Projektdefinition — Menüs
+  reagieren zur Laufzeit nicht auf Tastatur; 3× Gruppe in Testcode ohne
+  Provider), 1× FOLLOW (toter Enum-State), 2× detail_n/water_n
+  (erwünscht, s.o.), 3× Navigation (blocks_runway-Hinweis im NpcPool,
+  randomize() ohne Seed, Navmesh-Referenzen (4)), 4× Gameplay
+  (u. a. weeks_elapsed(-1)), 11× Monolith-Skripte (bekannt, akzeptiert).
+- Fehlalarm-Fixes dieser Runde: Animations-Census schloss `res://tests/`
+  aus (Audit matchte seine eigenen Needles); SkinLib lädt Modelle über
+  `MODEL_DIR + "characters/…"` — Familien-Stem als Suffix eines gequoteten
+  Pfads zählt jetzt als Referenz (8 GLB-Warnungen waren dynamisch geladen,
+  nicht tot).
