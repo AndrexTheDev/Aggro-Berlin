@@ -24,7 +24,14 @@ const MODULES := [
 ]
 
 
+## Autoloads werden erst nach SceneTree-Initialisierung registriert —
+## Module (die Autoload-referenzierende Dateien wie airfield.gd ziehen)
+## duerfen ERST im ersten Frame kompilieren, sonst "Identifier not found".
 func _init() -> void:
+    process_frame.connect(_run_audits)
+
+
+func _run_audits() -> void:
     var t0 := Time.get_ticks_msec()
     Crumb.reset()
     Crumb.mark("runner start")

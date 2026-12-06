@@ -181,8 +181,8 @@ static func _asset_inventory(report, gd_files: Array, tscn_files: Array) -> void
     var by_group := {}
     var by_group_bytes := {}
     for f in files:
-        var inner := f.trim_prefix("res://assets/")
-        var top := inner.split("/")[0]
+        var inner: String = f.trim_prefix("res://assets/")
+        var top: String = str(inner.split("/")[0])
         by_group[top] = int(by_group.get(top, 0)) + 1
         by_group_bytes[top] = int(by_group_bytes.get(top, 0)) + _file_size(f)
     print("[AUDIT] Asset-Inventar (assets/, gruppiert nach Ordner):")
@@ -198,21 +198,22 @@ static func _asset_inventory(report, gd_files: Array, tscn_files: Array) -> void
     # Namenskonvention Albedo (_c) <-> Normal (_n) je Ordner
     var by_dir := {}
     for f in files:
-        var dir := f.get_base_dir()
+        var dir: String = f.get_base_dir()
         if not by_dir.has(dir):
             by_dir[dir] = []
         by_dir[dir].append(f.get_file().get_basename())
     for dir in by_dir:
         var bases: Array = by_dir[dir]
         for b in bases:
-            if b.ends_with("_c"):
-                var stem := b.substr(0, b.length() - 2)
+            var bs: String = b
+            if bs.ends_with("_c"):
+                var stem: String = bs.substr(0, bs.length() - 2)
                 if not bases.has(stem + "_n"):
-                    report.warn("[statisch] Asset-Konvention", dir, b, "Albedo-Textur ohne passendes Normal-Map (%s_n) — Material wirkt flach/falsch beleuchtet" % stem)
-            elif b.ends_with("_n"):
-                var stem2 := b.substr(0, b.length() - 2)
+                    report.warn("[statisch] Asset-Konvention", dir, bs, "Albedo-Textur ohne passendes Normal-Map (%s_n) — Material wirkt flach/falsch beleuchtet" % stem)
+            elif bs.ends_with("_n"):
+                var stem2: String = bs.substr(0, bs.length() - 2)
                 if not bases.has(stem2 + "_c"):
-                    report.warn("[statisch] Asset-Konvention", dir, b, "Normal-Map ohne passendes Albedo (%s_c)" % stem2)
+                    report.warn("[statisch] Asset-Konvention", dir, bs, "Normal-Map ohne passendes Albedo (%s_c)" % stem2)
     # Ungenutzte Assets: Basename ODER (gequoter) Familien-Stem nirgends
     # referenziert. Familien-Stem = Basename ohne _c/_n/_r/_m/_ao-Suffix;
     # dynamische Ladepfade (_load_pbr(tex_id + "_c.png")) nutzen genau diese
@@ -221,12 +222,12 @@ static func _asset_inventory(report, gd_files: Array, tscn_files: Array) -> void
     for f in gd_files + tscn_files:
         haystack += FileAccess.get_file_as_string(f)
     for f in files:
-        var base := f.get_file()
+        var base: String = f.get_file()
         if base == "CREDITS.md":
             continue
-        var dot := base.rfind(".")
-        var stem := base.substr(0, dot) if dot != -1 else base
-        var family := stem
+        var dot: int = base.rfind(".")
+        var stem: String = base.substr(0, dot) if dot != -1 else base
+        var family: String = stem
         for suffix in ["_c", "_n", "_r", "_m", "_ao"]:
             if stem.ends_with(suffix):
                 family = stem.substr(0, stem.length() - suffix.length())

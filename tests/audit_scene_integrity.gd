@@ -374,7 +374,7 @@ static func _check_autoloads(report, godot_txt: String, gd_files: Array) -> void
         return
     var rest := godot_txt.substr(m.get_end())
     var next_sec := _re("\\n\\[").search(rest)
-    var body := rest.substr(0, next_sec.get_start()) if next_sec != null else rest
+    var ini_body := rest.substr(0, next_sec.get_start()) if next_sec != null else rest
     var entries: Array = []   # [name, path, index]
     var class_names := {}     # class_name -> file
     var rx_class := _re("^\\s*class_name\\s+([A-Za-z_][A-Za-z0-9_]*)")
@@ -385,7 +385,7 @@ static func _check_autoloads(report, godot_txt: String, gd_files: Array) -> void
             if mc != null:
                 class_names[mc.get_string(1)] = raw
                 break
-    for raw in body.split("\n"):
+    for raw in ini_body.split("\n"):
         var line := raw.strip_edges()
         if line == "" or not line.contains("="):
             continue
