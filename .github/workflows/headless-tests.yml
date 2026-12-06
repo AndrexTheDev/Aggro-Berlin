@@ -187,7 +187,8 @@ jobs:
             echo "$OUT" | tail -8
             MSG=$(printf '%s' "$OUT" | tail -c 1100 | sed -e 's/%/%25/g' -e 's/\r//g' | tr '\n' ' ')
             if [ $CODE -ne 0 ]; then
-              echo "::error::phase15 lauf$i exit=$CODE out=$MSG"
+              FAILS=$(printf '%s' "$OUT" | grep -E "FAIL|Fehler" | tail -c 1100 | sed -e 's/%/%25/g' -e 's/\r//g' | tr '\n' ' ')
+              echo "::error::phase15 lauf$i exit=$CODE fails=$FAILS"
             else
               echo "::notice::phase15 lauf$i PASS out=$MSG"
             fi
