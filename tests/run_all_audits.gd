@@ -49,5 +49,7 @@ func _run_audits() -> void:
         script.run(report)
         Crumb.mark("modul done  " + path.get_file())
     report.print_report()
+    if OS.get_environment("AUDIT_FULL") != "":
+        report.print_all()
     print("[AUDIT] Gesamtzeit: %d ms" % (Time.get_ticks_msec() - t0))
     quit(1 if not report.errors.is_empty() else 0)

@@ -121,6 +121,8 @@ static func _framework_census(report) -> void:
     var hits := {}
     var needles := ["AnimationPlayer", "AnimationTree", "AnimationNodeStateMachine", "AnimationMixer"]
     for f in _list_files("res://", [".gd", ".tscn"]):
+        if f.begins_with("res://tests/"):
+            continue  # Audit-Suite selbst matcht ihre eigenen Needles — kein Befund
         var txt := _strip_comments(FileAccess.get_file_as_string(f))
         for n in needles:
             if txt.contains(n):

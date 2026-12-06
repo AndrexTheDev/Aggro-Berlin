@@ -75,3 +75,12 @@ func print_report() -> void:
 	print("------------------------------------------------------------")
 	print("[AUDIT] GESAMT: %d Fehler, %d Warnungen" % [errors.size(), warnings.size()])
 	print("============================================================")
+
+
+func print_all() -> void:
+	print("[AUDIT] VOLLSTAENDIGER BEFUND (alle Treffer, kein Cap):")
+	for f in errors:
+		print(_fmt(f))
+	for f in warnings:
+		print(_fmt(f))
+	print("[AUDIT] ENDE VOLLBEFUND")
