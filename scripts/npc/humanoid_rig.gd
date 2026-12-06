@@ -99,18 +99,29 @@ func _build() -> void:
 func update_locomotion(delta: float, speed: float) -> void:
 	var weight := clampf(speed / 7.0, 0.0, 1.0)
 	_phase += delta * maxf(speed, 0.4) * 1.9
-	var swing := sin(_phase) * 0.65 * weight
+	# Phase 42 (Detail): Fußsatz shapen — sin^0.8 legt den Fuß schneller
+	# auf und hebt ihn langsamer ab (natürlicher Gang statt Metronom).
+	var raw_swing := sin(_phase)
+	var swing := signf(raw_swing) * pow(absf(raw_swing), 0.8) * 0.65 * weight
+	# Arme pendeln phasenverzögert (Trägheit ~0.45 rad) und gegenläufig.
+	var arm_raw := sin(_phase - 0.45)
+	var arm_swing := signf(arm_raw) * pow(absf(arm_raw), 0.8) * 0.65 * weight
+	# Ellenbogen-Pump: der sich nach vorne schwingende Arm beugt stärker.
+	var elbow_l := maxf(0.0, -sin(_phase - 0.45)) * weight
+	var elbow_r := maxf(0.0, sin(_phase - 0.45)) * weight
 	bones["thigh_l"].rotation.x = swing
 	bones["thigh_r"].rotation.x = -swing
 	# Knie beugen nur nach hinten (Shin rotiert positiv um X).
 	bones["shin_l"].rotation.x = maxf(0.0, -swing) * 0.9 + weight * 0.08
 	bones["shin_r"].rotation.x = maxf(0.0, swing) * 0.9 + weight * 0.08
-	bones["arm_l"].rotation.x = -swing * 0.8
-	bones["arm_r"].rotation.x = swing * 0.8
-	bones["forearm_l"].rotation.x = -0.15 - weight * 0.35
-	bones["forearm_r"].rotation.x = -0.15 - weight * 0.35
-	# Oberkörper lehnt beim Sprint + leichtes Hüft-Bob.
+	bones["arm_l"].rotation.x = -arm_swing * 0.8
+	bones["arm_r"].rotation.x = arm_swing * 0.8
+	bones["forearm_l"].rotation.x = -0.15 - weight * 0.22 - elbow_l * 0.35
+	bones["forearm_r"].rotation.x = -0.15 - weight * 0.22 - elbow_r * 0.35
+	# Oberkörper: lehnt beim Sprint + leicht verdreht gegen den Schritt
+	# + leichtes Hüft-Bob (absf(sin) = 2 Schritte pro Zyklus).
 	bones["body"].rotation.x = weight * 0.12
+	bones["body"].rotation.y = sin(_phase) * 0.055 * weight
 	bones["body"].position.y = 0.95 + absf(sin(_phase)) * 0.03 * weight
 	# Phase 36 (HL2-Recoil): Rückstoß-Versatz aus dem Feder-Dämpfer —
 	# oszilliert um 0 und klingt automatisch ab (keine Timer nötig).

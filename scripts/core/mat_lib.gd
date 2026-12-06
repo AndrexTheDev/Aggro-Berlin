@@ -61,6 +61,15 @@ func _ready() -> void:
 	_noise.seed = 1337
 	_noise.frequency = 0.045
 	_noise.fractal_octaves = 3
+	# Phase 42: Domain-Warping — die Noise-Koordinaten werden selbst vom
+	# Noise verbogen. Das Korn wirkt organisch (Putz, Asphalt, Beton)
+	# statt „generisch glatt“ — ein Detailgewinn bei 0 Texturkosten.
+	_noise.domain_warp_enabled = true
+	_noise.domain_warp_type = FastNoiseLite.DOMAIN_WARP_SIMPLEX
+	_noise.domain_warp_frequency = 0.06
+	_noise.domain_warp_amplitude = 12.0
+	_noise.domain_warp_fractal_type = FastNoiseLite.DOMAIN_WARP_FRACTAL_PROGRESSIVE
+	_noise.domain_warp_fractal_octaves = 2
 	_build_all()
 
 
@@ -217,12 +226,32 @@ func _make_facade_mat(mat_name: String, wall_a: Color, wall_b: Color, style: int
 	var frame := Color(0.16, 0.15, 0.14)
 	var glass := Color(0.10, 0.13, 0.17)
 	var glass_lit := Color(1.0, 0.82, 0.5)
+	var glass_lit_cold := Color(0.78, 0.88, 0.98)
+	# Geteilte Nuance pro Fenster: 75 % warmweiß, 25 % TV-blau-kalt.
+	var warm: Array[bool] = []
+	for i in 4:
+		warm.append(rng.randf() < 0.75)
+	var lit_cols: Array[Color] = []
+	for i in 4:
+		lit_cols.append(glass_lit if warm[i] else glass_lit_cold)
 	for y in TEX_SIZE:
 		for x in TEX_SIZE:
 			var u := float(x) / TEX_SIZE
 			var v := float(y) / TEX_SIZE
 			var n := _noise.get_noise_2d(float(x), float(y)) * 0.5 + 0.5
 			var wall := wall_a.lerp(wall_b, clampf(n, 0.0, 1.0))
+			# Phase 42 Detail: Altbau — Stellen, an denen der Putz fehlt
+			# (abgesetzte, hellere Kalkflecken), sonst nur Platte.
+			if style == 0:
+				var np := _noise.get_noise_2d(float(x) * 0.9 + 200.0, float(y) * 0.9 + 200.0) * 0.5 + 0.5
+				var patch := smoothstep(0.62, 0.80, np)
+				wall = wall.lerp(Color(0.63, 0.58, 0.50), patch * 0.45)
+			# Regen-/Ruß-Streifen (vertikal gedehntes Noise, unterschwellig).
+			var streak := _noise.get_noise_2d(float(x) * 0.55, 0.0) * 0.5 + 0.5
+			wall *= 1.0 - smoothstep(0.58, 0.88, streak) * 0.22
+			# Duschkanten: Moos/Schmutz unten + Soot unter dem Gesims oben.
+			var grime := maxf(smoothstep(0.70, 1.0, v), smoothstep(0.30, 0.0, v) * 0.75)
+			wall *= 1.0 - grime * 0.26
 			var h := 0.6 + n * 0.15
 			var e := Color(0, 0, 0)
 			# Geschoss-Band (Altbau: Stucklinie; Platte: Plattenfuge).
@@ -243,10 +272,11 @@ func _make_facade_mat(mat_name: String, wall_a: Color, wall_b: Color, style: int
 			if in_win:
 				var idx := cy * 2 + cx
 				var is_lit: bool = lit[idx]
-				wall = glass_lit if is_lit else glass
+				var lit_col: Color = lit_cols[idx]
+				wall = lit_col if is_lit else glass
 				h = 0.25   # Fenster-Nische (tiefer)
 				if is_lit:
-					e = glass_lit
+					e = lit_col
 				# Fenstersprosse (Kreuz).
 				if absf(fu - 0.5) < 0.02 or absf(fv - 0.5) < 0.02:
 					wall = frame
@@ -348,8 +378,16 @@ func _make_brick_mat() -> void:
 			if lx < 3 or ly < 3:
 				c = mortar
 			else:
+				# Pro Stein eigener Ton (deterministischer Hash) — gebranntes
+				# Backsteinmauerwerk ist nie uniform.
+				var col_idx := (x + offset) / bw
+				var bhsh := fposmod(sin(float(row * 131 + col_idx * 57) * 12.9898) * 43758.5453, 1.0)
+				var shade := 0.80 + bhsh * 0.40
 				var n := _noise.get_noise_2d(float(x) * 2.0, float(y) * 2.0) * 0.12
-				c = Color(clampf(c.r + n, 0, 1), clampf(c.g + n * 0.6, 0, 1), clampf(c.b + n * 0.4, 0, 1))
+				c = Color(
+					clampf(c.r * shade + n, 0, 1),
+					clampf(c.g * shade + n * 0.6, 0, 1),
+					clampf(c.b * shade + n * 0.4, 0, 1))
 			img.set_pixel(x, y, c)
 	var tex := ImageTexture.create_from_image(img)
 	var m := StandardMaterial3D.new()
@@ -365,9 +403,13 @@ func _make_wood_mat() -> void:
 	var a := Color(0.40, 0.27, 0.14)
 	var b := Color(0.26, 0.17, 0.09)
 	for y in TEX_SIZE:
+		# Pro Brett eigener Farbton (deterministischer Hash je Plankenreihe).
+		var plank_id := y / 64
+		var psh := fposmod(sin(float(plank_id * 73 + 11) * 12.9898) * 43758.5453, 1.0)
+		var plank_shade := 0.86 + psh * 0.30
 		for x in TEX_SIZE:
 			var ring := sin(float(x) * 0.22 + _noise.get_noise_2d(float(x), float(y) * 0.3) * 6.0) * 0.5 + 0.5
-			var plank := 1.0 if (y % 64) > 2 else 0.4
+			var plank := (1.0 if (y % 64) > 2 else 0.4) * plank_shade
 			var c := a.lerp(b, ring) * plank
 			img.set_pixel(x, y, c)
 	var tex := ImageTexture.create_from_image(img)

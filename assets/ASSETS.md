@@ -8,7 +8,7 @@ achhaltige Budget-/Lizenz-Policy: **kein Asset landet ohne sie hier.**
 
 | Größe | Wert | Quelle |
 |---|---|---|
-| Tracked Working-Tree (heute) | **29 MB**, 403 Dateien | `git ls-files` |
+| Tracked Working-Tree (heute) | **32 MB**, 412 Dateien | `git ls-files` |
 | GitHub-Repo-Größe (API) | **~9 MB** | `gh api repos/…` (`.size`) |
 | Größte Datei | **7.8 MB** (Downtown GLB) | `git ls-files -z \| xargs du` |
 | GitHub Dateilimit (hard) | **100 MB** → Push-Block | GitHub Docs |
@@ -44,6 +44,11 @@ Spielmaße). **Kein Editor-Import nötig**; fehlende Dateien fallen auf
 prozedurale Meshes zurück.
 
 ### Texturen — `assets/textures/` (14 Maps) + `textures/pbr/` (20 Maps) — **CC0-1.0**
+**2026-12-07 Audit:** alle 34 PNGs quantitativ geprüft (Größe, Modi, Wrap-Naht).
+6 PBR-/Albedo-Maps per **Super-Tile** (2×2 gespiegelt, Naht exakt 0.0) nahtlos
+gemacht + `grass_c` (35.8→0.0), `wood_n` (35.7→8.0, 1024²). Phasen-32-Fallbacks
+(`asphalt_c`/`concrete_c`/`brick_c`) bewusst unverändert (nur bei fehlendem PBR).
+Tool: `tools/make_seamless.py`. Research-Doku: `docs/ASSET_RESEARCH_2026-12.md`.
 Phase-32-Basis-Sets (color/normal, 256/128²) + PBR-Sets (albedo 512²,
 normal 512², rough/metal 256², AO nur Holz). Herkunft: `CREDITS.md` je
 ordner. Laufzeit-Ladung via `MatLib` (`FileAccess` → `ImageTexture`,

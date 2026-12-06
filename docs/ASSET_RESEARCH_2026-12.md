@@ -1,0 +1,93 @@
+# Freie Komponenten — Recherche (2026-12-07)
+
+Status: recherchiert **nach dem Asset-Audit & Textur-Naht-Fix** für Phase 42.
+Reine Dokumentations-Recherche: **es wurde NICHTS ungeprüft neu eingebunden.**
+Alle Lizenzangaben stammen von den Primärseiten (Links unten); Pixel-/Mesh-
+Nutzung ändert nichts an der Rechtslage der jeweiligen Lizenz.
+
+## Kurzfazit
+
+| Quelle | Lizenz (heute) | Geeignet für | Projekt-Eignung | Empfehlung |
+|---|---|---|---|---|
+| ambientCG | **CC0 1.0** (alle Assets, heute verifiziert) | PBR-Scans, HDRIs | Bereits im Projekt (Phase 34/35) | **Beitbehalten** — erste Wahl für neue PBR-Flächen (z. B. neu eingezogenes Polizeiwache-Ziegelwerk oder Betonvariationen) |
+| Poly Haven | **CC0 1.0** (alle Assets, heute verifiziert) | PBR, HDRIs, Modelle | Neu — bisher ungenutzt | **Kandidat** für Himmels-HDRI-Referenz und künftige Hero-Texturen; 0 Einfluss auf iGPU-Gesetz (nur Albedos/Normals) |
+| Kenney.nl | **CC0** (Bestätigung: kenn.nl/support, „all game assets… public domain (CC0)“) | Low-Poly-Kits (Stadt, Infrastruktur) | Stilabweichung zum PS2-Look möglich | **Nachgelagerte Prüfung** — nur Bausteine mit diffusem Textur-Stil, die zu Berlin passen; nicht blind übernehmen |
+| Quaternius | **QAL v1.0** (nicht mehr CC0!) seit ~Aug 2026 | Stylized Charaktere, Kits | Bereits partiell genutzt (q-downtown) | **Bestands-Downloads bleiben CC0** (Bezugszeitpunkt); neue QAL-Assets nur mit eigener Prüfung: kommerziell ok, aber **keine Weiterverbreitung der Rohdateien** — ins Spiel einbauen ist erlaubt |
+| OpenGameArt | **Gemischt** (CC0/CC-BY/…) | Streuwerk | Nur einzelne CC0-Einzeleinträge prüfbar | **Nicht eingeführt** — Qualität/Lizenz-Mix zu heterogen für den Automation-Push |
+| FreePBR | Eigene Lizenz (kommerziell = Einmalzahlung) | PBR | — | **Nicht erlaubt für uns** (kein CC0) |
+| ShareTextures | „CC0“ + Zusatzklauseln zu Re-Distribution | PBR | — | **Meiden** (Klauseln widersprechen unserem Repo-Weitergabe-Modell) |
+
+## Verifizierte Primärquellen (Stand 2026-12-07)
+
+- ambientCG: „All ambientCG assets are provided under the Creative Commons CC0 1.0
+  Universal License… You can include the raw files in your project, for example a
+  video game.“ — https://docs.ambientcg.com/license/
+- Poly Haven: „Our assets are all licensed as CC0… You can use our assets for any
+  purpose, including commercial work. You do not need to give credit.“ —
+  https://polyhaven.com/license (+ FAQ https://docs.polyhaven.com/en/faq)
+- Kenney: „Yes, all game assets on the asset pages are public domain licensed
+  (CC0)… Attribution is not required.“ — https://kenney.nl/support
+- Quaternius (**Achtung, geänderte Lizenz**): „Quaternius Asset License (QAL)
+  v1.0… You can use these assets, free of charge, in personal, educational and
+  commercial games and other projects, with no credit required. You just can't
+  resell or redistribute the assets themselves as assets.“ —
+  https://quaternius.com/license.html (Bestands-Downloads unter der damals
+  gültigen CC0 bleiben untouched; QAL gilt für Neuzugänge ab Aug 2026)
+
+## Konkrete Empfehlungen für nächste Schritte (NICHT eingebunden — nur Planung)
+
+1. **Texturen (Poly Haven, CC0):** Saisontreue Berlin-Variationen (Nasspflaster,
+   nasse Fußgängerzone, Beton-Tafel) als optionale Super-Tile-Kandidaten;
+   Import nur über das bestehende `MatLib._load_pbr`-Muster + `tools/make_seamless.py`
+   (Super-Tile) → Nahtgarantie + CACHE-freundliche Runtime-PNGs ≤ 512².
+2. **HDRI (Poly Haven, CC0):** Nur als **Look-Dev-Referenz** (nicht im Spiel);
+   die Engine rendert mit prozeduralem Himmel (gl_compatibility, kein IBL).
+3. **Außenmodelle:** Keine ungeprüften Fremdmeshes in die Kernszene; bestehende
+   Quaternius-/Scitizia-Bestände bleiben unverändert. UAL-2 (Universal Animation
+   Library, CC0 laut Katalog 2026-07-19) wäre für **Rig-behaftete** Charaktere
+   nutzbar — unser Rig ist prozedural und **hat kein Skelett mit Bone-Namen**,
+   daher kein Retargeting möglich (ehrliche Feststellung: nichts einzupassen).
+4. **Was NICHT übernommen wird:** sämtliche bereits abgelehnten Motive
+   (q-street-*, k-*, ambientCG-Facade-Motiv, Ambulanz/Feuerwehr-GLBs) bleiben
+   unverdrahtet. Diese Liste ändert sich durch diese Recherche nicht.
+
+## Textur-Audit & Naht-Fix (Messung, nicht Meinung)
+
+Bestand (vor dem Fix, mittlere abs. Wrap-Naht in 0..255):
+
+| Datei | Vorher | Nachher | Maßnahme |
+|---|---|---|---|
+| `textures/grass_c.png` (P, 256²) | 35.5 / 35.8 | **0.0 / 0.0** | Super-Tile 2×2 → 512² (`tools/make_seamless.py`) |
+| `textures/pbr/metal_r.png` | 14.7 / 12.7 | **0.0 / 0.0** | Super-Tile → 512² |
+| `textures/pbr/metal_m.png` | 28.4 / 23.4 | **0.0 / 0.0** | Super-Tile → 512² |
+| `textures/pbr/plaster_r.png` | 8.3 / 8.4 | **0.0 / 0.0** | Super-Tile → 512² |
+| `textures/pbr/concrete_r.png` | 6.0 / 6.9 | **0.0 / 0.0** | Super-Tile → 512² |
+| `textures/pbr/wood_ao.png` | 0.5 / 37.6 | **0.0 / 0.0** | Super-Tile → 512² |
+| `textures/pbr/wood_n.png` | 5.8 / 35.7 | **2.5 / 8.0** | Super-Tile → 1024² (+R/G-Kanal normalmap-korrekt invertiert) |
+
+Bewusst **nicht** überarbeitet: `asphalt_c`/`concrete_c`/`brick_c` (Phase-32-
+Fallbacks, nur bei fehlendem PBR-Satz sichtbar — die PBR-Sets laden korrekt),
+sowie alle PBR-Albedo/Normal ≤ ~8 (visuell subliminal). 
+`wood_n.png` (1.9 MB) verdoppelt die Dateigröße des Sets — bleibt innerhalb des
+Budgets (größte Datei projektweit: 7.8 MB GLB; weiche Grenze 5 MB pro Datei).
+
+## Prozedurale Detail-Verbesserungen (dieser Stand)
+
+- **FastNoiseLite Domain-Warping** (`MatLib._noise`): Simplex-warp, Amplitude
+  12, Frequenz 0.06, 2 Octaves progressive — Putz/Asphalt/Beton/Backstein-Korn
+  wirken organisch statt glatt-zufällig. Einmalige Bilderzeugung, 0 Laufzeitkosten.
+- **Fassade**: Altbau-Putzflecken (fehlende Stellen), Regen-/Ruß-Streifen,
+  Moos-/Schmutz-Saum unten + Soot-Kante oben, Fensterlicht-Nuancen
+  (75 % warmweiß / 25 % TV-blau) statt Einheits-Gelb.
+- **Backstein**: pro Stein eigener Farbton (deterministischer Hash).
+- **Holz**: pro Planke eigener Farbton.
+- **Locomotion (HumanoidRig)**: sin^0.8-Fußsatz (aufsetzen schnell/abheben
+  langsam), Arm-Pendelung phasenverzögert (−0.45 rad), Ellenbogen-Pump je nach
+  Schwung, Torso-Yaw-Ausgleich, Hüft-Bob unverändert. Rein rotatorisch/Positions-
+  Delta — keine Node-Struktur, keine Tests berührt.
+
+## Was diese Recherche nicht tut
+
+- Kein neues Fremdasset wurde eingebunden (Policy: jede Datei braucht ASSETS.md-
+  Eintrag + Lizenz-Primärquelle; das hier ist der Recherche-Stand davor).
+- Keine Änderung an abgelehnten Motiven oder an der iGPU-Budget-Policy.

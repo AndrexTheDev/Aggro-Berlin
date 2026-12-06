@@ -57,3 +57,11 @@ unangetastet (keine neuen Lichter, kein GI/SSR/SSAO, keine GPU-Partikel).
 
 > Für einen späteren PCK-Export die PNGs in den Export-Include-Filter aufnehmen
 > (`*.png`). Aktuell läuft das Projekt direkt aus dem Quellordner (`--path .`).
+
+## Abänderung 2026-12-07 (Super-Tile)
+Für nahtlose Kachelung wurden folgende Maps als **512²-Super-Tiles**
+(2×2 gespiegelt, Naht exakt 0.0) gespeichert; Details bleiben 1:1:
+`metal_r`, `metal_m`, `plaster_r`, `concrete_r`, `wood_ao`, und `wood_n`
+(1024², R/G-Kanal normalmap-korrekt invertiert — Naht 35.7 → 8.0, Rest
+subliminal). Albedo/Normal ≤ 8 wurden bewusst unverändert gelassen.
+Tool: `tools/make_seamless.py` (Messung VOR/NACH inklusive).
