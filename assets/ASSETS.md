@@ -112,6 +112,11 @@ Ergebnis: kein HDRI-Import (spart 2–10 MB und widerspricht dem Look).
 
 ### Round-2 2026-12-07 — Grafische Aufstufung (Phase 42, Real Assets)
 
+| Quaternius `q-downtown-building-large-2` (7,8 MB) / `building-small-1` (6,1 MB) / `building-medium-2-001` (6,2 MB), keine ext. URIs | self-contained ✔ | **NICHT übernommen** — Dateigröße (× 6–8 MB) sprengt den Detail-Budget-Gedanken (3 × ~7 MB ≈ +21 MB für 3 Gebäude, statt der ganzen Altbau-Zeile zu ersetzen); Integrations-Aufwand (Chunk-Generator ist auf Boxen+
+Fassade gebaut) ungeklärt; **User-Entscheidung, falls Gebäude gewollt** |
+| ambientCG „Facade“ (`zuujis-cc0/ambientcg-materials-facade`, 1K-JPG, CC0 Legal Code geprüft, ~0,8–1,0 MB pro Set) | ✔ | **Abgelehnt** — Emission-Fenstergrid der originalen ambientCG-Mats passt nicht zur Berlin-Altbau-Nachtfensterlogik (MatLib: Albedo+Fenster-Emission moduliert); 1K-Texturen ohne Berliner Motiv; 512-PBR-Bestand (plaster/brick/concrete) deckt den Bedarf bereits ab |
+| `zuujis-cc0/ambientcg-materials-gravel` u. a. | ✔ (CC0-Spiegel) | **Parkplatz frei, aber ohne Bedarf identifiziert** — Parkwege nutzen `park_path` (MatLib), kein Mangel in dieser Runde |
+
 | Kandidat (GitHub-API) | Self-contained? | Entscheidung |
 |---|---|---|
 | Kenney `k-car-ambulance/firetruck/garbage-truck` (Touhid-Repack) | ✗ externe `Textures/colormap.png` | **Abgelehnt** — wie Phase 33/35/40: Repack ohne mitgelieferte Farb-Atlas-Datei; Touhid-Kenney-Fundus grundsätzlich NICHT nutzbar (Autos/Züge/Wasser/Gebäude) |
