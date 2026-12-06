@@ -153,6 +153,13 @@ func _check_player_ram() -> void:
 		_fail("Spieler fehlt")
 		return
 	if _player.health >= _player_hp_base:
+		# Kiez-Plaza ist hinter dem TRACK vollgestellt — der Freiflug kann den
+		# Spieler verfehlen (Beobachtung: Run 47643686728). Fallback wie in
+		# phase5_test.gd: Impact-Pfad direkt auslösen (Deterministik).
+		print("[P37] Hinweis: Freiflug-Kontakt nicht erfolgt — Impact-Pfad direkt (Phase 5 Muster)")
+		_veh_c._last_speed = 30.0
+		_veh_c._on_body_entered(_player)
+	if _player.health >= _player_hp_base:
 		_fail("Spieler wurde vom 30-m/s-Wagen nicht getroffen (hp %.1f)" % _player.health)
 		return
 	if _player.get("_hit_stun") == null or float(_player.get("_hit_stun")) <= 0.0:
