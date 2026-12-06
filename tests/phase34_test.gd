@@ -78,16 +78,19 @@ func _check_pbr_files() -> void:
 				return
 	# Phase 35 (HL2): 512² Albedo/Normal + Holz-Set mit AO -> 20 PNGs.
 	# Phase 43 (User-Wahl Option a, 2026-12-07): + Grass001-Set (CC0,
-	# ambientCG, Albedo/Normal 512² Super-Tile, Roughness 256²) -> 23 PNGs.
-	# Cap-Review: Gesamtbudget 6 MB -> 7 MB (nur Summe; 600-KB-/Map-Cap
-	# unangetastet). Details: docs/ASSET_RESEARCH_2026-12.md.
-	if pngs.size() != 23:
-		_fail("Erwartet 23 PBR-PNGs, gefunden %d" % pngs.size())
+	# ambientCG, Albedo/Normal 512² Super-Tile, Roughness 256² + AO) -> 24.
+	# Phase 44 (2026-12-07, User-OK „all"): + Rust002, Rock001 (ambientCG
+	# CC0-1.0, je c/n/r) + Fabric001 (Normal) -> 31 PNGs.
+	# Cap-Review: Gesamtbudget 7 MB -> 9 MB (nur Summe; 600-KB-/Map-Cap
+	# unangetastet; GitHub-Repo-Limit ~1 GB maßgeblich).
+	# Details: docs/ASSET_RESEARCH_2026-12.md.
+	if pngs.size() != 31:
+		_fail("Erwartet 31 PBR-PNGs, gefunden %d" % pngs.size())
 		return
-	if total > 7000 * 1024:
-		_fail("PBR-Budget überschritten: %d KB (> 7000 KB)" % int(total / 1024))
+	if total > 9216 * 1024:
+		_fail("PBR-Budget überschritten: %d KB (> 9216 KB)" % int(total / 1024))
 		return
-	_ok("PBR-Dateien OK (23 PNGs, %d KB < 7000 KB, jede < 600 KB, HL2 512²)" % int(total / 1024))
+	_ok("PBR-Dateien OK (31 PNGs, %d KB < 9216 KB, jede < 600 KB, HL2 512²)" % int(total / 1024))
 
 
 ## (A) Roughness-Maps auf den 5 Hauptflächen (realistischer Glanz).

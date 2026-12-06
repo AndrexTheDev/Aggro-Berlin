@@ -166,6 +166,21 @@ Ergebnis: kein HDRI-Import (spart 2–10 MB und widerspricht dem Look).
 | Nicht importiert | Grass001 Displacement/AO (Footprint) | AO nachrüstbar bei Bedarf (Set liegt CC0 bereit) |
 | Alte `textures/grass_c.png` | bleibt als Fallback (Phase-32-Testbudget) | Vegetation nutzt jetzt PBR-Pfad |
 
+### Round-5 2026-12-07 — Vollständiger CC0-Austausch der Rest-Oberflächen (Phase 44, User-OK „all“)
+
+| Kategorie | Ergebnis | Entscheidung |
+|---|---|---|
+| Rost (Fässer/Rohre/Tanks) | ambientCG `Rust002` (Mirror `zuujis-cc0/ambientcg-materials-rust`, LICENSE = **CC0-1.0**, 2026-12-07) | **Importiert** (c/n/r: 321/354/37 KB, Nähte 0.00/0.00 / Normal 3.6/2.0); vorher getönte Metall-Maps |
+| Fels (Ufer/Dach) | ambientCG `Rock001` (Mirror `-rock`, CC0-1.0) | **Importiert** (c/n/r: 519/528/46 KB, Nähte 0.00/0.00 / Normal 13.0/18.4 — Roh-Rest R/G-Spiegelung, subliminal); ersetzt 256²-Phase-32-Maps |
+| Humanoid-Gewebe | ambientCG `Fabric001` (`Fabric001_1K-JPG_NormalGL.jpg`, Mirror `-fabric`, CC0-1.0) | **Importiert** als `fabric_n` (512², Naht 1.1/1.1) — Normal-Map ersetzt prozedurales Köperbindungs-Normal; Vertex-Color-Albedo unverändert (Phase-32-Vertrag) |
+| Gras-AO | ambientCG `Grass001_AmbientOcclusion.jpg` (gleiche Quelle wie Phase 43, CC0) | **Importiert** `grass_ao` 256² (Naht 0.00); `_apply_pbr` aktiviert AO automatisch (Vegetation, `ao_light_affect=0.5`) |
+| Poly Haven Rusty Metal 02/03 | CC0 (polyhaven.com, geprüft 2026-12-07) | **Nicht importiert** — Host außerhalb der Sandbox-Allowlist; ambientCG Rust002 deckt den Bedarf ab (dokumentiert) |
+| ambientCG Tiles (Dachpfannen) | alle gesichteten Sets = keramische Wand-/Bodenfliesen, **kein Dachziegel-Set** im Repo | **Verworfen** — Dach bleibt Rock001-PBR (dunkel getönt) |
+| Prozedural-Detail (0 Fremdbytes) | Fassaden 256²→**512²** (`FACADE_TEX`), 2-Oktaven-Wandnoise, Nischen-Schatten, Fensterbank, Glas-Nuancen, Blut-Splat (11 Satelliten + Sprühnebel + Randfransen), Warnstreifen verwittert (Noise-Erosion), Humanoid-Stoffgewebe, Noise-Fallback-Feinoktave | **Eingebaut** (Commit `ca5b651`, CI-grün Run 47700305875) |
+| Fassaden bleiben prozedural | Berliner Fensterlogik (2×2-Raster, warm/kalt, DayNight-Emission) bricht mit echten Fassaden-Texturen | **Behalten** — mit Phase-44-512²-Detail |
+| Cap-Review (User-OK „all“) | phase34 PBR-Summe **7 MB → 9 MB** (nur Summe; 600 KB/Map-Cap, Phase-32-Caps **unverändert**); Datei-Anzahl 23 → **31**; Ist: **8,88 MB** | dokumentiert in `tests/phase34_test.gd` + `docs/ASSET_RESEARCH_2026-12.md` + `assets/textures/pbr/CREDITS.md` |
+| GitHub-Repo-Limit | **~1 GB** (User 2026-12-07: „Insgesamtes cap liegt beim github repo bei ca 1 GB") — gesamtes Spiel muss ins Repo passen | interne Caps bleiben scharf; Repo-Größe aktuell ≈ 40 MB (Tracked Working-Tree) — riesiger Headroom |
+
 
 ## 4) Regeln für neue Assets
 

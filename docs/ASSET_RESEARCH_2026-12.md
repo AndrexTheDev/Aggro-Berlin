@@ -87,6 +87,45 @@ Kanten, subliminal). Phase-34-Cap 600 KB/Map unangetastet; PBR-Summe 5.76 MB < 6
 - **SoundLib**: 4-ms-Attack-Rampe im BandPass-Pfad (weiße Rauschen-Klicks
   eliminiert) + 2-ms-Fade-Out in `_tone` (klickfreies Ausklingen) — reine
   Synthese-Hüllkurven, 0 Fremdassets, Test-Verträge unverändert.
+## Phase 44 — Vollständiger CC0-Austausch + Detail-Schub (2026-12-07, User-OK „all“)
+
+**Ausgangslage:** Nur noch wenige Oberflächen liefen über getönte Maps /
+Prozedural-Fallbacks: Rost (Fässer/Rohre), Fels (Ufer/Dach), Humanoid-
+Gewebe-Normal, Gras ohne AO.
+
+- **Importiert (ambientCG, Mirror `zuujis-cc0/ambientcg-materials-*`,
+  LICENSE = CC0 Legal Code in allen 3 Repos verifiziert 2026-12-07):**
+  `Rust002` c 321 KB / n 354 KB / r 37 KB; `Rock001` c 519 KB / n 528 KB
+  / r 46 KB; `Fabric001` nur NormalGL (Humanoid-Relief) 267 KB;
+  `Grass001` AmbientOcclusion 33 KB.
+- **Bezug:** Git-Blob-API (base64), 1K-JPG → 512² (Albedo/Normal) /
+  256² (Roughness/AO). Keine Klon des ~300–800-MB-Repos.
+- **Naht-Beseitigung:** Super-Tile 2×2 (Albedo/Roughness/AO → Naht **0.00**,
+  `tools/make_seamless.py`); Normals gespiegeltes Tile mit R/G-Spiegelung
+  (`rust_n` 3.6/2.0 · `rock_n` 13.0/18.4 · `fabric_n` 1.1/1.1 — Roh-Rest
+  durch R/G-Invertierung, wie `wood_n` 7.4 / `grass_n` 5.5, subliminal).
+- **MatLib:** `rust`/`riverbed`/`roof` jetzt `_apply_pbr` (Tint warm);
+  Humanoid: `fabric_n` ersetzt prozedurales Köperbindungs-Normal (Albedo
+  bleibt Vertex-Color — Phase-32-Vertrag); `grass_ao.png` aktiviert AO
+  automatisch via `_apply_pbr`.
+- **Cap-Review (User-OK „all“):** phase34 PBR-Summe **7 MB → 9 MB**,
+  Datei-Anzahl 23 → **31**, Ist **8,88 MB**; 600-KB-/Map-Cap unverändert,
+  Phase-32-Caps unverändert, Phase-32-Dateien/Zahl **unangetastet**.
+- **Poly Haven** (Rusty Metal 02/03, CC0): In dieser Sandbox **nicht
+  abrufbar** (Host-Allowlist GitHub/npm/PyPI) — ambientCG Rust002 statt-
+  dessen. **ambientCG Tiles** als Dachpfannen-Quelle geprüft: alle
+  sichtbaren Sets Keramik-Fliesen → **kein Dachziegel-Set** → verworfen.
+- **Fassaden bleiben prozedural** (Berlin-Fensterlogik/DayNight-Emission),
+  jetzt mit **FACADE_TEX 512²**: 2-Oktaven-Wandnoise, Nischen-Schatten,
+  Fensterbank, Glas-Nuancen pro Fenster — Detail-Schub ohne Fremdassets.
+- **Prozedural-Qualität erhöht (Detail, 0 Bytes Fremdassets):** Blut-Splat
+  (11 Satelliten + 16-Punkte-Sprühnebel + Randfransen), Warnstreifen
+  verwittert (Noise-Erosion + Vergrauung), Humanoid-Stoffgewebe
+  (Köperbindung), Noise-Fallback-Feinoktave, Höhen-Normal leitet Größe
+  aus dem Bild ab.
+- **Verteilung:** `_tex_cache` geteilt → **0 neue Draw Calls**; iGPU-Gesetz
+  (kein SSR/SDFGI/SSAO, keine neuen Lichter) unverletzt.
+
 ## Phase 43 — CC0-Gras-PBR-Import (2026-12-07, User-Wahl Option (a))
 
 Import nach der Naht-/Qualitäts-Runde 3: die naht­behaftete Phase-32-

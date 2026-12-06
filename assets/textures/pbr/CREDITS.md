@@ -13,7 +13,7 @@ Namensnennung erforderlich. Diese Datei dokumentiert die Herkunft.
   das 31-MB-Gesamt-Repo.
 - **Lizenz:** CC0-1.0, redistribution erlaubt (ambientCG-Lizenz + Mirror-README).
 
-## Importierte Materialien (7 Sets, 23 PNGs, ~6.412 KB)
+## Importierte Materialien (9 Sets + 2 Einzel-Maps, 31 PNGs, ~8.672 KB)
 | Set | ambientCG-Original | Maps | Einsatz |
 |---|---|---|---|
 | `asphalt` | Street/Asphalt | `_c` `_n` `_r` | Straßen, Hof |
@@ -22,7 +22,10 @@ Namensnennung erforderlich. Diese Datei dokumentiert die Herkunft.
 | `plaster` | Wall/Plaster (dirty) | `_c` `_n` `_r` | Altbau-Putz |
 | `metal` | Metal/Rusty Paint | `_c` `_n` `_r` `_m` | Werkbank, Fässer, Regale |
 | `wood` | WoodSiding001 | `_c` `_n` `_r` `_ao` | Holz, Bootsdeck (Phase 35) |
-| `grass` | Grass001 | `_c` `_n` `_r` | Rasen/Vegetation (Phase 43) |
+| `grass` | Grass001 | `_c` `_n` `_r` `_ao` | Rasen/Vegetation (Phase 43/44) |
+| `rust` | Rust002 | `_c` `_n` `_r` | Rost: Fässer, Rohre, Tanks (Phase 44) |
+| `rock` | Rock001 | `_c` `_n` `_r` | Ufer(Riverbed), Dächer (Phase 44) |
+| — (Einzel-Map) | Fabric001 | `_n` | Humanoid: Gewebe-Relief statt prozedural (Phase 44) |
 
 `_c` = Albedo (Color), `_n` = Normal (OpenGL), `_r` = Roughness, `_m` = Metallic,
 `_ao` = Ambient Occlusion.
@@ -36,6 +39,40 @@ Namensnennung erforderlich. Diese Datei dokumentiert die Herkunft.
   → 512/256 herunterskaliert. `MatLib._apply_pbr` setzt `ao_texture` +
   `ao_light_affect = 0.5` (weiche Crevice-Tiefe ≈ baked Radiosity, iGPU-sicher).
 - **Normal-Relief vertieft** (normal_scale 0.6–1.0) für mehr HL2-Oberflächentiefe.
+
+## Phase 44 — Vollständiger CC0-Austausch (2026-12-07, User-OK „all“)
+- **Importierte Sets (neu):** `Rust002` (Fässer/Rohre/Tanks —
+  zuvor getönte Metall-Maps), `Rock001` (Ufer/Dach — zuvor getönte
+  Phase-32-Rock-Maps), beide ambientCG (Mirror
+  `zuujis-cc0/ambientcg-materials-rust` / `-rock`, LICENSE = CC0 Legal
+  Code, verifiziert 2026-12-07); `Fabric001` nur `NormalGL` (Humanoid-
+  Gewebe-Relief, Vertex-Color-Albedo unverändert); `Grass001` zusätzlich
+  `AmbientOcclusion` (`grass_ao.png`, 256²).
+- **Bezug:** Git-Blob-API (`api.github.com/.../git/blobs/<sha>`, base64),
+  1K-JPG → Albedo/Normal **512²**, Roughness/AO **256²**,
+  Pillow/Lanczos bzw. Bilinear.
+- **Naht-Behandlung:** Albedo/Roughness/AO als Super-Tile (2×2 gespiegelt,
+  Naht **0.00**; Tool `tools/make_seamless.py`); Normals als gespiegeltes
+  2×2-Tile mit normalmap-korrekter Kanal-Spiegelung (U→R / V→G invertiert),
+  512²-Rückverkleinerung — `rust_n` Naht **3.6/2.0**, `rock_n` **13.0/18.4**
+  (Roh-Rest = R/G-Spiegelung, Klasse wie `wood_n` 7.4 / `grass_n` 5.5;
+  dekodiert normalmap-kontinuierlich, `normal_scale` ≤ 0.8).
+- **MatLib:** `rust` via `_apply_pbr("rust", …)` (Tint 1.0/0.92/0.82 warm),
+  `riverbed`/`roof` via `_apply_pbr("rock", …)`, Humanoid nutzt `fabric_n`
+  (Vertex-Color-Albedo bleibt — Phase-32-Vertrag), `grass_ao.png` wird
+  von `_apply_pbr("grass", …)` automatisch aktiviert (AO, 0.5).
+- **Cap-Review (User-OK „all“):** PBR-Summe **7 MB → 9 MB** (nur Summe;
+  600-KB-/Map-Cap unverändert, Phase-32-Caps unverändert, Dateien
+  23 → **31**). Maßgeblich bleibt das GitHub-Repo-Limit (~1 GB).
+- **Poly Haven Rusty Metal 02/03 (CC0, polyhaven.com/a/rusty_metal_02|03):**
+  geprüfte Alternative zu `Rust002` — in dieser Sandbox **nicht abrufbar**
+  (Host-Allowlist: nur GitHub/npm/PyPI), daher ambientCG-Mirror importiert.
+- **ambientCG Tiles (Dachpfannen-Suche):** alle gesichteten Sets (001,
+  002, 008, 026, 027, 028, 036, 037, 039, 040) = keramische Wand-/
+  Bodenfliesen, **kein Dachpfannen-Set** → verworfen; Dach bleibt
+  Rock001-getönte PBR-Variante.
+- **Fassaden bleiben prozedural** (Berliner Fensterlogik: 2×2-Raster,
+  DayNight-Emission, warm/kalt) — mit Phase-44-Detail-Upgrade auf 512².
 
 ## Anpassungen („passend gemacht", minimaler Footprint)
 - **Herunterskaliert** (Pillow/Lanczos, `.cache/fetch_pbr_hd.py`): Albedo **512²**,

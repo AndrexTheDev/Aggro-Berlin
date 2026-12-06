@@ -674,8 +674,8 @@ func _upgrade_textures() -> void:
 	_apply_pbr("asphalt", "asphalt", Color(0.92, 0.92, 0.95), 1.0, Vector3(2, 2, 2))
 	_apply_pbr("concrete", "concrete", Color(1, 1, 1), 0.85, Vector3(2, 2, 2))
 	_apply_pbr("park_path", "concrete", Color(0.80, 0.74, 0.62), 0.7, Vector3(3, 3, 3))
-	_apply_surface("riverbed", "rock", Color(0.58, 0.54, 0.42), 0.5, Vector3(3, 3, 3))
-	_apply_surface("roof", "rock", Color(0.46, 0.39, 0.35), 0.6, Vector3(2, 2, 2))
+	_apply_pbr("riverbed", "rock", Color(0.62, 0.57, 0.44), 0.8, Vector3(3, 3, 3))
+	_apply_pbr("roof", "rock", Color(0.48, 0.41, 0.37), 0.7, Vector3(2, 2, 2))
 	# Gebäude / Holz / Metall. Phase 34: Backstein/Putz/Metall mit PBR
 	# (Metall zusätzlich mit Metallic-Map für echten Metall-Glanz).
 	_apply_pbr("brick", "brick", Color(1, 1, 1), 1.0, Vector3(2, 2, 2))
@@ -683,7 +683,7 @@ func _upgrade_textures() -> void:
 	_apply_pbr("wood", "wood", Color(1, 1, 1), 0.8, Vector3(1.5, 1.5, 1.5))
 	_apply_pbr("deck", "wood", Color(0.86, 0.73, 0.56), 0.7, Vector3(2, 2, 2))
 	_apply_pbr("metal", "metal", Color(1, 1, 1), 0.6, Vector3(2, 2, 2))
-	_apply_surface("rust", "metal", Color(0.56, 0.31, 0.17), 0.5, Vector3(2, 2, 2))
+	_apply_pbr("rust", "rust", Color(1.0, 0.92, 0.82), 0.8, Vector3(2, 2, 2))
 	_apply_surface("hull", "metal", Color(0.32, 0.42, 0.54), 0.4, Vector3(2, 2, 2))
 	_apply_surface("gunmetal", "metal", Color(0.42, 0.44, 0.47), 0.4, Vector3(1, 1, 1))
 	# Vegetation / Rasen — Phase 43: CC0-PBR-Set Grass001 (ambientCG, s.
@@ -694,6 +694,14 @@ func _upgrade_textures() -> void:
 	_apply_pbr("leaf", "grass", Color(0.58, 0.88, 0.48), 0.5, Vector3(2, 2, 2))
 	_apply_pbr("bush", "grass", Color(0.48, 0.78, 0.42), 0.5, Vector3(2, 2, 2))
 	_apply_pbr("pine", "grass", Color(0.38, 0.64, 0.38), 0.5, Vector3(2, 2, 2))
+	# Phase 44 (CC0): echtes Gewebe-Normal (Fabric001, Köperbindung) für
+	# den Humanoid — Vertex-Color-Albedo bleibt (Phase-32-Vertrag), nur das
+	# Relief wird real. Fallback: prozedurales Gewebe-Normal aus _build_all.
+	var fabric_n := _load_pbr("fabric_n.png")
+	if fabric_n != null:
+		var hum: StandardMaterial3D = _materials["humanoid"]
+		hum.normal_texture = fabric_n
+		hum.normal_scale = 0.45
 	# Fassaden: echtes Relief unter den prozeduralen Fenstern.
 	_upgrade_facade_normal("facade_alt", "brick", 0.9)
 	_upgrade_facade_normal("facade_platte", "concrete", 0.8)
