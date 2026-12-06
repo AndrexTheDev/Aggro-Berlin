@@ -8,8 +8,8 @@ Audio-Zuordnung, nirgendwo. Half-Life 2 ist undenkbar ohne Audio
 (Fußschritte je Oberfläche, Waffen-Events, Explosionen) — und jede GTA-
 Referenz ebenso.
 
-**Ergebnis (Status: implementiert + statisch verifiziert, Engine-Lauf
-ausstehend — siehe D):**
+**Ergebnis (Status: implementiert + CI-verifiziert, 2026-12-06, Run
+47642059736 — siehe D):**
 Prozedurale SoundLib (14 Clips, 22,05 kHz mono 16-bit, ~113 KB PCM, **0
 Fremdassets, 0 Lizenzfragen**), HL2-Audio-Autoload `Sound` (gepoolte
 3D/2D-Player, max. 10, `get_play_counts()`-Diagnosehook), Fußschritte mit
@@ -76,11 +76,52 @@ Lautstärke. iGPU-Gesetz unangetastet (reine CPU-Synthese).
 7. **iGPU-Gesetz unangetastet** — Audio ist CPU + AudioServer; keine
    Lichter, keine Partikel, keine Render-Pässe hinzugekommen.
 
-## D — Verifikation (ehrlich: Engine-Lauf AUSSTEHEND)
-**In dieser Sandbox konnte kein Godot-Binary ausgeführt werden** (Release-
-Hosts `release-assets.githubusercontent.com`/`objects.githubusercontent.com`
-blockiert; Source-Build auf 2 Kernen/3 GB nicht darstellbar; PyPI/npm
-liefern keinen Linux-Editor; `apt` ohne Rechte). Daher:
+## D — Verifikation (CI, 2026-12-06: P1–P38 PASS)
+**In dieser Sandbox bleibt kein Godot-Binary ausführbar** (alle Release-
+Hosts blockiert; Source-Build auf 2 Kernen/3 GB nicht darstellbar; PyPI/npm
+liefern keinen Linux-Editor; `apt` ohne Rechte). Die Verifikation lief
+deshalb vollständig über GitHub Actions (`.github/workflows/headless-tests.yml`;
+offizielles Godot-4.7.2-Editor-Binary, SHA-512-geprüft, Binary in
+`$RUNNER_TEMP` außerhalb des Workspaces; 6 Matrix-Slices a–f + perf_probe +
+phase15_probe; pro Test 180-s-Timeout).
+**Finale Ergebnisse (Run 47642059736, Branch `arena/d40fa17d-aggro-berlin`,
+Commit 27f634a):**
+- Slices a–f: **alle success** — smoke_test, P2–P38 **grün** (P38 inklusive).
+- phase15_probe: **success** (3 Isolations-Läufe, continue-on-error; flaky
+  vorbestehend), perf_probe: **success** (continue-on-error).
+- Erstversuch-Fehlschläge (alle analysiert und behoben):
+  1. `get_floor_collider()` existiert in Godot 4.7 nicht → Parse Error
+     (npc_dummy.gd:102) → kaskadierende Compile Errors → alle Slices rot;
+     Fix: `Sound.floor_collider(body)`-Slide-Collision-Helper (normal.y≥0.5).
+  2. `PackedInt16Array` existiert in Godot 4 nicht → Parse Errors in
+     sound_lib.gd → gleiches Kaskadenbild; Fix: `PackedInt32Array`
+     (Werte vor `encode_s16` auf int16 geklemmt).
+  3. CI-Slice-Skript unter `bash -e` (GitHub-Wrapper) brach beim ersten
+     Test-Fehlschlag ab — kein Log, kein Artefakt, keine Annotation;
+     Fix: `set +e` im Slice-Schritt (plus Artefakt-Upload + escaped
+     `::error::`-Annotationen als Diagnosekanal; lokale Simulation
+     bewies die Logik).
+  4. Binary lag im Workspace → P35/P36/P37 „GitHub-Budget"-Test
+     (res://-Walk, versteckte Ordner übersprungen) maß **139,6 MB >
+     100-MB-Limit** → FAIL; Fix: Binary/Zip/SUMS nach `$RUNNER_TEMP`,
+     Cache-Key v2 (Pfad geändert).
+  5. `sound.gd play_3d`: `p.global_position = pos` vor `add_child(p)` →
+     `!is_inside_tree()`-ERROR in jedem Fußschritt/Lande-Sound;
+     Fix: `add_child` vor `global_position`.
+  6. `phase38_test.gd`: `d.get_size()` (unbekannt/nicht getippt) →
+     „Cannot infer the type of sz" → Scene nicht ladbar, 180-s-Timeout
+     (exit 124); Fix: `FileAccess.get_size(p)` wie in P35–P37.
+  7. `phase27_test.gd` ließ `save.bin` mit besessenem Safehouse liegen →
+     `phase28_test` lud es beim Boot → „Safehouse-Kauf fehlgeschlagen"
+     (+ Kaskade „Deko kostet nicht €4500"); Fix: `save.bin`-Cleanup in
+     P27s `_finish` (Muster von P25/P26).
+- perf_probe-Werte (Surfaces/RAM/etc.) sind in diesem Umfeld nicht
+  ablesbar (Actions-Logs enden mit EOF und Artefakt-Blob-Downloads sind
+  vom Sandbox-Host nicht erreichbar) — der Job ist grün; die P36→P38-
+  Deltas bleiben wie in E dokumentiert (+0,11 MB RAM).
+
+Vorherige statische Befunde (Parser/Synthese-Simulation) behalten ihre
+Gültigkeit; ursprüngliche Checkliste (Stand vor dem ersten Engine-Lauf):
 
 1. **Parse-Prüfung (unabhängiger Parser):** `tree-sitter-gdscript` über
    **alle 205 .gd-Dateien — 0 Parse-Fehler**. `gdparse` (gdtoolkit) auf den
@@ -92,30 +133,32 @@ liefern keinen Linux-Editor; `apt` ohne Rechte). Daher:
 3. **GDScript-API-Review gegen Godot 4.7** (manuell): `AudioStreamWAV`
    (`format`/`mix_rate`/`stereo`/`data`, `FORMAT_16_BITS`), `AudioStreamPlayer3D`
    (`unit_size`/`max_distance`/`max_db`/`global_position`/`finished`),
-   `CharacterBody3D.get_floor_collider()`, `Object.get/has_meta/get_meta`,
+   Slide-Collision-Boden-Auflösung (`Sound.floor_collider`, ersetzt das
+   in Godot 4.7 nicht existierende `CharacterBody3D.get_floor_collider()`),
+   `Object.get/has_meta/get_meta`,
    `PackedByteArray.encode_s16`, `signf/asin/exp/lerpf/clampf`, `match`,
    Lambda-`connect` (Muster bereits im Bestand). Klassen-Auflösung: `SoundLib`
    via `class_name` (Cache-Regenerierung für Template-Builds:
    `tools/regen_class_cache.py`, 160 Einträge).
 4. **Phase-38-Test fertig** (`tests/phase38_test.tscn`), deterministisch
    gestaltet (Arena y=400; NPC-Fußschritt-Cadenz als Invariante statt
-  RRNG-abhängige Step-Zählung; Spieler-Probe separat). **Erwartete
-   Erstrisiken:** keine (3 unabhängige Parser + API-Review), aber ein
-  Lauf ist Pflicht, bevor P38 als PASS gilt.
-5. **CI als Sicherheitsnetz:** `.github/workflows/headless-tests.yml`
-   lädt das offizielle 4.7.2-Editor-Binary (SHA-512-verifiziert) und führt
-   die komplette Suite P1–P38 (P15 non-blocking) auf GitHub-Runnern aus —
-   der erste Push auf diesen Branch triggert sie bereits. Lokal sind
-   Headless-Kommandos (nach Import):
+   RRNG-abhängige Step-Zählung; Spieler-Probe separat). Nach einem echten
+   Parse-Fehler (`d.get_size()`) ist der Test in CI **grün** — P38 PASS.
+5. **CI als Ausführungsweg:** `.github/workflows/headless-tests.yml`
+   (6 Slices, `gh release download` mit `GITHUB_TOKEN`, Split-Caches
+   godot-bin/.godot, Binary außerhalb des Workspaces) führt die komplette
+   Suite P1–P38 (P15 non-blocking) auf GitHub-Runnern aus und ist grün
+   (Run 47642059736). Lokal (ohne Binary hier nicht nutzbar):
    ```
    python3 tools/regen_class_cache.py   # nur bei Template-Binary
    godot --headless --path . res://tests/phase38_test.tscn
    ```
-6. **Voll-Regression (P1–P37) nicht erneut ausgeführt** (kein Binary).
-   Referenzstand: **35/36 PASS** (P15 flaky, vorbestehend) bei Commit
-   `bfa5005`. Phase 38 ist rein additiv: 2 neue Dateien, 8 geänderte,
-   keine bestehenden Systeme umgebaut (world_streamer nur Meta-Tag;
-   gore/weapon/vehicle nur Insertions an Trigger-Punkten).
+6. **Voll-Regression (P1–P38) via CI grün** (Run 47642059736).
+   Referenzstand davor: **35/36 PASS** (P15 flaky, vorbestehend) bei
+   Commit `bfa5005`. Phase 38 ist rein additiv: 2 neue Dateien, 8
+   geänderte (+ 3 CI-Fix-Commits); keine bestehenden Systeme umgebaut
+   (world_streamer nur Meta-Tag; gore/weapon/vehicle nur Insertions an
+   Trigger-Punkten).
 7. **GitHub-Budget:** neue Textdatei-Masse ~25 KB; Repo ~10,12 MiB (< 1 GB),
    größte Datei < 1 MB — unverändert komfortabel.
 8. **iGPU-Gesetz:** unangetastet (siehe C-7). **Lizenzen:** keine neuen
@@ -126,8 +169,8 @@ Keine Surfaces/Tris/Shapes/Nodes hinzugefügt (reiner Code + PCM im Speicher).
 PCM-RAM +113 KB einmalig; 0–10 kurzlebige Player-Knoten nur bei Ereignissen.
 
 ## F — Offene Punkte / nächste Kandidaten
-1. **Phase-38-Test auf echter Godot-4.7-Maschine ausführen** (lokal oder CI)
-   — und erst dann „P38 PASS" kommunizieren.
+1. ~~Phase-38-Test auf echter Godot-4.7-Maschine ausführen~~ — erledigt
+   via CI (Run 47642059736): **P38 PASS, P1–P38 grün**.
 2. Kandidat (2) **Panik-Kettenreaktion**: Fahrzeug-Treffer → `Game.emit_danger`
    (NPC_PANIK-FSM existiert, reagiert; Fahrzeug-Rammen emittiert bislang
    *kein* danger_event).
@@ -135,5 +178,5 @@ PCM-RAM +113 KB einmalig; 0–10 kurzlebige Player-Knoten nur bei Ereignissen.
    (5) P15-Flakiness beheben (bekannter Vorbehalt).
 4. Komfort-Audio: Schwimm-/Splash-Sounds, Explosion-Unterwasser-Variante,
    UI-Klick, Granaten-Abschuss — bewusst verschoben (Scope).
-5. `docs/PHASE38_RESEARCH.md` Pflege: Nach dem ersten echten Engine-Lauf
-   D-1..D-8 um tatsächliche Ergebnisse ergänzen (PASS-Zahlen, perf_probe).
+5. perf_probe-Delta P37→P38 im CI-Log nachlesen (Logs hier nicht
+   abrufbar) und ggf. E mit exakten Werten ergänzen.
