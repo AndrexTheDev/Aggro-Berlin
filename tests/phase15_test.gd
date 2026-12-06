@@ -159,11 +159,16 @@ func _diag() -> String:
 	else:
 		var c: Object = hit.get("collider")
 		ray = "ray=%s@%.0fm" % [str(c).left(80), (hit["position"] as Vector3).distance_to(origin)]
-	return "pos=(%.1f,%.2f,%.1f) v_tot=%.1f fwd=%.1f km/h yaw=%.1f° aoa=%.2f° thr=%.2f crash=%s physticks=%d frames=%d %s" % [
+	var bodies := []
+	for b in _plane.get_colliding_bodies():
+		var s := str(b)
+		bodies.append(s.left(60))
+	return "pos=(%.1f,%.2f,%.1f) v_tot=%.1f fwd=%.1f km/h yaw=%.1f° aoa=%.2f° thr=%.2f crash=%s sleeping=%s bodies=[%s] phy=%d %s" % [
 		_plane.global_position.x, _plane.global_position.y, _plane.global_position.z,
 		_plane.linear_velocity.length() * 3.6, _plane.get_airspeed_kmh(),
 		rad_to_deg(_plane.rotation.y), rad_to_deg(_plane.get_aoa()), _plane.get_throttle(), str(_plane.is_crashed()),
-		Engine.get_physics_frames(), Engine.get_process_frames(), ray]
+		str(_plane.sleeping), ",".join(bodies),
+		Engine.get_physics_frames(), ray]
 
 
 # ------------------------------------------------------------
