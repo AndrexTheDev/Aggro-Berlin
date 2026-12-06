@@ -41,6 +41,15 @@ Implementiert in `scripts/world/downtown_cluster.gd`:
 - `perf_probe` unverändert (GLBs unverändert groß; Probe zählt statisch).
 - iGPU-Gesetz unberührt (kein GI/SSAO/SSR/SDFGI, FILMIC, MSAA 2x, 720p).
 
+## Gefundener Bestandsfehler (in dieser Phase gefixt)
+
+`CollisionShape3D` der Tower bekam **nie** `col.shape = shape` zugewiesen
+(seit Phase 42) — die Potsdamer-Platz-Tower hatten **keinen Collider**,
+der Spieler konnte hindurchfahren. `phase51_test` (D) hätte das auch ohne
+LoD-Änderung zuverlässig gefunden. Fix: `col.shape = shape` + explizite,
+eindeutige Body-Namen (`DowntownBuilding0..2`); Test prüft 3/3 BoxShape3D.
+Bestandsverhalten sonst unverändert.
+
 ## Nicht getan (bewusst)
 
 - Keine GLB-Simplifizierung (PyMeshLab o. Ä. würde die CC0-Binaries

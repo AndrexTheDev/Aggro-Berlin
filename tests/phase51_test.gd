@@ -69,8 +69,8 @@ func _check_lod1_boxes() -> void:
 		if box == null:
 			_fail("Tower %d LoD1 kein BoxMesh" % i)
 			continue
-		if box.get_faces().size() != 12:
-			_fail("Tower %d LoD1 != 12 Tris (%d)" % [i, box.get_faces().size()])
+		if box.get_faces().size() != 36:
+			_fail("Tower %d LoD1 != 12 Tris (%d Verts)" % [i, box.get_faces().size()])
 		var want := Vector3(DowntownCluster.BUILDINGS[i]["aabb_size"])
 		if box.size.distance_to(want) > 0.01:
 			_fail("Tower %d LoD1-AABB != GLB-AABB" % i)
@@ -136,7 +136,7 @@ func _check_igpu_law() -> void:
 func _bodies() -> Array:
 	var out: Array = []
 	for c in _cluster.get_children():
-		if c.name == "DowntownBuilding":
+		if c.name.begins_with("DowntownBuilding"):
 			out.append(c)
 	return out
 

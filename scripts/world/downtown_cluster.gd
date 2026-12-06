@@ -51,13 +51,14 @@ static func build() -> Node3D:
 	var root := Node3D.new()
 	root.name = "DowntownCluster"
 	var any := false
-	for b in BUILDINGS:
+	for i in BUILDINGS.size():
+		var b: Dictionary = BUILDINGS[i]
 		var path := BUILDING_DIR + str(b["file"])
 		var scene := _load_glb(path)
 		if scene == null:
 			continue
 		var body := StaticBody3D.new()
-		body.name = "DowntownBuilding"
+		body.name = "DowntownBuilding%d" % i
 		body.collision_layer = 1
 		body.collision_mask = 0
 		body.position = Vector3(b["offset"])
@@ -87,6 +88,7 @@ static func build() -> Node3D:
 		var col := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
 		shape.size = aabb_size - Vector3(0.4, 0.0, 0.4)   # leicht eingefasst: kein Klemm-Rand beim Vorbeifahren
+		col.shape = shape   # Phase 51: Form zuweisen — vorher leer (kein Collider)!
 		col.position = aabb_center
 		body.add_child(col)
 		root.add_child(body)
