@@ -14,7 +14,7 @@ extends RefCounted
 ##  * PropertyLib: Katalog-IDs eindeutig, price > 0, weekly >= 0,
 ##    resale <= price, Break-even endlich (nur mit Einkommen; weekly 0 nur
 ##    bei Verstecken), weeks_elapsed(0) == 0,
-##    weeks_elapsed negativer Eingang, by_id(unbekannt) leer,
+##    weeks_elapsed(negativ) == 0 (geclampt), by_id(unbekannt) leer,
 ##    total_weekly([]) == 0
 ##  * BerlinPOI: IDs eindeutig, jeder POI blockt seine Flaeche
 ##    (blocks(pos) == true), nearest() findet irgendetwas
@@ -172,8 +172,8 @@ static func _property_rules(report) -> void:
             report.error("[laufzeit] PropertyLib", id, "verfall %d > %d" % [payout_late, payout], "Verfall erhoeht die Rate — MIN_UPKEEP-Logik invertiert")
     if PropertyLib.weeks_elapsed(0.0) != 0:
         report.error("[laufzeit] PropertyLib", "weeks_elapsed(0)", str(PropertyLib.weeks_elapsed(0.0)), "0 Stunden muessen 0 Wochen ergeben")
-    if PropertyLib.weeks_elapsed(-1.0) < 0:
-        report.warn("[laufzeit] PropertyLib", "weeks_elapsed(-1)", str(PropertyLib.weeks_elapsed(-1.0)), "Negative Spielstunden liefern negative Wochen — Eingang nicht geclampt (unlogisch, kein Crash)")
+    if PropertyLib.weeks_elapsed(-1.0) != 0:
+        report.error("[laufzeit] PropertyLib", "weeks_elapsed(-1)", str(PropertyLib.weeks_elapsed(-1.0)), "Negativer Eingang muss auf 0 Wochen geclampt werden — sonst zeigt das HUD negative Wochen (Vertrag seit 2026-12-07)")
     if not PropertyLib.by_id("___existiert_nicht___").is_empty():
         report.error("[laufzeit] PropertyLib", "by_id(unbekannt)", "", "Unbekannte id liefert nicht-leeren Eintrag — Katalog-Lookup undicht")
     if PropertyLib.total_weekly([]) != 0:

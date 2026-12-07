@@ -3,13 +3,14 @@ extends RefCounted
 ## ============================================================
 ## Audit: Animationen & Zustände (Phase 42)
 ## ------------------------------------------------------------
-## Das Projekt nutzt bewusst KEIN AnimationPlayer/AnimationTree/
-## StateMachine — prozedurale Rigs (HumanoidRig/ProcAnim) + KI-State-
-## enum. Dieses Modul prüft ehrlich die tatsächlich vorhandenen
-## Mechanik-Äquivalente statt Standards zu fabulieren:
+## Die meisten Rigs sind bewusst prozedural (HumanoidRig/ProcAnim) + KI-State-
+## enum; seit Phase 53 bringt nur das GLB-Rig (glb_humanoid_rig.gd) einen
+## AnimationPlayer aus dem Modell mit. Dieses Modul prüft ehrlich die
+## tatsächlich vorhandenen Mechanik-Äquivalente statt Standards zu fabulieren:
 ##
 ## [statisch]
-##  * Census AnimationPlayer/AnimationTree/AnimationMixer (erwartet: 0)
+##  * Census AnimationPlayer/AnimationTree/AnimationMixer (erwartet: 1 Datei,
+##    das GLB-Rig — Track-Ziele/Laengen dort weiterhin manuell zu verifizieren)
 ##  * NpcAI.State-Enum: tote States (nie zugewiesen/abgeglichen)
 ##  * Reset-/Cleanup-Invarianten: Texte der zuständigen Funktionen
 ##    (Tod/Respawn, Fahrzeug Enter/Exit, Missions-Reset) — fehlt ein

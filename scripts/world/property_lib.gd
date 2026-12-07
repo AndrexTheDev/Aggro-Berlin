@@ -156,8 +156,10 @@ static func resale_value(id: String) -> int:
 
 
 ## Wie viele Wochen seit dem Kauf vergangen sind (Spielstunden → Wochen).
+## Negativer Eingang (Uhr zurueckgestellt, aelterer Spielstand) wird auf 0
+## geclampt — "noch nicht gekauft" statt negativer Wochen.
 static func weeks_elapsed(hours_since: float) -> int:
-	return int(floor(hours_since / WEEK_HOURS))
+	return int(floor(maxf(0.0, hours_since) / WEEK_HOURS))
 
 
 static func total_weekly(ids: Array) -> int:

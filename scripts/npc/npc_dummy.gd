@@ -489,6 +489,9 @@ func is_dead() -> bool:
 # ------------------------------------------------------------
 
 ## Beute einmal bei Tod würfeln (Art: Polizei / Fraktion / Zivilist).
+## Nutzt den pro Instanz geseedeten _rng (wander_seed + Instanz-Zähler aus
+## _ready) — Leichen-Beute ist damit zwischen Laeufen reproduzierbar; ein
+## eigenes randomize() hier war die einzige unseedete Zufallsquelle im Projekt.
 func _roll_loot() -> void:
 	var kind := "civ"
 	var pol: Variant = get("is_police")
@@ -498,9 +501,7 @@ func _roll_loot() -> void:
 		var fac: Variant = get("faction")
 		if fac is String and str(fac) != "":
 			kind = str(fac)
-	var rng := RandomNumberGenerator.new()
-	rng.randomize()
-	loot = LootLib.roll_corpse(kind, rng)
+	loot = LootLib.roll_corpse(kind, _rng)
 
 
 ## E-Punkt (Layer 32) an der Leiche — die Leiche selbst hat keine Kollision.

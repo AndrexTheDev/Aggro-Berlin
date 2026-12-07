@@ -14,7 +14,9 @@ extends RefCounted
 ##  * Extreme Materialwerte: roughness/metallic ausserhalb [0, 1] -> ERROR
 ##  * Asset-Inventar (assets/): nach Erst-Ordner gruppiert (Anzahl/Bytes);
 ##    PNG-Dimensionen > 2048 px -> WARN; Namenskonvention
-##    Albedo _c.png <-> Normal _n.png je Ordner; ungenutzte Assets -> WARN
+##    Albedo _c.png <-> Normal _n.png je Ordner (nur Bilddateien — ein GLB
+##    wie boat_speed_c.glb ist keine Albedo-Textur); ungenutzte Assets -> WARN
+##    (Markdown-Doku ausgenommen — landet nicht im PCK)
 ## [laufzeit]
 ##  * Keine — Shader kompilieren erst im Forward-Renderer; Syntax-Checks
 ##    laufen statisch, Shader-Validierung im Godot-Import (CI).
@@ -24,6 +26,7 @@ extends RefCounted
 
 const MODULE := "audit_materials_and_shaders"
 const MAX_TEXTURE_DIM := 2048
+const IMAGE_EXTS := [".png", ".jpg", ".jpeg", ".webp"]
 
 
 static func run(report) -> void:
@@ -213,17 +216,28 @@ static func _asset_inventory(report, gd_files: Array, tscn_files: Array) -> void
         var dim := _png_dimensions(f)
         if dim.x > MAX_TEXTURE_DIM or dim.y > MAX_TEXTURE_DIM:
             report.warn("[statisch] Asset-Dimensionen", f, "%dx%d" % [dim.x, dim.y], "Textur groesser als %d px — iGPU-Budget prüfen (Kompression/Resize)" % MAX_TEXTURE_DIM)
-    # Namenskonvention Albedo (_c) <-> Normal (_n) je Ordner
+    # Namenskonvention Albedo (_c) <-> Normal (_n) je Ordner — nur Bilddateien
+    # (ein GLB wie boat_speed_c.glb ist keine Albedo-Textur, .md keine Map).
     var by_dir := {}
     for f in files:
+        var is_img := false
+        for e in IMAGE_EXTS:
+            if f.ends_with(e):
+                is_img = true
+                break
+        if not is_img:
+            continue
         var dir: String = f.get_base_dir()
         if not by_dir.has(dir):
             by_dir[dir] = []
-        by_dir[dir].append(f.get_file().get_basename())
+        by_dir[dir].append(f.get_file())
     for dir in by_dir:
-        var bases: Array = by_dir[dir]
-        for b in bases:
-            var bs: String = b
+        var names: Array = by_dir[dir]
+        var bases: Array = []
+        for n in names:
+            bases.append(str(n).get_basename())
+        for n in names:
+            var bs: String = str(n).get_basename()
             if bs.ends_with("_c"):
                 var stem: String = bs.substr(0, bs.length() - 2)
                 if not bases.has(stem + "_n"):
@@ -231,6 +245,9 @@ static func _asset_inventory(report, gd_files: Array, tscn_files: Array) -> void
             elif bs.ends_with("_n"):
                 var stem2: String = bs.substr(0, bs.length() - 2)
                 if not bases.has(stem2 + "_c"):
+                    # Bewusst ohne Albedo (Detail-Overlay, Wasser-Shader, Fassaden-
+                    # Relief, Humanoid-Gewebe) — laut docs/AUDITS.md eine erwuenschte
+                    # Erinnerung, kein Fehlalarm; deshalb nicht unterdrueckt.
                     report.warn("[statisch] Asset-Konvention", dir, bs, "Normal-Map ohne passendes Albedo (%s_c)" % stem2)
     # Ungenutzte Assets: Basename ODER (gequoter) Familien-Stem nirgends
     # referenziert. Familien-Stem = Basename ohne _c/_n/_r/_m/_ao-Suffix;

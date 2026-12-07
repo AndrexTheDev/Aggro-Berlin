@@ -208,3 +208,20 @@ Shader-Normale) — die `_n`-ohne-`_c`-Warnung ist erwünscht, nicht falsch.
   `MODEL_DIR + "characters/…"` — Familien-Stem als Suffix eines gequoteten
   Pfads zählt jetzt als Referenz (8 GLB-Warnungen waren dynamisch geladen,
   nicht tot).
+- **Warnungsabbau 2026-12-07:** 63 → 28 eindeutige Warnungen. (Der CI-Zähler
+  las vorher `[WARN]`-Zeilen und zählte den Top-12-Recap im Bericht mit:
+  „75" waren real 63. Seitdem liest er die `GESAMT`-Zeile, und jede Warnung
+  wird als eigene Annotation ausgegeben — 10 pro Step, wegen des GitHub-Limits.)
+  - 31 ungenutzte Loot-GLBs gelöscht (`assets/models/loot/`: 68 → 37 Dateien,
+    3,93 → 1,93 MB) und `ASSETS.md` als Doku ausgenommen → 32× „Asset-Nutzung“ weg.
+  - `boat_speed_c.glb` war als „Albedo ohne Normal-Map“ ein Fehlalarm: die
+    Konventionsprüfung betrachtet jetzt nur noch Bilddateien.
+  - `PropertyLib.weeks_elapsed(negativ)` wird auf 0 geclampt; die Prüfung ist
+    jetzt ein Vertrag (ERROR statt WARN).
+  - `npc_dummy.gd`: Leichen-Beute würfelt mit dem pro Instanz geseedeten `_rng`
+    statt mit einem eigenen `randomize()` — letzte unseedete Zufallsquelle weg.
+  - Verbleibend: 22× Monolith (> 500 Zeilen), 5× Normal-Map ohne Albedo
+    (`brick_n`, `concrete_n`, `water_n`, `detail_n`, `pbr/fabric_n` — bewusst
+    ohne Albedo, als Erinnerung erwünscht, s. o.) und 1× AnimationPlayer im
+    GLB-Rig (Phase 53). Dessen Track-Ziele/Längen sind weiterhin manuell zu
+    verifizieren: `tests/phase53_test.gd` prüft nur, dass die Clips existieren.
