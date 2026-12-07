@@ -541,7 +541,7 @@ func _check_missions() -> void:
 		ms.abort_mission()   # geladener Spielstand könnte einen Auftrag mitbringen
 	_reset_factions()
 	if MissionCatalog.CATALOG.size() != 10 or ms.get_available_catalog().size() != 6:
-		_fail("Auftrags-Katalog falsch (%d gesamt, %d verfügbar)" % [MissionSystem.CATALOG.size(), ms.get_available_catalog().size()])
+		_fail("Auftrags-Katalog falsch (%d gesamt, %d verfügbar)" % [MissionCatalog.CATALOG.size(), ms.get_available_catalog().size()])
 		return
 	ms.accept_mission("links_flugblaetter")
 	if ms.get_active_id() != "":
