@@ -6,9 +6,12 @@ extends RefCounted
 ## Prüft (World3D des laufenden Baums, KEIN Editor):
 ##   1) Relevante Objekte (alle PhysicsBody3D): mindestens EIN
 ##      CollisionShape3D mit shape != null → sonst ERROR.
-##   2) Collider-Größe vs. Visual-AABB (gleiche Branch, Summe aller
-##      Shapes): Volumen-Verhältnis < 5 % → „winzig“ (WARN),
-##      > 4× → „riesig“ (WARN), > 8× → ERROR.
+##   2) Collider-Größe vs. SICHTBARE Visual-AABB (gleiche Branch; nur
+##      aktuell sichtbare Knoten — ein ausgeblendeter Fallschirm ist keine
+##      Hülle): Ausdehnung der Collider (Union-AABB) < 5 % des
+##      Hüllen-Volumens → „winzig“ (WARN); Summe aller Shapes > 4× →
+##      „riesig“ (WARN), > 8× → ERROR. So werden Wand-Konstruktionen
+##      (dünne Wände rund um ein Gebäude) nicht als „winzig“ gemeldet.
 ##      HeightMapShape3D (Terrain) wird nicht volumetrisch bewertet.
 ##   3) Spawn-/Wegpunkt-Freiraum: Capsule-Query
 ##      (PhysicsDirectSpaceState3D.collide_shape) am Spawn;
@@ -80,7 +83,7 @@ static func _check_body(body: Node3D, cfg: ValidationConfig, report: ValidationR
 			{"class": body.get_class()})
 		return 0
 
-	var combined := AssetValidator.combined_local_aabb(body)
+	var combined := AssetValidator.combined_local_aabb(body, true)
 	if int(combined["visuals"]) == 0:
 		return shapes.size()
 	var visual_aabb: AABB = combined["aabb"] as AABB
@@ -91,6 +94,8 @@ static func _check_body(body: Node3D, cfg: ValidationConfig, report: ValidationR
 	var body_inv := body.global_transform.affine_inverse()
 	var total_collider_volume := 0.0
 	var evaluated := 0
+	var union := AABB()
+	var union_first := true
 	for col in shapes:
 		var local_box: Variant = _shape_aabb(col.shape)
 		if local_box == null:
@@ -98,14 +103,27 @@ static func _check_body(body: Node3D, cfg: ValidationConfig, report: ValidationR
 		var rel: Transform3D = body_inv * col.global_transform
 		var placed: AABB = rel * (local_box as AABB)
 		total_collider_volume += placed.size.x * placed.size.y * placed.size.z
+		if union_first:
+			union = placed
+			union_first = false
+		else:
+			union = union.merge(placed)
 		evaluated += 1
 	if evaluated == 0:
 		return shapes.size()
 	var ratio := total_collider_volume / visual_volume
-	var metrics := {"ratio": ratio, "collider_volume": total_collider_volume, "visual_volume": visual_volume, "shapes": evaluated}
-	if ratio < cfg.COLLIDER_TINY_RATIO:
+	# „Winzig" = die Collider spannen insgesamt nur einen kleinen Teil der
+	# sichtbaren Hülle auf. Dafür zählt die Gesamt-Ausdehnung (Union-AABB),
+	# nicht die Summe der Einzelvolumina: Wand-Konstruktionen (POI-Gebäude
+	# aus wenigen dünnen Wänden) haben immer ein kleines Volumen, decken
+	# aber die ganze Hülle ab. „Riesig" bleibt die Summen-Prüfung.
+	var union_volume := maxf(union.size.x * union.size.y * union.size.z, 0.0001)
+	var union_ratio := union_volume / visual_volume
+	var metrics := {"ratio": ratio, "union_ratio": union_ratio, "collider_volume": total_collider_volume,
+		"union_volume": union_volume, "visual_volume": visual_volume, "shapes": evaluated}
+	if union_ratio < cfg.COLLIDER_TINY_RATIO:
 		report.warn("physics", body.get_path(), body.global_position,
-			"Collider winzig gegenüber Mesh (%.1f%% Volumen, %d Shapes)" % [ratio * 100.0, evaluated], metrics)
+			"Collider winzig gegenüber Mesh (%.1f%% der Hülle, %d Shapes)" % [union_ratio * 100.0, evaluated], metrics)
 	elif ratio > cfg.COLLIDER_HUGE_ERROR_RATIO:
 		report.error("physics", body.get_path(), body.global_position,
 			"Collider riesig gegenüber Mesh (%.1fx Volumen)" % ratio, metrics)

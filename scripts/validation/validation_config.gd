@@ -77,7 +77,11 @@ const PROFILES: Dictionary = {
 		"check_factor": true, "pivot_mode": "ground_zero", "max_pivot_offset": 0.55,
 	},
 	"pedestrian": {
-		"min": Vector3(0.35, 1.2, 0.35), "max": Vector3(0.9, 2.2, 0.8),
+		# Tiefe z: 0.25 m statt 0.35 m. Die Profile stammen aus der Zeit der
+		# prozeduralen Kastenfiguren; die GLB-Menschen (Phase 52) sind in der
+		# Stand-Animation 0,24–0,40 m tief (22 Modelle vermessen, 2026-12-07).
+		# Breite x bleibt 0.35 m: 0,46–0,58 m in der Stand-Animation.
+		"min": Vector3(0.35, 1.2, 0.25), "max": Vector3(0.9, 2.2, 0.8),
 		"check_factor": true, "pivot_mode": "origin_relative", "max_pivot_offset": 0.35,
 	},
 	"building_small": {

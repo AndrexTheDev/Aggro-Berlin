@@ -13,6 +13,9 @@ extends RefCounted
 ##      combined AABB über ALLE VisualInstance3D-Kinder
 ##      (MultiMeshInstance3D eingeschlossen); Vergleich gegen
 ##      Kategorie-Profil (Soll-Maße + Toleranz):
+##      Skelett-Meshes (MeshInstance3D mit Knochen-Gewichten) werden in
+##      der AKTUELLEN Pose gemessen — get_aabb() liefert dort nur die
+##      Ruhepose (Arme abgespreizt, 1,1–1,35 m breit statt ~0,5 m).
 ##        * Ist/Soll-Mitte < 0.25 oder > 4.0 → ERROR
 ##        * außerhalb Profil-Intervall (±33 % Slack) → WARN
 ##        * Pivot-/Bodenkontakt: Abweichung der AABB-Unterkante
@@ -185,7 +188,11 @@ static func _check_multimesh(mmi: MultiMeshInstance3D, p: Dictionary, cfg: Valid
 
 ## Combined AABB aller VisualInstance3D-Kinder, ausgedrückt im
 ## lokalen Raum von `node`. Liefert {aabb, visuals, empty}.
-static func combined_local_aabb(node: Node3D) -> Dictionary:
+## only_visible = true zählt nur, was aktuell sichtbar ist (Physik-Check:
+## Collider gegen das, was man sieht — ein ausgeblendeter Fallschirm ist
+## keine sichtbare Hülle). Der Asset-Check misst die Geometrie unabhängig
+## von der Sichtbarkeit, damit auch gepoolte/versteckte Objekte geprüft werden.
+static func combined_local_aabb(node: Node3D, only_visible: bool = false) -> Dictionary:
 	var root_inv := node.global_transform.affine_inverse()
 	var acc := AABB()
 	var first := true
@@ -196,21 +203,113 @@ static func combined_local_aabb(node: Node3D) -> Dictionary:
 		var cur: Node = stack.pop_back() as Node
 		if cur is VisualInstance3D:
 			var vi := cur as VisualInstance3D
-			var a := vi.get_aabb()
-			if a.size.length_squared() == 0.0:
-				empty += 1
-			else:
-				var t := root_inv * vi.global_transform
-				var la := t * a
-				if first:
-					acc = la
-					first = false
+			if not only_visible or vi.is_visible_in_tree():
+				var la: Variant = _visual_local_aabb(vi, root_inv)
+				if la == null:
+					empty += 1
 				else:
-					acc = acc.merge(la)
-				visuals += 1
+					if first:
+						acc = la
+						first = false
+					else:
+						acc = acc.merge(la)
+					visuals += 1
 		for c in cur.get_children():
 			stack.append(c)
 	return {"aabb": acc, "visuals": visuals, "empty": empty}
+
+
+## AABB eines VisualInstance3D im lokalen Raum des Asset-Roots (root_inv)
+## oder null, wenn die Geometrie leer ist.
+static func _visual_local_aabb(vi: VisualInstance3D, root_inv: Transform3D) -> Variant:
+	var a := vi.get_aabb()
+	if vi is MeshInstance3D:
+		var posed: Variant = _skinned_pose_aabb(vi as MeshInstance3D, root_inv)
+		if posed != null:
+			return posed
+	if a.size.length_squared() == 0.0:
+		return null
+	return (root_inv * vi.global_transform) * a
+
+
+## Sichtbare Hülle eines Skelett-MeshInstance3D in der AKTUELLEN Pose.
+## Rechnung wie in GLBHumanoidRig.extract_part():
+##   p' = Summe_i w_i * (pose_i * rest_i^-1) * p      (Skelett-Raum)
+## Ergebnis im lokalen Raum des Asset-Roots (root_inv); null, wenn das
+## Mesh keine Knochen-Gewichte hat oder kein Skelett gefunden wird
+## (dann gilt die normale AABB).
+static func _skinned_pose_aabb(mi: MeshInstance3D, root_inv: Transform3D) -> Variant:
+	var src: Mesh = mi.mesh
+	if src == null:
+		return null
+	var skel := _find_skeleton(mi)
+	if skel == null:
+		return null
+	var n_bones := skel.get_bone_count()
+	if n_bones <= 0:
+		return null
+	var mats: Array[Transform3D] = []
+	mats.resize(n_bones)
+	for i in n_bones:
+		mats[i] = skel.get_bone_global_pose(i) * skel.get_bone_global_rest(i).affine_inverse()
+	var to_root := root_inv * skel.global_transform
+	var acc := AABB()
+	var first := true
+	for s in src.get_surface_count():
+		var arr: Array = src.surface_get_arrays(s)
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var bones_arr: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+		var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+		if verts == null or bones_arr == null or weights == null or verts.is_empty():
+			continue
+		var influence: int = bones_arr.size() / verts.size()
+		if influence <= 0:
+			continue
+		for vi in verts.size():
+			var p := verts[vi]
+			var sp := Vector3.ZERO
+			for k in influence:
+				var w := weights[vi * influence + k]
+				if w <= 0.0:
+					continue
+				var bi := bones_arr[vi * influence + k]
+				if bi < 0 or bi >= n_bones:
+					continue
+				sp += w * (mats[bi] * p)
+			if first:
+				acc = AABB(sp, Vector3.ZERO)
+				first = false
+			else:
+				acc = acc.expand(sp)
+	if first:
+		return null
+	return to_root * acc
+
+
+## Skeleton3D zu einem MeshInstance3D: über den skeleton-Pfad, sonst der
+## nächste Skeleton3D-Vorfahre, sonst der erste im Zweig des Elternknotens.
+static func _find_skeleton(mi: MeshInstance3D) -> Skeleton3D:
+	var path := mi.get_skeleton_path()
+	if not path.is_empty():
+		var n := mi.get_node_or_null(path)
+		if n is Skeleton3D:
+			return n as Skeleton3D
+	var up := mi.get_parent()
+	while up != null:
+		if up is Skeleton3D:
+			return up as Skeleton3D
+		up = up.get_parent()
+	var parent := mi.get_parent()
+	if parent == null:
+		return null
+	var stack: Array[Node] = [parent]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		if n is Skeleton3D:
+			return n as Skeleton3D
+		for c in n.get_children():
+			stack.append(c)
+	return null
 
 
 static func _walk(root: Node, visit: Callable) -> void:
