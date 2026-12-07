@@ -21,7 +21,7 @@ var _parts_base: int = 0
 
 func _ready() -> void:
 	var scene: PackedScene = load("res://scenes/world/safehouse.tscn")
-	get_tree().root.add_child(scene.instantiate())
+	add_child(scene.instantiate())
 
 
 func _fail(msg: String) -> void:
