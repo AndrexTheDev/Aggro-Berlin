@@ -71,6 +71,10 @@ func _ready() -> void:
 	var day_night := DayNight.new()
 	day_night.name = "DayNight"
 	add_child(day_night)
+	# Phase 69: Rausch & Kater — Kurven (1 Hz), Toleranz, Kamera-/Farb-FX.
+	var intox := IntoxSystem.new()
+	intox.name = "IntoxSystem"
+	add_child(intox)
 	var transit := TransitSystem.new()
 	transit.name = "TransitSystem"
 	add_child(transit)

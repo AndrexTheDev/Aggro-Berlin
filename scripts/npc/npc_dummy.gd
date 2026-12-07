@@ -308,10 +308,11 @@ func _spawn_ground_decal(hit_pos: Vector3) -> void:
 
 
 ## Vom PlayerController-Tritt aufgerufen.
-func on_kicked(from_pos: Vector3) -> void:
+func on_kicked(from_pos: Vector3, melee_factor: float = 1.0) -> void:
 	var dir := (global_position - from_pos).normalized()
 	attacker_is_player = true   # Phase 71: Tritt des Spielers zählt für den Kiez-Ruf
-	apply_damage(30.0, global_position + Vector3.UP * 1.0 + dir * 0.3, dir, "kick", false)
+	# Phase 69: melee_factor = Nahkampf-Faktor des Spielers (Rausch).
+	apply_damage(30.0 * melee_factor, global_position + Vector3.UP * 1.0 + dir * 0.3, dir, "kick", false)
 	attacker_is_player = false
 	velocity += dir * 4.0 + Vector3.UP * 1.5
 	Game.show_hint("Tritt!", 0.4)

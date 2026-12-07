@@ -107,6 +107,10 @@ func _rebuild() -> void:
 			var dom := fs.dominant(str(_current["district"]))
 			if dom != "":
 				why = "Kiez-Ruf %s: %s" % [FactionLib.name_of(dom), FactionLib.tier_name(fs.get_rep(dom))]
+		# Phase 69: Rausch-Sympathie als Grund ergänzen.
+		var ix := get_tree().get_first_node_in_group("intox_system") as IntoxSystem
+		if ix != null and IntoxLib.price_factor(ix.social()) < 0.999:
+			why = "Rausch" if why == "Kiez-Ruf" else why + " · Rausch"
 		var note := Label.new()
 		note.text = "Preise ×%.2f (%s)" % [pf, why]
 		note.add_theme_color_override("font_color", Color(1.0, 0.75, 0.4) if pf > 1.0 else Color(0.6, 0.9, 1.0))
@@ -114,7 +118,10 @@ func _rebuild() -> void:
 	var type := int(_current["type"])
 	match type:
 		BerlinPOI.Type.SPAETI:
-			_shop_item("Sternburg Export (0,5 l)", 2, 10)
+			# Phase 69: Sternburg = alk_bier (Rausch), Korn und Koffein-Tabletten.
+			_shop_item("Sternburg Export (0,5 l)", 2, 10, "alk_bier")
+			_substance_button("alk_korn")
+			_substance_button("koffein")
 			_shop_item("Club-Mate — flüssiges Gold", 3, 15)
 			_shop_item("Bockwurst vom Grill", 4, 20)
 			_action_button("Polenböller — Granate (€ %d)" % GrenadeLib.START_PRICE, _buy_grenade.bind(1, GrenadeLib.START_PRICE))
@@ -125,12 +132,14 @@ func _rebuild() -> void:
 		BerlinPOI.Type.DOENER:
 			_shop_item("Döner mit allem und scharf", 7, 40)
 			_shop_item("Ayran", 2, 10)
+			_substance_button("alk_bier")   # Phase 69
 			_shop_item("Lahmacun", 5, 25)
 			_rob_button()
 		BerlinPOI.Type.SUPERMARKT:
 			_shop_item("Wocheneinkauf (Hafermilch inklusive)", 25, 60)
 			_shop_item("Dosenravioli — Studentennahrung", 4, 20)
 			_shop_item("Tiefkühlpizza", 3, 15)
+			_substance_button("beruhigung")   # Phase 69
 			_supply_item("Verbandszeug", "bandage", 8)
 			_supply_item("Schmerzmittel", "painkiller", 12)
 			_rob_button()
@@ -260,20 +269,47 @@ func _price_factor() -> float:
 	var cs := get_tree().get_first_node_in_group("clothing_system") as ClothingSystem
 	if cs != null:
 		f *= cs.price_factor()
+	# Phase 69: soziale Wirkung des Rauschs (Sympathie drückt Preise).
+	var ix := get_tree().get_first_node_in_group("intox_system") as IntoxSystem
+	if ix != null:
+		f *= IntoxLib.price_factor(ix.social())
 	return f
 
 
-func _shop_item(item_name: String, base_price: int, heal: int) -> void:
+func _shop_item(item_name: String, base_price: int, heal: int, substance: String = "") -> void:
 	var price := _price(base_price)
 	var btn := Button.new()
 	btn.text = "%s — € %d  (+%d HP)" % [item_name, price, heal]
 	btn.pressed.connect(func() -> void:
 		if Game.spend_money(price):
 			_heal_player(heal)
+			# Phase 69: Substanz kaufen und sofort konsumieren.
+			if substance != "":
+				var ix := get_tree().get_first_node_in_group("intox_system") as IntoxSystem
+				if ix != null:
+					ix.buy_and_take(substance)
 			Game.show_hint("%s — € %d bezahlt. Prost Berlin!" % [item_name, price], 1.8)
 			_rebuild()
 		else:
 			Game.show_hint("Zu wenig Geld — erst Aufträge machen (M)", 1.8))
+	_list.add_child(btn)
+
+
+## Phase 69: Substanz kaufen und sofort konsumieren (Preis aus dem Katalog).
+func _substance_button(id: String) -> void:
+	var ix := get_tree().get_first_node_in_group("intox_system") as IntoxSystem
+	var sub := IntoxLib.by_id(id)
+	if ix == null or sub.is_empty():
+		return
+	var price := _price(int(sub["price"]))
+	var btn := Button.new()
+	btn.text = "%s — € %d" % [str(sub["name"]), price]
+	btn.pressed.connect(func() -> void:
+		if Game.spend_money(price):
+			ix.buy_and_take(id)
+			_rebuild()
+		else:
+			Game.show_hint("Zu wenig Geld (€ %d)" % price, 1.5))
 	_list.add_child(btn)
 
 

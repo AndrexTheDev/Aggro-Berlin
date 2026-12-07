@@ -17,6 +17,15 @@ extends Node
 
 const DAY_LENGTH := 2880.0   # 48 min real = 24 h Spiel
 const START_HOUR := 9.0
+## Phase 35/66 (HL2-Look): Grundwerte des Color-Adjustments.
+const BASE_SAT := 1.08
+const BASE_CONTRAST := 1.12
+## Phase 69 (Rausch): Deckel aus den Tests phase35/phase45 (sat <= 1.1,
+## Kontrast <= 1.2). 1,099/1,199 statt 1,10/1,20: die Properties sind
+## 32-Bit-Floats, float32(1.1) ist aber größer als das double-Literal 1.1 —
+## der Test-Vergleich `> 1.1` würde bei exakt 1,10 fehlschlagen.
+const SAT_CAP := 1.099
+const CONTRAST_CAP := 1.199
 
 var hour: float = START_HOUR
 var _elapsed: float = 0.0
@@ -28,6 +37,9 @@ var _night: bool = false
 ## Phase 21: Spieltag-Offset (Save) + Jahreszeiten-Wechsel.
 var day_offset: int = 0
 var _last_day: int = -1
+## Phase 69 (Rausch): Offsets auf Sättigung/Kontrast (IntoxSystem, 1 Hz).
+var fx_sat: float = 0.0
+var fx_contrast: float = 0.0
 
 ## Keyframes: [Stunde, Sonnen-Energie, Sonnen-Farbe, Himmel oben,
 ## Horizont, Ambient-Farbe, Ambient-Energie, Fog-Farbe].
@@ -88,8 +100,8 @@ func _setup_sky() -> void:
 	# Phase 66 (HL2 City-17-Kühle): stärker als 1.06/1.08, aber unter der
 	# Test-Decke (phases 35/45: sat <= 1.1, kontrast <= 1.2). Sat 1.08,
 	# Kontrast 1.12 — keine Post-Prozesse, nur Color-Adjustment (iGPU-neutral).
-	_env.adjustment_saturation = 1.08
-	_env.adjustment_contrast = 1.12
+	_env.adjustment_saturation = BASE_SAT
+	_env.adjustment_contrast = BASE_CONTRAST
 
 
 func _process(delta: float) -> void:
@@ -137,6 +149,9 @@ func _apply() -> void:
 		_env.ambient_light_color = (k0[5] as Color).lerp(k1[5] as Color, t)
 		_env.ambient_light_energy = lerpf(float(k0[6]), float(k1[6]), t)
 		_env.fog_light_color = (k0[7] as Color).lerp(k1[7] as Color, t)
+		# Phase 69: Rausch-Offset auf das vorhandene Adjustment (kein Post-Prozess).
+		_env.adjustment_saturation = clampf(BASE_SAT + fx_sat, 0.5, SAT_CAP)
+		_env.adjustment_contrast = clampf(BASE_CONTRAST + fx_contrast, 0.5, CONTRAST_CAP)
 	var night := hour < 6.0 or hour > 20.5
 	if night != _night:
 		_night = night

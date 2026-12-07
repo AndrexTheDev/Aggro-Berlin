@@ -24,6 +24,8 @@ const MISSION_PASS_DB := -3.0  # Phase 42 (Audio): Auftrag erledigt (voll hörba
 const SPLASH_DB := -5.0        # Phase 61 (Komfort-Audio): Wassereintritt
 const UW_EXPLOSION_DB := 0.0   # Phase 61 (Komfort-Audio): Unterwasser-Detonation
 const THROW_DB := -8.0         # Phase 61 (Komfort-Audio): Granatenwurf-Whoosh
+const TINNITUS_DB := -18.0     # Phase 69 (Rausch): Ohrenklingeln (leise, aber hörbar)
+const BREATH_DB := -22.0       # Phase 69 (Rausch): Atem (Sedativa/Kater)
 ## Phase 40: globaler Mindestabstand zwischen zwei Panik-Schreien.
 ## Bei einer Massenpanik füllen 200 NPCs sonst den Clip-Pool; der
 ## HL2/GTA-Stil ist "Einzel-Schrei trägt die Szene".
@@ -79,6 +81,21 @@ func play_explosion_underwater(pos: Vector3) -> void:
 ## Phase 61 (Komfort-Audio): Granatenwurf (P14-Granatensystem).
 func play_grenade_throw(pos: Vector3) -> void:
 	play_3d("grenade_throw", pos, THROW_DB)
+
+
+## Phase 69 (Rausch): Herzschlag (2D, Lautstärke nach Stimulanz-Level).
+func play_heartbeat(db: float = -10.0) -> void:
+	play_2d("heartbeat", db)
+
+
+## Phase 69 (Rausch): Tinnitus bei Mischrausch/Kater.
+func play_tinnitus() -> void:
+	play_2d("tinnitus", TINNITUS_DB)
+
+
+## Phase 69 (Rausch): Atem (2D, leise).
+func play_breath(db: float = BREATH_DB) -> void:
+	play_2d("breath", db)
 
 
 ## Boden-Collider eines CharacterBody3D via Slide-Kollisionen (Godot 4.7

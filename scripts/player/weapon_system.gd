@@ -181,6 +181,7 @@ func _fire_hitscan() -> void:
 	var body := _player.get_body_system() if _player != null else null
 	if body != null:
 		spread *= 1.0 + body.aim_sway()
+		spread *= body.spread_factor()   # Phase 69: Rausch
 	var dir := -_camera.global_transform.basis.z
 	# Phase 14: Ziel-Assist zieht die Richtung weich zum anvisierten Ziel.
 	var assist := _player.get_aim_assist() if _player != null else null

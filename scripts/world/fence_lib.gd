@@ -102,6 +102,11 @@ static func name_of(id: String) -> String:
 
 
 ## Kauft der Spot diese Ware (über ihre Kategorie)?
+## Phase 69: Untergrund- und Klan-Kontakte verkaufen illegale Substanzen.
+static func sells_drugs(spot: Dictionary) -> bool:
+	return bool(spot.get("underground", false)) or str(spot.get("faction", "")) == "klan"
+
+
 static func buys(spot: Dictionary, good_id: String) -> bool:
 	var cats: Array = spot.get("cats", [])
 	return cats.has(GoodsLib.cat_of(good_id))

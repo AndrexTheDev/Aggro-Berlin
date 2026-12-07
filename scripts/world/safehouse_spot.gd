@@ -52,11 +52,18 @@ func on_interact(player: Node) -> void:
 		var body := p.get_body_system()
 		if body != null:
 			body.heal_all()
+		# Phase 69: Schlaf lässt Rausch und Kater ausklingen (Toleranz baut
+		# sich über die 6 Spielstunden von selbst ab).
+		var sober := false
+		var ix := get_tree().get_first_node_in_group("intox_system")
+		if ix != null and ix.has_method("sleep_off"):
+			sober = bool(ix.call("sleep_off"))
 		var dn := get_tree().get_first_node_in_group("day_night")
 		if dn != null and dn.has_method("advance_hours"):
 			dn.call("advance_hours", SafehouseLib.BED_SLEEP_HOURS)
 		Game.save_game()
-		Game.show_hint("Geschlafen — gespeichert, volle HP, %.0f h weiter" % SafehouseLib.BED_SLEEP_HOURS, 3.0)
+		Game.show_hint("Geschlafen — gespeichert, volle HP, %.0f h weiter%s"
+			% [SafehouseLib.BED_SLEEP_HOURS, ", Rausch ausgeschlafen" if sober else ""], 3.0)
 	elif kind == "wardrobe":
 		# Phase 70: Kleiderschrank-Menü (Slots, Sets, Kauf). Ohne Klamottensystem
 		# bleibt der alte Look-Zyklus (Phase 27).

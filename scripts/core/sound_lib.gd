@@ -34,6 +34,9 @@ const IDS := [
 	"splash",            # Phase 61 (Komfort-Audio): Wassereintritts-Geräusch (Schwimmen P13)
 	"explosion_underwater", # Phase 61 (Komfort-Audio): gedämpfte Detonation unter Wasser
 	"grenade_throw",     # Phase 61 (Komfort-Audio): Wurf-Whoosh (Granatensystem P14)
+	"heartbeat",         # Phase 69 (Rausch): Herzschlag bei Stimulanzien/Party
+	"tinnitus",          # Phase 69 (Rausch): Ohrenklingeln bei Mischrausch/Kater
+	"breath",            # Phase 69 (Rausch): Atem auf Sedativa / im Kater
 ]
 
 
@@ -69,6 +72,11 @@ static func build_all() -> Dictionary:
 	out["explosion_underwater"] = _wav(_mix(_noise(1.35, 0.50, 230.0, 53), _tone(46.0, 21.0, 1.45, 0.60)))
 	# Granatenwurf: Whoosh — kurzes Bandpassrauschen (1.8 kHz) + ansteigender Ton (180→420 Hz).
 	out["grenade_throw"] = _wav(_mix(_bandpass(0.22, 0.30, 1800.0, 54), _tone(180.0, 420.0, 0.18, 0.18)))
+	# Phase 69 (Rausch): Herzschlag — „lub-dub", zwei tiefe Schläge; Tinnitus —
+	# zwei eng liegende Sinustöne (5,2/5,27 kHz), weicher Einstieg, langes Ausklingen.
+	out["heartbeat"] = _wav(_heartbeat(0.52, 0.85))
+	out["tinnitus"] = _wav(_tinnitus(1.8, 0.16))
+	out["breath"] = _wav(_breath(1.3, 0.50))
 	return out
 
 
@@ -232,6 +240,56 @@ static func _bandpass(dur: float, amp: float, cutoff_hz: float, seed: int) -> Pa
 		var hp := white - lp   # Hochpass-Anteil
 		out[i] = int(clampf(hp * BANDPASS_MAKEUP * env * amp, -1.0, 1.0) * 32767.0)
 	return out
+
+## Herzschlag (Phase 69): „lub-dub" — Schlag 1 bei 0 s (62→40 Hz), Schlag 2
+## bei 0,24 s (72→46 Hz, 72 % Pegel). Kurze Hüllkurve, kein Rauschen.
+static func _heartbeat(dur: float, amp: float) -> PackedInt32Array:
+	var n := int(dur * RATE)
+	var out := PackedInt32Array()
+	out.resize(n)
+	var hit := 0.16
+	for i in n:
+		var t := float(i) / RATE
+		var s := 0.0
+		for k in 2:
+			var lt := t - float(k) * 0.24
+			if lt < 0.0 or lt > hit:
+				continue
+			var f0 := 62.0 if k == 0 else 72.0
+			var f1 := 40.0 if k == 0 else 46.0
+			var env := (1.0 - exp(-90.0 * lt)) * exp(-26.0 * lt)
+			s += sin(TAU * lerpf(f0, f1, lt / hit) * lt) * env * (1.0 if k == 0 else 0.72)
+		out[i] = int(clampf(s * amp, -1.0, 1.0) * 32767.0)
+	return out
+
+
+## Tinnitus (Phase 69): zwei eng liegende hohe Sinustöne (Schwebung), weicher
+## Einstieg über 0,5 s, exponentielles Ausklingen. Unter 11 kHz (Nyquist).
+static func _tinnitus(dur: float, amp: float) -> PackedInt32Array:
+	var n := int(dur * RATE)
+	var out := PackedInt32Array()
+	out.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var env := minf(1.0, t / 0.5) * exp(-3.2 * t / dur)
+		var s := sin(TAU * 5200.0 * t) * 0.6 + sin(TAU * 5270.0 * t) * 0.4
+		out[i] = int(clampf(s * env * amp, -1.0, 1.0) * 32767.0)
+	return out
+
+
+## Atem (Phase 69): leises Ausatmen — Bandpass-Rauschen (900 Hz) mit weichem
+## Einstieg (0,35 s) und langem Abfall. Kein Ton, kein Knack am Clipanfang.
+static func _breath(dur: float, amp: float) -> PackedInt32Array:
+	var src := _bandpass(dur, 1.0, 900.0, 69)
+	var n := src.size()
+	var out := PackedInt32Array()
+	out.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var env := minf(1.0, t / 0.35) * exp(-3.0 * t / dur)
+		out[i] = int(clampf(float(src[i]) / 32767.0 * env * amp, -1.0, 1.0) * 32767.0)
+	return out
+
 
 ## Erfolgs-Dreiklang (GTA-artiges Auftrags-Stingermotiv): C5 → E5 → G5,
 ## je 0,30 s plus 0,06 s Luft; Attack schnell, Abfall exponenziell.

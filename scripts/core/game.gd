@@ -19,6 +19,18 @@ var paused: bool = false
 var perf_visible: bool = false
 # Kamera-Shake-Trauma (0..1), klingt quadratisch ab. Explosionen/Tritte speisen es.
 var shake_trauma: float = 0.0
+# Phase 69 (Rausch): FX-Skalare — vom IntoxSystem (1 Hz) geschrieben, hier pro
+# Frame gelesen. Kein Post-Prozess: FOV-Offset, Kamera-Sway, Vignette-Alpha,
+# ein ColorRect (Tönung) und ein Faktor auf den Heat einer Straftat (Aggression).
+var fx_fov: float = 0.0
+var fx_sway: float = 0.0
+var fx_vignette: float = 0.0
+var fx_tint: Color = Color(0.0, 0.0, 0.0, 0.0)
+var crime_aggro: float = 0.0
+## Amplituden des Rausch-Sways (Meter bzw. Radiant je Sway-Punkt).
+const FX_SWAY_X := 0.06
+const FX_SWAY_Y := 0.04
+const FX_SWAY_ROLL := 0.10
 # Phase 3: Werkbank-Modus (Spieler-Bewegung/Kamera dann aus) + Komponenten-Inventar.
 var workbench_active: bool = false
 # Phase 8: Auftragsmenü blockiert Spieler/Waffe/Fahrzeug (wie Werkbank).
@@ -90,7 +102,20 @@ func add_shake(amount: float) -> void:
 ## Phase 5: Verbrechen meldet "Heat" (NPC-Tod, Explosion, Polizei-Angriff).
 func add_crime(amount: float) -> void:
 	_last_crime_time = float(Time.get_ticks_msec()) / 1000.0
-	wanted_heat = clampf(wanted_heat + amount, 0.0, 100.0)
+	# Phase 69: Aggression (Rausch) lässt Straftaten mehr Heat erzeugen.
+	_set_heat(wanted_heat + amount * (1.0 + crime_aggro))
+
+
+## Phase 69: Heat auf mindestens `target` anheben — ohne Rausch-Faktor
+## (Widerstand gegen die Festnahme, Aufpasser am Hehler sind keine Straftaten
+## „mit Aggression").
+func raise_heat_to(target: float) -> void:
+	_last_crime_time = float(Time.get_ticks_msec()) / 1000.0
+	_set_heat(maxf(wanted_heat, target))
+
+
+func _set_heat(value: float) -> void:
+	wanted_heat = clampf(value, 0.0, 100.0)
 	var lvl := clampi(int(wanted_heat / 20.0), 0, 5)
 	if lvl != wanted_level:
 		wanted_level = lvl
@@ -627,6 +652,8 @@ var _save_timer: float = 0.0
 var _district_timer: float = 0.0
 var _hud_layer: CanvasLayer
 var _vignette_layer: CanvasLayer
+var _vignette_rect: TextureRect = null
+var _fx_tint: ColorRect = null
 var _water_tint: ColorRect = null
 var _pause_layer: CanvasLayer
 var _perf_timer: float = 0.0
@@ -724,6 +751,18 @@ func _process(delta: float) -> void:
 		hidden_under = pc.is_underwater()
 		if _water_tint != null:
 			_water_tint.visible = hidden_under
+	# Phase 69: Rausch-FX — Skalare aus dem IntoxSystem (1 Hz), hier nur
+	# auf die vorhandene Vignette und ein ColorRect gelegt (kein Shader).
+	if _vignette_rect != null:
+		var va := 1.0 + fx_vignette
+		if _vignette_rect.modulate.a != va:
+			_vignette_rect.modulate.a = va
+	if _fx_tint != null:
+		var show_tint := fx_tint.a > 0.004
+		if _fx_tint.visible != show_tint:
+			_fx_tint.visible = show_tint
+		if show_tint:
+			_fx_tint.color = fx_tint
 	if wanted_heat > 0.0:
 		# Phase 23: stufenabhängiger Abbau (GTA5: 30/45/60/75/90 s je Stern).
 		var decay := 9.0 if hidden_under else PoliceLib.decay_rate(wanted_level)
@@ -764,12 +803,19 @@ func _process(delta: float) -> void:
 ## trauma^2 sorgt für "viel bei Explosion, kaum bei kleinem Stoß".
 func get_shake_offset(time: float) -> Vector3:
 	var t := shake_trauma * shake_trauma
-	if t <= 0.0001:
-		return Vector3.ZERO
-	return Vector3(
-		sin(time * 47.0) * 0.06 * t,
-		sin(time * 61.0 + 1.7) * 0.05 * t,
-		sin(time * 39.0 + 4.2) * 0.03 * t)
+	var out := Vector3.ZERO
+	if t > 0.0001:
+		out = Vector3(
+			sin(time * 47.0) * 0.06 * t,
+			sin(time * 61.0 + 1.7) * 0.05 * t,
+			sin(time * 39.0 + 4.2) * 0.03 * t)
+	# Phase 69: Rausch-Sway — langsamer Sinus, auch ohne Trauma.
+	if fx_sway > 0.0001:
+		out += Vector3(
+			sin(time * 1.9) * FX_SWAY_X * fx_sway,
+			sin(time * 1.3 + 1.1) * FX_SWAY_Y * fx_sway,
+			sin(time * 0.9 + 2.3) * FX_SWAY_ROLL * fx_sway)
+	return out
 
 
 ## Zeigt einen kontextsensitiven Hinweis (z. B. "[E] Aufheben").
@@ -901,6 +947,7 @@ func save_game() -> void:
 		"phase30": get_phase30_save_data(),
 		"phase31": get_phase31_save_data(),
 		"phase68": get_phase68_save_data(),
+		"phase69": get_phase69_save_data(),
 		"phase70": get_phase70_save_data(),
 		"phase71": get_phase71_save_data(),
 		"phase72": get_phase72_save_data(),
@@ -969,6 +1016,7 @@ func load_game() -> bool:
 	apply_phase30_save_data(data.get("phase30", {}))
 	apply_phase31_save_data(data.get("phase31", {}))
 	apply_phase68_save_data(data.get("phase68", {}))
+	apply_phase69_save_data(data.get("phase69", {}))
 	apply_phase70_save_data(data.get("phase70", {}))
 	apply_phase71_save_data(data.get("phase71", {}))
 	apply_phase72_save_data(data.get("phase72", {}))
@@ -994,6 +1042,24 @@ func apply_phase68_save_data(data: Dictionary) -> void:
 	var bs := get_tree().get_first_node_in_group("body_system")
 	if bs != null and bs.has_method("load_data"):
 		bs.call("load_data", data.get("body", {}))
+
+# ------------------------------------------------------------
+# Phase 69: Rausch & Kater (Dosen, Toleranz, Vorrat)
+# ------------------------------------------------------------
+
+func get_phase69_save_data() -> Dictionary:
+	var out := {"intox": {}}
+	var ix := get_tree().get_first_node_in_group("intox_system")
+	if ix != null and ix.has_method("get_save_data"):
+		out["intox"] = ix.call("get_save_data")
+	return out
+
+
+func apply_phase69_save_data(data: Dictionary) -> void:
+	var ix := get_tree().get_first_node_in_group("intox_system")
+	if ix != null and ix.has_method("load_save_data"):
+		ix.call("load_save_data", data.get("intox", {}))
+
 
 # ------------------------------------------------------------
 # Phase 70: Klamotten (Besitz, angelegte Stücke, Look-Signatur)
@@ -1592,6 +1658,15 @@ func _build_vignette() -> void:
 	rect.stretch_mode = TextureRect.STRETCH_SCALE
 	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_vignette_layer.add_child(rect)
+	_vignette_rect = rect
+	# Phase 69 (Rausch): Tönung — ein ColorRect wie _water_tint, nur bei
+	# Rausch sichtbar (kein Draw Call im Normalzustand).
+	_fx_tint = ColorRect.new()
+	_fx_tint.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fx_tint.color = Color(0.0, 0.0, 0.0, 0.0)
+	_fx_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fx_tint.visible = false
+	_vignette_layer.add_child(_fx_tint)
 
 
 func _build_hud() -> void:

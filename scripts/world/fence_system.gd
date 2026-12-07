@@ -369,7 +369,7 @@ func sell(spot_id: String, good_id: String, amount: int) -> Dictionary:
 	res["outcome"] = _visit_outcome
 	# Aufpasser: Verkauf trotzdem kostet Heat und brennt den Spot an.
 	if lookout_present(spot_id):
-		Game.add_crime(maxf(FenceLib.WATCH_HEAT, 20.0 - Game.wanted_heat))
+		Game.add_crime(FenceLib.WATCH_HEAT)
 		st["burned_until"] = day + FenceLib.BURN_DAYS
 		res["watched"] = true
 		_hide_lookout()
@@ -490,6 +490,17 @@ func _rebuild() -> void:
 		if n > 1:
 			_button("alles (%d×) verkaufen — € %d" % [n, FenceLib.quote(id, n, day, recent, cut, factor)],
 				_on_sell.bind(id, n), false)
+	# Phase 69: illegale Substanzen vom Untergrund-/Klan-Kontakt (Vorrat, [I] einwerfen).
+	if FenceLib.sells_drugs(spot):
+		var ix := get_tree().get_first_node_in_group("intox_system") as IntoxSystem
+		if ix != null:
+			_label("Substanzen vom Kontakt — Vorrat mit [I] einwerfen", Color(0.85, 0.7, 0.95), 12)
+			for id in IntoxLib.illegal_ids():
+				var have := ix.stock_count(id)
+				_button("%s kaufen — € %d (Vorrat %d)" % [IntoxLib.name_of(id), IntoxLib.price_of(id), have],
+					_on_buy_drug.bind(id), false)
+				if have > 0:
+					_button("%s einwerfen (Vorrat %d)" % [IntoxLib.name_of(id), have], _on_take_drug.bind(id), false)
 	if bool(spot.get("salvage", false)):
 		_button("Teile bergen (1× täglich) — %s" % GoodsLib.summary(GoodsLib.SALVAGE), _on_salvage,
 			_salvage_day == day)
@@ -513,6 +524,28 @@ func _button(text: String, cb: Callable, disabled: bool) -> void:
 	btn.disabled = disabled
 	btn.pressed.connect(cb)
 	_list.add_child(btn)
+
+
+## Phase 69: Substanz auf Vorrat kaufen (nur illegale, nur am Kontakt).
+func _on_buy_drug(id: String) -> void:
+	var ix := get_tree().get_first_node_in_group("intox_system") as IntoxSystem
+	if ix == null or not IntoxLib.is_illegal(id):
+		return
+	var price := IntoxLib.price_of(id)
+	if not Game.spend_money(price):
+		_notice = "%s kostet € %d — zu wenig Geld." % [IntoxLib.name_of(id), price]
+		_rebuild()
+		return
+	ix.add_stock(id, 1)
+	_notice = "%s gekauft — liegt auf Vorrat ([I] einwerfen)." % IntoxLib.name_of(id)
+	_rebuild()
+
+
+func _on_take_drug(id: String) -> void:
+	var ix := get_tree().get_first_node_in_group("intox_system") as IntoxSystem
+	if ix != null:
+		ix.take(id)
+	_rebuild()
 
 
 func _on_sell(good_id: String, n: int) -> void:

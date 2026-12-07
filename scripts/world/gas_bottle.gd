@@ -26,9 +26,9 @@ func _ready() -> void:
 	set_physics_process(false)
 
 
-func on_kicked(from_pos: Vector3) -> void:
+func on_kicked(from_pos: Vector3, melee_factor: float = 1.0) -> void:
 	var dir := (global_position - from_pos).normalized()
-	apply_damage(15.0, global_position + Vector3.UP * 0.3, dir, "kick")
+	apply_damage(15.0 * melee_factor, global_position + Vector3.UP * 0.3, dir, "kick")
 
 
 ## Phase 8: Pool-Reset für Sabotage-Aufträge (ohne queue_free/Neuaufbau).

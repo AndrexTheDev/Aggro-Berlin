@@ -428,7 +428,7 @@ func _process(delta: float) -> void:
 	_spring.spring_length = _cam_dist
 
 	# --- FOV: Sprint-Boost + sanfte Rückkehr ---
-	_fov_target = FOV_SPRINT if _sprinting else FOV_NORMAL
+	_fov_target = (FOV_SPRINT if _sprinting else FOV_NORMAL) + Game.fx_fov   # Phase 69: Rausch
 	_camera.fov = lerpf(_camera.fov, _fov_target, delta * 6.0)
 
 	# --- Tritt-Animation (Viewmodel-Bein) ---
@@ -778,6 +778,8 @@ func _try_kick() -> void:
 	_kick_anim = 1.0
 	if _body != null:
 		_body.spend(BodyLib.COST_KICK)   # Phase 68
+	# Phase 69: Rausch verändert den Nahkampf-Schaden (Faktor aus dem BodySystem).
+	var melee := _body.intox_melee if _body != null else 1.0
 	if _kick_query == null:
 		_kick_shape = SphereShape3D.new()
 		_kick_shape.radius = KICK_RADIUS
@@ -797,10 +799,10 @@ func _try_kick() -> void:
 			var dir := (body.global_position - global_position)
 			dir.y = 0.0
 			dir = dir.normalized() + Vector3.UP * 0.35
-			body.apply_central_impulse(dir.normalized() * KICK_IMPULSE * body.mass)
+			body.apply_central_impulse(dir.normalized() * KICK_IMPULSE * body.mass * melee)
 			Game.show_hint("Tritt!", 0.4)
 		elif collider is Node and collider.has_method("on_kicked"):
-			collider.call("on_kicked", global_position)
+			collider.call("on_kicked", global_position, melee)
 			# Phase 10: Getretener NPC = Gang-Ziel.
 			if collider is Node3D and (collider as Node).is_in_group("npc"):
 				Game.notify_enemy(collider as Node3D)
@@ -844,6 +846,9 @@ func get_body_mesh() -> PlayerBodyMesh:
 	return _body_mesh as PlayerBodyMesh
 
 
+## Phase 69: bei der letzten Verhaftung beschlagnahmte Substanzen (id -> Stück).
+var last_confiscated: Dictionary = {}
+
 ## Phase 27: Busted-Respawn am Revier (ArrestService): volle HP, Munition
 ## konfisziert (GTA: ammo + armor weg), Position/Velocity hart gesetzt.
 func arrest_respawn(station_pos: Vector3) -> void:
@@ -852,6 +857,13 @@ func arrest_respawn(station_pos: Vector3) -> void:
 	health = 100.0
 	if _body != null:
 		_body.reset()   # Phase 68: Verletzungen/Ausdauer weg
+	# Phase 69: bei Busted sind illegale Substanzen weg (Vorrat + laufender Rausch).
+	last_confiscated = {}
+	var ix := get_tree().get_first_node_in_group("intox_system")
+	if ix != null and ix.has_method("confiscate_illegal"):
+		var taken: Variant = ix.call("confiscate_illegal")
+		if taken is Dictionary:
+			last_confiscated = taken
 	global_position = station_pos
 	velocity = Vector3.ZERO
 	_air_peak_sink = 0.0
@@ -1014,6 +1026,10 @@ func _respawn() -> void:
 	health = 100.0
 	if _body != null:
 		_body.reset()   # Phase 68
+	# Phase 69: Tod/Respawn — Rausch und Kater weg, Vorrat bleibt.
+	var ix := get_tree().get_first_node_in_group("intox_system")
+	if ix != null and ix.has_method("clear_all"):
+		ix.call("clear_all")
 	Game.armor = 0.0   # Phase 31: Schutzweste bei Wasted weg (GTA)
 	# Phase 15: gekauftes Safehouse wird zum Startpunkt (GTA5-Regel).
 	var target := _spawn_pos
