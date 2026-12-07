@@ -16,6 +16,7 @@ extends Node
 ## ============================================================
 
 const MAX_DECALS := 150
+const MAX_BLOOD_POOLS := 24
 const MAX_CHUNKS := 20
 const MAX_PARTS := 12
 const MAX_PANELS := 12
@@ -32,6 +33,12 @@ const CORPSE_TTL := 40.0
 var _decal_mm: MultiMeshInstance3D
 var _decal_index: int = 0
 var _decals_written: int = 0
+## Phase 57: Zweite Blut-Decal-Ebene — Blutpfützen (Todesstellen) auf eigenem
+## Ring-Buffer + eigenem MultiMesh (1 Draw Call, z=0.025 ueber der Decal-Ebene
+## z=0.015/0.02). Kein Ring-Konflikt mit den 150 Splats, kein Z-Fighting.
+var _pool_mm: MultiMeshInstance3D
+var _pool_index: int = 0
+var _pools_written: int = 0
 
 var _soft_tex: ImageTexture = null
 
@@ -108,6 +115,7 @@ var _quad_mesh: QuadMesh = null
 
 func _ready() -> void:
 	_build_decals()
+	_build_pools()
 	_build_emitters()
 	_build_chunks()
 	_build_parts()
@@ -144,6 +152,29 @@ func _build_decals() -> void:
 	add_child(_decal_mm)
 
 
+## Phase 57: Dedizierte Blutpfützen-Ebene (Ring-Buffer MAX_BLOOD_POOLS).
+## Teilt sich Shader/Texture mit den Splatz-Decals, liegt aber 5 mm höher
+## (0.025 statt 0.015/0.02) und konkurriert nicht um deren Ring-Slots.
+func _build_pools() -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.instance_count = MAX_BLOOD_POOLS
+	mm.mesh = _quad_mesh
+	for i in MAX_BLOOD_POOLS:
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -100, 0)))
+		mm.set_instance_color(i, Color(1, 1, 1, 0))
+	_pool_mm = MultiMeshInstance3D.new()
+	_pool_mm.multimesh = mm
+	_pool_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_pool_mm.custom_aabb = AABB(Vector3(-200, -20, -200), Vector3(400, 60, 400))
+	var mat := ShaderMaterial.new()
+	mat.shader = _decal_mm.material_override.shader
+	mat.set_shader_parameter("splat", _decal_mm.material_override.get_shader_parameter("splat"))
+	_pool_mm.material_override = mat
+	add_child(_pool_mm)
+
+
 ## Blutfleck auf Oberfläche (pos, normal). Ring-Buffer überschreibt den ältesten.
 func spawn_decal(pos: Vector3, normal: Vector3, size: float = 0.9, dark: bool = false) -> void:
 	var i := _decal_index
@@ -171,21 +202,23 @@ func spawn_decal(pos: Vector3, normal: Vector3, size: float = 0.9, dark: bool = 
 	mm.set_instance_color(i, Color(shade, shade, shade, randf_range(0.75, 1.0)))
 
 
-## Phase 35: größere, dunkle Blutpfütze am Boden (Todesstelle einer Figur).
-## Nutzt denselben Ring-Buffer (1 Aufruf = 1 Decal), normal = UP.
+## Phase 35/57: größere, dunkle Blutpfütze am Boden (Todesstelle einer Figur).
+## Phase 57: eigene Pool-Ebene (Ring MAX_BLOOD_POOLS, z=0.025) — Splat-Decals
+## bleiben unangetastet. 1 Aufruf = 1 Pool-Decal. normal = UP.
 func spawn_blood_pool(pos: Vector3, size: float = 1.8) -> void:
-	var i := _decal_index
-	_decal_index = (_decal_index + 1) % MAX_DECALS
-	_decals_written += 1
+	var i := _pool_index
+	_pool_index = (_pool_index + 1) % MAX_BLOOD_POOLS
+	_pools_written += 1
 	var z := Vector3.UP
 	var x := Vector3.RIGHT
 	var y := z.cross(x).normalized()
 	var ang := randf_range(0.0, TAU)
 	var xr := x * cos(ang) + y * sin(ang)
 	var yr := -x * sin(ang) + y * cos(ang)
-	var basis := Basis(xr, yr, z).scaled(Vector3(size, size, size))
-	var mm := _decal_mm.multimesh
-	mm.set_instance_transform(i, Transform3D(basis, pos + z * 0.02))
+	var sz := size * randf_range(0.9, 1.15)
+	var basis := Basis(xr, yr, z).scaled(Vector3(sz, sz, sz))
+	var mm := _pool_mm.multimesh
+	mm.set_instance_transform(i, Transform3D(basis, pos + z * 0.025))
 	mm.set_instance_color(i, Color(0.42, 0.42, 0.42, 0.95))   # dunkle Pfütze
 
 
@@ -1025,7 +1058,7 @@ func get_perf_line() -> String:
 	for r in _ragdolls:
 		if r.active:
 			active_r += 1
-	return "\nGore: Ragdolls %d/%d | Chunks %d/%d | Decals %d/%d | Leichen %d" % [active_r, MAX_RAGDOLLS, mini(_chunk_spawned, MAX_CHUNKS), MAX_CHUNKS, mini(_decals_written, MAX_DECALS), MAX_DECALS, _corpses.size()]
+	return "\nGore: Ragdolls %d/%d | Chunks %d/%d | Decals %d/%d | Pools %d/%d | Leichen %d" % [active_r, MAX_RAGDOLLS, mini(_chunk_spawned, MAX_CHUNKS), MAX_CHUNKS, mini(_decals_written, MAX_DECALS), MAX_DECALS, mini(_pools_written, MAX_BLOOD_POOLS), MAX_BLOOD_POOLS, _corpses.size()]
 
 
 func get_decal_index() -> int:
@@ -1034,6 +1067,19 @@ func get_decal_index() -> int:
 
 func get_decals_written() -> int:
 	return _decals_written
+
+
+func get_pools_written() -> int:
+	return _pools_written
+
+
+func get_pool_index() -> int:
+	return _pool_index
+
+
+## Phase 57: Gesamtzahl der Decal-Ebenen (Splatz + Pools; Bullet-Löcher separat gezählt).
+func get_decal_layers() -> int:
+	return 2 if _pool_mm != null else 1
 
 
 func get_active_ragdoll_count() -> int:

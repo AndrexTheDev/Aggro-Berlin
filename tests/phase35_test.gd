@@ -126,17 +126,17 @@ func _check_weapon_coexistence() -> void:
 	_ok("Waffen-Koexistenz OK (Standard=Skin, Werkbank-Custom=Assembler mit Muzzle)")
 
 
-## (C) Gore: Todes-Blutpfütze erzeugt ein Decal (Ring-Buffer +1).
+## (C) Gore: Todes-Blutpfütze erzeugt ein Pool-Decal (Ring-Buffer +1, Phase 57).
 func _check_gore_pool() -> void:
 	if not Gore.has_method("spawn_blood_pool"):
 		_fail("Gore.spawn_blood_pool fehlt")
 		return
-	var before := Gore.get_decals_written()
+	var before := Gore.get_pools_written()
 	Gore.spawn_blood_pool(Vector3(0, 0.03, 0), 2.0)
-	if Gore.get_decals_written() != before + 1:
-		_fail("Blutpfütze erzeugt kein Decal")
+	if Gore.get_pools_written() != before + 1:
+		_fail("Blutpfütze erzeugt kein Pool-Decal")
 		return
-	_ok("Gore-Verbesserung OK (Todes-Blutpfütze, +1 Decal)")
+	_ok("Gore-Verbesserung OK (Todes-Blutpfütze, +1 Pool-Decal)")
 
 
 ## (C) Gore: Decal-Ring-Buffer funktioniert weiter (1 Aufruf = 1 Decal).
