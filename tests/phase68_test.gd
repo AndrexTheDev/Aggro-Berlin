@@ -71,6 +71,13 @@ func _setup() -> void:
 		return
 	# Deterministisch: nur explizite force_tick()-Aufrufe verändern den Zustand.
 	_body.set_physics_process(false)
+	# Phase 70: Klamotten-Tick anhalten (Kältestress/Tempo kämen sonst aus der Welt).
+	var cs := _player.get_clothing_system()
+	if cs != null:
+		cs.set_physics_process(false)
+	_body.cold_stress = 0.0
+	_body.cold_factor = 1.0
+	_body.mobility = 1.0
 	# Kein Immobilien-Besitz aus einem fremden Spielstand (Test-Isolation).
 	if _props != null:
 		_props.load_save_data({})

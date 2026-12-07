@@ -305,28 +305,38 @@ func _outfit_setup() -> void:
 		_fail("Kleiderschrank-Spot fehlt")
 		return
 	spot.on_interact(_player)
+	# Phase 70: Der Kleiderschrank öffnet jetzt ein Menü (Slots, Sets, Kauf);
+	# der alte Look-Wechsel läuft über den Adapter Game.set_outfit (Alt-Spielstände).
+	if not Game.travel_menu_active:
+		_fail("Kleiderschrank-Menü öffnet nicht")
+		return
+	Game.set_outfit("kiez_blau")
+	Game.travel_menu_active = false
 
 
 func _check_outfit() -> void:
-	if Game.outfit_id != "kiez_blau":
-		_fail("Outfit nach Kleiderschrank nicht kiez_blau (%s)" % Game.outfit_id)
+	var cs := _player.get_clothing_system()
+	if cs == null or Game.outfit_id != "kiez":
+		_fail("Alt-Look kiez_blau nicht als Set kiez übernommen (%s)" % Game.outfit_id)
+		return
+	var want: Color = OutfitLib.outfit_by_id("kiez_blau")["color"]
+	if cs.get_top_color() != want:
+		_fail("Alt-Farbton liegt nicht auf dem Oberteil")
 		return
 	var rig := _player.get_body_mesh().get_rig()
 	if rig == null:
 		_fail("Player-Rig fehlt")
 		return
-	var expect := OutfitLib.material_for("kiez_blau")
 	var all_ok := true
 	for mi in rig.find_children("*", "MeshInstance3D", true, false):
-		if (mi as MeshInstance3D).material_override != expect:
+		if (mi as MeshInstance3D).material_override == null:
 			all_ok = false
 	if not all_ok:
-		_fail("Outfit-Material nicht am Rig (GLB-Meshes ungleich)")
+		_fail("Klamotten-Material fehlt am Player-Rig")
 		return
-	var it := _props.get_interior()
-	_find_spot(it, "wardrobe").on_interact(_player)
-	if Game.outfit_id != "kreuzberg_rot":
-		_fail("Outfit-Zyklus im Kleiderschrank falsch")
+	Game.set_outfit(OutfitLib.next_outfit_id("kiez_blau"))
+	if Game.outfit_id != "links_kiez" or cs.active_set() != "links_kiez":
+		_fail("Look-Wechsel über den Adapter falsch (%s)" % Game.outfit_id)
 		return
 	_ok("Kleiderschrank OK (blau → rot, Material am Player-Rig, NPCs unberührt)")
 
@@ -354,27 +364,29 @@ func _check_tv() -> void:
 func _check_persistence() -> void:
 	var d := Game.get_phase27_save_data()
 	var a: Dictionary = d.get("arrest", {})
-	if int(a.get("times", 0)) != 2 or int(a.get("fines", 0)) != 300 or str(d.get("outfit", "")) != "kreuzberg_rot":
+	# Phase 70: outfit_id ist jetzt die aktive Set-ID (Alt-Looks werden migriert).
+	if int(a.get("times", 0)) != 2 or int(a.get("fines", 0)) != 300 or str(d.get("outfit", "")) != "links_kiez":
 		_fail("phase27-Save falsch: %s" % str(d))
 		return
 	Game.apply_phase27_save_data({"arrest": {"times": 5, "fines": 999}, "outfit": "mitte_grau"})
-	if _arrest.get_times() != 5 or _arrest.get_fines() != 999 or Game.outfit_id != "mitte_grau":
-		_fail("phase27-Load-Roundtrip fehlgeschlagen")
+	if _arrest.get_times() != 5 or _arrest.get_fines() != 999 or Game.outfit_id != "business":
+		_fail("phase27-Load-Roundtrip fehlgeschlagen (%s)" % Game.outfit_id)
 		return
 	Game.set_outfit("")
+	var cs := _player.get_clothing_system()
 	var rig := _player.get_body_mesh().get_rig()
-	if rig == null:
-		_fail("Player-Rig nach Standard-Outfit fehlt")
+	if rig == null or cs == null or Game.outfit_id != "kiez" \
+			or cs.get_top_color() != WardrobeLib.color_for("top_hoodie"):
+		_fail("Standard-Look stellt das Kiez-Set nicht wieder her")
 		return
-	var expect2 := MatLib.get_mat("humanoid")
 	var all_ok2 := true
 	for mi in rig.find_children("*", "MeshInstance3D", true, false):
-		if (mi as MeshInstance3D).material_override != expect2:
+		if (mi as MeshInstance3D).material_override == null:
 			all_ok2 = false
 	if not all_ok2:
-		_fail("Standard-Outfit stellt Basis-Material nicht wieder her")
+		_fail("Klamotten-Material fehlt nach dem Rückwechsel")
 		return
-	_ok("Persistenz OK (phase27-Key: Arrest-Statistik + Outfit, Roundtrip)")
+	_ok("Persistenz OK (phase27-Key: Arrest-Statistik + Look, Roundtrip, Alt-Looks migriert)")
 
 
 func _find_spot(it: SafehouseInterior, kind: String) -> SafehouseSpot:

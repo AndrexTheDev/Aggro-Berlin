@@ -592,6 +592,7 @@ func save_game() -> void:
 		"phase30": get_phase30_save_data(),
 		"phase31": get_phase31_save_data(),
 		"phase68": get_phase68_save_data(),
+		"phase70": get_phase70_save_data(),
 	}
 	var spb := StreamPeerBuffer.new()
 	spb.put_var(data)
@@ -656,6 +657,7 @@ func load_game() -> bool:
 	apply_phase30_save_data(data.get("phase30", {}))
 	apply_phase31_save_data(data.get("phase31", {}))
 	apply_phase68_save_data(data.get("phase68", {}))
+	apply_phase70_save_data(data.get("phase70", {}))
 	return true
 
 
@@ -677,6 +679,24 @@ func apply_phase68_save_data(data: Dictionary) -> void:
 	var bs := get_tree().get_first_node_in_group("body_system")
 	if bs != null and bs.has_method("load_data"):
 		bs.call("load_data", data.get("body", {}))
+
+# ------------------------------------------------------------
+# Phase 70: Klamotten (Besitz, angelegte Stücke, Look-Signatur)
+# ------------------------------------------------------------
+
+func get_phase70_save_data() -> Dictionary:
+	var out := {"clothing": {}}
+	var cs := get_tree().get_first_node_in_group("clothing_system")
+	if cs != null and cs.has_method("get_save_data"):
+		out["clothing"] = cs.call("get_save_data")
+	return out
+
+
+func apply_phase70_save_data(data: Dictionary) -> void:
+	var cs := get_tree().get_first_node_in_group("clothing_system")
+	if cs != null and cs.has_method("load_data"):
+		cs.call("load_data", data.get("clothing", {}))
+
 
 func get_events_save_data() -> Dictionary:
 	var es := get_tree().get_first_node_in_group("random_event_system")
@@ -894,7 +914,14 @@ func apply_phase27_save_data(data: Dictionary) -> void:
 
 
 ## Phase 27: Outfit setzen + auf den Player-Rig anwenden (Kleiderschrank).
+## Phase 70: dünner Adapter — Alt-Looks werden zu Sets mit gleichem Farbton,
+## outfit_id ist danach die aktive Set-ID (z. B. „kiez", „business").
 func set_outfit(id: String) -> void:
+	var cs := get_tree().get_first_node_in_group("clothing_system")
+	if cs != null and cs.has_method("apply_legacy"):
+		cs.call("apply_legacy", id)
+		outfit_id = str(cs.call("active_set"))
+		return
 	outfit_id = id
 	var p := get_tree().get_first_node_in_group("player") as PlayerController
 	if p == null:

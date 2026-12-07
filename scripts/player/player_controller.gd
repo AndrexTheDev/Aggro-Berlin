@@ -134,6 +134,7 @@ var _kick_shape: SphereShape3D = null
 var _weapon_system: WeaponSystem = null
 # Phase 68: Körperzustand (Ausdauer, Verletzungen, Blutung) — 4-Hz-Tick.
 var _body: BodySystem = null
+var _clothing: ClothingSystem = null
 # Phase 5: Spieler-Gesundheit (Polizei/NPC-Angriffe), Respawn bei Tod.
 var health: float = 100.0
 var _player_dead: bool = false
@@ -190,6 +191,10 @@ func _ready() -> void:
 	_body = BodySystem.new()
 	_body.name = "BodySystem"
 	add_child(_body)
+	# Phase 70: Klamotten (Slots, Look-Signatur, Kälteschutz, Menü).
+	_clothing = ClothingSystem.new()
+	_clothing.name = "ClothingSystem"
+	add_child(_clothing)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -741,7 +746,9 @@ func _try_mantle() -> bool:
 
 
 func _process_mantle(delta: float) -> void:
-	_mantle_t += delta / MANTLE_TIME
+	# Phase 70: unbewegliche Klamotten (Mantel, Daunenjacke) verlangsamen das Hochziehen.
+	var mob := _body.mobility if _body != null else 1.0
+	_mantle_t += delta / (MANTLE_TIME / clampf(mob, 0.9, 1.05))
 	var t := clampf(_mantle_t, 0.0, 1.0)
 	# Zweiphasige Kurve: erst hoch (0-0.55), dann vor (0.45-1.0), smoothstep.
 	var up_t := smoothstep(0.0, 0.6, t)
@@ -815,6 +822,11 @@ func get_weapon_system() -> WeaponSystem:
 ## Phase 68: Körperzustand (Ausdauer, Verletzungen, Blutung).
 func get_body_system() -> BodySystem:
 	return _body
+
+
+## Phase 70: Klamotten (Kleiderschrank, Look-Signatur, Kälteschutz).
+func get_clothing_system() -> ClothingSystem:
+	return _clothing
 
 
 ## Phase 27: Körper-Rig-Zugriff (Kleiderschrank-Outfit).
@@ -940,6 +952,9 @@ func apply_damage(amount: float, _hit_pos: Vector3, dir: Vector3, _type: String 
 		var absorb := amount * AmmuLib.armor_reduction(Game.armor)
 		Game.armor = maxf(0.0, Game.armor - absorb)
 		amount -= absorb
+	# Phase 70: Klamotten dämpfen nur Nahkampf/Tritt (max. 15 %), nie Kugeln.
+	if _clothing != null and (_type == "kick" or _type == "melee"):
+		amount *= 1.0 - _clothing.armor()
 	health -= amount
 	# Phase 68: Verletzung aus dem Treffer ableiten (Region/Art/Schwere).
 	if _body != null:

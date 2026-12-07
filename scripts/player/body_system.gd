@@ -20,6 +20,8 @@ var injuries: Array = []
 var painkiller_s: float = 0.0
 ## Phase 70 (Klamotten): Kältestress-Faktor auf die Ausdauer-Regen (1 = keiner).
 var cold_factor: float = 1.0
+## Phase 70 (Klamotten): Kältestress 0..1 (Zittern, ab 0,75 Unterkühlung).
+var cold_stress: float = 0.0
 ## Phase 70 (Klamotten): Beweglichkeits-Faktor (1 = neutral).
 var mobility: float = 1.0
 ## Phase 69 (Rausch): Schmerzdämpfung 0..1.
@@ -92,8 +94,12 @@ func force_tick(delta: float) -> void:
 	var dps := BodyLib.bleed_dps(injuries)
 	if dps > 0.0 and _player.health > BodyLib.BLEED_FLOOR:
 		_player.health = maxf(BodyLib.BLEED_FLOOR, _player.health - dps * delta)
-	# --- Natürliche HP-Regen (nur ohne Blutung, nur mit Ausdauer) ---
-	if not BodyLib.has_bleeding(injuries) and stamina > BodyLib.HP_REGEN_STAMINA:
+	# --- Unterkühlung (Klamotten): kostet HP, aber nie unter 60 ---
+	if cold_stress >= BodyLib.COLD_DRAIN_AT and _player.health > BodyLib.COLD_HP_FLOOR:
+		_player.health = maxf(BodyLib.COLD_HP_FLOOR, _player.health - BodyLib.COLD_DPS * delta)
+	# --- Natürliche HP-Regen (nur ohne Blutung, nur mit Ausdauer, nicht unterkühlt) ---
+	if cold_stress < BodyLib.COLD_DRAIN_AT and not BodyLib.has_bleeding(injuries) \
+			and stamina > BodyLib.HP_REGEN_STAMINA:
 		var cap := 100.0 if injuries.is_empty() else BodyLib.HP_REGEN_CAP
 		if _player.health < cap:
 			_player.health = minf(cap, _player.health + BodyLib.HP_REGEN * delta)
@@ -131,7 +137,7 @@ func sprint_cost_factor() -> float:
 
 
 func aim_sway() -> float:
-	return BodyLib.aim_sway(injuries, exhausted, effective_relief())
+	return BodyLib.aim_sway(injuries, exhausted, effective_relief()) + BodyLib.cold_sway(cold_stress)
 
 
 func melee_factor() -> float:
@@ -235,6 +241,10 @@ func hud_text() -> String:
 	var inj := BodyLib.label_for(injuries)
 	if inj != "":
 		parts.append(inj)
+	if cold_stress >= BodyLib.COLD_DRAIN_AT:
+		parts.append("Unterkühlt — wärmere Klamotten!")
+	elif cold_stress > 0.25:
+		parts.append("Frieren")
 	if painkiller_s > 0.0:
 		parts.append("Schmerzmittel %d s" % int(ceil(painkiller_s)))
 	if BodyLib.has_bleeding(injuries) and int(Game.components.get("bandage", 0)) > 0:

@@ -82,6 +82,12 @@ func _build() -> void:
 	b_stocks.pressed.connect(func() -> void: _set_tab(2))
 	UIIcons.apply(b_stocks, "upgrade")
 	tabs.add_child(b_stocks)
+	# Phase 70: Kiez-Tab — aktueller Look + Werte (Text, keine neuen Icons).
+	var b_kiez := Button.new()
+	b_kiez.text = "Kiez"
+	b_kiez.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b_kiez.pressed.connect(func() -> void: _set_tab(3))
+	tabs.add_child(b_kiez)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -127,8 +133,37 @@ func _rebuild() -> void:
 			b.custom_minimum_size = Vector2(0, 44)
 			b.pressed.connect(_on_accept.bind(str(m["id"])))
 			_list.add_child(b)
-	else:
+	elif _tab == 2:
 		_rebuild_stocks()
+	else:
+		_rebuild_kiez()
+
+
+## Phase 70: Kiez-Tab — Look, Stil, Werte, Kältestress.
+func _rebuild_kiez() -> void:
+	var cs := get_tree().get_first_node_in_group("clothing_system") as ClothingSystem
+	if cs == null:
+		_info("Klamotten nicht verfügbar.", Color(0.6, 0.75, 0.85))
+		return
+	var set_id := cs.active_set()
+	_info("Look: %s" % (WardrobeLib.set_name(set_id) if set_id != "" else "Eigenbau"), Color(0.9, 0.85, 0.7))
+	_info("Stil: %s" % str(WardrobeLib.STYLE_NAMES.get(cs.dominant_style(), "Zivil")), Color(0.7, 0.8, 0.95))
+	for slot in WardrobeLib.SLOTS:
+		_info("%s: %s" % [str(WardrobeLib.SLOT_NAMES[slot]), WardrobeLib.piece_name(str(cs.equipped.get(slot, "")))], Color(0.85, 0.88, 0.9))
+	_info(cs.status_line(), Color(0.6, 0.75, 0.85))
+	var cold := int(round(cs.cold_stress * 100.0))
+	_info("Kältestress: %d %%" % cold, Color(0.6, 0.9, 0.7) if cold == 0 else Color(1.0, 0.6, 0.4))
+	_info("Kleiderschrank im Versteck: wechseln, Sets, kaufen.", Color(0.5, 0.55, 0.6))
+
+
+func _info(text: String, color: Color) -> void:
+	var lbl := Label.new()
+	lbl.text = text
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.custom_minimum_size = Vector2(240, 0)
+	lbl.add_theme_font_size_override("font_size", 12)
+	lbl.add_theme_color_override("font_color", color)
+	_list.add_child(lbl)
 
 
 ## Phase 31: Börse-Tab (LCN/BAWSAQ) — Kurse, Bestand, Kauf/Verkauf.

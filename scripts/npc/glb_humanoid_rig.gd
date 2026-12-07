@@ -59,6 +59,8 @@ var _wound_discs: Array[MeshInstance3D] = []
 var _bone_stubs: Array[MeshInstance3D] = []
 var _bone_stubs_spawned := 0
 var _bone_stub_mesh: CylinderMesh = null
+## Phase 70: Zonen-Shader des ClothingSystem (1 Surface, 1 Material).
+var clothing_mat: Material = null
 
 # ---- Phase 53: Gesicht (4 Blendshapes der Scitizia-GLBs) + Death-Bones ----
 const FACE_SHAPES := ["boca", "sorriso", "sobrancelha", "franze"]
@@ -374,6 +376,17 @@ func clear_wounds() -> void:
 func apply_outfit(mat: StandardMaterial3D) -> void:
 	outfit_mat = mat
 	var use: Material = mat if mat != null else MatLib.get_mat("humanoid")
+	clothing_mat = null
+	for mi in _meshes:
+		mi.material_override = use
+
+
+## Phase 70: Klamotten. Das Modell ist EIN Skinned-Mesh mit EINER Surface,
+## darum ein gemeinsames Zonen-Material (Key "body") statt Teil-Materialien.
+func apply_clothing(mats: Dictionary) -> void:
+	var m: Variant = mats.get("body", null)
+	clothing_mat = m if m is Material else null
+	var use: Material = clothing_mat if clothing_mat != null else MatLib.get_mat("humanoid")
 	for mi in _meshes:
 		mi.material_override = use
 

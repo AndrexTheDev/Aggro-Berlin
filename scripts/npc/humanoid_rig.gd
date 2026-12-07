@@ -245,8 +245,9 @@ func clear_wounds() -> void:
 		_wound_mat.set_shader_parameter("wound_count", 0)
 		_wound_mat = null
 	var base_mat: Material = outfit_mat if outfit_mat != null else MatLib.get_mat("humanoid")
-	for p in parts.values():
-		(p as MeshInstance3D).material_override = base_mat
+	for n in parts:
+		var mi: MeshInstance3D = parts[n]
+		mi.material_override = clothing_mats.get(n, base_mat)
 
 
 # ------------------------------------------------------------
@@ -262,8 +263,55 @@ func apply_outfit(mat: StandardMaterial3D) -> void:
 	outfit_mat = mat
 	var use: Material = mat if mat != null else MatLib.get_mat("humanoid")
 	_wound_mat = null
+	clothing_mats = {}
 	for p in parts.values():
 		(p as MeshInstance3D).material_override = use
+
+
+# ------------------------------------------------------------
+# Phase 70: Klamotten (Teil-Materialien + Aufsätze an den Knochen)
+# ------------------------------------------------------------
+var clothing_mats: Dictionary = {}      # Part-Name -> Material
+var _attachments: Array[MeshInstance3D] = []
+
+
+## Klamotten-Materialien je Körperteil (leere Einträge -> Basis-Material).
+func apply_clothing(mats: Dictionary) -> void:
+	clothing_mats = mats
+	_wound_mat = null
+	for n in parts:
+		var mi: MeshInstance3D = parts[n]
+		mi.material_override = mats.get(n, MatLib.get_mat("humanoid"))
+
+
+func clear_attachments() -> void:
+	for a in _attachments:
+		if is_instance_valid(a):
+			a.queue_free()
+	_attachments.clear()
+
+
+## Aufsatz (Mütze, Brille, Rucksack …) an einen Knochen hängen.
+## rig_xf = Position im Rig-Raum (unabhängig von der Knochen-Rotation).
+func add_attachment(key: String, bone: String, mesh: Mesh, mat: Material, rig_xf: Transform3D) -> void:
+	var anchor: Node3D = bones.get(bone, null)
+	if anchor == null:
+		return
+	var mi := MeshInstance3D.new()
+	mi.name = "Cloth_" + key
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	anchor.add_child(mi)
+	if mi.is_inside_tree():
+		mi.global_transform = global_transform * rig_xf
+	else:
+		mi.transform = rig_xf
+	_attachments.append(mi)
+
+
+func get_attachment_count() -> int:
+	return _attachments.size()
 
 
 ## Glied abtrennen: Pivot ausblenden, Stumpf-Cap setzen, Chunk-Info liefern.

@@ -75,6 +75,13 @@ const MELEE_ARM := 0.20
 const TORSO_REGEN := 0.30
 const BLEED_REGEN := 0.6
 
+## Phase 70: Kältestress (Klamotten) — Zittern, Unterkühlung.
+const COLD_REGEN := 0.5           # Ausdauer-Regen ×(1 − 0,5·Stress)
+const COLD_SWAY := 0.12           # zusätzlicher Ziel-Sway bei Stress 1,0
+const COLD_DRAIN_AT := 0.75       # ab hier kostet es HP
+const COLD_DPS := 0.3
+const COLD_HP_FLOOR := 60.0       # nie darunter, nie tödlich
+
 
 ## Schwere einer Verletzung aus der Schadenshöhe (0 = keine).
 static func severity_for(amount: float) -> float:
@@ -250,6 +257,11 @@ static func speed_factor(list: Array, exhausted: bool, mobility: float = 1.0, re
 	if exhausted:
 		f *= EXHAUST_SPEED
 	return maxf(MIN_SPEED_FACTOR, f * mobility)
+
+
+## Zusätzlicher Ziel-Sway durch Frieren.
+static func cold_sway(stress: float) -> float:
+	return COLD_SWAY * clampf(stress, 0.0, 1.0)
 
 
 static func sprint_cost_factor(list: Array) -> float:
