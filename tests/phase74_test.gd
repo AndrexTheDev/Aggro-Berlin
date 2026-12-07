@@ -39,8 +39,18 @@ const VILLA := "prop_villa_grunewald"
 const HIDEOUTS: Array[String] = [BUDE, GARAGE, WOHNUNG, VILLA]
 
 
+## Frischer Start: world.gd lädt beim Start user://save.bin — im CI liegt
+## dort der Stand eines früheren Tests desselben Jobs (z. B. phase70 schläft
+## im Bett und speichert). Der Test darf sich nicht auf fremden Besitz verlassen.
+func _wipe_save() -> void:
+	var d := DirAccess.open("user://")
+	if d != null and d.file_exists(Game.SAVE_PATH.get_file()):
+		d.remove(Game.SAVE_PATH.get_file())
+
+
 func _ready() -> void:
 	print("[P74] Lade Open World …")
+	_wipe_save()
 	_world = load("res://scenes/world/world.tscn").instantiate()
 	add_child(_world)
 
@@ -287,7 +297,8 @@ func _check_furniture() -> void:
 			if SkinLib.get_furniture_skin(model, float(f[1])).is_empty():
 				_fail("%s: Möbel-Modell %s fehlt" % [id, model])
 				return
-			if absf(at.x) > hx or absf(at.z) > hz:
+			# 1 mm Toleranz: Vector3 hält float32, hx/hz rechnen in double.
+			if absf(at.x) > hx + 0.001 or absf(at.z) > hz + 0.001:
 				_fail("%s: %s steckt in der Wand (%.1f, %.1f)" % [id, model, at.x, at.z])
 				return
 			if absf(at.x) < 1.4 and at.z < -hz + 1.7:

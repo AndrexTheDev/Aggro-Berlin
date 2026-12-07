@@ -35,8 +35,18 @@ const TRACK := Vector3(220, 1.0, 0)
 const POI_ID := "spaeti_kotti"
 
 
+## Frischer Start: world.gd lädt beim Start user://save.bin — im CI liegt
+## dort der Stand eines früheren Tests desselben Jobs (z. B. phase70 schläft
+## im Bett und speichert). Der Test darf sich nicht auf fremden Besitz verlassen.
+func _wipe_save() -> void:
+	var d := DirAccess.open("user://")
+	if d != null and d.file_exists(Game.SAVE_PATH.get_file()):
+		d.remove(Game.SAVE_PATH.get_file())
+
+
 func _ready() -> void:
 	print("[P76] Lade Open World …")
+	_wipe_save()
 	_world = load("res://scenes/world/world.tscn").instantiate()
 	add_child(_world)
 	_steps = [
@@ -249,9 +259,11 @@ func _check_markers() -> void:
 		return
 	Game.discover(POI_ID)
 	# Draw-Pfad einmal anstoßen (Marker für Verstecke/Konflikt) — Fehler
-	# würden im Log als SCRIPT ERROR auftauchen.
-	_map.notification(CanvasItem.NOTIFICATION_DRAW)
-	_mini.notification(CanvasItem.NOTIFICATION_DRAW)
+	# würden im Log als SCRIPT ERROR auftauchen. queue_redraw() zeichnet in
+	# den nächsten Frames wirklich (notification(NOTIFICATION_DRAW) von Hand
+	# liefe ohne drawing-Flag und würde nur Fehler ins Log schreiben).
+	_map.queue_redraw()
+	_mini.queue_redraw()
 	_ok("Kartenmarker gezeichnet (Vollkarte + Minimap, Hover-Name entdeckt wie unentdeckt)")
 	_mark("markers")
 	_frames(3)
@@ -268,7 +280,8 @@ func _check_start() -> void:
 	_map = null
 	_mini = null
 	var before := _pool.get_active_count()
-	if not _kc.start("Neukölln", "klan", "links", TRACK):
+	# 12 m neben dem Spieler: der steht sonst zwischen beiden Seiten.
+	if not _kc.start("Neukölln", "klan", "links", TRACK + Vector3(0, 0, 12)):
 		_fail("start() schlägt fehl")
 		return
 	if not _kc.is_active() or _kc.district != "Neukölln" or _kc.supported != "":
@@ -417,8 +430,9 @@ func _check_resolve() -> void:
 	if _kc.last_winner != "klan" or _kc.resolved_count != 1:
 		_fail("Sieger/Zähler falsch (%s, %d)" % [_kc.last_winner, _kc.resolved_count])
 		return
-	# Sieger +15 (mit Spillover: links −7,5, neo −3,75), Verlierer −10 ohne Spillover.
-	if absf(_fs.get_rep("klan") - 15.0) > 0.01 or absf(_fs.get_rep("links") + 17.5) > 0.01 \
+	# Sieger +15 mit Spillover (RIVALRY klan→links −0,2, klan→neo −0,5, je ×0,5:
+	# links −1,5, neo −3,75), Verlierer −10 ohne Spillover.
+	if absf(_fs.get_rep("klan") - 15.0) > 0.01 or absf(_fs.get_rep("links") + 11.5) > 0.01 \
 			or absf(_fs.get_rep("neo") + 3.75) > 0.01:
 		_fail("Ruf nach dem Konflikt falsch (klan %.1f, links %.1f, neo %.1f)" % [
 			_fs.get_rep("klan"), _fs.get_rep("links"), _fs.get_rep("neo")])
@@ -511,6 +525,7 @@ func _check_perf() -> void:
 
 
 func _check_save() -> void:
+	Game.clear_wanted()   # die Toten des zweiten Konflikts sollen keine Cops anlocken
 	Game.tutorial_seen["wanted"] = true
 	Game.tutorial_seen["fence"] = true
 	Game.discovered[POI_ID] = true
@@ -545,7 +560,9 @@ func _check_save() -> void:
 	if _kc.resolved_count != resolved or int((block["conflict"] as Dictionary).get("next_day", 0)) < 1:
 		_fail("Konflikt-Zustand übersteht den Roundtrip nicht")
 		return
-	Game.apply_phase76_save_data("kein_dict")
+	# Ungültige Typen im Spielstand dürfen nichts crashen (nur der echte
+	# Roundtrip oben zählt — danach wird der Zustand bewusst verworfen).
+	Game.apply_phase76_save_data({"tutorial": "kein_dict", "discovered": 7, "conflict": "x"})
 	_ok("Persistenz OK (phase76-Block mit Hinweisen, Kartenmarkern, Konflikt; Roundtrip)")
 	_mark("save")
 	_next(50)

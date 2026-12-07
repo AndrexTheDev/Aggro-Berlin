@@ -29,8 +29,18 @@ const CHECKS: Array[String] = [
 const TRACK := Vector3(220, 1.0, 0)
 
 
+## Frischer Start: world.gd lädt beim Start user://save.bin — im CI liegt
+## dort der Stand eines früheren Tests desselben Jobs (z. B. phase70 schläft
+## im Bett und speichert). Der Test darf sich nicht auf fremden Besitz verlassen.
+func _wipe_save() -> void:
+	var d := DirAccess.open("user://")
+	if d != null and d.file_exists(Game.SAVE_PATH.get_file()):
+		d.remove(Game.SAVE_PATH.get_file())
+
+
 func _ready() -> void:
 	print("[P75] Lade Open World …")
+	_wipe_save()
 	_world = load("res://scenes/world/world.tscn").instantiate()
 	add_child(_world)
 	_steps = [_setup, _check_lib, _check_game, _swing_setup, _check_swing, _check_durability,

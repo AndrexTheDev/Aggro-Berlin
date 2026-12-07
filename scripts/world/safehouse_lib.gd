@@ -170,7 +170,7 @@ static func furniture(p: Dictionary) -> Array:
 			out = [
 				["fb_table_small", 0.8, Vector3(0.4, 0.0, 2.2)],
 				["fb_chair_stool", 0.45, Vector3(0.4, 0.0, 1.4)],
-				["fb_shelf_A_big", 1.4, Vector3(-0.9, 1.2, hz - 0.3)],
+				["fb_shelf_A_big", 1.4, Vector3(-0.9, 1.2, hz - 0.45)],
 				["fb_pillow_A", 0.5, bed + Vector3(0.0, 0.45, 0.7)],
 				["fb_book_set", 0.4, Vector3(0.3, 0.8, 2.25)],
 				["prop_bottle_brown", 0.12, Vector3(0.6, 0.8, 2.0)],

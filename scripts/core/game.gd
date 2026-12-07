@@ -2220,6 +2220,7 @@ func apply_phase76_save_data(data: Dictionary) -> void:
 		for id in (d as Dictionary).keys():
 			if known.has(str(id)):
 				discovered[str(id)] = true
+	var c: Variant = data.get("conflict", {})
 	var kc := get_tree().get_first_node_in_group("kiez_conflict")
-	if kc != null and kc.has_method("load_save_data"):
-		kc.call("load_save_data", data.get("conflict", {}))
+	if c is Dictionary and kc != null and kc.has_method("load_save_data"):
+		kc.call("load_save_data", c)

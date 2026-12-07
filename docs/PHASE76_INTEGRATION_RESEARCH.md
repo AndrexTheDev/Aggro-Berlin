@@ -37,13 +37,13 @@ externe Abhängigkeit, `SAVE_VERSION` bleibt 1, neue Systeme ticken ≤ 1 Hz.
 |---|---|
 | Abstand | alle 7 Spieltage (`INTERVAL_DAYS`), erstes Ereignis an Tag +2 |
 | Dauer | 3 Spieltage, danach gewinnt die stärkere Seite |
-| Ort | Bezirk, in dem zwei Fraktionen ≥ 10 % Präsenz haben (`RIVAL_MIN`; mit `PRESENCE_MIN` 0,2 gäbe es nur Neukölln); Spielerbezirk 3× gewichtet; Punkt im Bezirk, per Raycast auf Boden geprüft |
+| Ort | Bezirk, in dem zwei Fraktionen ≥ 10 % Präsenz haben (`RIVAL_MIN`; mit `PRESENCE_MIN` 0,2 gäbe es nur Neukölln); Spielerbezirk 3× gewichtet; Punkt im Bezirk (gewürfelt, bis `district_name` ihn bestätigt — die Rechtecke überlappen), per Raycast auf Boden geprüft |
 | Besetzung | 2 + 2 Fraktions-NPCs aus dem Pool (aus der Pool-Verwaltung gelöst: kein Fern-Despawn) |
 | Kampf | Faustschlag 9 Schaden, 1 Schlag/s, nur wenn der Spieler ≤ 70 m entfernt ist |
 | Unterstützung | KiezFon ▸ Kiez oder vor Ort: wer eine Seite schlägt, steht auf der anderen; unterstützte Seite schlägt ×1,5 |
-| Ruf | unterstützte Seite gewinnt +15 / verliert −10; ohne Eingreifen +5 / −5 (Sieger mit Spillover) |
+| Ruf | unterstützte Seite gewinnt +15 / verliert −10; ohne Eingreifen +5 / −5; nur der Sieger löst Spillover aus (klan +15 → links −1,5, neo −3,75) |
 | Kontrolle | Sieger +0,05, Verlierer −0,05 im Bezirk |
-| Treffer im Konflikt | kein Ruf-Malus (`NpcAI.apply_damage` → `KiezConflictSystem.player_hit`) — der Konflikt entscheidet über den Ruf |
+| Treffer im Konflikt | kein Ruf-Malus (`NpcAI.apply_damage` → `KiezConflictSystem.player_hit`) — der Konflikt entscheidet über den Ruf; ein Tod durch die andere Fraktion ist kein Verbrechen des Spielers (`NpcDummy.crime_on_death`) |
 
 Ablauf: `start()` → `_tick_conflict()` (1 Hz: Ziel-Zuweisung, Ausfall einer Seite, Frist) →
 `_resolve(winner)` → `_cleanup()` (NPCs zurück in den Pool, nächster Termin). Ein laufender Konflikt

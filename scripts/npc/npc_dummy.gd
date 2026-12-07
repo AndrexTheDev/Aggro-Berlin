@@ -51,6 +51,9 @@ static var force_procedural: bool = false
 ## vom Spieler gefahrene Fahrzeuge setzen das Flag unmittelbar vor dem
 ## apply_damage-Aufruf auf true und danach wieder auf false.
 static var attacker_is_player: bool = false
+## Phase 76: false = dieser Tod wird dem Spieler NICHT als Verbrechen
+## angerechnet (Kiez-Konflikt: ein NPC tötet den anderen).
+var crime_on_death: bool = true
 var _collision: CollisionShape3D
 ## Phase 73: Beute der Leiche (einmal bei Tod gewürfelt, beim Plündern geleert).
 var loot: Dictionary = {}
@@ -362,11 +365,14 @@ func die(dir: Vector3, hit_pos: Vector3, impulse_scale: float = 1.0, style: Stri
 	_death_hit = hit_pos
 	# Phase 74: Ort mitgeben — Leichenfund bleibt +25, legt aber eine
 	# Täterbeschreibung an, wenn Zeugen in der Nähe sind.
-	Game.add_crime(25.0, global_position, "kill")
-	# Phase 29: Criminal-Profile — Cop-Tod wiegt schwerer als Zivilist.
-	# is_police lebt in NpcAI (Subklasse); nackte NpcDummys liefern null.
-	var pol: Variant = get("is_police")
-	Game.report_kill(pol != null and bool(pol))
+	# Phase 76: Im Kiez-Konflikt ist ein Tod durch die andere Fraktion kein
+	# Verbrechen des Spielers (crime_on_death = false, gesetzt in NpcAI).
+	if crime_on_death:
+		Game.add_crime(25.0, global_position, "kill")
+		# Phase 29: Criminal-Profile — Cop-Tod wiegt schwerer als Zivilist.
+		# is_police lebt in NpcAI (Subklasse); nackte NpcDummys liefern null.
+		var pol: Variant = get("is_police")
+		Game.report_kill(pol != null and bool(pol))
 	Gore.register_corpse(self)
 	_roll_loot()
 	_attach_loot_point()

@@ -58,7 +58,11 @@ func apply_damage(amount: float, hit_pos: Vector3, dir: Vector3, type: String = 
 			var fs := get_tree().get_first_node_in_group("faction_system") as FactionSystem
 			if fs != null:
 				fs.on_member_hit(faction, health - amount * damage_scale <= 0.0)
+	# Phase 76: Im Kiez-Konflikt tötet ein NPC den anderen — das ist kein
+	# Verbrechen des Spielers (nur der eigene Schlag zählt).
+	crime_on_death = NpcDummy.attacker_is_player or not has_meta("conflict")
 	super.apply_damage(amount, hit_pos, dir, type, can_dismember)
+	crime_on_death = true
 
 # Phase 10: Gang-Mitglied (rekrutiert) — folgt dem Spieler, kämpft für ihn.
 var is_gang: bool = false

@@ -77,12 +77,21 @@ static func pick(control: Dictionary, rng: RandomNumberGenerator, player_distric
 
 
 ## Zufälliger Punkt im Bezirk (bis 35 % der halben Ausdehnung um das Zentrum).
+## Bezirksrechtecke überlappen (Gropiusstadt steckt in Neukölln, Mitte in
+## Kreuzberg) und district_name() liefert den ersten Treffer — deshalb wird
+## gewürfelt, bis der Punkt wirklich im genannten Bezirk liegt.
 static func spot_in(district: String, rng: RandomNumberGenerator) -> Vector3:
 	for d in BerlinMap.DISTRICTS:
 		if str(d[5]) == district:
-			var ox := rng.randf_range(-0.35, 0.35) * float(d[2])
-			var oz := rng.randf_range(-0.35, 0.35) * float(d[3])
-			return Vector3(float(d[0]) + ox, 0.1, float(d[1]) + oz)
+			var cx := float(d[0])
+			var cz := float(d[1])
+			for i in 12:
+				var ox := rng.randf_range(-0.35, 0.35) * float(d[2])
+				var oz := rng.randf_range(-0.35, 0.35) * float(d[3])
+				var p := Vector3(cx + ox, 0.1, cz + oz)
+				if BerlinMap.district_name(p) == district:
+					return p
+			return Vector3(cx, 0.1, cz)   # Bezirksmitte
 	return Vector3.ZERO
 
 
