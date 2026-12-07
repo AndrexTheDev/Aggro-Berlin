@@ -146,7 +146,7 @@ func _rebuild_kiez() -> void:
 		_info("Klamotten nicht verfügbar.", Color(0.6, 0.75, 0.85))
 		return
 	var set_id := cs.active_set()
-	_info("Look: %s" % (WardrobeLib.set_name(set_id) if set_id != "" else "Eigenbau"), Color(0.9, 0.85, 0.7))
+	_info("Look: %s" % (WardrobeLib.look_name(set_id) if set_id != "" else "Eigenbau"), Color(0.9, 0.85, 0.7))
 	_info("Stil: %s" % str(WardrobeLib.STYLE_NAMES.get(cs.dominant_style(), "Zivil")), Color(0.7, 0.8, 0.95))
 	for slot in WardrobeLib.SLOTS:
 		_info("%s: %s" % [str(WardrobeLib.SLOT_NAMES[slot]), WardrobeLib.piece_name(str(cs.equipped.get(slot, "")))], Color(0.85, 0.88, 0.9))

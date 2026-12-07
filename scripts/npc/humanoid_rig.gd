@@ -287,6 +287,11 @@ func apply_clothing(mats: Dictionary) -> void:
 func clear_attachments() -> void:
 	for a in _attachments:
 		if is_instance_valid(a):
+			# Sofort aus dem Baum nehmen: sonst benennt Godot den nächsten
+			# Aufsatz am selben Knochen um (@MeshInstance3D@n).
+			var parent := a.get_parent()
+			if parent != null:
+				parent.remove_child(a)
 			a.queue_free()
 	_attachments.clear()
 
@@ -302,7 +307,7 @@ func add_attachment(key: String, bone: String, mesh: Mesh, mat: Material, rig_xf
 	mi.mesh = mesh
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	anchor.add_child(mi)
+	anchor.add_child(mi, true)   # force_readable_name: „Cloth_<key>" bleibt lesbar
 	if mi.is_inside_tree():
 		mi.global_transform = global_transform * rig_xf
 	else:

@@ -86,7 +86,7 @@ func get_interact_hint() -> String:
 	if kind == "bed":
 		return "[E] Bett — schlafen (speichern + 6 h, nur ohne Fahndung)"
 	if kind == "wardrobe":
-		return "[E] Kleiderschrank — Look: %s" % WardrobeLib.set_name(Game.outfit_id)
+		return "[E] Kleiderschrank — Look: %s" % WardrobeLib.look_name(Game.outfit_id)
 	if kind == "tv":
 		return "[E] TV — einschalten (1 h Zeitvertreib)"
 	return "[E] Waffenschrank — Magazin auffüllen"

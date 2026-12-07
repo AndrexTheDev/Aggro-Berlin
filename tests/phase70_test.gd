@@ -331,10 +331,12 @@ func _check_sets_owned() -> void:
 	if _cs.equip_set("business") or _cs.active_set() != "kiez":
 		_fail("Unvollständiges Set lässt sich anziehen")
 		return
-	if _cs.missing_for_set("business").size() != 3:
-		_fail("Fehlende Stücke für Business falsch (%d)" % _cs.missing_for_set("business").size())
+	# Hemd ist aus dem vorigen Check schon im Besitz -> es fehlen Anzughose + Mantel.
+	var missing := _cs.missing_for_set("business")
+	if missing.size() != 2 or not missing.has("bottom_anzug") or not missing.has("outer_mantel"):
+		_fail("Fehlende Stücke für Business falsch (%s)" % str(missing))
 		return
-	for id in ["top_hemd", "bottom_anzug", "outer_mantel"]:
+	for id in missing:
 		_cs.buy(id)
 	if not _cs.equip_set("business") or _cs.active_set() != "business" or Game.outfit_id != "business":
 		_fail("Business-Set nach Kauf nicht anziehbar")
@@ -460,10 +462,10 @@ func _check_body_wiring() -> void:
 
 
 func _winter_night() -> void:
-	# 09:00 Tag 24 -> 23:00 Tag 24 (Winter).
+	# 09:00 -> 23:00, dann auf Tag 24 (Winter) legen.
 	_dn.set_hour(9.0)
-	_dn.set_day(24)
 	_dn.advance_hours(590.0)
+	_dn.set_day(24)
 	_cs.force_tick()
 
 
@@ -634,7 +636,7 @@ func _check_phone_tab() -> void:
 	var joined := "\n".join(texts)
 	if not joined.contains("Look: Kiez") or not joined.contains("Kapuzenpulli") \
 			or not joined.contains("Wärme 7") or not joined.contains("Kältestress"):
-		_fail("KiezFon-Tab zeigt den Look nicht (%s)" % joined.left(120))
+		_fail("KiezFon-Tab zeigt den Look nicht (%s)" % joined.left(160).replace("\n", " / ").replace("<", "["))
 		return
 	phone.call("_set_tab", 0)
 	_ok("KiezFon-Tab OK (Look, Stücke, Werte, Kältestress)")

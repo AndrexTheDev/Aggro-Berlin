@@ -127,7 +127,8 @@ static func set_by_id(id: String) -> Dictionary:
 	return {}
 
 
-static func set_name(id: String) -> String:
+## Anzeigename eines Sets. (Nicht „set_name": das ist eine native Object-Methode.)
+static func look_name(id: String) -> String:
 	var s := set_by_id(id)
 	return str(s["name"]) if not s.is_empty() else "Kiez"
 

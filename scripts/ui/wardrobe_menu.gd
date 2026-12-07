@@ -85,7 +85,7 @@ func _rebuild() -> void:
 	_label("Kleiderschrank — Geld: € %d" % Game.money, Color(0.5, 0.95, 0.6), 16)
 	var set_id := _cs.active_set()
 	var style := str(WardrobeLib.STYLE_NAMES.get(_cs.dominant_style(), "Zivil"))
-	_label("Look: %s · Stil: %s" % [WardrobeLib.set_name(set_id) if set_id != "" else "Eigenbau", style], Color(0.9, 0.85, 0.7), 14)
+	_label("Look: %s · Stil: %s" % [WardrobeLib.look_name(set_id) if set_id != "" else "Eigenbau", style], Color(0.9, 0.85, 0.7), 14)
 	_label(_cs.status_line(), Color(0.6, 0.75, 0.85), 12)
 	_label("— Sets —", Color(0.7, 0.8, 0.95), 13)
 	for s in WardrobeLib.SETS:
