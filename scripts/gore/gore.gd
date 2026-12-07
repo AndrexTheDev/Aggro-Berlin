@@ -89,7 +89,7 @@ var _bullet_decals_written: int = 0
 var _flashes: Array[OmniLight3D] = []
 var _flash_index: int = 0
 var _spike_mesh: CylinderMesh = null
-var _gutbed_mesh: CircleMesh = null
+var _gutbed_mesh: CylinderMesh = null
 var _gutbed_mat: StandardMaterial3D = null
 
 var _ragdolls: Array[Ragdoll] = []
@@ -695,9 +695,11 @@ func _gut_fx_assets() -> void:
 		spike.radial_segments = 7
 		_spike_mesh = spike
 	if _gutbed_mesh == null:
-		var bed := CircleMesh.new()
-		bed.radius = 0.085
-		bed.rings = 3
+		var bed := CylinderMesh.new()
+		bed.top_radius = 0.085
+		bed.bottom_radius = 0.085
+		bed.height = 0.008
+		bed.radial_segments = 20
 		_gutbed_mesh = bed
 	if _gutbed_mat != null:
 		return
@@ -743,7 +745,7 @@ func expose_guts(parent: Node3D, local_pos: Vector3, world_dir: Vector3, count: 
 	bed.mesh = _gutbed_mesh
 	bed.material_override = _gutbed_mat
 	bed.position = local_pos + dir * 0.01
-	bed.quaternion = Quaternion(Vector3(0, 0, 1), dir)
+	bed.quaternion = Quaternion(Vector3.UP, dir)
 	parent.add_child(bed)
 	caps.append(bed)
 	spawn_guts(parent.to_global(local_pos) + dir * 0.05, count, dir * 2.2 + Vector3.UP * 1.5)

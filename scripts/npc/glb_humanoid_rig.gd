@@ -460,7 +460,7 @@ func _scan_face() -> void:
 			continue
 		var idx := {}
 		for i in count:
-			var shape: String = mesh.get_blend_shape_name(i)
+			var shape := String(mesh.get_blend_shape_name(i))
 			if shape in FACE_SHAPES:
 				idx[shape] = i
 		if not idx.is_empty():
