@@ -1,7 +1,7 @@
 # RPG- & Kriminalitäts-System — Architektur, Datenmodelle, Arbeitspakete
 
 Stand: 2026-12-07 · Branch `arena/d40fa17d-aggro-berlin` · **Entwurf, kein Spielcode**
-Geltungsbereich: Fraktionen & Kiez-Ruf · Beute/Hehlerei/Schwarzgeld · Klamotten ·
+Geltungsbereich: Fraktionen & Kiez-Ruf · Beute & Hehlerei (Bargeld, kein Schwarzgeld-Konto) · Klamotten ·
 Körper/Verletzungen/Rausch · Gewalt-Balance · Immobilien als Verstecke · Fahndung & Abtauchen.
 
 Dieses Dokument ist die Vorstufe zur Implementierung (Phasen 68–76). Es legt Datenmodelle,
@@ -19,6 +19,7 @@ Arbeitspaketen (Abschnitt 9), jeweils mit eigenem Headless-Test und grüner CI.
 | **GitHub-only für Externe Komponenten** | Effektiv **null** Pflichtabhängigkeiten. Verifizierte Muster-Repos und Suchziele in Abschnitt 7. |
 | **iGPU-Gesetz** (Audit `audit_materials_and_shaders`: keine Screen-/Depth-Reads, keine Post-FX) | Rausch-Effekte ausschließlich über FOV, Kamera-Sway, vorhandenes `Environment`-Adjustment, vorhandene Vignette und ein `ColorRect`. Kein Shader. |
 | **Performance** | Alle neuen Systeme ticken ≤ 4 Hz, keine Per-Frame-Allokationen, Fraktions-NPCs kommen aus dem bestehenden `NpcPool` (Cap 4), Surface-Budget ≤ 550 (aktuell 487). |
+| **Nutzer-Entscheidungen 2026-12-07** | MVP zuerst (AP 1, 3, 4, 5 = Phasen 68, 70, 71, 72) · **kein** Schwarzgeld-Konto (Hehler zahlen Bargeld) · kein Wanted-Decay bei Cop-Sichtlinie **ab 2★** · jede Immobilie ist Versteck, inkl. vier neuer Objekte. |
 | **Regressionsschutz** | Bestehende Verträge bleiben grün: `SAVE_VERSION` wird **nicht** erhöht (neue Keys optional), `add_crime(amount)` bleibt aufrufbar wie bisher, `Game._process` baut weiter nach `PoliceLib.decay_rate` ab. |
 | **Inhaltliche Linie** | Fraktionen werden als Milieus mit eigenen Regeln dargestellt, nicht verherrlicht. Fiktive Namen, keine realen Personen/Familien, keine realen Hasssymboliken oder Abzeichen. Gewalt hat Folgen (Fahndung, Ruf, Profil). |
 
@@ -29,7 +30,7 @@ Arbeitspaketen (Abschnitt 9), jeweils mit eigenem Headless-Test und grüner CI.
 ```
                          ┌──────────────────────────────────────────────┐
                          │                Game (Autoload)               │
-                         │  money · dirty_money · wanted_heat · armor   │
+                         │  money · wanted_heat · armor      │
                          │  components (Inventar) · Signale · Save      │
                          └──────┬───────────────┬───────────────┬───────┘
                                 │               │               │
@@ -50,7 +51,7 @@ Arbeitspaketen (Abschnitt 9), jeweils mit eigenem Headless-Test und grüner CI.
         ┌─────────────────────────┐   ┌────────────────────┐   ┌────────────────────────┐
         │ FactionSystem (1 Hz)    │   │ FenceSystem        │   │ PropertySystem (1 Hz)  │
         │  Ruf, Kiez-Präsenz,     │──►│  Abgabeorte, Preise│──►│  Safehouses, Stash,    │
-        │  Fraktions-NPCs         │   │  Aufpasser, Schnitt│   │  Abtauchen, Wäsche     │
+        │  Fraktions-NPCs         │   │  Aufpasser, Schnitt│   │  Abtauchen, Stash      │
         └───────────┬─────────────┘   └────────┬───────────┘   └────────────────────────┘
                     │                          │
                     ▼                          ▼
@@ -62,7 +63,7 @@ Arbeitspaketen (Abschnitt 9), jeweils mit eigenem Headless-Test und grüner CI.
 Datenfluss einer Straftat (Beispiel):
   Schlag → BodySystem (Verletzung) → NpcAI (Reaktion) → Game.add_crime(pos, kind)
        → HeatService (Zeugen? Beschreibung) → FactionSystem (Ruf, Spillover)
-       → FenceSystem (Beute) → PropertySystem (Versteck, Wäsche) → nächste Entscheidung
+       → FenceSystem (Beute) → PropertySystem (Versteck, Stash) → nächste Entscheidung
 ```
 
 **Schichtenregel:** Libs sind reine Statik (headless testbar, keine Nodes). Systeme sind dünne
@@ -75,14 +76,14 @@ Gruppen-Lookups oder `Game`-Signale; Libs dürfen andere Libs aufrufen, Systeme 
 
 | Bereich | **Vorhanden** (verifiziert im Repo) | **Neu** (dieser Entwurf) |
 |---|---|---|
-| Geld | `Game.money`, `add_money`, `spend_money`, `money_changed`; POI-Preise, Bestechung €300, Kaution `ArrestLib.fine_for` | `Game.dirty_money` (Schwarzgeld), Wäsche, Hehler-Schnitt |
+| Geld | `Game.money`, `add_money`, `spend_money`, `money_changed`; POI-Preise, Bestechung €300, Kaution `ArrestLib.fine_for` | Hehler zahlen Bargeld mit Schnitt — **kein** zweiter Kontostand (Nutzer-Entscheidung) |
 | Inventar | `Game.components` (Schrott/Elektronik für Werkbank), `Game.weapon_locker`, Munition | Waren-Katalog `GoodsLib`, Traglast, Stash pro Immobilie |
 | Fahndung | `wanted_heat` 0–100 → 0–5★, `PoliceLib.decay_rate` (30/45/60/75/90 s), Unterwasser ×3, Sperren ab 3★, Heli, SEK, `clear_wanted` (Bestechung/Heist-Versteck), `ArrestService` (Busted), `ProfileLib` (5 Stufen, Irredeemable permanent), `ProbationLib` | Sichtlinie, letzte bekannte Position, Täterbeschreibung, Verdacht, Zeugen-Faktor, Abtauchen im Versteck |
 | Klamotten | `OutfitLib` (4 Farb-Looks, 1 Material für alle Rig-Teile), `Game.set_outfit`, Kleiderschrank-Spot (zyklisch) | 5 Slots, Stück-Katalog mit Werten, Stil-Tags, Sets, Look-Signatur, Trage-Visualisierung |
 | Körper | `player.health` (0–100), `Game.armor`, `apply_damage(amount, hit_pos, dir, type, can_dismember)` mit Typen bullet/ram/fall/crash/explosion/kick, Schwimm-Ausdauer (`_swim_stamina`), Treffer-Stun, Ragdoll-Tod, Respawn | Ausdauer (Land), Verletzungen pro Region, Blutung, natürliche Regen, Verbandszeug/Schmerzmittel |
 | Rausch | — | `IntoxLib`/`IntoxSystem`: 4 Substanzklassen, Kurven, Toleranz, Kater, Kamera-/Farb-FX |
 | Gewalt | Tritt (`KICK_*`), 4 Schusswaffen (`AmmuLib`), Hitscan mit Streuung/Rückstoß, `emit_danger` (Passanten-Panik 45 m, Polizei 90 m), `add_crime` (Kill +25, Explosion +15, Raub +30) | Nahkampfmittel (Flasche/Rohr/Schlagstock/Schläger), Schusswaffen-Meldung (Heat-Floor 2★), Zeugen-Skalierung |
-| Immobilien | `PropertyLib.CATALOG` (8 Objekte, 28k–180k €, Wochenrate, Verfall), `PropertySystem` (Kauf/Verkauf/Instandhaltung, **ein** aktives Safehouse), Upgrades Garage/Waffenkammer/Sanitätsstation/Deko, `SafehouseInterior` (Bett/Schrank/Kleiderschrank/TV), `GarageSystem` (Kiez-Garage per Telefon) | Jede Immobilie = Versteck, 3 Tier (Bude/Garage, Wohnung, Haus), Stash, Geldwäsche, Abtauch-Faktor |
+| Immobilien | `PropertyLib.CATALOG` (8 Objekte, 28k–180k €, Wochenrate, Verfall), `PropertySystem` (Kauf/Verkauf/Instandhaltung, **ein** aktives Safehouse), Upgrades Garage/Waffenkammer/Sanitätsstation/Deko, `SafehouseInterior` (Bett/Schrank/Kleiderschrank/TV), `GarageSystem` (Kiez-Garage per Telefon) | Jede Immobilie = Versteck, 3 Tier (Bude/Garage, Wohnung, Haus), Stash, Abtauch-Faktor |
 | NPCs | `NpcAI` (ALLTAG/PANIK/FLUCHT/ANGRIFF/FOLLOW, `is_gang`, `is_police`, `is_noose`), `NpcPool` (16 Zivil, 5 Polizei), `NpcDummy` (POI-Leben), `GangSystem` (eigene Crew, max. 3) | `faction`-Feld, Ruf-/Kiez-Logik, Fraktions-Spawn (Cap 4), Kontakt-NPCs an Abgabeorten |
 | Welt | `BerlinMap.DISTRICTS` (20 Bezirke + Ortsteile), `BerlinPOI.CATALOG` (40 POIs, 13 Typen, Layer-32-Interaktion), `SeasonLib` (4 Jahreszeiten), `LifeLib` (Dichte nach Uhrzeit), `DayNight` (2-Hz-`_apply`, Adjustment 1.08/1.12) | Kiez-Präsenz je Bezirk, Abgabeorte, Klamotten-/Apotheken-Verkauf, Lookout-Objekte |
 | UI/Audio | HUD-Labels (4 Hz), KiezFon (Kontakte/Aufträge/Börse), Vollkarte, `UIIcons` (CC0), `SoundLib` (prozedurale `AudioStreamWAV`), `VoiceManager` | Statuszeile (Ausdauer/Verletzung/Rausch), Kiez-Tab, Karten-Marker, Herzschlag/Tinnitus/Schlag-Sounds (prozedural) |
@@ -207,15 +208,15 @@ erscheinen im KiezFon-Tab „Aufträge" erst ab `min_rep`. Typen bleiben dieselb
 SABOTAGE/ESCAPE). Beispiele (neutral formuliert): „Flugblätter verteilen" (LINKS), „Kiez-Runde
 gehen" (NEO), „Schutzgeld kassieren" (KLAN), „Ware über die Spree" (KLAN, optional Boot).
 
-### 3.2 Beute, Hehlerei & Schwarzgeld
+### 3.2 Beute & Hehlerei
 
-**Drei klar getrennte Wertzustände:**
+**Zwei klar getrennte Wertzustände** (Nutzer-Entscheidung 2026-12-07: **kein** Schwarzgeld-Konto,
+**keine** Geldwäsche — Hehler zahlen Bargeld mit Schnitt):
 
 | Zustand | Wo | Verwendung |
 |---|---|---|
 | **Beute / Schwarzware** | Inventar (`Game.components`, neue IDs) | nur an Abgabeorten verkäuflich; „heiße" Ware bei Busted weg |
-| **Schwarzgeld** | `Game.dirty_money` | für Bestechung, Fraktions-Leistungen, illegale Ware; muss gewaschen werden |
-| **Bargeld** | `Game.money` (unverändert) | überall |
+| **Bargeld** | `Game.money` (unverändert) | überall (Läden, Bestechung, Kaution, Immobilien) |
 
 ```gdscript
 class_name GoodsLib
@@ -236,14 +237,16 @@ const GOODS: Array[Dictionary] = [
 
 **Abgabeorte** (`FenceLib.SPOTS`, Layer-32-Interagierbare wie `SafehouseSpot`/`POIServicePoint`):
 
-| id | Art | Bezirk | Fraktion | min. Ruf | kauft | Schnitt | zahlt | Zuverlässigkeit | Aufpasser |
-|---|---|---|---|---|---|---|---|---|---|
-| `hof_kreuzberg` | Hinterhof | Kreuzberg | links | −19 | schrott, technik, beute | 30 % | schwarz | 85 % | 18–24 h |
-| `schrott_obsch` | Schrottplatz | Oberschöneweide | — | — | schrott, technik | 35 % | schwarz | 95 % | nein |
-| `spaeti_wedding` | Späti/Bar | Wedding | klan | −19 | alles (max. 5 Stück/Tag) | 45 % | **sauber** | 90 % | nein |
-| `keller_fhain` | Untergrund | Friedrichshain | links | +20 | beute, schmuggel | 22 % | schwarz | 70 % | 20–2 h |
-| `klan_treff` | Klan-Treff | Neukölln | klan | 0 | alles | 18 % | **sauber** | 90 % | nein |
-| `neo_treff` | Neo-Treff | Marzahn | neo | 0 | technik, schmuggel | 22 % | schwarz | 80 % | 16–22 h |
+| id | Art | Bezirk | Fraktion | min. Ruf | kauft | Schnitt | Zuverlässigkeit | Aufpasser |
+|---|---|---|---|---|---|---|---|---|
+| `hof_kreuzberg` | Hinterhof | Kreuzberg | links | −19 | schrott, technik, beute | 30 % | 85 % | 18–24 h |
+| `schrott_obsch` | Schrottplatz | Oberschöneweide | — | — | schrott, technik | 35 % | 95 % | nein |
+| `spaeti_wedding` | Späti/Bar | Wedding | klan | −19 | alles (max. 5 Stück/Tag) | 45 % | 90 % | nein |
+| `keller_fhain` | Untergrund | Friedrichshain | links | +20 | beute, schmuggel | 22 % | 70 % | 20–2 h |
+| `klan_treff` | Klan-Treff | Neukölln | klan | 0 | alles | 18 % | 90 % | nein |
+| `neo_treff` | Neo-Treff | Marzahn | neo | 0 | technik, schmuggel | 22 % | 80 % | 16–22 h |
+
+Alle Spots zahlen **Bargeld** (`Game.add_money`); der Schnitt (18–45 %) ist der Preis für die Abnahme.
 
 Positionen werden wie POIs gegen `BerlinPOI.blocks()`/Wasser/Straßenraster geprüft (Test: jeder Spot
 liegt an Land, nicht im Gebäude, nicht auf Wasser; `layout_validator` läuft mit).
@@ -276,12 +279,11 @@ Marktpreise sind im Hehler-Menü sichtbar („Kurs heute: 86 €"), damit die En
   `(spot_id, day, visit_index)` geseedet (Tests reproduzierbar). Wiederholte Deals erhöhen die
   Zuverlässigkeit um +2 % pro Deal (bis 95 %).
 
-**Geldwäsche:** (a) Späti/Bar-Spot: sauber auszahlen gegen 45 % Schnitt (max. €2.000/Tag);
-(b) Business-Immobilie mit Upgrade „Geldwäsche": automatisch je Spieltag bis zu €1.500 (Kneipe/Späti)
-bzw. €6.000 (Club) zu 10 % Schnitt; (c) Bestechung (`_bribe`, €300) akzeptiert Schwarzgeld 1:1.
+**Keine Geldwäsche** (Nutzer-Entscheidung): Ware → Hehler → Bargeld mit Schnitt. Der Reiz liegt im
+Schnitt- und Risikovergleich der Spots, nicht in einem zweiten Kontostand.
 
 **Quellen für Ware:** Überfall auf Späti/Supermarkt (Kasse → teils Bargeld, teils Ware
-`cigarettes`/`meds`/`electronics`), Heist (Juwelen), Schrott/Elektronik aus der Zerstörung und
+`cigarettes`/`meds`/`electronics`), Schrott/Elektronik aus der Zerstörung und
 Asservatenkammer (vorhanden), Kfz-Teile aus Werkstatt/Schrottplatz, Kupfer von zerstörten
 Leitungen/Props. `scrap_metal`/`electronics` bleiben zusätzlich Werkbank-Material — Verkauf oder
 Verbauen ist eine echte Entscheidung.
@@ -289,8 +291,8 @@ Verbauen ist eine echte Entscheidung.
 **Traglast:** `CARRY_BASE` 12 Stück (+4 mit Rucksack). Über der Traglast: keine Aufnahme mehr
 (Hinweis „Traglast voll — abgeben oder ins Versteck"). Stash im Safehouse ist unbegrenzt (je Tier).
 
-**Busted:** Ware mit `hot ≥ 2` und 30 % des Schwarzgelds (max. €1.500) werden konfisziert; Stash
-bleibt unangetastet; Bargeld nur Kaution wie bisher.
+**Busted:** Ware mit `hot ≥ 2` wird konfisziert; Stash bleibt unangetastet; Bargeld nur Kaution wie
+bisher. Der Heist bleibt unverändert (saubere Auszahlung, `phase24_test` unberührt).
 
 ### 3.3 Klamottensystem
 
@@ -524,7 +526,7 @@ nutzbar. Neue Regeln:
 - Munition bleibt knapp (Preis/Nachladen vorhanden), Waffe bei Busted weg (Asservatenkammer €150).
 
 **Konsequenzen moderat:** Kaution `min(Geld, 100 × Level)` (vorhanden), Waffe wieder auslösbar,
-Wagen aus der Verwahrstelle (€250), Bewährung (vorhanden), heiße Ware/Schwarzgeld anteilig (3.2).
+Wagen aus der Verwahrstelle (€250), Bewährung (vorhanden), heiße Ware (3.2).
 Kein Vermögensverlust über die Kaution hinaus, kein Fähigkeitsverlust, kein Permadeath.
 
 ### 3.7 Immobilien als Verstecke (Safehouses)
@@ -545,17 +547,18 @@ arbeitet):
 | `prop_wohnung_charlotte` | Altbau-Apartment | WOHNUNG | Charlottenburg | €85.000 | €1.600 | Mittelklasse |
 | `prop_villa_grunewald` | Stadtvilla | HAUS | Grunewald | €320.000 | 0 | Endgame-Versteck |
 
-> Hinweis: `tests/phase22_test.gd` prüft aktuell `CATALOG.size() != 8` → die Zahl wird im selben
-> Commit auf 12 angepasst; `phase15_test` (`>= 6`) bleibt gültig.
+> **Entschieden (2026-12-07):** ja, mit vier neuen Objekten. `tests/phase22_test.gd` prüft aktuell
+> `CATALOG.size() != 8` → die Zahl wird im selben Commit auf 12 angepasst; `phase15_test` (`>= 6`)
+> bleibt gültig.
 
 **Tier-Funktionen:**
 
-| Tier | Stash | Kleiderschrank | Bett | Garage | Geldwäsche | Abtauch-Faktor |
-|---|---|---|---|---|---|---|
-| 1 — Bude/Garage | 20 | nur mit Upgrade | Schlafsack 3 h (speichert) | Garage: 1 (vorhandenes Upgrade) | nein | ×2 |
-| 2 — Wohnung | 40 | ja | 6 h | Upgrade | nein | ×3 |
-| 3 — Haus | 80 | ja | 8 h | 2 | klein (€1.500/Tag) | ×4 |
-| Business (Kneipe/Späti/Club/Werkstatt/Hangar) | 30 | ja | 6 h | — | Upgrade (€1.500–6.000/Tag) | ×2 |
+| Tier | Stash | Kleiderschrank | Bett | Garage | Abtauch-Faktor |
+|---|---|---|---|---|---|
+| 1 — Bude/Garage | 20 | nur mit Upgrade | Schlafsack 3 h (speichert) | Garage: 1 (vorhandenes Upgrade) | ×2 |
+| 2 — Wohnung | 40 | ja | 6 h | Upgrade | ×3 |
+| 3 — Haus | 80 | ja | 8 h | 2 | ×4 |
+| Business (Kneipe/Späti/Club/Werkstatt/Hangar) | 30 | ja | 6 h | — | ×2 |
 
 **Funktionen je Versteck (klarer Nutzen):**
 - **Abtauchen:** im Versteck (≤ 8 m um den Innenraum) und seit ≥ 5 s ohne Cop-Sichtlinie →
@@ -569,8 +572,7 @@ arbeitet):
 - **Speichern:** Bett (vorhanden) + Autosave.
 - **Garage:** vorhandenes Upgrade; `GarageSystem` (Kiez-Garage per Telefon) bleibt.
 
-**Geldwäsche** (`PropertyLib.launder(id, dirty, upgrades)`): je Spieltag automatisch
-`min(dirty, cap) × 0,9` → `Game.money`; nur für Business-Objekte mit Upgrade „Geldwäsche".
+Geldwäsche entfällt (kein Schwarzgeld-Konto, Nutzer-Entscheidung).
 
 ### 3.8 Fahndung & Abtauchen
 
@@ -608,9 +610,10 @@ var hidden: bool = false           # in eigenem Versteck
    innerhalb ±70° der Blickrichtung oder < 8 m, ein Raycast Kopf → Spieler-Brust. `seen = true`
    → `unseen_s = 0`, `lkp` = Spielerposition, Beschreibung wird mit dem aktuellen Look/Fahrzeug
    aktualisiert (Confidence +0,25 je Sichtung, max. 1,0; `conceal` senkt sie).
-2. **Kein Decay bei Sicht:** solange `seen` → kein Wanted-Abbau (GTA-typisch; **Verhaltensänderung**
-   gegenüber heute, siehe Abschnitt 10). Ohne Sicht → `PoliceLib.decay_rate(level)` wie bisher,
-   × Unterwasser 3 (vorhanden), × Abtauch-Faktor im Versteck (3.7).
+2. **Kein Decay bei Sicht ab 2★** (Nutzer-Entscheidung 2026-12-07): `seen` und `wanted_level ≥ 2`
+   → kein Wanted-Abbau; bei 1★ klingt die Fahndung wie bisher rein zeitlich ab. Ohne Sicht →
+   `PoliceLib.decay_rate(level)` wie bisher, × Unterwasser 3 (vorhanden), × Abtauch-Faktor im
+   Versteck (3.7).
 3. **Suche:** Cops ohne Sicht laufen zur `lkp` und suchen dort (Ziel-Wechsel in
    `NpcAI._pick_police_target`: gesehen → Spieler, sonst → `lkp`); `NpcPool` spawnt Cops um die
    `lkp` statt um den Spieler, wenn dieser nicht gesehen wird.
@@ -644,10 +647,10 @@ Rabatt, Schutz — oder Angriff auf Sicht, Pöbelei, gesperrte Hehler → nächs
 wen arbeiten, wo einkaufen/verkaufen, welchen Look tragen.
 
 **4.2 Beute & Hehlerei**
-Aktion: Raub/Heist/Schrott sammeln → Zustand: Ware im Inventar (Traglast, heiß = Beweismittel),
-Schwarzgeld oder Bargeld → Belohnung/Gegenreaktion: Verkauf am Abgabeort nach Tageskurs, Schnitt,
+Aktion: Raub/Schrott sammeln → Zustand: Ware im Inventar (Traglast, heiß = Beweismittel) →
+Belohnung/Gegenreaktion: Verkauf am Abgabeort nach Tageskurs gegen Bargeld, Schnitt,
 Aufpasser-/Zuverlässigkeits-Risiko, Ruf beim Hehler → nächste Entscheidung: welchen Spot, wie
-viel auf einmal, waschen oder direkt für Bestechung/Fraktions-Leistungen nutzen.
+viel auf einmal, was im Versteck lagern.
 
 **4.3 Klamotten**
 Aktion: Look wählen (Kiez, Business, Tarnung, Fraktions-Stil) → Zustand: Wärme, Beweglichkeit,
@@ -674,10 +677,9 @@ Verletzung, Verhaftung (Kaution, Waffe weg, heiße Ware weg) → nächste Entsch
 Klamotten wechseln, Bestechung, Versteck.
 
 **4.7 Immobilien**
-Aktion: Immobilie kaufen → Zustand: Versteck mit Stash, Kleiderschrank, Bett, Garage, ggf.
-Geldwäsche → Belohnung/Gegenreaktion: Fahndung klingt schneller ab, Ware sicher, Erholung,
-Speichern, Mieteinnahmen (mit Instandhaltung) → nächste Entscheidung: welche Immobilie, welches
-Upgrade, wo waschen.
+Aktion: Immobilie kaufen → Zustand: Versteck mit Stash, Kleiderschrank, Bett, Garage →
+Belohnung/Gegenreaktion: Fahndung klingt schneller ab, Ware sicher, Erholung, Speichern,
+Mieteinnahmen (mit Instandhaltung) → nächste Entscheidung: welche Immobilie, welches Upgrade.
 
 **4.8 Fahndung & Abtauchen**
 Aktion: Straftat (mit/ohne Zeugen) → Zustand: Heat, Beschreibung (Look/Fahrzeug), letzte bekannte
@@ -693,13 +695,13 @@ nächste Entscheidung: wechseln, verstecken, bestechen, abwarten.
 |---|---|---|---|---|---|---|---|
 | Fraktionsmitglied angegriffen | −12, Spillover | — | — | Treffer-Verletzung möglich | Aggression ↑ | Heat + Zeugen | — |
 | Fraktions-Auftrag erfüllt | +18, Kontrolle | Bargeld + Ware | — | Ausdauer-Verbrauch | — | ggf. Heat | — |
-| Verkauf am Abgabeort | +0,5/€500 (Fraktions-Spot) | Schwarz-/Bargeld, Sättigung | — | — | — | Aufpasser/Tipp → Heat | Stash frei |
+| Verkauf am Abgabeort | +0,5/€500 (Fraktions-Spot) | Bargeld abzgl. Schnitt, Sättigung | — | — | — | Aufpasser/Tipp → Heat | Stash frei |
 | Klamottenwechsel | ±1/Interaktion je Stil | — | neue Signatur | Wärme/Schutz | — | Beschreibung gelöscht | Kleiderschrank nötig |
 | Sturz/Treffer | — | — | — | Verletzung, Blutung | Schmerz dämpft | — | Bett/Medstation heilt |
 | Substanz genommen | `social`/`aggro` | — | — | Ausdauer, Schmerz | Kurve + Kater | Verdacht ↑ (auffällig) | Bett klingt aus |
 | Schusswaffe abgefeuert | − (Zeugen, Opfer) | — | — | Rückstoß, Ausdauer | — | +12, Floor 2★, Beschreibung | — |
-| Busted | −8 (Auftrag abgebrochen) | Kaution, heiße Ware, 30 % Schwarzgeld weg | — | HP voll | illegale Substanzen weg | Wanted 0, Bewährung | Stash sicher |
-| Im Versteck | — | Stash, Wäsche | Wechsel | Heilung | Ausklingen | Decay ×2–4 | Einnahmen laufen |
+| Busted | −8 (Auftrag abgebrochen) | Kaution, heiße Ware weg | — | HP voll | illegale Substanzen weg | Wanted 0, Bewährung | Stash sicher |
+| Im Versteck | — | Stash | Wechsel | Heilung | Ausklingen | Decay ×2–4 | Einnahmen laufen |
 
 ---
 
@@ -707,13 +709,13 @@ nächste Entscheidung: wechseln, verstecken, bestechen, abwarten.
 
 | Thema | Deckel / Ausweg |
 |---|---|
-| **Geld** | Kaution = `min(Geld, 100 × Level)` (vorhanden). Schwarzgeld-Verlust bei Busted: 30 %, max. €1.500. Heiße Ware weg, aber Stash sicher. Wäsche-Schnitt 10–45 % — kein Totalverlust. |
+| **Geld** | Kaution = `min(Geld, 100 × Level)` (vorhanden). Heiße Ware bei Busted weg, Stash sicher. Hehler-Schnitt 18–45 % — kein Totalverlust, kein zweiter Kontostand. |
 | **Tod** | Kein Geldverlust (vorhanden). Verletzungen/Rausch weg, Respawn am Safehouse. |
 | **Verletzungen** | Max. 1,0 Schwere, heilen in ≈ 2 min real (Ruhe ×2,5, Safehouse ×4) oder sofort per Verband/Schmerzmittel/Krankenhaus (€40). Blutung nie unter 10 HP. |
 | **Ausdauer** | Erschöpfung endet bei 30 Ausdauer (≈ 3 s Stehen). Kein dauerhafter Malus. |
 | **Rausch** | Kater ≤ 2 min real, klingt von selbst ab. Toleranz mindert Wirkung auf min. 40 %, erholt sich. Kein Sucht-/Entzugsmodell, keine Überdosis. |
 | **Ruf** | Auf [−100, +100] geklemmt, kein Zeitverfall. Spillover kann nie Verbündete schaffen. „Wiedergutmachung" (€1.500 → +25 bis Neutral) und Aufträge führen aus der Feindschaft. |
-| **Fahndung** | Wiedererkennung kostet höchstens 3★. Zeugenlose Taten kosten nur 25 % Heat. Versteck löscht ≤ 2★ in Sekunden. Bestechung (€300) wie bisher. |
+| **Fahndung** | Wiedererkennung kostet höchstens 3★. Zeugenlose Taten kosten nur 25 % Heat. Versteck löscht ≤ 2★ in Sekunden. Bestechung (€300) wie bisher. Decay-Stopp bei Sicht erst ab 2★. |
 | **Markt** | Kurs ±18 %, Sättigung Boden 60 %, erholt sich in 2 Tagen. |
 | **Irredeemable** (vorhanden, permanent) | Bleibt unverändert. Fraktionen bieten Schutz und Zugang, ohne die Regel anzufassen. |
 | **Lernkurve** | HUD zeigt Klartext: „GESUCHT: schwarze Jacke, rote Mütze", „Aufpasser am Hof", „Kurs heute 86 €". |
@@ -775,9 +777,9 @@ mit Defaults (leere Stash, Start-Ruf 0, Set „kiez", keine Verletzungen, kein R
 | `phase69` | aktive Substanzen + Restzeit, Toleranz je Klasse |
 | `phase70` | `wardrobe.owned`, `wardrobe.equipped` (Slots), Migration von `outfit_id` |
 | `phase71` | Ruf je Fraktion, Kiez-Kontrolle, erledigte Fraktions-Aufträge |
-| `phase72` | `dirty_money`, Verkaufshistorie (Sättigung), Zuverlässigkeit je Spot, „verbrannt"-Zeiten |
+| `phase72` | Verkaufshistorie (Sättigung), Zuverlässigkeit je Spot, „verbrannt"-Zeiten |
 | `phase73` | Täterbeschreibung, `lkp`, `unseen_s`, Verdacht |
-| `phase74` | Stash je Immobilie, Ausbau-Status, Wäsche-Statistik |
+| `phase74` | Stash je Immobilie, Ausbau-Status |
 | `phase75` | Nahkampf-Haltbarkeit, `gun_alert_s` |
 | `phase76` | Kiez-Tab-Status, Kartenmarker (entdeckte Spots), Tutorial-Flags |
 
@@ -795,7 +797,7 @@ Kauf von Klamotten/Heilmitteln. Keine neuen Icon-Assets (Text + vorhandene `UIIc
 | `FactionSystem` | 1 Hz | Bezirks-Lookup + ≤ 4 NPCs |
 | `FenceSystem` | ereignisgesteuert; 0,2 Hz Marktkorrektur | — |
 | `HeatService` | 4 Hz | ≤ 5 Raycasts |
-| `PropertySystem` (erw.) | 1 Hz (vorhanden) | + Interior-Streaming, Wäsche |
+| `PropertySystem` (erw.) | 1 Hz (vorhanden) | + Interior-Streaming, Stash |
 
 Zusätzliche Surfaces: Kleidung ≤ 6, Stash-Kiste ≤ 1 je sichtbarem Interior, Aufpasser-Props ≤ 3 je
 Spot → `perf_probe` bleibt unter 550 (aktuell 487).
@@ -826,38 +828,40 @@ werden müssen.
 | 2 | **69 — Rausch & Kater** | 4 Substanzklassen, Kurven, Toleranz, Kater, Kamera-/Farb-FX, Audio | `scripts/player/intox_lib.gd`, `intox_system.gd` | `day_night.gd` (`fx_sat`/`fx_contrast`), `game.gd` (Vignette-Rect-Zugriff, `_fx_tint`), `poi_service.gd` (Alkohol/Koffein/Beruhigung), `sound_lib.gd`/`sound.gd` (Herzschlag, Tinnitus) | `phase69_test` | Mittel: iGPU-Gesetz (nur Adjustment/ColorRect/FOV); Test-Decken sat ≤ 1,1 / Kontrast ≤ 1,2 |
 | 3 | **70 — Klamotten** | 5 Slots, Katalog, Werte, Sets, Look-Signatur, Visualisierung, Kleiderschrank-Menü | `scripts/world/wardrobe_lib.gd`, `scripts/player/clothing_system.gd` | `humanoid_rig.gd`/`glb_humanoid_rig.gd` (pro-Slot-Material), `safehouse_spot.gd` (Kleiderschrank-Menü), `game.gd` (Migration `outfit_id`), `kiez_phone.gd` (Kiez-Tab) | `phase70_test` | Mittel: GLB-Rig-Teilzuordnung unbekannt → Fallback einplanen; `phase27_test` prüft `Game.outfit_id` + `OutfitLib.next_outfit_id/material_for` → entweder als dünnen Adapter behalten oder Test im selben Commit anpassen |
 | 4 | **71 — Fraktionen & Kiez-Ruf** | Ruf, Stufen, Spillover, Kiez-Präsenz/-Kontrolle, Fraktions-NPCs, Preise, Fraktions-Aufträge | `scripts/world/faction_lib.gd`, `faction_system.gd` | `npc_ai.gd` (`faction`, Reaktion), `npc_pool.gd` (Fraktions-Spawn, Cap 4), `mission_system.gd` (`faction`, `min_rep`), `poi_service.gd` (Preis-Faktor), `kiez_phone.gd` | `phase71_test` | Mittel: NPC-Pool-Caps; `GangSystem`-Namenskonflikt; Preisänderungen in POI-Tests prüfen |
-| 5 | **72 — Beute, Hehlerei & Schwarzgeld** | Waren, Traglast, 6 Abgabeorte, Kurs/Sättigung, Aufpasser, Zuverlässigkeit, Schwarzgeld, Wäsche | `scripts/world/goods_lib.gd`, `fence_lib.gd`, `fence_system.gd`, `fence_spot.gd` | `game.gd` (`dirty_money`, `spend_money(allow_dirty)`), `poi_service.gd` (Raub → Ware/Schwarzgeld), `heist_service.gd` (Juwelen), `arrest_service.gd` (Konfiszierung), Karten-Marker | `phase72_test` | Mittel: `phase24_test._check_heist_payout` misst den Zuwachs auf `Game.money` → Heist-Ausschüttung als Schwarzgeld würde diesen Test brechen (Entscheidung 2); Positionen validieren |
+| 5 | **72 — Beute & Hehlerei** | Waren, Traglast, 6 Abgabeorte, Kurs/Sättigung, Aufpasser, Zuverlässigkeit; Verkauf gegen **Bargeld** (kein Schwarzgeld, keine Wäsche) | `scripts/world/goods_lib.gd`, `fence_lib.gd`, `fence_system.gd`, `fence_spot.gd` | `game.gd` (Traglast-Helfer, Save-Block), `poi_service.gd` (Raub → Ware + Bargeld), `arrest_service.gd` (heiße Ware konfiszieren), Karten-Marker | `phase72_test` | Mittel: Heist bleibt unverändert (`phase24_test` unberührt); Spot-Positionen gegen `BerlinPOI.blocks()`/Wasser validieren |
 | 6 | **73 — Fahndung & Abtauchen** | Sichtlinie, `lkp`, Beschreibung, Verdacht, Zeugen-Faktor, Fahrzeug-Signatur, HUD „GESUCHT" | `scripts/world/heat_lib.gd`, `heat_service.gd` | `game.gd` (`add_crime(pos, kind)`, Decay-Gate), `npc_ai.gd` (Ziel `lkp`), `npc_pool.gd` (Spawn um `lkp`), `weapon_system.gd` (Schuss-Meldung) | `phase73_test` | **Hoch:** Verhaltensänderung beim Decay; `phase23_test._check_wanted_decay` muss ohne Cops weiter abbauen |
-| 7 | **74 — Immobilien als Verstecke** | jede Immobilie = Versteck, 3 Tier + 4 neue Objekte, Stash, Abtauchen, Geldwäsche | — (Erweiterung) | `property_lib.gd` (Katalog, `Kind`, Tier), `property_system.gd` (Interior-Streaming, Stash, Wäsche), `safehouse_lib.gd`, `safehouse_interior.gd` (Stash-Spot), `berlin_poi.gd` (4 POIs), `poi_builder.gd` | `phase74_test` | Mittel: **`phase22_test` erwartet genau 8 Objekte**; 4 neue POIs brauchen Interiors; Surface-Budget |
+| 7 | **74 — Immobilien als Verstecke** | jede Immobilie = Versteck (entschieden), 3 Tier + 4 neue Objekte, Stash, Abtauchen | — (Erweiterung) | `property_lib.gd` (Katalog, `Kind`, Tier), `property_system.gd` (Interior-Streaming, Stash), `safehouse_lib.gd`, `safehouse_interior.gd` (Stash-Spot), `berlin_poi.gd` (4 POIs), `poi_builder.gd` | `phase74_test` | Mittel: **`phase22_test` erwartet genau 8 Objekte**; 4 neue POIs brauchen Interiors; Surface-Budget |
 | 8 | **75 — Nahkampf & Gewalt-Balance** | Fäuste/Flasche/Rohr/Schlagstock/Schläger, Haltbarkeit, Ausdauer-Kosten, Schusswaffen-Heat-Floor | `scripts/weapons/melee_lib.gd` | `weapon_system.gd` (Melee-Hieb), `weapon_wheel.gd` (Melee-Einträge), `game.gd` (`gun_alert_s`), `module_library.gd` | `phase75_test` | Mittel: Waffenrad/Equip-Logik; Balance gegen Schusswaffen |
 | 9 | **76 — Integration & Politur** | Kiez-Tab, Kartenmarker, Hinweise, Kiez-Konflikt-Ereignis, Klamottenläden (optional), Balance-Pass, Perf-Audit | — | `kiez_phone.gd`, `berlin_full_map.gd`/`berlin_minimap.gd`, `random_event_system.gd`, `perf_probe.gd` | `phase76_test` | Niedrig–Mittel: nur Querverdrahtung |
 
 **Abhängigkeiten:** 69 → 68 · 72 → 71 (+70 optional) · 73 → 70 (74 optional) · 74 → 72, 73, 70 ·
 75 → 68 · 76 → alle. 68, 70 und 71 sind unabhängig voneinander startbar.
 
-**MVP-Schnitt** (wenn es schnell spielbar werden soll): AP 1 → 3 → 4 → 5 (Körper, Klamotten,
-Fraktionen, Hehlerei) — damit steht der Kern-Loop „Tat → Beute → Hehler → Ruf → Klamotten".
-Fahndung (6), Verstecke (7), Nahkampf (8) und Politur (9) folgen.
+**Entschieden (2026-12-07): MVP zuerst** — Umsetzung in der Reihenfolge AP 1 → 3 → 4 → 5
+(Phasen 68, 70, 71, 72): Körper/Ausdauer, Klamotten, Fraktionen, Hehlerei. Damit steht der
+Kern-Loop „Tat → Beute → Hehler → Ruf → Klamotten". Fahndung (6), Verstecke (7), Nahkampf (8) und
+Politur (9) folgen nach dem MVP; die Entscheidungen zu Fahndung (Decay-Stopp ab 2★) und Immobilien
+(vier neue Objekte) sind in diesem Entwurf bereits festgehalten.
 
 ---
 
-## 10. Offene Entscheidungen (Nutzer-OK nötig)
+## 10. Entscheidungen
 
-1. **Schwarzgeld als zweiter Kontostand** (`Game.dirty_money`)? Empfohlen: ja — der Prompt verlangt
-   die klare Trennung; Bestechung und Fraktions-Leistungen nehmen Schwarzgeld, Läden nicht.
-2. **Raub-/Heist-Ausschüttung künftig als Schwarzgeld + Ware** statt direktem Bargeld? Sichtbare
-   Verhaltensänderung; `phase24_test._check_heist_payout` misst den Zuwachs auf `Game.money` und
-   müsste angepasst werden. Alternative: Heist bleibt sauber, nur Überfälle liefern Schwarzgeld.
-3. **Kein Wanted-Decay, solange ein Cop Sichtlinie hat?** GTA-typisch und für „Abtauchen" zentral,
-   aber eine Verhaltensänderung gegenüber dem heutigen reinen Zeit-Decay.
-4. **Jede Immobilie ist ein Versteck** (statt nur einer aktiven)? Empfohlen: ja; braucht 4 neue
-   POIs und die Anpassung von `phase22_test` (8 → 12 Objekte).
-5. **Umfang/Reihenfolge:** alle 9 APs (Phasen 68–76) oder zuerst der MVP-Schnitt (AP 1, 3, 4, 5)?
-6. **Inhaltliche Linie für die Fraktionen** (fiktive Namen, keine realen Symbole/Personen, keine
-   Verherrlichung) — passt das so?
-7. **Klamottenläden als begehbare POIs** (AP 9, optional) oder reicht Kleiderschrank + KiezFon?
+**Getroffen am 2026-12-07 (Nutzer):**
 
----
+| # | Frage | Entscheidung |
+|---|---|---|
+| 1 | Umfang/Reihenfolge | **MVP zuerst:** AP 1, 3, 4, 5 (Phasen 68, 70, 71, 72), danach AP 6–9 |
+| 2 | Schwarzgeld als zweiter Kontostand? | **Nein** — nur Bargeld und Ware; Hehler zahlen Bargeld mit Schnitt; keine Geldwäsche; Heist bleibt sauber |
+| 3 | Kein Wanted-Decay bei Cop-Sichtlinie? | **Ja, aber erst ab 2★** (1★ klingt wie bisher rein zeitlich ab) |
+| 4 | Jede Immobilie ein Versteck? | **Ja, mit vier neuen Objekten** (Bude, Garage, Apartment, Villa); `phase22_test` 8 → 12 |
+
+**Noch offen (für spätere APs):**
+
+- Inhaltliche Linie für die Fraktionen (fiktive Namen, keine realen Symbole/Personen, keine
+  Verherrlichung) — im Entwurf so umgesetzt; Rückmeldung jederzeit.
+- Klamottenläden als begehbare POIs (AP 9, optional) oder reicht Kleiderschrank + KiezFon?
+- Detailwerte der Balance (Kurse, Schnitte, Heilzeiten) werden im Spieltest nachgezogen.
 
 ## 11. Quellen
 
