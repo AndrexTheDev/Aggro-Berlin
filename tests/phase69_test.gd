@@ -283,8 +283,10 @@ func _check_effects() -> void:
 		_fail("tint_for(): ohne Rausch nicht transparent")
 		return
 	var tint := IntoxLib.tint_for([_dose("alk_bier", 26.0)])
-	if not tint.is_equal_approx(IntoxLib.CLASS_TINT["alkohol"]) or not _near(tint.a, IntoxLib.TINT_ALPHA):
-		_fail("tint_for(): Farbe/Alpha falsch (%s)" % str(tint))
+	var base: Color = IntoxLib.CLASS_TINT["alkohol"]   # RGB der Klasse, Alpha kommt aus dem Rausch-Level
+	if not _near(tint.r, base.r) or not _near(tint.g, base.g) or not _near(tint.b, base.b) \
+			or not _near(tint.a, IntoxLib.TINT_ALPHA):
+		_fail("tint_for(): Farbe/Alpha falsch (%s statt %s)" % [str(tint), str(base)])
 		return
 	_ok("Effekte OK (Plateau = Katalog, Kater addiert, Klemmen, Mischrausch ab 3, Tönung)")
 	_mark("effects")
@@ -778,8 +780,10 @@ func _check_respawn() -> void:
 	_ix.buy_and_take("koffein")
 	_ix.force_tick(30.0)
 	_player._respawn()
+	# Rausch und Kater weg; der Vorrat bleibt und steht als einziger Teil in der Statuszeile.
 	if not _ix.doses.is_empty() or _ix.stock_count("speed") != 1 or float(_ix.fx["sway"]) != 0.0 \
-			or Game.fx_fov != 0.0 or _body.intox_status != "" or not _near(_body.intox_regen, 1.0):
+			or Game.fx_fov != 0.0 or _body.intox_status != "Vorrat: Speed ×1" \
+			or not _near(_body.intox_regen, 1.0):
 		_fail("Respawn lässt Rausch nicht verschwinden (%d Dosen, Vorrat %d)" % [_ix.doses.size(), _ix.stock_count("speed")])
 		return
 	_player.global_position = TRACK
