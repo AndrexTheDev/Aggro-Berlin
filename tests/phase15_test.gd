@@ -723,8 +723,11 @@ func _check_property_math() -> void:
 		return
 	for p in PropertyLib.CATALOG:
 		var id := str(p["id"])
+		var weekly := float(p["weekly"])
 		var be := PropertyLib.break_even_weeks(id)
-		var want := float(p["price"]) / float(p["weekly"])
+		# Phase 74: Verstecke ohne Einkommen (weekly 0) haben kein Break-even
+		# (break_even_weeks -> 0.0); price/0 waere inf und der Vergleich falsch.
+		var want := 0.0 if weekly <= 0.0 else float(p["price"]) / weekly
 		if absf(be - want) > 0.001:
 			_fail("Break-even falsch bei %s" % id)
 			return

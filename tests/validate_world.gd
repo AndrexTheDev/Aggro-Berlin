@@ -94,7 +94,8 @@ func _load_world() -> void:
 		# reproduzierbar).
 		vehicle.freeze = true
 		for grp in ["traffic_manager", "npc_pool"]:
-			var sys := get_tree().get_first_node_in_group(grp)
+			# SceneTree-Skript: self IST der Baum (get_tree() gibt es hier nicht).
+			var sys := get_first_node_in_group(grp)
 			if sys != null:
 				sys.process_mode = Node.PROCESS_MODE_DISABLED
 	var npc_script = load("res://scripts/npc/npc_dummy.gd")

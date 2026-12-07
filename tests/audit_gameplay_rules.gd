@@ -12,7 +12,8 @@ extends RefCounted
 ##  * LifeLib: density/civ_target/traffic_target fuer 0..24 h endlich,
 ##    >= 0, Wrap-Aequivalenz density(-1) == density(23)
 ##  * PropertyLib: Katalog-IDs eindeutig, price > 0, weekly >= 0,
-##    resale <= price, Break-even endlich, weeks_elapsed(0) == 0,
+##    resale <= price, Break-even endlich (nur mit Einkommen; weekly 0 nur
+##    bei Verstecken), weeks_elapsed(0) == 0,
 ##    weeks_elapsed negativer Eingang, by_id(unbekannt) leer,
 ##    total_weekly([]) == 0
 ##  * BerlinPOI: IDs eindeutig, jeder POI blockt seine Flaeche
@@ -157,8 +158,12 @@ static func _property_rules(report) -> void:
         if resale < 0 or resale > int(price):
             report.error("[laufzeit] PropertyLib", id, "resale %d vs price %.0f" % [resale, price], "Wiederverkaufswert ausserhalb [0, Preis]")
         var be := PropertyLib.break_even_weeks(id)
-        if not _finite(be) or be <= 0.0:
+        # Phase 74: Verstecke ohne Einkommen (weekly 0) haben bewusst kein
+        # Break-even (0.0) — nur Objekte mit Rate muessen ein endliches haben.
+        if weekly > 0.0 and (not _finite(be) or be <= 0.0):
             report.error("[laufzeit] PropertyLib", id, "break_even %.2f" % be, "Break-even nicht endlich/positiv — HUD zeigt Unsinn")
+        if weekly <= 0.0 and not PropertyLib.is_hideout(id):
+            report.error("[laufzeit] PropertyLib", id, "weekly 0", "Objekt ohne Einkommen ist kein Versteck — Break-even nicht berechenbar")
         var payout := PropertyLib.weekly_payout(id, 0.0)
         var payout_late := PropertyLib.weekly_payout(id, 1000.0)
         if payout < 0 or payout_late < 0:
