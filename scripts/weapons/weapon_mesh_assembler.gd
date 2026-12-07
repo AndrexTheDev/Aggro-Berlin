@@ -1,26 +1,26 @@
 class_name WeaponMeshAssembler
 extends RefCounted
 ## ============================================================
-## WeaponMeshAssembler — Prozeduraler Waffen-Mesh-Zusammenbau (Phase 3)
+## WeaponMeshAssembler — Waffen-Zusammenbau aus ECHTEN GLBs (Phase 52)
 ## ------------------------------------------------------------
-## PERFORMANCE:
-##  * Meshes (Box/Cylinder) werden EINMALIG gecacht und über ALLE
-##    Waffen-Instanzen geteilt (FP-Viewmodel, TP-Hand, Werkbank-Vorschau).
-##    -> identische Waffe in Ego & Dritter Person, 0 zusätzlicher VRAM.
-##  * Materialien aus MatLib geteilt (gunmetal/grip/accent/glass).
-##  * ~7-9 Teile = ~7-9 Draw Calls pro Waffe; Zerlegung = nur Positions-
-##    Offset (kein Rebuild, keine Allokation pro Frame).
-##  * Waffe zeigt lokal nach -Z, Griff am Ursprung, +Y oben.
+## Alle sichtbaren Teile sind lizenzgeprüfte CC0-Modelle (siehe
+## assets/models/CREDITS.md): Receiver = komplette Waffen-GLBs
+## (Pistol/SMG/Shotgun/Rifle), Module (Stopfen/Visier/Magazin) =
+## Kenney-Blaster-Teile. Module ohne reales Gegenstück (Läufe,
+## Unterlauf-Kettensäge, ...) sind REIN STATISTISCH und erzeugen
+## KEIN Mesh mehr. Die Waffe zeigt lokal nach -Z, Griff am Ursprung.
+## PERFORMANCE: Modelle einmalig geladen (SkinLib-Cache), Mesh-Daten
+## geteilt; Draw Calls = Anzahl tatsächlich montierter Module.
 ## ============================================================
 
 const SLOT_POS := {
 	0: Vector3(0, 0, 0),            # RECEIVER
-	1: Vector3(0, 0.015, -0.20),    # BARREL
-	2: Vector3(0, -0.075, -0.20),   # UNDERBARREL
+	1: Vector3(0, 0.015, -0.20),    # BARREL (kein Mesh — Stat only)
+	2: Vector3(0, -0.075, -0.20),   # UNDERBARREL (kein Mesh — Stat only)
 	3: Vector3(0, -0.14, 0.03),     # MAGAZINE
 	4: Vector3(0, 0.095, -0.02),    # SIGHT
-	5: Vector3(0, 0.015, -0.42),    # MUZZLE (überschrieben je Lauf)
-	6: Vector3(0.055, 0.03, -0.12), # SPECIAL
+	5: Vector3(0, 0.015, -0.42),    # MUZZLE (aus Receiver-Länge berechnet)
+	6: Vector3(0.055, 0.03, -0.12), # SPECIAL (kein Mesh — Stat only)
 }
 const SLOT_EXPLODE := {
 	0: Vector3(0, 0, 0),
@@ -31,55 +31,49 @@ const SLOT_EXPLODE := {
 	5: Vector3(0, 0, -1),
 	6: Vector3(1, 0, 0),
 }
-const BARREL_TIP := {"barrel_short": -0.34, "barrel_long": -0.52, "barrel_heavy": -0.46}
-
-# kind, size(x=radius|w, y=len|h, z=d), pos, rot(deg), mat
-const PART_DEFS := {
-	"recv_pistol": [["box", Vector3(0.07, 0.12, 0.28), Vector3(0, 0, 0), Vector3.ZERO, "gunmetal"], ["box", Vector3(0.06, 0.12, 0.07), Vector3(0, -0.10, 0.09), Vector3(12, 0, 0), "grip"]],
-	"recv_rifle": [["box", Vector3(0.08, 0.13, 0.40), Vector3(0, 0, 0), Vector3.ZERO, "gunmetal"], ["box", Vector3(0.06, 0.13, 0.07), Vector3(0, -0.11, 0.12), Vector3(10, 0, 0), "grip"], ["box", Vector3(0.05, 0.08, 0.16), Vector3(0, -0.02, -0.26), Vector3.ZERO, "gunmetal"]],
-	"recv_shotgun": [["box", Vector3(0.09, 0.14, 0.38), Vector3(0, 0, 0), Vector3.ZERO, "gunmetal"], ["box", Vector3(0.06, 0.12, 0.07), Vector3(0, -0.10, 0.10), Vector3(10, 0, 0), "grip"]],
-	"barrel_short": [["cyl", Vector3(0.022, 0.18, 0), Vector3(0, 0, -0.09), Vector3(90, 0, 0), "gunmetal"]],
-	"barrel_long": [["cyl", Vector3(0.02, 0.34, 0), Vector3(0, 0, -0.17), Vector3(90, 0, 0), "gunmetal"]],
-	"barrel_heavy": [["cyl", Vector3(0.03, 0.28, 0), Vector3(0, 0, -0.14), Vector3(90, 0, 0), "gunmetal"]],
-	"under_grip": [["box", Vector3(0.04, 0.10, 0.05), Vector3(0, -0.05, 0), Vector3.ZERO, "grip"]],
-	"under_chainsaw": [["box", Vector3(0.05, 0.06, 0.30), Vector3(0, 0, -0.10), Vector3.ZERO, "accent"], ["box", Vector3(0.02, 0.085, 0.32), Vector3(0, 0, -0.10), Vector3.ZERO, "gunmetal"]],
-	"under_flamethrower": [["cyl", Vector3(0.04, 0.22, 0), Vector3(0, -0.02, 0.02), Vector3(90, 0, 0), "accent"], ["cyl", Vector3(0.02, 0.16, 0), Vector3(0, 0.02, -0.16), Vector3(90, 0, 0), "gunmetal"]],
-	"mag_standard": [["box", Vector3(0.05, 0.16, 0.09), Vector3(0, -0.08, 0), Vector3.ZERO, "gunmetal"]],
-	"mag_extended": [["box", Vector3(0.05, 0.24, 0.09), Vector3(0, -0.12, 0), Vector3.ZERO, "gunmetal"]],
-	"mag_drum": [["cyl", Vector3(0.07, 0.05, 0), Vector3(0, -0.10, 0), Vector3(0, 0, 90), "gunmetal"]],
-	"tank_fuel": [["cyl", Vector3(0.06, 0.20, 0), Vector3(0, -0.08, 0), Vector3(90, 0, 0), "accent"]],
-	"cell_pack": [["box", Vector3(0.06, 0.14, 0.09), Vector3(0, -0.07, 0), Vector3.ZERO, "accent"]],
-	"sight_iron": [["box", Vector3(0.02, 0.03, 0.06), Vector3(0, 0.015, 0), Vector3.ZERO, "gunmetal"]],
-	"sight_red_dot": [["box", Vector3(0.035, 0.045, 0.06), Vector3(0, 0.02, 0), Vector3.ZERO, "gunmetal"], ["box", Vector3(0.03, 0.03, 0.005), Vector3(0, 0.025, -0.031), Vector3.ZERO, "glass"]],
-	"sight_scope": [["cyl", Vector3(0.025, 0.16, 0), Vector3(0, 0.03, 0), Vector3(90, 0, 0), "gunmetal"], ["cyl", Vector3(0.02, 0.01, 0), Vector3(0, 0.03, -0.081), Vector3(90, 0, 0), "glass"]],
-	"muzzle_brake": [["cyl", Vector3(0.03, 0.06, 0), Vector3(0, 0, 0), Vector3(90, 0, 0), "gunmetal"]],
-	"muzzle_suppressor": [["cyl", Vector3(0.035, 0.14, 0), Vector3(0, 0, -0.05), Vector3(90, 0, 0), "grip"]],
-	"muzzle_comp": [["cyl", Vector3(0.028, 0.05, 0), Vector3(0, 0, 0), Vector3(90, 0, 0), "accent"]],
-	"spec_bayonet": [["box", Vector3(0.015, 0.04, 0.20), Vector3(0, 0, -0.10), Vector3.ZERO, "gunmetal"]],
-	"spec_laser": [["box", Vector3(0.03, 0.03, 0.06), Vector3(0, 0, 0), Vector3.ZERO, "accent"]],
-	"spec_gravity": [["cyl", Vector3(0.05, 0.10, 0), Vector3(0, 0, 0), Vector3(90, 0, 0), "accent"], ["cyl", Vector3(0.06, 0.02, 0), Vector3(0, 0, -0.06), Vector3(90, 0, 0), "gunmetal"], ["box", Vector3(0.02, 0.08, 0.02), Vector3(0, 0.06, 0), Vector3.ZERO, "accent"]],
+# Receiver-mesh_key -> (SkinLib-Typ, Länge in Metern)
+const RECEIVER_MODELS := {
+	"recv_pistol": ["pistol", 0.34],
+	"recv_rifle": ["rifle", 0.72],
+	"recv_shotgun": ["shotgun", 0.62],
 }
-
-static var _mesh_cache: Dictionary = {}
+# Modul-mesh_key -> Länge des GLB-Teils (für Muzzle-Einpassung)
+const MUZZLE_LEN := {
+	"muzzle_suppressor": 0.20,
+	"muzzle_comp": 0.14,
+}
 
 
 ## Baut die Waffe aus den Modulen. explode (0..1) für die Zerlegungs-Ansicht.
 static func assemble(weapon: WeaponResource, explode: float = 0.0) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Weapon"
-	var barrel_tip := -0.34
+	# Laufspitze aus dem montierten Receiver ableiten (echte Receiver-Länge).
+	var receiver_key := _receiver_key(weapon)
+	var half_len: float = RECEIVER_MODELS.get(receiver_key, ["pistol", 0.34])[1] * 0.5
+	var barrel_tip := -half_len - 0.02
 	for slot in [0, 1, 2, 3, 4, 5, 6]:
 		if not weapon.modules.has(slot):
 			continue
 		var m: AttachmentModule = weapon.modules[slot]
 		if m == null:
 			continue
-		if slot == 1:
-			barrel_tip = BARREL_TIP.get(m.mesh_key, -0.34)
+		var part := _build_part(m.mesh_key)
+		if part == null:
+			var empty := Node3D.new()
+			empty.name = "slot_%d" % slot
+			var base_pos: Vector3 = SLOT_POS[slot]
+			if slot == 5:
+				base_pos = Vector3(0, 0.015, barrel_tip - 0.02)
+			empty.position = base_pos
+			empty.set_meta("base_pos", base_pos)
+			empty.set_meta("explode_dir", SLOT_EXPLODE[slot])
+			root.add_child(empty)
+			continue
 		var base_pos: Vector3 = SLOT_POS[slot]
 		if slot == 5:
-			base_pos = Vector3(0, 0.015, barrel_tip)
-		var part := _build_part(m.mesh_key)
+			var half: float = float(MUZZLE_LEN.get(m.mesh_key, 0.10)) * 0.5
+			base_pos = Vector3(0, 0.015, barrel_tip - half)
 		part.name = "slot_%d" % slot
 		var dir: Vector3 = SLOT_EXPLODE[slot]
 		part.position = base_pos + dir * explode * 0.35
@@ -102,34 +96,26 @@ static func set_explode(root: Node3D, amount: float) -> void:
 			child.position = base + dir * amount * 0.35
 
 
+static func _receiver_key(weapon: WeaponResource) -> String:
+	var m: AttachmentModule = weapon.modules.get(0)
+	if m == null:
+		return ""
+	return m.mesh_key
+
+
+## Liefert den Node für ein Modul oder null (kein reales Gegenstück).
+## Es werden AUSSCHLIESSLICH echte CC0-GLBs erzeugt — keine Primitiven.
 static func _build_part(key: String) -> Node3D:
-	var part := Node3D.new()
-	var defs: Array = PART_DEFS.get(key, [])
-	for def in defs:
-		var mi := MeshInstance3D.new()
-		mi.mesh = _get_mesh(def[0], def[1])
-		mi.material_override = MatLib.get_mat(def[4])
-		mi.position = def[2]
-		mi.rotation_degrees = def[3]
-		part.add_child(mi)
-	return part
+	if not _has_skinlib():
+		return null
+	# Receiver: komplettes Waffen-Modell (SkinLib, gecacht, geteilt).
+	var recv: Array = RECEIVER_MODELS.get(key, [])
+	if not recv.is_empty():
+		return SkinLib.build_receiver_skin(recv[0])
+	# Montagemodule (Silencer/Scope/Magazin): Kenney-Blaster-GLBs.
+	return SkinLib.build_attachment_skin(key)
 
 
-static func _get_mesh(kind: String, size: Vector3) -> Mesh:
-	var key := "%s_%s" % [kind, str(size)]
-	if _mesh_cache.has(key):
-		return _mesh_cache[key]
-	var mesh: Mesh
-	if kind == "box":
-		var bm := BoxMesh.new()
-		bm.size = size
-		mesh = bm
-	else:
-		var cm := CylinderMesh.new()
-		cm.top_radius = size.x
-		cm.bottom_radius = size.x
-		cm.height = size.y
-		cm.radial_segments = 10
-		mesh = cm
-	_mesh_cache[key] = mesh
-	return mesh
+static func _has_skinlib() -> bool:
+	var main := Engine.get_main_loop()
+	return main is SceneTree and (main as SceneTree).root.has_node("SkinLib")

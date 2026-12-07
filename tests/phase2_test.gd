@@ -17,6 +17,8 @@ var _bottle: RigidBody3D = null
 
 
 func _ready() -> void:
+	# Phase 52: Ragdoll-/IK-Checks sind prozedural — GLB-NPCs nutzen Pose-Tod.
+	NpcDummy.force_procedural = true
 	print("[P2] Lade Safehouse-Szene …")
 	var scene: PackedScene = load("res://scenes/world/safehouse.tscn")
 	_world = scene.instantiate()

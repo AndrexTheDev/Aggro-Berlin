@@ -58,20 +58,36 @@ var _panic_pulse_timer: float = 0.0
 var _shoot_ray: PhysicsRayQueryParameters3D
 
 
+## Phase 52: Polizei/NOOSE tragen Uniform-Modelle (piloto_*), Zivilisten zufällig.
+func _choose_model_id() -> String:
+	if is_police or is_noose:
+		var list: Array = SkinLib.NPC_POLICE_IDS
+		return list[_rng.randi() % list.size()]
+	return super._choose_model_id()
+
+
 func _ready() -> void:
 	super._ready()
 	Game.danger_event.connect(_on_danger)
 	_shoot_ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1 | 2)
 	_shoot_ray.exclude = [get_rid()]
 	if is_police:
-		# Blaue Mütze als Polizei-Marker (1 kleines Mesh, geteiltes Material).
-		var hat := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.24, 0.08, 0.24)
-		hat.mesh = bm
-		hat.material_override = MatLib.get_mat("police")
-		hat.position = Vector3(0, 0.30, 0)
-		_rig.bones["head"].add_child(hat)
+		# Kenney-Kappe (echtes Modell, CC0) als Polizei-Marker.
+		var cap := SkinLib.get_prop_skin("hat_cap", 0.26)
+		if not cap.is_empty():
+			var hat := MeshInstance3D.new()
+			hat.mesh = cap["mesh"]
+			hat.position = Vector3(0, 0.13, 0)
+			hat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_rig.bones["head"].add_child(hat)
+		else:
+			var hat := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.24, 0.08, 0.24)
+			hat.mesh = bm
+			hat.material_override = MatLib.get_mat("police")
+			hat.position = Vector3(0, 0.30, 0)
+			_rig.bones["head"].add_child(hat)
 
 
 ## Phase 25: SEK/NOOSE-Operator — Body Armor (damage_scale), Carbine,
@@ -82,14 +98,27 @@ func mark_noose() -> void:
 	is_police = true
 	damage_scale = NooseLib.ARMOR_SCALE
 	state = State.ANGRIFF
-	if _rig != null and _rig.bones.has("head"):
-		var helm := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.27, 0.15, 0.27)
-		helm.mesh = bm
-		helm.material_override = MatLib.get_mat("gunmetal")
-		helm.position = Vector3(0, 0.29, 0)
-		_rig.bones["head"].add_child(helm)
+	if _rig != null:
+		# Uniform-Modell nachrüsten (Pool-Zivilist -> NOOSE/Polizei-Look).
+		if _rig.is_glb():
+			var list: Array = SkinLib.NPC_POLICE_IDS
+			_rig.set_character_id(list[_rng.randi() % list.size()])
+		if _rig.bones.has("head"):
+			var hard := SkinLib.get_prop_skin("hat_hard", 0.27)
+			if not hard.is_empty():
+				var helm := MeshInstance3D.new()
+				helm.mesh = hard["mesh"]
+				helm.position = Vector3(0, 0.14, 0)
+				helm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				_rig.bones["head"].add_child(helm)
+			else:
+				var helm := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(0.27, 0.15, 0.27)
+				helm.mesh = bm
+				helm.material_override = MatLib.get_mat("gunmetal")
+				helm.position = Vector3(0, 0.29, 0)
+				_rig.bones["head"].add_child(helm)
 
 
 func _on_danger(pos: Vector3, _loud: bool) -> void:

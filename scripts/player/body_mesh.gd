@@ -20,8 +20,15 @@ var _grabber: PhysicsGrabber
 
 func _ready() -> void:
 	_player = get_parent() as PlayerController
-	_rig = HumanoidRig.new()
-	_rig.hero = true   # Phase 35: Hauptcharakter-Skin (skulptural, nicht blockig)
+	# Phase 52: echtes CC0-GLB-Modell (Cody) als Hauptcharakter; Fallback prozedural.
+	var glb := GLBHumanoidRig.new()
+	if glb.setup(SkinLib.PLAYER_MODEL_ID):
+		_rig = glb
+	else:
+		glb.free()
+		var hr := HumanoidRig.new()
+		hr.hero = true   # Phase 35: Hauptcharakter-Skin (skulptural, nicht blockig)
+		_rig = hr
 	add_child(_rig)
 	_grabber = _player.get_node("Grabber") as PhysicsGrabber
 

@@ -45,6 +45,8 @@ var _rng := RandomNumberGenerator.new()
 ## deterministisch, aber ohne synchrones Gleichschritt-Wandern.
 @export var wander_seed: int = 20261207
 static var _instance_counter := 0
+## Test-Hook: erzwingt das prozedurale Rig (Ragdoll-/IK-Pfade in Phase 2).
+static var force_procedural: bool = false
 var _collision: CollisionShape3D
 ## Phase 38: Distanz-Akkumulator für NPC-Fußschritt-Cadenz.
 var _step_acc: float = 0.0
@@ -64,7 +66,7 @@ func _ready() -> void:
 	_collision.shape = cap
 	_collision.position.y = 0.9
 	add_child(_collision)
-	_rig = HumanoidRig.new()
+	_rig = _make_rig()
 	add_child(_rig)
 	add_to_group("npc")
 	_spawn_pos = global_position
@@ -116,6 +118,24 @@ func _physics_process(delta: float) -> void:
 		_player = get_tree().get_first_node_in_group("player") as Node3D
 	if _player != null and global_position.distance_squared_to(_player.global_position) < 64.0:
 		_rig.aim_head(_player.global_position + Vector3.UP * 1.6, delta * 4.0)
+
+
+## Modell-Wahl vor Rig-Bau (NPC: zufälliger Zivilist; NpcAI: Polizei bei Bedarf).
+func _choose_model_id() -> String:
+	var list: Array = SkinLib.NPC_CIVILIAN_IDS
+	return list[_rng.randi() % list.size()]
+
+
+## Phase 52: echtes CC0-GLB-Modell (Skinned + Animation), Fallback prozedural.
+func _make_rig() -> HumanoidRig:
+	if force_procedural:
+		return HumanoidRig.new()
+	var model_id := _choose_model_id()
+	var glb := GLBHumanoidRig.new()
+	if glb.setup(model_id):
+		return glb
+	glb.free()
+	return HumanoidRig.new()
 
 
 func _pick_target() -> void:
@@ -235,7 +255,7 @@ func die(dir: Vector3, hit_pos: Vector3, impulse_scale: float = 1.0) -> void:
 		d = global_position.distance_to(_player.global_position)
 	set_corpse_lod(d)
 	if _ragdoll == null:
-		# Ferne: reine Bone-Animation statt Physik (LOD-Vorgabe).
+		# Ferne (oder GLB-Rig): reine Pose-Animation statt Physik.
 		_rig.start_death_fall(1.0 if dir.z >= 0.0 else -1.0)
 	Game.show_hint("NPC ausgeschaltet", 1.0)
 
@@ -243,6 +263,10 @@ func die(dir: Vector3, hit_pos: Vector3, impulse_scale: float = 1.0) -> void:
 ## LOD-Umschaltung (von Gore 4 Hz aufgerufen): Nähe=Physik, Ferne=Bone-Anim.
 func set_corpse_lod(dist: float) -> void:
 	if not _dead:
+		return
+	if _rig.is_glb():
+		# GLB-Leiche: Pose-Animation statt Boxen-Ragdoll (echtes Modell behalten).
+		_rig.visible = dist <= Gore.CORPSE_HIDE_DIST
 		return
 	if dist <= Gore.RAGDOLL_LOD_DIST:
 		if _ragdoll == null:

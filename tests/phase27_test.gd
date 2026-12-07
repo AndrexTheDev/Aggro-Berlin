@@ -312,9 +312,16 @@ func _check_outfit() -> void:
 		_fail("Outfit nach Kleiderschrank nicht kiez_blau (%s)" % Game.outfit_id)
 		return
 	var rig := _player.get_body_mesh().get_rig()
-	var part: MeshInstance3D = rig.parts.values()[0]
-	if part.material_override != OutfitLib.material_for("kiez_blau"):
-		_fail("Outfit-Material nicht am Rig")
+	if rig == null:
+		_fail("Player-Rig fehlt")
+		return
+	var expect := OutfitLib.material_for("kiez_blau")
+	var all_ok := true
+	for mi in rig.find_children("*", "MeshInstance3D", true, false):
+		if (mi as MeshInstance3D).material_override != expect:
+			all_ok = false
+	if not all_ok:
+		_fail("Outfit-Material nicht am Rig (GLB-Meshes ungleich)")
 		return
 	var it := _props.get_interior()
 	_find_spot(it, "wardrobe").on_interact(_player)
@@ -356,8 +363,15 @@ func _check_persistence() -> void:
 		return
 	Game.set_outfit("")
 	var rig := _player.get_body_mesh().get_rig()
-	var part: MeshInstance3D = rig.parts.values()[0]
-	if part.material_override != MatLib.get_mat("humanoid"):
+	if rig == null:
+		_fail("Player-Rig nach Standard-Outfit fehlt")
+		return
+	var expect2 := MatLib.get_mat("humanoid")
+	var all_ok2 := true
+	for mi in rig.find_children("*", "MeshInstance3D", true, false):
+		if (mi as MeshInstance3D).material_override != expect2:
+			all_ok2 = false
+	if not all_ok2:
 		_fail("Standard-Outfit stellt Basis-Material nicht wieder her")
 		return
 	_ok("Persistenz OK (phase27-Key: Arrest-Statistik + Outfit, Roundtrip)")

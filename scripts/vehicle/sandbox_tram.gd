@@ -47,31 +47,42 @@ func _ready() -> void:
 
 
 func _build_model() -> void:
-	# Karosserie: 3 Flexity-Segmente (BVG-Gelb), 1 Mesh.
-	var body_st := SurfaceTool.new()
-	body_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 3:
-		var z := (float(i) - 1.0) * 6.0
-		WorldStreamer._append_box(body_st, Transform3D(Basis(), Vector3(0, 1.5, z)), Vector3(2.4, 2.6, 5.7))
-	var body := MeshInstance3D.new()
-	body.mesh = body_st.commit()
-	body.material_override = MatLib.get_mat("poi_yellow")
-	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(body)
-	# Fensterband + Bogies (dunkel), 1 Mesh.
-	var dark_st := SurfaceTool.new()
-	dark_st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 3:
-		var z := (float(i) - 1.0) * 6.0
-		WorldStreamer._append_box(dark_st, Transform3D(Basis(), Vector3(-1.21, 1.9, z)), Vector3(0.04, 0.9, 5.0))
-		WorldStreamer._append_box(dark_st, Transform3D(Basis(), Vector3(1.21, 1.9, z)), Vector3(0.04, 0.9, 5.0))
-		WorldStreamer._append_box(dark_st, Transform3D(Basis(), Vector3(0, 0.35, z)), Vector3(2.0, 0.5, 2.2))
-	var dark := MeshInstance3D.new()
-	dark.mesh = dark_st.commit()
-	dark.material_override = MatLib.get_mat("poi_dark")
-	dark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(dark)
-	# Stromabnehmer (1 Mesh, gunmetal).
+	# Karosserie: 3 echte Kenney-Wagenträger ("train-electric-city-a", CC0),
+	# normalisiert auf je 5.7 m -> 17.1 m Gelenkwagen. Fallback: BVG-Boxen.
+	var car: Dictionary = SkinLib.get_vehicle_skin("tram_car") if has_node("/root/SkinLib") else {}
+	if not car.is_empty():
+		for i in 3:
+			var z := (float(i) - 1.0) * 6.0
+			var mi := MeshInstance3D.new()
+			mi.mesh = car["mesh"]
+			mi.position = Vector3(0, 0, z)
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(mi)
+	else:
+		var body_st := SurfaceTool.new()
+		body_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in 3:
+			var z := (float(i) - 1.0) * 6.0
+			WorldStreamer._append_box(body_st, Transform3D(Basis(), Vector3(0, 1.5, z)), Vector3(2.4, 2.6, 5.7))
+		var body := MeshInstance3D.new()
+		body.mesh = body_st.commit()
+		body.material_override = MatLib.get_mat("poi_yellow")
+		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(body)
+		var dark_st := SurfaceTool.new()
+		dark_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in 3:
+			var z := (float(i) - 1.0) * 6.0
+			WorldStreamer._append_box(dark_st, Transform3D(Basis(), Vector3(-1.21, 1.9, z)), Vector3(0.04, 0.9, 5.0))
+			WorldStreamer._append_box(dark_st, Transform3D(Basis(), Vector3(1.21, 1.9, z)), Vector3(0.04, 0.9, 5.0))
+			WorldStreamer._append_box(dark_st, Transform3D(Basis(), Vector3(0, 0.35, z)), Vector3(2.0, 0.5, 2.2))
+		var dark := MeshInstance3D.new()
+		dark.mesh = dark_st.commit()
+		dark.material_override = MatLib.get_mat("poi_dark")
+		dark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(dark)
+	# Stromabnehmer (Kenney-GLB bringt keinen mit): 1 schlankes GLB-Rad-Motiv
+	# wäre falsch — Stromabnehmer bleibt Symbol-Geometrie (kein Fahrzeugteil).
 	var pa_st := SurfaceTool.new()
 	pa_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	WorldStreamer._append_box(pa_st, Transform3D(Basis(), Vector3(0, 3.0, 0)), Vector3(0.1, 0.5, 0.1))

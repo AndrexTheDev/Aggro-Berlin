@@ -330,6 +330,8 @@ func _on_spike_hit(body: Node) -> void:
 # Pool-Helfer + Status-Getter
 # ------------------------------------------------------------
 
+const CIVIL_IDS := ["kiez_wagen_1", "kiez_suv", "kiez_sport", "delivery", "van", "hatchback", "sedan_sports", "race"]
+
 func _get_free(free_list: Array, police: bool) -> SandboxVehicle:
 	for i in range(free_list.size() - 1, -1, -1):
 		var v: SandboxVehicle = free_list[i]
@@ -338,6 +340,9 @@ func _get_free(free_list: Array, police: bool) -> SandboxVehicle:
 			return v
 	var v := SandboxVehicle.new()
 	v.is_police_car = police
+	# Phase 52: ziviler Verkehr bekommt echte GLB-Karosserien (Vielfalt).
+	if not police:
+		v.vehicle_id = CIVIL_IDS[randi() % CIVIL_IDS.size()]
 	add_child(v)
 	return v
 

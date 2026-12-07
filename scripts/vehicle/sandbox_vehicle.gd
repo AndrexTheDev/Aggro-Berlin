@@ -55,9 +55,11 @@ var engine_level: int = 0
 var armor_level: int = 0
 var paint_color: Color = Color(0, 0, 0)   # (0,0,0) = Standard-Lack (Metal/Polizei)
 var _chassis_mi: MeshInstance3D = null
-# Phase 33: Low-Poly-Karosserie-Skin (CC0-GLB). _skin_mat = Atlas-Material.
+# Phase 33: Low-Poly-Karosserie-Skin (CC0-GLB). Das Modell bringt seine
+# Oberflächen-Materialien mit (eingebettete Colormap-Textur bzw. flache
+# Farben); Lackierung läuft über Surface-Override-Materialien.
 var _skinned: bool = false
-var _skin_mat: Material = null
+var _paint_originals: Array = []
 var cruise_speed: float = 9.0
 ## Phase 23: Nagelstreifen platzt Reifen → Tempo ×0,45 + Lenk-Zug.
 var tires_burst: bool = false
@@ -138,16 +140,41 @@ func _build_chassis() -> void:
 		role = "taxi"
 	elif vehicle_id.contains("suv"):
 		role = "suv"
+	elif vehicle_id.contains("sedan_sport"):
+		role = "sedan_sports"
+	elif vehicle_id.contains("hatchback"):
+		role = "hatchback_sports"
+	elif vehicle_id.contains("suv_lux"):
+		role = "suv_luxury"
+	elif vehicle_id.contains("lfw") or vehicle_id.contains("firetruck") or vehicle_id.contains("feuerwehr"):
+		role = "firetruck"
+	elif vehicle_id.contains("rtw") or vehicle_id.contains("ambulance") or vehicle_id.contains("rettung"):
+		role = "ambulance"
+	elif vehicle_id.contains("garbage") or vehicle_id.contains("muell"):
+		role = "garbage_truck"
+	elif vehicle_id.contains("tow") or vehicle_id.contains("truck_flat"):
+		role = "truck_flat"
+	elif vehicle_id.contains("truck") or vehicle_id.contains("lkw"):
+		role = "truck"
+	elif vehicle_id.contains("delivery_flat"):
+		role = "delivery_flat"
+	elif vehicle_id.contains("deliver") or vehicle_id.contains("liefer"):
+		role = "delivery"
+	elif vehicle_id.contains("van") or vehicle_id.contains("transporter"):
+		role = "van"
+	elif vehicle_id.contains("race_future"):
+		role = "race_future"
+	elif vehicle_id.contains("race") or vehicle_id.contains("renner"):
+		role = "race"
 	elif vehicle_id.contains("sport") or vehicle_id.contains("flitzer"):
 		role = "sport"
 	var skin: Dictionary = SkinLib.get_vehicle_skin(role) if has_node("/root/SkinLib") else {}
 	if not skin.is_empty():
 		mi.mesh = skin["mesh"]
-		_skin_mat = skin["material"]
 		_skinned = true
 	else:
 		mi.mesh = st.commit()
-	mi.material_override = MatLib.get_mat("police" if is_police_car else "metal")
+		mi.material_override = MatLib.get_mat("police" if is_police_car else "metal")
 	add_child(mi)
 	_chassis_mi = mi
 	_apply_paint()
@@ -184,16 +211,27 @@ func _build_wheels() -> void:
 		_wheels.append(w)
 		if i >= 2:
 			_rear_wheels.append(w)
-		# Rad-Visual (Cylinder, geteiltes Mesh).
+		# Rad-Visual: echtes Kenney-Rad-GLB (geteiltes Mesh); Fallback Cylinder.
 		var vis := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = 0.35
-		cm.bottom_radius = 0.35
-		cm.height = 0.25
-		cm.radial_segments = 12
-		vis.mesh = cm
-		vis.material_override = MatLib.get_mat("boots")
-		vis.rotation_degrees = Vector3(0, 0, 90)
+		var wheel_kind := "default"
+		if is_police_car:
+			wheel_kind = "dark"
+		elif vehicle_id.contains("race") or vehicle_id.contains("sport") or vehicle_id.contains("flitzer"):
+			wheel_kind = "racing"
+		elif vehicle_id.contains("truck") or vehicle_id.contains("lkw") or vehicle_id.contains("tow") or vehicle_id.contains("lfw") or vehicle_id.contains("rtw"):
+			wheel_kind = "truck"
+		var wheel: Dictionary = SkinLib.get_wheel_skin(wheel_kind) if has_node("/root/SkinLib") else {}
+		if not wheel.is_empty():
+			vis.mesh = wheel["mesh"]
+		else:
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.35
+			cm.bottom_radius = 0.35
+			cm.height = 0.25
+			cm.radial_segments = 12
+			vis.mesh = cm
+			vis.material_override = MatLib.get_mat("boots")
+			vis.rotation_degrees = Vector3(0, 0, 90)
 		w.add_child(vis)
 		_wheel_vis.append(vis)
 
@@ -703,16 +741,24 @@ func set_paint(color: Color) -> void:
 func _apply_paint() -> void:
 	if _chassis_mi == null:
 		return
-	# Phase 33: Skin-Karosserie — Atlas-Material behalten (Standard-Lack zeigt
-	# die Modell-Lackierung), Wunsch-Lack tönt das Atlas-Material ein.
-	if _skinned and _skin_mat != null:
+	# Phase 33/52: Skin-Karosserie — Modell-Lackierung per Default (alle
+	# Surface-Overrides leer), Wunsch-Lack tönt die Oberflächen ein.
+	if _skinned and _chassis_mi.mesh != null:
+		var n := _chassis_mi.mesh.get_surface_count()
 		if paint_color == Color(0, 0, 0):
-			_chassis_mi.material_override = _skin_mat
-		else:
-			var sm := _skin_mat.duplicate() as StandardMaterial3D
-			if sm != null:
-				sm.albedo_color = paint_color
-				_chassis_mi.material_override = sm
+			for i in n:
+				_chassis_mi.set_surface_override_material(i, null)
+			return
+		if _paint_originals.is_empty():
+			for i in n:
+				_paint_originals.append(_chassis_mi.mesh.surface_get_material(i))
+		for i in n:
+			var orig: Material = _paint_originals[i]
+			var sm := StandardMaterial3D.new()
+			if orig is StandardMaterial3D:
+				sm = (orig as StandardMaterial3D).duplicate()
+			sm.albedo_color = paint_color
+			_chassis_mi.set_surface_override_material(i, sm)
 		return
 	if paint_color == Color(0, 0, 0):
 		_chassis_mi.material_override = MatLib.get_mat("police" if is_police_car else "metal")

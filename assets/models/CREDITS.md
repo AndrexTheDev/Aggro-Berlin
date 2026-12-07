@@ -174,3 +174,130 @@ das Potsdamer-Platz-Wahrzeichen (`world_streamer._add_landmarks`, LOD0;
   `encoding=none`); die echte Prüfung (git-blobs, vollständige Bytes)
   bestätigt die Aussage, wurde aber komplett neu gemacht und ist die
   maßgebliche Quelle.
+
+## Phase 52 — Vollständige Real-Modell-Bibliothek (Kenney & Scitizia, CC0)
+
+Erweiterung der CC0-Bibliothek: alle neu importierten GLBs wurden
+**self-contained** gemacht — die von Kenney referenzierte externe
+`Textures/colormap.png` wurde je Kit einmal geladen und als `bufferView` +
+`mimeType: image/png` **direkt in die GLB eingebettet** (GLB-JSON-Chunk
+neugepackt, Khronos-konform, 4-Byte-Alignment). Verifiziert: 78 GLBs im
+Ordner, **keine externen `images[].uri`/`buffers[].uri`** übrig, Gesamt-
+Modellbestand ~195k Tris, 33 MB (Ziel < 250 MB, Hardlimit 25 MB/Datei).
+
+### Quelle A — Kenney (kenney.nl), CC0-1.0
+- **Bezug:** Mirror `shorepine/kenney` (Beschreibung: „The full Kenney game-asset
+  library (CC0), organized so the Tulip asset service can serve any file by a
+  stable path … All art is Kenney's, released under Creative Commons Zero“),
+  KENNEY IC-Meldung: https://github.com/shorepine/kenney ; Original-Packs
+  (Car Kit, Train Kit, Watercraft Kit, Blaster Kit) und Lizenztext:
+  https://kenney.nl — Kenney veröffentlicht alle Assets als CC0
+  (https://creativecommons.org/publicdomain/zero/1.0/), Attributierung nicht
+  erforderlich (kenney.nl/support erwünscht, hier zitiert).
+- **Kits:** 3d/car (Car Kit), 3d/train (Train Kit), 3d/watercraft (Watercraft
+  Kit), 3d/blaster (Blaster Kit), 3d/prototype (Prototype Kit — nur die beiden
+  Kopfbedeckungen `hat-cap`/`hat-hard`, 32/48 Tris).
+- Aus dem Car-Kit wurde der reine Würfel `box.glb` (12 Tris, kein Lkw-Körper)
+  ebenso verworfen wie `boat-row-small.glb` (Orientierung/Größe unpassend).
+
+| Datei | Original (Kit) | Verwendung |
+|---|---|---|
+| `vehicles/ambulance.glb` | car/ambulance | Krankentransport/Rettung |
+| `vehicles/firetruck.glb` | car/firetruck | Feuerwehr |
+| `vehicles/garbage_truck.glb` | car/garbage-truck | Müllabfuhr |
+| `vehicles/delivery.glb` | car/delivery | Lieferwagen |
+| `vehicles/delivery_flat.glb` | car/delivery-flat | Lieferwagen (Pritsche) |
+| `vehicles/hatchback_sports.glb` | car/hatchback-sports | Zivilwagen sportlich |
+| `vehicles/suv_luxury.glb` | car/suv-luxury | Luxus-SUV |
+| `vehicles/sedan_sports.glb` | car/sedan-sports | Sportlimousine |
+| `vehicles/truck.glb` | car/truck | LKW |
+| `vehicles/truck_flat.glb` | car/truck-flat | LKW (Pritsche) |
+| `vehicles/van.glb` | car/van | Transporter |
+| `vehicles/race.glb` | car/race | Rennwagen |
+| `vehicles/race_future.glb` | car/race-future | Rennwagen (futuristisch) |
+| `vehicles/wheel_default.glb` | car/wheel-default | Rad (zivil) |
+| `vehicles/wheel_dark.glb` | car/wheel-dark | Rad (dunkel) |
+| `vehicles/wheel_racing.glb` | car/wheel-racing | Rad (Rennsport) |
+| `vehicles/wheel_truck.glb` | car/wheel-truck | Rad (LKW) |
+| `vehicles/tram.glb` | train/train-electric-city-a | Straßenbahn (Tram) |
+| `vehicles/boat_speed_a.glb` | watercraft/boat-speed-a | Motorboot |
+| `vehicles/boat_speed_c.glb` | watercraft/boat-speed-c | Motorboot (Variante) |
+| `vehicles/boat_fishing_small.glb` | watercraft/boat-fishing-small | Fischerboot |
+| `weapons/blaster_a..d.glb` | blaster/blaster-a…d | Alternativ-Receiver (Bastelsystem) |
+| `weapons/silencer_small.glb` | blaster/silencer-small | Mündungsmodul |
+| `weapons/silencer_large.glb` | blaster/silencer-larger | Mündungsmodul (groß) |
+| `weapons/scope_small.glb` | blaster/scope-small | Visier-Modul (rot) |
+| `weapons/scope_large.glb` | blaster/scope-large-a | Visier-Modul (Zielfernrohr) |
+| `weapons/clip_small.glb` | blaster/clip-small | Magazin-Modul |
+| `weapons/clip_large.glb` | blaster/clip-large | Magazin-Modul (groß) |
+| `props/hat_cap.glb` | prototype/hat-cap | Polizei-Mütze (Prop am head-Bone) |
+| `props/hat_hard.glb` | prototype/hat-hard | NOOSE/SEK-Helm (Prop am head-Bone) |
+
+### Quelle B — Scitizia „Pessoas" (kayquer/kkyqr), CC0-1.0
+- **Bezug:** `kayquer/scitizia-pessoas-64` — https://github.com/kayquer/scitizia-pessoas-64
+  **Lizenz:** CC0-1.0 (LICENSE des Repos: „Creative Commons Legal Code — CC0 1.0 Universal"),
+  Itch: https://kkyqr.itch.io/scitizia-people.
+- **Inhalte:** jeder GLB = 1 Skinned-Mesh (~1,6–1,75k Tris, 19-Bone-Rig,
+  eingebettete PNG-Textur, **10 echte Skelett-Animationen**:
+  `acenar` (Winken), `andar` (Gehen), `apontar` (Zeigen), `comemorar` (Jubeln),
+  `correr` (Laufen), `empurrar` (Schieben), `parado` (Idle), `pular` (Springen),
+  `sentar` (Sitzen), `torcer` (Anfeuern)).
+- **Erweiterte Auswahl** (zusätzlich zu `human.glb`/`crowd_1..7.glb`):
+  - Zivilisten: `characters/bento.glb`, `breno.glb`, `caetano.glb`, `cardim.glb`,
+    `cody.glb`, `dito.glb`, `fiona.glb`, `ines.glb`, `lu.glb`, `lucia.glb`,
+    `marta.glb`, `rosa.glb`, `tiao.glb`, `zelia.glb`
+  - Uniform-Träger (Ordner/Piloten): `characters/piloto_h01..h04.glb`,
+    `piloto_m01..m04.glb` — geeignet für Polizei/Wachdienst/Gang-Look.
+- **Animation-Stripping gilt NICHT für die neuen Dateien** — die Clips bleiben
+  drin, weil Spieler/NPCs echte Animationen brauchen. Die MultiMesh-Crowd nutzt
+  weiterhin die 8 strippten `crowd_*.glb`.
+
+### Nicht gefunden (bewusst offen)
+- **Hubschrauber, Flugzeug, Panzer, Motorrad:** In den geprüften, lizenz-
+  sicheren GitHub-Quellen (Kenney/Scitizia/KayKit, CC0) existiert **kein**
+  passendes GLB. Quaternius-Packs enthalten teilweise solche Modelle, werden
+  aber seit Phase 33/34 gemieden (QAL v1.0 Roh-Redistributions-Verbot). Diese
+  vier Klassen behalten vorerst ihre prozeduralen Meshes; sobald ein CC0-GLB
+  vorliegt, greift dieselbe Import-Pipeline (Download → Self-contain → GLB →
+  SkinLib).
+- **Weitere LKW-Karosserien:** Kenney Car Kit (oben) abgedeckt; Kenney
+  Retro-Urban (`truck-green/grey(-cargo)`) wurde NICHT übernommen — die
+  GLBs referenzieren ein inhaltlich fremdes `truck_alien.png`.
+
+### Einbindung (Code-Pfad, Phase 52)
+- **Oberflächen-Treue:** `SkinLib._load_merged` merged ein Modell zur Laufzeit in
+  EIN ArrayMesh, erhält aber **eine Oberfläche pro GLB-Primitive** (UVs, Index,
+  Normalen, Original-Materialien mit eingebetteter Colormap-Textur bzw. flachen
+  Farben). Das frühere Vertex-Color-Baking ist ersatzlos entfallen — sonst
+  rendern die texturierten Kenney-GLBs weiß. `_bake_transform` skaliert/
+  versetzt das Mesh (Normalen via inverser Skalierung), Materialien bleiben.
+- **Fahrzeuge:** `get_vehicle_skin(rolle)` — Tabelle `VEHICLE_SKINS`, Zielmaße +
+  Basis-Y pro Fahrzeug (Truck 2.2×2.1×4.6 m etc.). Normalisierung nicht-uniform
+  exakt auf die Zielbox, Bug = +Z (Spielkonvention; Boote/Tram verifiziert
+  anhand der Vertices: Bug schmaler am +Z-Ende). SandboxVehicle mappt
+  `vehicle_id`/Feuerwehr/Rettung/Tow/Müll/Taxi/Race auf diese Rollen;
+  ziviler Verkehr bekommt zufällige GLB-Karosserien.
+- **Räder:** `get_wheel_skin(kind)` — echte Kenney-Räder (default/dark/racing/
+  truck), Radachse = X (VehicleWheel3D-Konvention), Durchmesser 0.7 m,
+  Zentrum-auf-Ursprung. 4× Draw Calls pro Fahrzeug (geteiltes Mesh).
+- **Boote:** Kenney-Watercraft-Rümpfe (`boat_speed*`, `boat_fishing_small`),
+  `base_y=-0.25` (Tiefgang). **Tram:** 3× `tram.glb`-Wagenträger à 5.7 m
+  (17.1 m Gelenkwagen), Stromabnehmer bleibt Symbol-Geometrie.
+- **Waffen (Werkbank):** `build_receiver_skin` = kompletter GLB-Receiver
+  (pistol/smg/shotgun/rifle, zentriert, Länge 0.34/0.46/0.62/0.72 m);
+  `build_attachment_skin` = echte Kenney-Blaster-Teile (scope/silencer/clip)
+  für Visier/Mündung/Magazin. Module ohne reales Gegenstück (Läufe,
+  Kettensäge, Unterlauf) sind reine Stat-Module — der Assembler erzeugt für
+  sie KEIN Mesh mehr, nur noch leere Slot-Knoten (`set_explode` bleibt).
+  `WeaponMeshAssembler` erzeugt ausschließlich GLB-basierte Teile.
+- **Charaktere:** `GLBHumanoidRig extends HumanoidRig` — Scitizia-Skinned-Mesh
+  aus `instantiate_character()` (GLTFDocument-Prototyp + `duplicate()`; Meshes/
+  Materialien geteilt, Skelett+Animationen erhalten). Gleiche Aufrufer-API wie
+  das prozedurale Rig (bones/update_locomotion/flinch/sever/reset_bind_pose/
+  apply_outfit/start_death_fall). Lokomotion = echte Clips (parado/andar/correr,
+  Blend 0,25 s, Speed-Scale), Hit/Land = Wurzel-Federimpuls, Wunden = Discs am
+  nächsten BoneAttachment (max 12), Sever = Bone-Pose-Scale 0 + Stumpf-Caps,
+  Tod = gewurzelte Pose-Animation (kein Physik-Ragdoll für GLB-Rigs).
+  NpcDummy-Standard = GLB-Zivilist (Fallback prozedural); Player = CODY;
+  Polizei/NOOSE = `piloto_*` + Kenney-Kappe/Helm am head-Bone.
+- **Crowd:** unverändert — `_get_textured_human` (UVs + Textur, 1.8 m).

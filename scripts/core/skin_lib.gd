@@ -20,21 +20,157 @@ var _cache: Dictionary = {}        # id -> { "mesh": ArrayMesh, "material": Mate
 var _loaded: int = 0
 
 
-## Fahrzeug-Skin (Rolle: "police"/"taxi"/"suv"/"sport"/sonst Sedan),
-## normalisiert auf die Spiel-Karosserie (Breite 1.7, Höhe 1.15, Länge 3.5,
-## Basis y≈0.12).
-func get_vehicle_skin(role: String) -> Dictionary:
-	var id := "sedan"
-	if role == "police":
-		id = "police"
-	elif role == "taxi":
-		id = "taxi"
-	elif role == "suv":
-		id = "suv"
-	elif role == "sport":
-		id = "sport"
-	return _get_normalized("vehicles/" + id, Vector3(1.7, 1.15, 3.5), 0.12, false, "vehicle")
+## Phase 52: Fahrzeug-Klassen-Tabelle (CC0 GLBs, eingebettete Texturen).
+## file -> [Zielmaße (x,y,z), base_y]. Alle Fahrzeuge zeigen mit dem Bug
+## nach +Z (Spiel-Konvention); Nicht-uniforme Skalierung wie bisher.
+const VEHICLE_SKINS := {
+	"sedan": ["sedan", Vector3(1.7, 1.15, 3.5), 0.12],
+	"police": ["police", Vector3(1.7, 1.15, 3.5), 0.12],
+	"taxi": ["taxi", Vector3(1.7, 1.15, 3.5), 0.12],
+	"suv": ["suv", Vector3(1.9, 1.35, 3.8), 0.12],
+	"sport": ["sport", Vector3(1.8, 1.1, 3.9), 0.12],
+	"ambulance": ["ambulance", Vector3(1.9, 1.9, 3.6), 0.15],
+	"firetruck": ["firetruck", Vector3(2.0, 2.0, 4.0), 0.15],
+	"garbage_truck": ["garbage_truck", Vector3(2.1, 2.0, 4.2), 0.15],
+	"delivery": ["delivery", Vector3(1.9, 1.9, 3.9), 0.15],
+	"delivery_flat": ["delivery_flat", Vector3(2.0, 1.7, 4.1), 0.15],
+	"hatchback_sports": ["hatchback_sports", Vector3(1.6, 1.25, 3.4), 0.12],
+	"suv_luxury": ["suv_luxury", Vector3(1.8, 1.4, 3.5), 0.14],
+	"sedan_sports": ["sedan_sports", Vector3(1.7, 1.15, 3.2), 0.12],
+	"truck": ["truck", Vector3(2.2, 2.1, 4.6), 0.15],
+	"truck_flat": ["truck_flat", Vector3(2.2, 1.6, 4.5), 0.15],
+	"van": ["van", Vector3(1.9, 1.7, 3.9), 0.14],
+	"race": ["race", Vector3(1.7, 1.0, 3.4), 0.1],
+	"race_future": ["race_future", Vector3(1.8, 1.0, 3.5), 0.1],
+	"tram_car": ["tram", Vector3(2.3, 2.75, 5.7), 0.1],
+	"boat_speed": ["boat_speed_a", Vector3(2.1, 1.05, 5.6), -0.25],
+	"boat_speed2": ["boat_speed_c", Vector3(2.1, 0.95, 5.2), -0.25],
+	"boat_fishing": ["boat_fishing_small", Vector3(2.1, 1.6, 5.5), -0.25],
+}
 
+## Fahrzeug-Skin (Phase 52: Tabelle statt if-Kette). Rollen siehe
+## VEHICLE_SKINS; unbekannte Rollen liefern {} (Aufrufer: prozeduraler Fallback).
+func get_vehicle_skin(role: String) -> Dictionary:
+	var entry: Array = VEHICLE_SKINS.get(role, [])
+	if entry.is_empty():
+		return {}
+	return _get_normalized("vehicles/" + entry[0], entry[1], entry[2], false, "vehicle")
+
+
+## Phase 52: Rad-Skin für Fahrzeuge (Kenney Car Kit, echtes Rad-Modell).
+## Zentrum-auf-Ursprung normalisiert (wird an VehicleWheel3D gehängt).
+## kind: "default" | "dark" | "racing" | "truck". {} wenn Modell fehlt.
+func get_wheel_skin(kind: String = "default") -> Dictionary:
+	var file := "wheel_default"
+	match kind:
+		"dark": file = "wheel_dark"
+		"racing": file = "wheel_racing"
+		"truck": file = "wheel_truck"
+	var id := "vehicles/" + file
+	if _cache.has(id):
+		return _cache[id]
+	var raw := _load_merged(id, false, "vehicle")
+	if raw.is_empty():
+		_cache[id] = {}
+		return {}
+	var mesh: ArrayMesh = raw["mesh"]
+	var aabb := mesh.get_aabb()
+	var sz := aabb.size
+	var u := 0.7 / maxf(sz.y, 0.0001)
+	var center := aabb.position + sz * 0.5
+	var out := _bake_transform(mesh, Vector3(u, u, u), -center * u)
+	var data := {"mesh": out}
+	_cache[id] = data
+	return data
+
+
+## Phase 52: Einzelmodul-Skin für das Bastelsystem (echte Modelle statt
+## Primitiv-Meshes). key = Modul-mesh_key (z. B. "silencer_small").
+## Liefert eine Node3D (MeshInstance3D) oder null (kein Modul vorhanden).
+func build_attachment_skin(key: String) -> Node3D:
+	var file := ""
+	var target_len := 0.1
+	var axis := "z"
+	match key:
+		"sight_red_dot": file = "weapons/scope_small"; target_len = 0.07
+		"sight_scope": file = "weapons/scope_large"; target_len = 0.15
+		"muzzle_suppressor": file = "weapons/silencer_large"; target_len = 0.20
+		"muzzle_comp": file = "weapons/silencer_small"; target_len = 0.14
+		"mag_standard": file = "weapons/clip_small"; target_len = 0.16; axis = "y"
+		"mag_extended": file = "weapons/clip_large"; target_len = 0.22; axis = "y"
+		"mag_drum": file = "weapons/clip_large"; target_len = 0.28; axis = "y"
+		_: return null
+	var data := _get_normalized(file, Vector3(target_len, target_len, target_len) if axis == "y" else Vector3(0, 0, target_len), 0.0, true, "weapon", false, true)
+	if data.is_empty():
+		return null
+	var root := Node3D.new()
+	var mi := MeshInstance3D.new()
+	mi.mesh = data["mesh"]
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
+	return root
+
+
+## Phase 52: Alle auswählbaren Charakter-Modelle (Scitizia, CC0).
+## Zivilisten ohne Uniform; piloto_* tragen Stadion-/Piloten-Look (Polizei).
+const NPC_CIVILIAN_IDS := ["bento", "breno", "caetano", "cardim", "cody", "dito", "fiona", "ines", "lu", "lucia", "marta", "rosa", "tiao", "zelia"]
+const NPC_POLICE_IDS := ["piloto_h01", "piloto_h02", "piloto_h03", "piloto_h04", "piloto_m01", "piloto_m02", "piloto_m03", "piloto_m04"]
+const PLAYER_MODEL_ID := "cody"
+
+## Phase 52: Kleine Prop-Modelle (z. B. Mütze/Helm), Zentrum-auf-Ursprung.
+## name z. B. "hat_cap" | "hat_hard". {} wenn Modell fehlt.
+func get_prop_skin(name: String, target_w: float = 0.26) -> Dictionary:
+	var id := "props/" + name
+	if _cache.has(id):
+		return _cache[id]
+	var raw := _load_merged(id, false, "")
+	if raw.is_empty():
+		_cache[id] = {}
+		return {}
+	var mesh: ArrayMesh = raw["mesh"]
+	var aabb := mesh.get_aabb()
+	var sz := aabb.size
+	var u := target_w / maxf(sz.x, 0.0001)
+	var center := aabb.position + sz * 0.5
+	var out := _bake_transform(mesh, Vector3(u, u, u), Vector3(-center.x * u, -aabb.position.y * u, -center.z * u))
+	var data := {"mesh": out}
+	_cache[id] = data
+	return data
+
+
+## Phase 52: Prüft, ob ein Charakter-Modell existiert (ohne es zu laden).
+func has_character(id: String) -> bool:
+	return FileAccess.file_exists(MODEL_DIR + "characters/" + id + ".glb")
+
+
+## Phase 52: Charakter als lebendiger GLB-Szene-Baum (Skeleton3D +
+## AnimationPlayer, alle 10 Animationsclips). Jede Instanz ist ein
+## Deep-Duplicate des gecachten Prototyps (Meshes/Materialien geteilt).
+## Liefert null, wenn das Modell fehlt (Aufrufer: prozeduraler Fallback).
+var _char_proto: Dictionary = {}
+
+func instantiate_character(id: String) -> Node3D:
+	if not _char_proto.has(id):
+		var path := MODEL_DIR + "characters/" + id + ".glb"
+		if not FileAccess.file_exists(path):
+			_char_proto[id] = null
+			return null
+		var doc := GLTFDocument.new()
+		var state := GLTFState.new()
+		if doc.append_from_file(path, state) != OK:
+			_char_proto[id] = null
+			return null
+		var proto := doc.generate_scene(state)
+		if proto == null:
+			_char_proto[id] = null
+			return null
+		_char_proto[id] = proto
+	var src: Node3D = _char_proto[id]
+	if src == null:
+		return null
+	var copy := src.duplicate() as Node3D
+	_loaded += 1
+	return copy
 
 ## Menschen-Skin für die Fern-Crowd (ein Mesh, 1.8 m groß, Füße auf y=0).
 ## Phase 34: realistischer, durchgehender Scitizia-Mensch (CC0) MIT Textur
@@ -76,8 +212,6 @@ func build_weapon_skin(type: String) -> Node3D:
 	var mi := MeshInstance3D.new()
 	mi.name = "Body"
 	mi.mesh = data["mesh"]
-	if data["material"] != null:
-		mi.material_override = data["material"]
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
 	# Muzzle am vorderen (-Z) Ende — Feuer-/Tracer-Ursprung wie beim Assembler.
@@ -85,6 +219,35 @@ func build_weapon_skin(type: String) -> Node3D:
 	muzzle.name = "Muzzle"
 	muzzle.position = Vector3(0, 0.02, -target_len * 0.5)
 	root.add_child(muzzle)
+	return root
+
+
+## Phase 52: Waffen-Receiver für das Bastelsystem — komplett zentriert
+## (x/z- und y-Mitte auf Ursprung), KEIN Muzzle-Marker (der Assembler
+## platziert den Lauf selbst). Geladene GLB-Receiver = echte Modelle.
+func build_receiver_skin(type: String) -> Node3D:
+	var file := ""
+	var target_len := 0.4
+	match type:
+		"pistol": file = "weapons/pistol"; target_len = 0.34
+		"smg": file = "weapons/smg"; target_len = 0.46
+		"shotgun": file = "weapons/shotgun"; target_len = 0.62
+		"rifle": file = "weapons/rifle"; target_len = 0.72
+		_: return null
+	var raw := _load_merged(file, false, "weapon")
+	if raw.is_empty():
+		return null
+	var mesh: ArrayMesh = raw["mesh"]
+	var aabb := mesh.get_aabb()
+	var sz := aabb.size
+	var u := target_len / maxf(sz.z, 0.0001)
+	var center := aabb.position + sz * 0.5
+	var out := _bake_transform(mesh, Vector3(u, u, u), -center * u)
+	var root := Node3D.new()
+	var mi := MeshInstance3D.new()
+	mi.mesh = out
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
 	return root
 
 
@@ -221,7 +384,7 @@ func _sample_tex(img: Image, uv: Vector2) -> Color:
 	return img.get_pixel(px, py)
 
 
-func _get_normalized(id: String, target: Vector3, base_y: float, uniform: bool, finish: String = "", human: bool = false) -> Dictionary:
+func _get_normalized(id: String, target: Vector3, base_y: float, uniform: bool, finish: String = "", human: bool = false, center_y: bool = false) -> Dictionary:
 	if _cache.has(id):
 		return _cache[id]
 	var raw := _load_merged(id, human, finish)
@@ -241,23 +404,54 @@ func _get_normalized(id: String, target: Vector3, base_y: float, uniform: bool, 
 		s = Vector3(u, u, u)
 	else:
 		s = Vector3(target.x / maxf(sz.x, 0.0001), target.y / maxf(sz.y, 0.0001), target.z / maxf(sz.z, 0.0001))
-	# Zentrum X/Z auf 0, Unterkante Y auf base_y. append_from erhält die
-	# gebackenen Vertex-Colors.
+	# Zentrum X/Z auf 0, Unterkante Y auf base_y (oder Y zentriert, wenn
+	# center_y). append_from erhält die gebackenen Vertex-Colors.
 	var center := aabb.position + sz * 0.5
-	var xf := Transform3D(Basis().scaled(s), Vector3(-center.x * s.x, base_y - aabb.position.y * s.y, -center.z * s.z))
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.append_from(mesh, 0, xf)
-	var out := st.commit()
-	out.surface_set_material(0, raw["material"])
-	var data := {"mesh": out, "material": raw["material"]}
+	var ty := (base_y - aabb.position.y * s.y) if not center_y else (-center.y * s.y)
+	var out := _bake_transform(mesh, s, Vector3(-center.x * s.x, ty, -center.z * s.z))
+	var data := {"mesh": out}
 	_cache[id] = data
 	return data
 
 
-## Lädt ein GLB, merged alle Oberflächen zu EINEM ArrayMesh und backt die
-## Material-Farben als Vertex-Colors (1 Draw Call, mehrfarbig, keine externen
-## Texturen nötig). Beim Menschen werden die Teile nach Namen eingefärbt.
+## Skaliert ein gemergtes ArrayMesh um s und versetzt es um offset.
+## Oberflächen, Originalmaterialien und UVs bleiben erhalten (1:1).
+func _bake_transform(mesh: ArrayMesh, s: Vector3, offset: Vector3) -> ArrayMesh:
+	var out := ArrayMesh.new()
+	var inv := Vector3(1.0 / maxf(s.x, 1e-6), 1.0 / maxf(s.y, 1e-6), 1.0 / maxf(s.z, 1e-6))
+	for i in mesh.get_surface_count():
+		var arr := mesh.surface_get_arrays(i)
+		var src_v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var nv := PackedVector3Array()
+		nv.resize(src_v.size())
+		for j in src_v.size():
+			nv[j] = offset + src_v[j] * s
+		var src_n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL] if arr[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+		var nn := PackedVector3Array()
+		nn.resize(src_v.size())
+		if src_n.size() == src_v.size():
+			for j in src_n.size():
+				nn[j] = (src_n[j] * inv).normalized()
+		else:
+			for j in nn.size():
+				nn[j] = Vector3.UP
+		var surf := []
+		surf.resize(Mesh.ARRAY_MAX)
+		surf[Mesh.ARRAY_VERTEX] = nv
+		surf[Mesh.ARRAY_NORMAL] = nn
+		if arr[Mesh.ARRAY_TEX_UV] != null:
+			surf[Mesh.ARRAY_TEX_UV] = arr[Mesh.ARRAY_TEX_UV]
+		if arr[Mesh.ARRAY_INDEX] != null and arr[Mesh.ARRAY_INDEX].size() > 0:
+			surf[Mesh.ARRAY_INDEX] = arr[Mesh.ARRAY_INDEX]
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surf)
+		out.surface_set_material(i, mesh.surface_get_material(i))
+	return out
+
+
+## Lädt ein GLB und merged alle GLB-Primitive in EIN ArrayMesh — aber mit
+## EINER OBERFLÄCHE PRO GLB-PRIMITIV: UVs, Index, Normalen und die
+## Original-Materialien (eingebettete Colormap-Texturen bzw. flache Farben)
+## bleiben erhalten. 1 Knoten, ~1–8 Draw Calls, keine externen Assets.
 func _load_merged(id: String, human: bool, finish: String = "") -> Dictionary:
 	var path := MODEL_DIR + id + ".glb"
 	if not FileAccess.file_exists(path):
@@ -269,9 +463,7 @@ func _load_merged(id: String, human: bool, finish: String = "") -> Dictionary:
 	var root := doc.generate_scene(state)
 	if root == null:
 		return {}
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var any := false
+	var mesh := ArrayMesh.new()
 	var stack: Array = [[root, Transform3D()]]
 	while not stack.is_empty():
 		var item: Array = stack.pop_back()
@@ -284,46 +476,53 @@ func _load_merged(id: String, human: bool, finish: String = "") -> Dictionary:
 		if n is MeshInstance3D and (n as MeshInstance3D).mesh != null:
 			var mi := n as MeshInstance3D
 			var m: Mesh = mi.mesh
-			var part_col := _human_part_color(mi.name) if human else Color(-1, -1, -1)
 			for s in m.get_surface_count():
-				var col := part_col
-				if col.r < 0.0:
-					var sm := m.surface_get_material(s) as StandardMaterial3D
-					col = sm.albedo_color if sm != null else Color(0.6, 0.6, 0.6)
 				var arr := m.surface_get_arrays(s)
 				var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 				var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL] if arr[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+				var uvs: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV] if arr[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
 				var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
 				var has_norm := norms.size() == verts.size()
+				var has_uv := uvs.size() == verts.size()
+				var basis := xf.basis.orthonormalized()
+				var nv := PackedVector3Array()
+				nv.resize(verts.size())
+				for i in verts.size():
+					nv[i] = xf * verts[i]
+				var nn := PackedVector3Array()
+				nn.resize(verts.size())
+				for i in verts.size():
+					nn[i] = (basis * norms[i]).normalized() if has_norm else Vector3.UP
+				var surf := []
+				surf.resize(Mesh.ARRAY_MAX)
+				surf[Mesh.ARRAY_VERTEX] = nv
+				surf[Mesh.ARRAY_NORMAL] = nn
+				if has_uv:
+					surf[Mesh.ARRAY_TEX_UV] = uvs
 				if idx.size() > 0:
-					for i in idx:
-						st.set_color(col)
-						st.set_normal((xf.basis * norms[i]).normalized() if has_norm else Vector3.UP)
-						st.add_vertex(xf * verts[i])
-				else:
-					for i in verts.size():
-						st.set_color(col)
-						st.set_normal((xf.basis * norms[i]).normalized() if has_norm else Vector3.UP)
-						st.add_vertex(xf * verts[i])
-				any = true
+					surf[Mesh.ARRAY_INDEX] = idx
+				var si := mesh.get_surface_count()
+				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surf)
+				var sm := m.surface_get_material(s)
+				if sm is StandardMaterial3D:
+					var c: StandardMaterial3D = (sm as StandardMaterial3D).duplicate()
+					match finish:
+						"vehicle":
+							c.metallic = 0.45
+							c.roughness = 0.35
+						"weapon":
+							c.metallic = 0.70
+							c.roughness = 0.30
+						_:
+							pass
+					mesh.surface_set_material(si, c)
+				elif sm != null:
+					mesh.surface_set_material(si, sm)
 	root.free()
-	if not any:
+	if mesh.get_surface_count() == 0:
 		return {}
-	var merged := st.commit()
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	# Phase 49 (HL2-Finish): Kfz-Lack und Waffenstahl — kein Charakter-Finish.
-	match finish:
-		"vehicle":
-			mat.metallic = 0.45
-			mat.roughness = 0.35
-		"weapon":
-			mat.metallic = 0.70
-			mat.roughness = 0.30
-		_:
-			mat.roughness = 0.8
 	_loaded += 1
-	return {"mesh": merged, "material": mat}
+	return {"mesh": mesh, "material": null}
 
 
 ## Menschen-Teile nach Namen einfärben (Haut/Shirt/Hose). Color(-1) = unmapped.

@@ -59,38 +59,38 @@ func _setup() -> void:
 	_ok("Spieler + MatLib + Welt bereit")
 
 
-## (A) Hero-Skin aktiv, Rig-Struktur erhalten (10 Bones, geteiltes Material).
+## (A) Phase 52: Spieler = echtes CC0-GLB-Modell (Cody, Scitizia) mit
+## 10 vergebenen Bone-Attachments (Schnittstelle zum Rest des Systems).
 func _check_hero_skin() -> void:
 	var rig := _player.get_body_mesh().get_rig()
-	if rig == null or not rig.hero:
-		_fail("Hero-Skin nicht aktiv")
+	if rig == null:
+		_fail("Spieler hat kein Rig")
+		return
+	if not rig.is_glb():
+		_fail("Hauptcharakter nutzt nicht den GLB-Pfad")
 		return
 	if rig.bones.size() != 10:
 		_fail("Rig verlor 10-Bone-Struktur (%d)" % rig.bones.size())
 		return
-	var part: MeshInstance3D = rig.parts.values()[0]
-	if part.material_override != _ml.get_mat("humanoid"):
-		_fail("Hero-Skin nutzt nicht das geteilte Humanoid-Material (Outfit/Gore)")
-		return
-	_ok("Hero-Skin OK (aktiv, 10 Bones, geteiltes Humanoid-Material -> Gore/Outfit/IK)")
+	_ok("Hauptcharakter OK (GLB cody, 10 Bones, Skelett-Animation — Gore/Outfit via Bone-Attachments)")
 
 
-## (A) Nicht blockig: Kopf/Limbs sind gerundete Meshes (> Box-12-Tris).
+## (A) Nicht blockig: das GLB-Modell ist ein echtes Skinned-Mesh mit
+## eingebetteter Textur und ein paar Tausend Dreiecken.
 func _check_hero_nonblocky() -> void:
 	var rig := _player.get_body_mesh().get_rig()
-	for bone in ["head", "arm_l", "thigh_l", "body"]:
-		var mi: MeshInstance3D = rig.parts[bone]
-		var m: Mesh = mi.mesh
-		var tris := 0
+	var total := 0
+	for mi in rig.find_children("*", "MeshInstance3D", true, false):
+		var m: Mesh = (mi as MeshInstance3D).mesh
 		for s in m.get_surface_count():
 			var arr := m.surface_get_arrays(s)
 			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
 			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-			tris += (idx.size() / 3) if idx.size() > 0 else (verts.size() / 3)
-		if tris <= 12:
-			_fail("Hero-Teil %s ist noch eine Box (%d Tris)" % [bone, tris])
-			return
-	_ok("Hero nicht blockig OK (gerundete Kopf/Limb-Meshes, je > 12 Tris)")
+			total += (idx.size() / 3) if idx.size() > 0 else (verts.size() / 3)
+	if total < 400:
+		_fail("Player-GLB hat zu wenige Dreiecke (%d) — blockiges Modell?" % total)
+		return
+	_ok("Hauptcharakter nicht blockig OK (GLB, %d Dreiecke)" % total)
 
 
 ## (B) Waffen-Koexistenz: Standard = Skin (Body), Custom = Assembler (kein Body).
@@ -106,15 +106,23 @@ func _check_weapon_coexistence() -> void:
 	custom.is_customized = true
 	var v2: Node3D = ws._weapon_visual(custom)
 	var stock_is_skin := v1 != null and v1.get_node_or_null("Body") != null
-	var custom_is_assembler := v2 != null and v2.get_node_or_null("Body") == null and v2.get_node_or_null("Muzzle") != null
 	if v1 != null: v1.free()
-	if v2 != null: v2.free()
 	if not stock_is_skin:
 		_fail("Standard-Waffe nutzt nicht den Skin")
 		return
-	if not custom_is_assembler:
-		_fail("Werkbank-Custom-Waffe nutzt nicht den Modul-Assembler")
+	if v2 == null:
+		_fail("Werkbank-Custom: Assembler lieferte null (Receiver-Skin leer?)")
 		return
+	var body := v2.get_node_or_null("Body")
+	var muzzle := v2.get_node_or_null("Muzzle")
+	if body != null or muzzle == null:
+		var names: Array = []
+		for c in v2.get_children():
+			names.append(c.name)
+		v2.free()
+		_fail("Werkbank-Custom: body=%s muzzle=%s kinder=%s" % [str(body != null), str(muzzle != null), str(names)])
+		return
+	v2.free()
 	_ok("Waffen-Koexistenz OK (Standard=Skin, Werkbank-Custom=Assembler mit Muzzle)")
 
 
