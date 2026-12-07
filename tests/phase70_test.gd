@@ -654,7 +654,8 @@ func _check_phone_tab() -> void:
 
 func _check_save_roundtrip() -> void:
 	_cs.equip_set("kiez")
-	_cs.buy("head_sturm")
+	_cs.buy("head_sturm")        # ggf. schon aus dem Aufsatz-Test im Besitz
+	_cs.equip("head_sturm")      # Kiez-Set brechen -> gemischter Look
 	var d := Game.get_phase70_save_data()
 	var block: Dictionary = d.get("clothing", {})
 	if block.is_empty() or not (block.get("equipped", {}) is Dictionary):
