@@ -32,7 +32,7 @@ var _wait_frames: int = 0
 ## Funktion vorher ab und würde sonst unbemerkt als "grün" durchgehen.
 const CHECKS: Array[String] = [
 	"setup", "platform", "ladder", "climb", "carry", "teleport", "wind",
-	"jump", "sbahn", "hud",
+	"jump", "stairs", "sbahn", "hud",
 ]
 const SPOT := Vector3(220, 1.0, 0)
 
@@ -52,7 +52,8 @@ func _ready() -> void:
 		_setup, _check_platform, _check_ladder, _climb_a, _climb_b,
 		_carry_a, _carry_b, _teleport_a, _teleport_b,
 		_wind_a, _wind_b, _wind_c, _wind_d,
-		_jump_a, _jump_b, _check_jump, _sbahn_a, _sbahn_b, _sbahn_c, _hud_a, _hud_b,
+		_jump_a, _jump_b, _check_jump,
+		_stairs_a, _stairs_b, _stairs_c, _sbahn_a, _sbahn_b, _sbahn_c, _hud_a, _hud_b,
 		_finish,
 	]
 	_wait_ms = 400
@@ -319,8 +320,38 @@ func _check_jump() -> void:
 
 
 # ------------------------------------------------------------
-# S-Bahn
+# Abgang / Aufgang + S-Bahn
 # ------------------------------------------------------------
+
+func _stairs_a() -> void:
+	var down := _transit.get_stairs("S-Bahn", true)
+	var up := _transit.get_stairs("S-Bahn", false)
+	if down == null or up == null:
+		_fail("Abgang/Aufgang der S-Bahn fehlen")
+		return
+	_transit.force_arrive("S-Bahn")
+	down.on_interact(_player)
+	_next(500)
+
+
+func _stairs_b() -> void:
+	if _player.global_position.y > TransitSystem.TRACK_Y + 1.0 or not _player.is_on_floor():
+		_fail("Abgang führt nicht auf den Bahnsteig (y=%.1f, Boden=%s)" % [
+			_player.global_position.y, str(_player.is_on_floor())])
+		return
+	_transit.get_stairs("S-Bahn", false).on_interact(_player)
+	_next(500)
+
+
+func _stairs_c() -> void:
+	if absf(_player.global_position.y) > 1.0 or not _player.is_on_floor():
+		_fail("Aufgang führt nicht in die Halle (y=%.1f)" % _player.global_position.y)
+		return
+	_ok("Abgang/Aufgang OK (Bahnsteig auf y=%.1f, Halle auf y=%.1f)" % [
+		TransitSystem.TRACK_Y, _player.global_position.y])
+	_mark("stairs")
+	_next()
+
 
 func _sbahn_a() -> void:
 	_transit.force_arrive("S-Bahn")
@@ -329,6 +360,9 @@ func _sbahn_a() -> void:
 	var node := _transit.get_train("S-Bahn")
 	if roof == null or ladder == null or node == null or not roof.is_in_group("surfable"):
 		_fail("S-Bahn-Dach/Leiter fehlt")
+		return
+	if node.global_position.y > -10.0:
+		_fail("S-Bahn fährt nicht im Tunnel (y=%.1f)" % node.global_position.y)
 		return
 	var out := ladder.global_position - node.global_position
 	out.y = 0.0

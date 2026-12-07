@@ -477,7 +477,8 @@ func _update_water_state() -> bool:
 	var was := _in_water
 	_in_water = false
 	_head_under = false
-	if not WaterLib.is_water(xz):
+	# Phase 81: unter dem Flussbett (S-Bahn-Tunnel) ist kein Wasser.
+	if not WaterLib.is_water(xz) or global_position.y < WaterLib.bed_y(xz) - 1.0:
 		if was:
 			_leave_water()
 		return false

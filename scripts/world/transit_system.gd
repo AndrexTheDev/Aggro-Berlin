@@ -11,22 +11,30 @@ extends Node3D
 ## ------------------------------------------------------------
 ##  * U8 (gelb): Kottbusser Tor <-> Rosa-Luxemburg-Platz
 ##  * S-Bahn (rot): Zoo <-> Hauptbahnhof <-> Ostbahnhof
-## ------------------------------------------------------------
-## PERFORMANCE: 2 Züge (je 2 Meshes), Transform-Animation ohne
-## Physik-Body; Sichtbarkeit > 650 m aus. Spieler-Position wird
-## während der Fahrt an den Zug gekoppelt (kein Charakter-Physik).
+## Seit Phase 81 fahren beide im TUNNEL unter der Stadt (Sohle
+## -16.5 m — unter Spree, Kanal und Seen). Die Strecke ist damit
+## frei von Gebäuden: Voraussetzung fürs Dach-Surfen (SurfSystem).
+## In der Bahnhofshalle führt ein Abgang (E) zum Bahnsteig, am
+## Bahnsteig ein Aufgang zurück in die Halle.
+## PERFORMANCE: 2 Züge (je 2 Meshes + 1 Körper), je Linie 1
+## Tunnel-Mesh + 1 Collider-Satz; Sichtbarkeit > 650 m aus.
 ## ============================================================
 
 const SPEED := 18.0
 const STOP_TIME := 8.0
 const VIS_DIST := 650.0
+const TRACK_Y := -16.5         # Sohle der Tunnel (unter Spree/Kanal/See)
+const TUNNEL_H := 7.0
+const TUNNEL_W := 7.0
+const HALL := 16.0             # halbe Kantenlänge der Bahnsteighalle
+const WALL_T := 0.4
 
 static var LINES := [
 	{"id": "U8", "ubahn": true, "stations": ["ubahn_kotti", "ubahn_rosa"]},
 	{"id": "S-Bahn", "ubahn": false, "stations": ["bahnhof_zoo", "bahnhof_hbf", "bahnhof_ost"]},
 ]
 
-var _trains: Dictionary = {}     # line_id -> {node, door, pts, idx, dir, moving, timer, target}
+var _trains: Dictionary = {}     # line_id -> {node, door, body, pts, idx, dir, moving, timer, target}
 var _riding: String = ""
 var _player: PlayerController = null
 var _hint_timer: float = 0.0
@@ -39,10 +47,11 @@ func _ready() -> void:
 		_build_train(line)
 
 
+## Halt der Linie: Tunnelmitte unter der Bahnhofshalle.
 func _station_point(id: String) -> Vector3:
 	var p := BerlinPOI.by_id(id)
-	var s: Vector3 = p["size"]
-	return (p["pos"] as Vector3) + Vector3(0, 0.1, s.z * 0.5 - 2.2)
+	var pos: Vector3 = p["pos"]
+	return Vector3(pos.x, TRACK_Y, pos.z)
 
 
 func _build_train(line: Dictionary) -> void:
@@ -51,22 +60,21 @@ func _build_train(line: Dictionary) -> void:
 	var door := TransitDoor.new()
 	door.line_id = id
 	node.add_child(door)
-	# Phase 81: begehbares Dach. Nur der obere Kastenrand ist fest, damit
-	# der Einstieg am Boden frei bleibt. Dazu Dachleitern an beiden Enden.
+	# Phase 81: Körper mit Dach (surfbar) + Dachleitern an beiden Enden.
 	var train_len := 16.0 if bool(line["ubahn"]) else 20.0
-	var roof := AnimatableBody3D.new()
-	roof.name = "Roof"
-	roof.sync_to_physics = false
-	roof.collision_layer = 16
-	roof.collision_mask = 0
-	roof.add_to_group("surfable")
-	var rc := CollisionShape3D.new()
-	var rs := BoxShape3D.new()
-	rs.size = Vector3(train_len, 0.5, 2.6)
-	rc.shape = rs
-	rc.position = Vector3(0.0, 2.95, 0.0)
-	roof.add_child(rc)
-	node.add_child(roof)
+	var body := AnimatableBody3D.new()
+	body.name = "Body"
+	body.sync_to_physics = false
+	body.collision_layer = 16
+	body.collision_mask = 0
+	body.add_to_group("surfable")
+	var bc := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(train_len, 3.0, 2.6)
+	bc.shape = bs
+	bc.position = Vector3(0.0, 1.7, 0.0)
+	body.add_child(bc)
+	node.add_child(body)
 	for end in [-1.0, 1.0]:
 		var ladder := SurfLadder.new()
 		ladder.vehicle = node
@@ -79,9 +87,179 @@ func _build_train(line: Dictionary) -> void:
 	for sid in line["stations"]:
 		pts.append(_station_point(str(sid)))
 	node.position = pts[0]
-	_trains[id] = {"node": node, "door": door, "roof": roof, "pts": pts, "idx": 0, "dir": 1, "moving": false, "timer": STOP_TIME, "target": pts[0], "ubahn": bool(line["ubahn"])}
+	_trains[id] = {"node": node, "door": door, "body": body, "pts": pts, "idx": 0, "dir": 1, "moving": false, "timer": STOP_TIME, "target": pts[0], "ubahn": bool(line["ubahn"])}
 	door.set_open(true)
+	_build_line_geometry(id, line, pts)
 
+
+# ------------------------------------------------------------
+# Tunnel + Bahnsteighallen + Ab-/Aufgänge (Phase 81)
+# ------------------------------------------------------------
+
+func _build_line_geometry(id: String, line: Dictionary, pts: Array[Vector3]) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lamp := SurfaceTool.new()
+	lamp.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var shapes: Array = []      # [Transform3D, Vector3] für die Collider
+	var normals: Array[Vector3] = [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]
+	var wall_len := HALL * 2.0 + WALL_T * 2.0
+	# Bahnsteighallen: Boden + Decke, Wände mit Öffnungen für die Tunnel.
+	for i in pts.size():
+		var c := pts[i]
+		var full := Vector3(wall_len, WALL_T, wall_len)
+		_box(st, shapes, Transform3D(Basis(), c + Vector3(0.0, -WALL_T * 0.5, 0.0)), full)
+		_box(st, shapes, Transform3D(Basis(), c + Vector3(0.0, TUNNEL_H + WALL_T * 0.5, 0.0)), full)
+		var legs: Array[Vector3] = []
+		if i > 0:
+			legs.append(pts[i - 1] - c)
+		if i < pts.size() - 1:
+			legs.append(pts[i + 1] - c)
+		for n in normals:
+			var u := Vector3(-n.z, 0.0, n.x)
+			var cuts: Array = []
+			for leg in legs:
+				var d := Vector3(leg.x, 0.0, leg.z).normalized()
+				var perp := Vector3(-d.z, 0.0, d.x)
+				var denom := u.dot(perp)
+				if absf(denom) < 0.0001:
+					continue
+				var base := (n * (HALL + WALL_T * 0.5)).dot(perp)
+				var t0 := wall_len * 0.5 + (-TUNNEL_W * 0.5 - base) / denom
+				var t1 := wall_len * 0.5 + (TUNNEL_W * 0.5 - base) / denom
+				if t0 > t1:
+					var tmp := t0
+					t0 = t1
+					t1 = tmp
+				t0 = maxf(t0, 0.0)
+				t1 = minf(t1, wall_len)
+				if t1 - t0 > 0.05:
+					cuts.append([t0, t1])
+			cuts.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+			var cursor := 0.0
+			for cut in cuts:
+				if float(cut[0]) - cursor > 0.05:
+					_wall_piece(st, shapes, c, n, u, cursor, float(cut[0]), wall_len)
+				cursor = maxf(cursor, float(cut[1]))
+			if wall_len - cursor > 0.05:
+				_wall_piece(st, shapes, c, n, u, cursor, wall_len, wall_len)
+	# Tunnel zwischen aufeinanderfolgenden Stationen.
+	for i in pts.size() - 1:
+		var a := pts[i]
+		var b := pts[i + 1]
+		var flat := Vector3(b.x - a.x, 0.0, b.z - a.z)
+		var length := flat.length()
+		var d := flat / length
+		var basis := Basis().looking_at(d, Vector3.UP)   # lokal X = quer, Z = -d
+		var perp := basis.x
+		var exit_d := HALL / maxf(absf(d.x), absf(d.z))
+		var s0 := exit_d - 0.5
+		var s1 := length - exit_d + 0.5
+		var center := a + d * ((s0 + s1) * 0.5)
+		var seg_len := s1 - s0
+		var wide := Vector3(TUNNEL_W + WALL_T * 2.0, WALL_T, seg_len)
+		_box(st, shapes, Transform3D(basis, center + Vector3(0.0, -WALL_T * 0.5, 0.0)), wide)
+		_box(st, shapes, Transform3D(basis, center + Vector3(0.0, TUNNEL_H + WALL_T * 0.5, 0.0)), wide)
+		# Seitenwände: leicht in die Halle gezogen, damit keine Lücke bleibt.
+		var tan_phi := minf(absf(d.x), absf(d.z)) / maxf(absf(d.x), absf(d.z))
+		var inset := TUNNEL_W * 0.5 * tan_phi + 0.3
+		var w0 := exit_d - inset
+		var w1 := length - exit_d + inset
+		var wmid := a + d * ((w0 + w1) * 0.5)
+		var wlen := w1 - w0
+		for side in [-1.0, 1.0]:
+			_box(st, shapes, Transform3D(basis, wmid + perp * float(side) * (TUNNEL_W * 0.5 + WALL_T * 0.5)
+				+ Vector3(0.0, TUNNEL_H * 0.5, 0.0)), Vector3(WALL_T, TUNNEL_H, wlen))
+		# Lichtband an der Decke (nur Optik).
+		WorldStreamer._append_box(lamp, Transform3D(basis, center + Vector3(0.0, TUNNEL_H - 0.06, 0.0)), Vector3(0.3, 0.1, seg_len))
+	# Ein Mesh + ein Körper je Linie.
+	var mi := MeshInstance3D.new()
+	mi.name = "Tunnel_" + id
+	mi.mesh = st.commit()
+	mi.material_override = MatLib.get_mat("concrete")
+	add_child(mi)
+	var lamp_mi := MeshInstance3D.new()
+	lamp_mi.name = "TunnelLicht_" + id
+	lamp_mi.mesh = lamp.commit()
+	lamp_mi.material_override = MatLib.get_mat("neon")
+	lamp_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(lamp_mi)
+	var body := StaticBody3D.new()
+	body.name = "TunnelCollider_" + id
+	body.collision_layer = 1
+	body.collision_mask = 0
+	for s in shapes:
+		var cs := CollisionShape3D.new()
+		var bshape := BoxShape3D.new()
+		bshape.size = s[1]
+		cs.shape = bshape
+		cs.transform = s[0]
+		body.add_child(cs)
+	add_child(body)
+	# Abgang in der Halle, Aufgang am Bahnsteig.
+	var sids: Array = line["stations"]
+	for i in pts.size():
+		var p := BerlinPOI.by_id(str(sids[i]))
+		var pos: Vector3 = p["pos"]
+		var size: Vector3 = p["size"]
+		var down := TransitStairs.new()
+		down.name = "Abgang_%s_%d" % [id, i]
+		down.system = self
+		down.line_id = id
+		down.station_idx = i
+		down.down = true
+		down.position = pos + Vector3(size.x * 0.2, 1.1, -size.z * 0.5 + 5.0)
+		add_child(down)
+		var up := TransitStairs.new()
+		up.name = "Aufgang_%s_%d" % [id, i]
+		up.system = self
+		up.line_id = id
+		up.station_idx = i
+		up.down = false
+		up.position = pts[i] + Vector3(5.0, 1.1, 11.0)
+		add_child(up)
+
+
+func _box(st: SurfaceTool, shapes: Array, xf: Transform3D, size: Vector3) -> void:
+	WorldStreamer._append_box(st, xf, size)
+	shapes.append([xf, size])
+
+
+## Wandstück der Halle zwischen den Parametern t0..t1 (0 = linke Ecke).
+func _wall_piece(st: SurfaceTool, shapes: Array, c: Vector3, n: Vector3, u: Vector3,
+		t0: float, t1: float, wall_len: float) -> void:
+	var mid := (t0 + t1) * 0.5 - wall_len * 0.5
+	var xf := Transform3D(Basis(-u, Vector3.UP, n),
+		c + n * (HALL + WALL_T * 0.5) + u * mid + Vector3(0.0, TUNNEL_H * 0.5, 0.0))
+	_box(st, shapes, xf, Vector3(t1 - t0, TUNNEL_H, WALL_T))
+
+
+## Phase 81: Abgang/Aufgang (aus TransitStairs). `idx` = Bahnhof der Treppe.
+func use_stairs(id: String, idx: int, down: bool) -> void:
+	if not _trains.has(id) or _player == null:
+		return
+	var t: Dictionary = _trains[id]
+	var pts: Array = t["pts"]
+	if idx < 0 or idx >= pts.size():
+		return
+	if down:
+		_player.global_position = (pts[idx] as Vector3) + Vector3(0.0, 0.3, 11.0)
+		_player.velocity = Vector3.ZERO
+		Game.show_hint("Abgang zur %s — am Zug [E] einsteigen" % id, 2.5)
+	else:
+		var p := BerlinPOI.by_id(_station_id_at(id, idx))
+		if p.is_empty():
+			return
+		var pos: Vector3 = p["pos"]
+		var size: Vector3 = p["size"]
+		_player.global_position = pos + Vector3(size.x * 0.2 - 2.4, 0.3, -size.z * 0.5 + 5.0)
+		_player.velocity = Vector3.ZERO
+		Game.show_hint("Aufgang — du stehst in der Bahnhofshalle", 2.0)
+
+
+# ------------------------------------------------------------
+# Fahrt
+# ------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
 	if _player == null or not is_instance_valid(_player):
@@ -229,9 +407,9 @@ func get_train(id: String) -> Node3D:
 	return _trains[id]["node"] if _trains.has(id) else null
 
 
-## Phase 81: Dach-Körper bzw. erste Dachleiter eines Zuges.
+## Phase 81: surfbarer Zugkörper (Dach) bzw. erste Dachleiter eines Zuges.
 func get_roof(id: String) -> Node3D:
-	return _trains[id]["roof"] if _trains.has(id) else null
+	return _trains[id]["body"] if _trains.has(id) else null
 
 
 func get_ladder(id: String) -> SurfLadder:
@@ -239,6 +417,14 @@ func get_ladder(id: String) -> SurfLadder:
 		return null
 	for c in (_trains[id]["node"] as Node3D).get_children():
 		if c is SurfLadder:
+			return c
+	return null
+
+
+## Phase 81: Abgang (down = true) bzw. Aufgang (down = false) der Linie.
+func get_stairs(id: String, down: bool) -> TransitStairs:
+	for c in get_children():
+		if c is TransitStairs and (c as TransitStairs).line_id == id and (c as TransitStairs).down == down:
 			return c
 	return null
 
