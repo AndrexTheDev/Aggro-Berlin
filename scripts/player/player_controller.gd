@@ -138,6 +138,8 @@ var _player_dead: bool = false
 ## Phase 56: Spieler-Tod mit physikalischem Leichen-Ragdoll (GLB-Skelett-Drive).
 var _death_ragdoll: Ragdoll = null
 var _pre_death_cam_mode: CamMode = CamMode.FIRST_PERSON
+## Phase 59: Abtrennbare Glieder (wie NPCs, LIMBS aus npc_dummy).
+const SEVER_LIMBS := ["head", "arm_l", "forearm_l", "arm_r", "forearm_r", "thigh_l", "shin_l", "thigh_r", "shin_r"]
 var _respawn_timer: float = 0.0
 var _spawn_pos: Vector3 = Vector3.ZERO
 
@@ -803,6 +805,59 @@ func arrest_respawn(station_pos: Vector3) -> void:
 	Game.armor = 0.0   # Phase 31: Schutzweste bei Busted konfisziert (GTA)
 
 
+## Phase 59: Dismemberment für den SPIELER (GTA/HL2-Kern) — gleiche Schwellen
+## wie NPCs (scharfe/explosive Treffer, amount >= 35.0), gleiche Abtrennung am
+## GLB-Rig (extract_part → Gore.spawn_part, Fallback spawn_chunk). Kopf-Abtrennung
+## erzwingt den Tod. Respawn stellt alles wieder her (reset_bind_pose in _respawn).
+func _try_sever_limb(hit_pos: Vector3, dir: Vector3, amount: float, can_dismember: bool) -> String:
+	if not can_dismember or amount < 35.0:
+		return ""
+	var bm := get_node_or_null("BodyMesh")
+	if bm == null or not bm.has_method("get_rig"):
+		return ""
+	var rig: HumanoidRig = bm.call("get_rig")
+	if rig == null:
+		return ""
+	var best := ""
+	var best_d := 0.45
+	for limb in SEVER_LIMBS:
+		if rig.is_severed(limb):
+			continue
+		var att: Node3D = rig.bones.get(limb)
+		if att == null:
+			continue
+		var d: float = att.global_position.distance_to(hit_pos)
+		if d < best_d:
+			best_d = d
+			best = limb
+	if best == "":
+		return ""
+	var info: Dictionary = rig.sever(best)
+	if info.is_empty():
+		return ""
+	var mass_hint: float = 6.0 if best == "head" else (10.0 if best in ["thigh_l", "thigh_r"] else (6.0 if best in ["shin_l", "shin_r"] else 4.0))
+	var impulse := dir * 5.0 + Vector3.UP * 3.0
+	var part_done := false
+	var glb := rig as GLBHumanoidRig
+	if glb != null:
+		var part: Dictionary = glb.extract_part(best)
+		if not part.is_empty():
+			Gore.spawn_part(part, impulse * mass_hint, mass_hint)
+			part_done = true
+	if not part_done:
+		Gore.spawn_chunk(best, rig.bones[best].global_transform, impulse * mass_hint)
+	Gore.burst_arterial(info["pos"], dir)
+	Gore.burst_blood(info["pos"], Vector3.UP)
+	Gore.burst_mist(info["pos"], dir)
+	rig.add_wound(rig.to_local(info["pos"]), 0.14)
+	if best == "head":
+		Gore.spawn_bone_shards(info["pos"], 6, dir * 4.0 + Vector3.UP * 2.5)
+	else:
+		Gore.expose_guts(rig, rig.to_local(info["pos"]), dir, 3)
+	Game.add_shake(0.35)
+	return best
+
+
 ## Phase 56: Spielertod als echtes Leichen-Event — das GLB-Modell des Spielers
 ## fällt physikalisch (Ragdoll-Pool, Skelett-Drive wie NPC-Leichen), die Kamera
 ## zieht auf Third-Person (eigenes Leichenbild sehen, GTA-„Wasted"), Blutpfütze
@@ -867,6 +922,9 @@ func apply_damage(amount: float, _hit_pos: Vector3, dir: Vector3, _type: String 
 		var rig: HumanoidRig = bm.call("get_rig")
 		if rig != null:
 			rig.flinch(dir, clampf(amount * 0.02 + 0.15, 0.2, 0.9))
+	var severed := _try_sever_limb(_hit_pos, dir, amount, _can_dismember)
+	if severed == "head":
+		health = 0.0
 	if health <= 0.0:
 		_enter_death(dir, _hit_pos)
 		health = 0.0
