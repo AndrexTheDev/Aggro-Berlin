@@ -20,6 +20,7 @@ var grid: GridInventory = null
 func setup_crate(id: String, type: String, items: Dictionary, seen: bool = false) -> void:
 	container_id = id
 	ctype = type
+	add_to_group("loot_container")   # Phase 74: LootSystem.clear_poi findet auch Kisten
 	var c := LootLib.container(type)
 	grid = GridInventory.new(int(c["cols"]), int(c["rows"]))
 	grid.from_counts(items, seen)

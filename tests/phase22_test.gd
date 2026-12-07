@@ -380,8 +380,9 @@ func _check_overheat() -> void:
 # ------------------------------------------------------------
 
 func _check_property_catalog() -> void:
-	if PropertyLib.CATALOG.size() != 8:
-		_fail("Katalog hat %d statt 8 Objekte" % PropertyLib.CATALOG.size())
+	# Phase 74: 8 Business-Objekte + 4 Verstecke (Bude/Garage/Wohnung/Haus).
+	if PropertyLib.CATALOG.size() != 12:
+		_fail("Katalog hat %d statt 12 Objekte" % PropertyLib.CATALOG.size())
 		return
 	for p in PropertyLib.CATALOG:
 		var id := str(p["id"])
@@ -399,7 +400,7 @@ func _check_property_catalog() -> void:
 	if workshops != 3:
 		_fail("%d statt 3 Werkstatt-Standorte" % workshops)
 		return
-	_ok("Immobilien-Katalog OK (8 Objekte, 3 Werkstätten, Schild-Lagen identisch)")
+	_ok("Immobilien-Katalog OK (12 Objekte, 3 Werkstätten, Schild-Lagen identisch)")
 
 
 func _hangar_buy() -> void:

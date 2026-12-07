@@ -521,7 +521,14 @@ func _property_buttons(id: String) -> void:
 	var info := Label.new()
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info.custom_minimum_size = Vector2(420, 0)
-	if owned:
+	var hideout := PropertyLib.is_hideout(id)
+	if hideout:
+		# Phase 74: Versteck — Stash, Abtauch-Faktor, Schlafdauer.
+		info.text = "%s · %s\nKaufpreis: € %d%s\nLager: %d Zellen · Abtauchen ×%d · Schlaf %.0f h" % [
+			PropertyLib.kind_name(int(prop["kind"])), str(prop["district"]),
+			int(prop["price"]), "" if int(prop["weekly"]) <= 0 else "\nRate: € %d/Woche" % int(prop["weekly"]),
+			PropertyLib.stash_cells(id), int(PropertyLib.hide_factor(id)), PropertyLib.bed_hours(id)]
+	elif owned:
 		var days: float = ps.call("days_since_service", id)
 		info.text = "%s · %s\nRate aktuell: € %d/Woche (Zustand %.0f %%)\nBreak-even: %.1f Wochen" % [
 			PropertyLib.kind_name(int(prop["kind"])), str(prop["district"]),
@@ -534,12 +541,20 @@ func _property_buttons(id: String) -> void:
 	info.add_theme_color_override("font_color", Color(0.95, 0.8, 0.4))
 	_list.add_child(info)
 	if owned:
-		_action_button("Instandhalten (€ %d) — volle Rate" % PropertyLib.SERVICE_COST,
-			_property_action.bind("service", id))
+		if int(prop["weekly"]) > 0:
+			_action_button("Instandhalten (€ %d) — volle Rate" % PropertyLib.SERVICE_COST,
+				_property_action.bind("service", id))
 		_action_button("Als Safehouse setzen (Startpunkt)", _property_action.bind("safehouse", id))
 		# Phase 25: Safehouse-Upgrades (GTA-Online-Mansion-Rezept).
 		for up in SafehouseLib.UPGRADES:
 			var kind := str(up["id"])
+			# Phase 74: Garage ist bei der Garage inklusive, bei Bude/Garage
+			# gibt es keine Stellplätze → Button gar nicht erst anbieten.
+			if kind == "garage" and PropertyLib.garage_upgrade_slots(id) <= 0:
+				continue
+			if kind == "garage" and PropertyLib.garage_included(id) > 0:
+				_action_button("✓ %s — inklusive" % str(up["name"]), func() -> void: pass)
+				continue
 			if ps.has_method("has_upgrade") and ps.call("has_upgrade", id, kind):
 				_action_button("✓ %s — installiert" % str(up["name"]), func() -> void: pass)
 			else:

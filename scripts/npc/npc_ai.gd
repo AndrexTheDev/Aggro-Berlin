@@ -348,6 +348,11 @@ func _pick_police_target() -> Node3D:
 			armed_best = npc
 	if armed_best != null:
 		return armed_best
+	# Phase 74: ohne Sichtlinie suchen Cops die letzte bekannte Position.
+	if is_police and Game.wanted_level > 0 and not Game.heat_seen and Game.heat_lkp_valid:
+		var lkp := Game.heat_lkp_node
+		if lkp != null and is_instance_valid(lkp):
+			return lkp
 	return _player if (_player != null and is_instance_valid(_player)) else null
 
 
@@ -359,6 +364,11 @@ func _tick_angriff(delta: float) -> void:
 	var to := target.global_position - global_position
 	to.y = 0.0
 	var d := to.length()
+	# Phase 74: an der letzten bekannten Position angekommen → Suchmodus
+	# (kein Schuss ins Leere); sobald wieder Sicht besteht, greifen sie an.
+	if target == Game.heat_lkp_node and d <= 10.0:
+		state = State.ALLTAG
+		return
 	var move_speed := NooseLib.SPEED if is_noose else 3.2
 	if d > 10.0:
 		var dir := to / d

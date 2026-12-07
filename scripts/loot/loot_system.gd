@@ -111,6 +111,19 @@ func _forget_destruction(structure_id: String) -> void:
 # Menü
 # ------------------------------------------------------------
 
+## Phase 74: Behälter einer Immobilie entfernen (Kauf eines Verstecks) —
+## Zustände löschen, damit beim Verkauf nicht dieselbe Kiste wieder da steht.
+func clear_poi(base_id: String) -> void:
+	var prefix := base_id + ":"
+	for id in _states.keys():
+		if str(id).begins_with(prefix):
+			_states.erase(id)
+	for n in get_tree().get_nodes_in_group("loot_container"):
+		var c := n as Node3D
+		if c != null and str(c.get("container_id")).begins_with(prefix):
+			c.queue_free()
+
+
 func open_container(c: Node) -> void:
 	if c == null or not is_instance_valid(c) or _menu == null:
 		return
@@ -128,6 +141,13 @@ func open_corpse(npc: Node) -> void:
 	var g := GridInventory.new(int(c["cols"]), int(c["rows"]))
 	g.from_counts(items if items is Dictionary else {}, false)
 	_menu.open_source(g, "Leiche", npc)
+
+
+## Phase 74: Stash-Raster im Loot-Menü öffnen (Quelle = Lager, kein Container).
+func open_grid(grid: GridInventory, title: String, source: Node) -> void:
+	if grid == null or _menu == null:
+		return
+	_menu.open_source(grid, title, source)
 
 
 func is_menu_open() -> bool:

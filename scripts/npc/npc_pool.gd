@@ -97,8 +97,12 @@ func _manage() -> void:
 				_active.remove_at(i)
 				civ -= 1
 	var target_pol := clampi(Game.wanted_level - 1, 0, MAX_POL)
+	# Phase 74: ohne Sichtlinie spawnen Cops um die letzte bekannte Position.
+	var pol_pos := ppos
+	if Game.heat_lkp_valid and not Game.heat_seen:
+		pol_pos = Game.heat_lkp
 	while pol < target_pol:
-		_spawn(true, ppos)
+		_spawn(true, pol_pos)
 		pol += 1
 	if pol > target_pol:
 		for i in range(_active.size() - 1, -1, -1):

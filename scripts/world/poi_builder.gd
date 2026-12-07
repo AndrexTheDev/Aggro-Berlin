@@ -53,6 +53,18 @@ static func _immobilien(buckets: Dictionary, size: Vector3) -> Vector3:
 	return Vector3(0, 0, kz + 1.2)
 
 
+## Phase 74: Versteck-Innenraum (Bude/Garage/Wohnung/Haus) — kein Tresen,
+## kein Personal. Nur ein „Zu verkaufen"-Schild neben der Tür und eine
+## Fußmatte. Liefert den Service-Spot (Kauf/Verkauf) direkt an der Tür.
+static func _versteck(buckets: Dictionary, size: Vector3) -> Vector3:
+	var hx := size.x * 0.5
+	var hz := size.z * 0.5
+	_box(buckets, "poi_yellow", Transform3D(Basis(), Vector3(hx - 1.6, 1.7, -hz + 0.55)), Vector3(1.4, 0.7, 0.08))
+	_box(buckets, "poi_dark", Transform3D(Basis(), Vector3(hx - 1.6, 0.65, -hz + 0.55)), Vector3(0.08, 1.3, 0.08))
+	_box(buckets, "poi_dark", Transform3D(Basis(), Vector3(0.0, 0.07, -hz + 0.9)), Vector3(1.6, 0.03, 0.9))
+	return Vector3(hx - 1.6, 0, -hz + 1.4)
+
+
 ## Flugplatz-Terminal (Phase 15): Check-in-Tresen, Abflugtafel, Wartebänke,
 ## Gepäck. Die Startbahn selbst liegt draußen (Airfield-Node).
 static func _flugplatz(buckets: Dictionary, size: Vector3) -> Vector3:
@@ -216,13 +228,20 @@ static func build_interior(p: Dictionary) -> Node3D:
 			loot = [_spot("crate", -size.x * 0.5 + 1.0, 4.5), _spot("barrel", -size.x * 0.5 + 0.8, 3.2),
 				_spot("toolbox", size.x * 0.5 - 1.2, -3.0), _spot("shelf", 0.0, size.z * 0.5 - 0.7)]
 		BerlinPOI.Type.IMMOBILIEN:
-			keeper = _immobilien(buckets, size)
-			spots = [Vector3(-3.0, 0, 1.0), Vector3(3.0, 0, 1.5), Vector3(0.0, 0, 2.5)]
-			loot = [_spot("cabinet", -size.x * 0.5 + 0.9, size.z * 0.5 - 0.6),
-				_spot("crate_small", size.x * 0.5 - 0.7, size.z * 0.5 - 0.7)]
-			if size.x >= 16.0:
-				loot.append(_spot("shelf", size.x * 0.5 - 0.6, 0.0, PI * 0.5))
-				loot.append(_spot("crate", -size.x * 0.5 + 1.0, 0.0))
+			if PropertyLib.is_hideout(str(p["id"])):
+				# Phase 74: Versteck — leerer Raum + Kauf-Schild; die Möbel
+				# kommen mit dem Kauf (SafehouseInterior). Eine Kiste des
+				# Vormieters vorne links (verschwindet beim Kauf).
+				keeper = _versteck(buckets, size)
+				loot = [_spot("crate_small", -size.x * 0.5 + 0.8, -size.z * 0.5 + 0.8)]
+			else:
+				keeper = _immobilien(buckets, size)
+				spots = [Vector3(-3.0, 0, 1.0), Vector3(3.0, 0, 1.5), Vector3(0.0, 0, 2.5)]
+				loot = [_spot("cabinet", -size.x * 0.5 + 0.9, size.z * 0.5 - 0.6),
+					_spot("crate_small", size.x * 0.5 - 0.7, size.z * 0.5 - 0.7)]
+				if size.x >= 16.0:
+					loot.append(_spot("shelf", size.x * 0.5 - 0.6, 0.0, PI * 0.5))
+					loot.append(_spot("crate", -size.x * 0.5 + 1.0, 0.0))
 		BerlinPOI.Type.FLUGPLATZ:
 			keeper = _flugplatz(buckets, size)
 			spots = [Vector3(-6.0, 0, 2.0), Vector3(0.0, 0, 3.0), Vector3(6.0, 0, 2.0)]

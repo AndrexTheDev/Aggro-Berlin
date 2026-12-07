@@ -1359,7 +1359,7 @@ func explode(pos: Vector3, radius: float = 5.0, force: float = 14.0, damage: flo
 	# Phase 65: radialer Schrapnell-/Blutfontänen-Sprühstoß.
 	spawn_streaks(pos, Vector3.UP, 14, 6.0, 13.0, 1.5, 0.95)
 	Game.add_shake(0.6)
-	Game.add_crime(15.0)   # Phase 5: Explosion ist ein Verbrechen.
+	Game.add_crime(15.0, pos, "explosion")   # Phase 5/74: Explosion ist ein Verbrechen (Zeugen zählen).
 	Game.emit_danger(pos, true)
 	if WaterLib.is_water(Vector2(pos.x, pos.z)) and pos.y < WaterLib.surface_y(Vector2(pos.x, pos.z), WaterLib.t):
 		Sound.play_explosion_underwater(pos)   # Phase 61: gedämpfte Unterwasser-Detonation

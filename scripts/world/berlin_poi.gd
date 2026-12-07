@@ -214,6 +214,29 @@ static var CATALOG: Array[Dictionary] = [
 		"type": Type.IMMOBILIEN, "pos": Vector3(1036, 0, -180), "size": Vector3(16, 6, 12),
 		"district": "Marzahn",
 	},
+	# Phase 74: Verstecke ohne Geschäftsmodell (Lagen aus PropertyLib, per
+	# tests/phase74_test geprüft: Land, ≥ 25 m zu POIs, ≥ 40 m zu Landmarken,
+	# nicht im Straßenkorridor).
+	{
+		"id": "prop_bude_neukoelln", "name": "Hinterhof-Bude Neukölln (zu verkaufen)",
+		"type": Type.IMMOBILIEN, "pos": Vector3(340, 0, 690), "size": Vector3(8, 4, 7),
+		"district": "Neukölln",
+	},
+	{
+		"id": "prop_garage_kreuzberg", "name": "Garage am Landwehrkanal (zu verkaufen)",
+		"type": Type.IMMOBILIEN, "pos": Vector3(-200, 0, 380), "size": Vector3(10, 5, 8),
+		"district": "Kreuzberg",
+	},
+	{
+		"id": "prop_wohnung_charlotte", "name": "Altbau-Apartment Charlottenburg (zu verkaufen)",
+		"type": Type.IMMOBILIEN, "pos": Vector3(-900, 0, 300), "size": Vector3(14, 12, 12),
+		"district": "Charlottenburg",
+	},
+	{
+		"id": "prop_villa_grunewald", "name": "Stadtvilla Grunewald (zu verkaufen)",
+		"type": Type.IMMOBILIEN, "pos": Vector3(-1100, 0, 580), "size": Vector3(18, 6, 14),
+		"district": "Grunewald",
+	},
 	# Phase 31: Ammu-Nation (Waffenladen) — 2 Filialen, GTA-Waffenkette.
 	{
 		"id": "ammu_mitte", "name": "Ammu-Nation Mitte — Eisen & Argumente",

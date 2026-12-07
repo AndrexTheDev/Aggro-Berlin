@@ -98,6 +98,11 @@ func _ready() -> void:
 	var props := PropertySystem.new()
 	props.name = "PropertySystem"
 	add_child(props)
+	# Phase 74: Fahndung & Abtauchen — Sichtlinie, letzte bekannte Position,
+	# Täterbeschreibung + Verdacht (4 Hz, ≤ 5 Raycasts je Tick).
+	var heat := HeatService.new()
+	heat.name = "HeatService"
+	add_child(heat)
 	# Phase 16: Straße & Zufall — BVG-Busse, Taxi, Zufalls-Events.
 	var buses := TransitBus.new()
 	buses.name = "TransitBus"

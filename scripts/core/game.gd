@@ -62,6 +62,15 @@ signal money_changed(amount: int)
 # Phase 5: Polizei-Wanted-Level (0..5) aus "Heat", klingt langsam ab.
 var wanted_level: int = 0
 var wanted_heat: float = 0.0
+# Phase 74: Fahndung & Abtauchen — vom HeatService veröffentlichte Skalare
+# (kein Node-Lookup in den Hot-Loops der NPCs).
+var heat_seen: bool = false           # Polizei hat Sichtlinie
+var heat_lkp: Vector3 = Vector3.ZERO  # letzte bekannte Position
+var heat_lkp_valid: bool = false
+var heat_lkp_node: Node3D = null
+var heat_hidden: bool = false         # abgetaucht im eigenen Versteck
+var heat_hide_factor: float = 1.0
+var _heat_timer: float = 0.0
 ## Phase 13: Charterbescheinigung (darf >15 PS fahren).
 var charter_license: bool = false
 # Phase 14: Ziel-Assist-Stärke (0 aus / 1 sanft / 2 stark), persistiert.
@@ -100,10 +109,18 @@ func add_shake(amount: float) -> void:
 
 
 ## Phase 5: Verbrechen meldet "Heat" (NPC-Tod, Explosion, Polizei-Angriff).
-func add_crime(amount: float) -> void:
+## Phase 74: mit pos + kind reicht der Aufrufer die Straftat an den
+## HeatService weiter (Zeugen-Faktor + Täterbeschreibung). Ohne pos
+## bleibt der Betrag unverändert (skriptete Ereignisse, Tests).
+func add_crime(amount: float, pos: Vector3 = Vector3.INF, kind: String = "") -> void:
 	_last_crime_time = float(Time.get_ticks_msec()) / 1000.0
+	var heat := amount
+	if pos != Vector3.INF:
+		var hs := get_tree().get_first_node_in_group("heat_service")
+		if hs != null and hs.has_method("crime_heat"):
+			heat = float(hs.call("crime_heat", amount, pos, kind))
 	# Phase 69: Aggression (Rausch) lässt Straftaten mehr Heat erzeugen.
-	_set_heat(wanted_heat + amount * (1.0 + crime_aggro))
+	_set_heat(wanted_heat + heat * (1.0 + crime_aggro))
 
 
 ## Phase 69: Heat auf mindestens `target` anheben — ohne Rausch-Faktor
@@ -149,6 +166,10 @@ func clear_wanted() -> void:
 	if wanted_level != 0:
 		wanted_level = 0
 		wanted_changed.emit(0)
+	# Phase 74: Fahndung vorbei → Beschreibung, Verdacht und lkp löschen.
+	var hs := get_tree().get_first_node_in_group("heat_service")
+	if hs != null and hs.has_method("clear_all"):
+		hs.call("clear_all")
 
 
 # ------------------------------------------------------------
@@ -629,6 +650,7 @@ func unequip_backpack() -> bool:
 var _hint_label: Label
 var _perf_label: RichTextLabel
 var _wanted_label: Label
+var _heat_label: Label
 var _money_label: Label
 var _weapon_label: Label
 var _air_label: Label
@@ -766,6 +788,12 @@ func _process(delta: float) -> void:
 	if wanted_heat > 0.0:
 		# Phase 23: stufenabhängiger Abbau (GTA5: 30/45/60/75/90 s je Stern).
 		var decay := 9.0 if hidden_under else PoliceLib.decay_rate(wanted_level)
+		# Phase 74: Sichtlinie stoppt den Abbau ab 2★; im eigenen Versteck
+		# baut die Fahndung ×2/×3/×4 schneller ab (Architektur §3.7/§3.8).
+		if heat_seen and wanted_level >= 2:
+			decay = 0.0
+		elif heat_hidden:
+			decay *= heat_hide_factor
 		wanted_heat = maxf(0.0, wanted_heat - delta * decay)
 		var lvl := clampi(int(wanted_heat / 20.0), 0, 5)
 		if lvl != wanted_level:
@@ -775,6 +803,16 @@ func _process(delta: float) -> void:
 	_tick_profile_decay(delta)
 	# Phase 30: Bewährung herunterzählen / bei Rückfall widerrufen.
 	_tick_probation(delta)
+	# Phase 74: Fahndungs-Statuszeile (4 Hz, nur wenn sich der Text ändert).
+	_heat_timer += delta
+	if _heat_timer >= 0.25 and _heat_label != null:
+		_heat_timer = 0.0
+		var txt := ""
+		var hs := get_tree().get_first_node_in_group("heat_service")
+		if hs != null and hs.has_method("hud_text"):
+			txt = str(hs.call("hud_text"))
+		if _heat_label.text != txt:
+			_heat_label.text = txt
 	# Perf-HUD: 4 Hz statt 60 Hz -> spart ~90 % der HUD-Kosten.
 	if perf_visible:
 		_perf_timer += delta
@@ -952,6 +990,7 @@ func save_game() -> void:
 		"phase71": get_phase71_save_data(),
 		"phase72": get_phase72_save_data(),
 		"phase73": get_phase73_save_data(),
+		"phase74": get_phase74_save_data(),
 	}
 	var spb := StreamPeerBuffer.new()
 	spb.put_var(data)
@@ -1021,6 +1060,7 @@ func load_game() -> bool:
 	apply_phase71_save_data(data.get("phase71", {}))
 	apply_phase72_save_data(data.get("phase72", {}))
 	apply_phase73_save_data(data.get("phase73", {}))
+	apply_phase74_save_data(data.get("phase74", {}))
 	return true
 
 
@@ -1737,6 +1777,18 @@ func _build_hud() -> void:
 	_wanted_label.add_theme_font_size_override("font_size", 24)
 	_wanted_label.visible = true   # GTA5: 5 Sterne immer sichtbar (inaktive grau).
 	_hud_layer.add_child(_wanted_label)
+	# Phase 74: Fahndungs-Statuszeile unter den Sternen (4 Hz).
+	_heat_label = Label.new()
+	_heat_label.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_heat_label.position = Vector2(-520, 46)
+	_heat_label.size = Vector2(508, 24)
+	_heat_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_heat_label.add_theme_color_override("font_color", Color(0.95, 0.9, 0.75))
+	_heat_label.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	_heat_label.add_theme_constant_override("outline_size", 3)
+	_heat_label.add_theme_font_size_override("font_size", 14)
+	_heat_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_layer.add_child(_heat_label)
 	# Phase 42 (CC0): Polizei-Abzeichen links neben den Sternen (GTA5-Look).
 	var police := UIIcons.rect("police", 24.0)
 	police.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -1944,3 +1996,29 @@ func _update_perf_label() -> void:
 	if has_node("/root/Gore"):
 		gore_info = get_node("/root/Gore").get_perf_line()
 	_perf_label.text = "[color=#%s]FPS %d[/color]  |  Draw Calls [color=#%s]%d[/color]/500  |  Tris %d\nVRAM %.1f MB  |  RAM %.0f MB / 3500  |  Aktive Physik-Bodies %d%s" % [fps_col, fps, dc_col, draw_calls, tris, vram, ram, bodies, gore_info]
+
+# ------------------------------------------------------------
+# Phase 74: Immobilien als Verstecke — Stash + Fahndung
+# ------------------------------------------------------------
+
+func get_phase74_save_data() -> Dictionary:
+	var stash: Dictionary = {}
+	var ps := get_tree().get_first_node_in_group("property_system")
+	if ps != null and ps.has_method("get_stash_data"):
+		stash = ps.call("get_stash_data")
+	var heat: Dictionary = {}
+	var hs := get_tree().get_first_node_in_group("heat_service")
+	if hs != null and hs.has_method("get_save_data"):
+		heat = hs.call("get_save_data")
+	return {"stash": stash, "heat": heat}
+
+
+func apply_phase74_save_data(data: Dictionary) -> void:
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	var ps := get_tree().get_first_node_in_group("property_system")
+	if ps != null and ps.has_method("load_stash_data"):
+		ps.call("load_stash_data", data.get("stash", {}))
+	var hs := get_tree().get_first_node_in_group("heat_service")
+	if hs != null and hs.has_method("load_save_data"):
+		hs.call("load_save_data", data.get("heat", {}))
