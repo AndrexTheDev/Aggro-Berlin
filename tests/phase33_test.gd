@@ -74,16 +74,17 @@ func _check_files_budget() -> void:
 				if sz > 1024 * 1024:
 					_fail("Modell zu groß: %s (%d KB)" % [f, int(sz / 1024)])
 					return
-	# Phase 52: 26 Fahrzeug-GLBs (Autos/Boote/Tram/Räder) + 14 Waffen-GLBs
-	# + 30 Charakter-GLBs (22 benannte Scitizia + 8 Crowd/Human) + 2 Props.
+	# Phase 52: 26 Fahrzeug-GLBs (Autos/Boote/Tram/Räder) + 30 Charakter-GLBs
+	# (22 benannte Scitizia + 8 Crowd/Human) + 2 Props.
+	# Phase 74: 4 ungenutzte Blaster-Receiver entfernt → 10 Waffen-GLBs, 68 gesamt.
 	# Alle selbst-konfiguriert (eingebettete Texturen), Scitizia ≤ ~390 KB.
-	if count != 72:
-		_fail("Erwartet 72 GLBs, gefunden %d" % count)
+	if count != 68:
+		_fail("Erwartet 68 GLBs, gefunden %d" % count)
 		return
 	if total > 32 * 1024 * 1024:
 		_fail("Repo-Budget überschritten: %.1f MB (> 32 MB)" % (total / 1048576.0))
 		return
-	_ok("Dateien/Budget OK (72 GLBs, %.1f MB < 32 MB, jede < 1 MB)" % (total / 1048576.0))
+	_ok("Dateien/Budget OK (68 GLBs, %.1f MB < 32 MB, jede < 1 MB)" % (total / 1048576.0))
 
 
 func _check_vehicle_skins() -> void:

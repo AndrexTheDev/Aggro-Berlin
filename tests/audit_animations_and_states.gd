@@ -188,8 +188,15 @@ static func _reset_invariants(report) -> void:
     var para_calls := _count_call_sites("reset_on_respawn")
     if para_calls < 2:
         report.warn("[statisch] Reset-Invarianten", PARA_FILE, "reset_on_respawn × %d Aufruf(e)" % para_calls, "Fallschirm-Reset sollte in BEIDEN Respawn-Pfaden (Tod + Arrest) laufen")
+    # Der Todespfad darf das Flag direkt in apply_damage setzen ODER an eine
+    # Hilfsfunktion delegieren (seit Phase 36: _enter_death) — dann muss dort
+    # das Flag stehen. Sonst startet der Respawn-Timer nie.
     var txt := FileAccess.get_file_as_string(PLAYER_FILE)
-    if _func_body(txt, "apply_damage").find("_player_dead = true") == -1:
+    var dmg_body := _func_body(txt, "apply_damage")
+    var death_ok := dmg_body.find("_player_dead = true") != -1
+    if not death_ok and dmg_body.find("_enter_death(") != -1:
+        death_ok = _func_body(txt, "_enter_death").find("_player_dead = true") != -1
+    if not death_ok:
         report.error("[statisch] Reset-Invarianten", PLAYER_FILE, "apply_damage ohne _player_dead = true", "Todespfad setzt das Dead-Flag nicht — Respawn-Timer startet nie, Spieler stirbt nicht korrekt")
 
 
