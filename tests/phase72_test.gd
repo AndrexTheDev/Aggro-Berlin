@@ -212,8 +212,9 @@ func _check_carry() -> void:
 			or int(Game.components.get("spring", 0)) != 4:
 		_fail("Volle Traglast nimmt trotzdem auf")
 		return
+	# Nach dem Abgeben bleibt der Restbestand (5 Schrott + 3 Zigaretten = 8 Stück).
 	if Game.remove_good("copper", 2) != 2 or Game.remove_good("copper", 999) != free - 2 \
-			or int(Game.components.get("copper", 0)) != 0 or Game.carry_free() != 2:
+			or int(Game.components.get("copper", 0)) != 0 or Game.carry_free() != limit - 8:
 		_fail("Ware abgeben falsch")
 		return
 	_ok("Traglast OK (12 + Rucksack 4, Aufnahme gedeckelt, Komponenten zählen nicht)")
@@ -648,9 +649,12 @@ func _check_robbery() -> void:
 	_poi._robbed_at.clear()
 	_poi.open_for("supermarkt_kadewe")
 	_poi_button("Kasse knacken").pressed.emit()
-	if int(Game.components.get("jewelry", 0)) != 1 or int(Game.components.get("cigarettes", 0)) != 4 \
+	# Späti 2 + KaDeWe 2 + KaDeWe 2 = 6 Zigaretten, Elektronik 2×, Juwelen bleiben 1.
+	if int(Game.components.get("jewelry", 0)) != 1 or int(Game.components.get("cigarettes", 0)) != 6 \
 			or int(Game.components.get("electronics", 0)) != 2:
-		_fail("Juwelen-Tageslimit greift nicht")
+		_fail("Juwelen-Tageslimit greift nicht (jewelry=%d cig=%d elec=%d)" % [
+			int(Game.components.get("jewelry", 0)), int(Game.components.get("cigarettes", 0)),
+			int(Game.components.get("electronics", 0))])
 		return
 	_poi.open_for("doener_moritz")
 	var b := _poi_button("Kasse knacken")
