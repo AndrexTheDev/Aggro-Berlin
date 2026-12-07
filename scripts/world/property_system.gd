@@ -295,10 +295,6 @@ func get_garage_car() -> SandboxVehicle:
 	return _garage_car
 
 
-func get_garage_car2() -> SandboxVehicle:
-	return _garage_car2
-
-
 ## Phase 26/74: Innenräume — das aktive Safehouse ist immer möbliert
 ## (Vertrag aus Phase 15/26: get_interior()), weitere gekaufte Objekte
 ## werden nach Nähe gestreamt (60 m aufbauen, 90 m abbauen).

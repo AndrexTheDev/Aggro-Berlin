@@ -240,8 +240,8 @@ static func _visual_local_aabb(vi: VisualInstance3D, root_inv: Transform3D) -> V
 ## (dann gilt die normale AABB).
 static func _skinned_pose_aabb(mi: MeshInstance3D, root_inv: Transform3D) -> Variant:
 	var src: Mesh = mi.mesh
-	if src == null:
-		return null
+	if src == null or not _has_bone_weights(src):
+		return null   # normales Mesh (Kleidung, Hut, Wunde …): normale AABB
 	var skel := _find_skeleton(mi)
 	if skel == null:
 		return null
@@ -257,10 +257,17 @@ static func _skinned_pose_aabb(mi: MeshInstance3D, root_inv: Transform3D) -> Var
 	var first := true
 	for s in src.get_surface_count():
 		var arr: Array = src.surface_get_arrays(s)
-		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-		var bones_arr: PackedInt32Array = arr[Mesh.ARRAY_BONES]
-		var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
-		if verts == null or bones_arr == null or weights == null or verts.is_empty():
+		# Null-sicher: ein fehlendes Array darf NICHT in eine typisierte
+		# Variable geschrieben werden (Skriptfehler „Nil -> Packed…“).
+		var verts_raw: Variant = arr[Mesh.ARRAY_VERTEX]
+		var bones_raw: Variant = arr[Mesh.ARRAY_BONES]
+		var weights_raw: Variant = arr[Mesh.ARRAY_WEIGHTS]
+		if verts_raw == null or bones_raw == null or weights_raw == null:
+			continue
+		var verts: PackedVector3Array = verts_raw
+		var bones_arr: PackedInt32Array = bones_raw
+		var weights: PackedFloat32Array = weights_raw
+		if verts.is_empty():
 			continue
 		var influence: int = bones_arr.size() / verts.size()
 		if influence <= 0:
@@ -284,6 +291,17 @@ static func _skinned_pose_aabb(mi: MeshInstance3D, root_inv: Transform3D) -> Var
 	if first:
 		return null
 	return to_root * acc
+
+
+## Hat mindestens eine Oberfläche Knochen-Gewichte (ARRAY_BONES)?
+static func _has_bone_weights(src: Mesh) -> bool:
+	for s in src.get_surface_count():
+		var arr: Array = src.surface_get_arrays(s)
+		var bones_raw: Variant = arr[Mesh.ARRAY_BONES]
+		var weights_raw: Variant = arr[Mesh.ARRAY_WEIGHTS]
+		if bones_raw != null and weights_raw != null:
+			return true
+	return false
 
 
 ## Skeleton3D zu einem MeshInstance3D: über den skeleton-Pfad, sonst der
