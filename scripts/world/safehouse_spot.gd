@@ -48,6 +48,10 @@ func on_interact(player: Node) -> void:
 			Game.show_hint("Bei Fahndung kein Schlaf — erst die Polizei abschütteln!", 2.5)
 			return
 		p.health = 100.0
+		# Phase 68: Schlaf heilt auch Verletzungen und füllt die Ausdauer.
+		var body := p.get_body_system()
+		if body != null:
+			body.heal_all()
 		var dn := get_tree().get_first_node_in_group("day_night")
 		if dn != null and dn.has_method("advance_hours"):
 			dn.call("advance_hours", SafehouseLib.BED_SLEEP_HOURS)

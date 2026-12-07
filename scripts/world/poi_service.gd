@@ -103,6 +103,8 @@ func _rebuild() -> void:
 			_shop_item("Bockwurst vom Grill", 4, 20)
 			_action_button("Polenböller — Granate (€ %d)" % GrenadeLib.START_PRICE, _buy_grenade.bind(1, GrenadeLib.START_PRICE))
 			_action_button("Fallschirm — Sportecke, Einweg (€ %d)" % ParachuteLib.PRICE, _buy_chute)
+			_supply_item("Verbandszeug", "bandage", 8)
+			_supply_item("Schmerzmittel", "painkiller", 12)
 			_rob_button(80)
 		BerlinPOI.Type.DOENER:
 			_shop_item("Döner mit allem und scharf", 7, 40)
@@ -113,6 +115,8 @@ func _rebuild() -> void:
 			_shop_item("Wocheneinkauf (Hafermilch inklusive)", 25, 60)
 			_shop_item("Dosenravioli — Studentennahrung", 4, 20)
 			_shop_item("Tiefkühlpizza", 3, 15)
+			_supply_item("Verbandszeug", "bandage", 8)
+			_supply_item("Schmerzmittel", "painkiller", 12)
 			_rob_button(250)
 		BerlinPOI.Type.POLIZEI:
 			_action_button("Bestechen — Akten verschwinden (€ 300)", _bribe)
@@ -514,3 +518,21 @@ func _heal_player(amount: int) -> void:
 	var player := get_tree().get_first_node_in_group("player") as PlayerController
 	if player != null:
 		player.health = minf(100.0, player.health + float(amount))
+		# Phase 68: Komplettbehandlung versorgt auch Verletzungen.
+		var body := player.get_body_system()
+		if body != null and amount >= 100:
+			body.heal_all()
+
+
+## Phase 68: Verbandszeug/Schmerzmittel kaufen (landen im Komponenten-Inventar).
+func _supply_item(item_name: String, comp_id: String, price: int) -> void:
+	var btn := Button.new()
+	btn.text = "%s — € %d" % [item_name, price]
+	btn.pressed.connect(func() -> void:
+		if Game.spend_money(price):
+			Game.add_component(comp_id, 1)
+			Game.show_hint("%s gekauft — [T] Verband / [Z] Schmerzmittel" % item_name, 1.8)
+			_rebuild()
+		else:
+			Game.show_hint("Zu wenig Geld (€ %d)" % price, 1.5))
+	_list.add_child(btn)

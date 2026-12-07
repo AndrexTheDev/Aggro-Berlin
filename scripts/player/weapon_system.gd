@@ -177,6 +177,10 @@ func _fire_hitscan() -> void:
 	Game.add_shake(recoil * 1.5)
 	# Streuungs-Kegel (billig: 3 Zufalls-Offsets, keine Projektil-Physik).
 	var spread := weapon.get_stat("spread")
+	# Phase 68: Verletzungen/Erschöpfung streuen den Schuss.
+	var body := _player.get_body_system() if _player != null else null
+	if body != null:
+		spread *= 1.0 + body.aim_sway()
 	var dir := -_camera.global_transform.basis.z
 	# Phase 14: Ziel-Assist zieht die Richtung weich zum anvisierten Ziel.
 	var assist := _player.get_aim_assist() if _player != null else null

@@ -591,6 +591,7 @@ func save_game() -> void:
 		"phase29": get_phase29_save_data(),
 		"phase30": get_phase30_save_data(),
 		"phase31": get_phase31_save_data(),
+		"phase68": get_phase68_save_data(),
 	}
 	var spb := StreamPeerBuffer.new()
 	spb.put_var(data)
@@ -654,10 +655,29 @@ func load_game() -> bool:
 	apply_phase29_save_data(data.get("phase29", {}))
 	apply_phase30_save_data(data.get("phase30", {}))
 	apply_phase31_save_data(data.get("phase31", {}))
+	apply_phase68_save_data(data.get("phase68", {}))
 	return true
 
 
 ## Phase 16: Erledigte Zufalls-Events persistieren (Einweg pro Typ).
+
+# ------------------------------------------------------------
+# Phase 68: Körperzustand (Ausdauer, Verletzungen, Blutung)
+# ------------------------------------------------------------
+
+func get_phase68_save_data() -> Dictionary:
+	var out := {"body": {}}
+	var bs := get_tree().get_first_node_in_group("body_system")
+	if bs != null and bs.has_method("get_save_data"):
+		out["body"] = bs.call("get_save_data")
+	return out
+
+
+func apply_phase68_save_data(data: Dictionary) -> void:
+	var bs := get_tree().get_first_node_in_group("body_system")
+	if bs != null and bs.has_method("load_data"):
+		bs.call("load_data", data.get("body", {}))
+
 func get_events_save_data() -> Dictionary:
 	var es := get_tree().get_first_node_in_group("random_event_system")
 	if es != null and es.has_method("get_save_data"):

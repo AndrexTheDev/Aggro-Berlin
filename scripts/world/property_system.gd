@@ -301,6 +301,10 @@ func _tick_benefits() -> void:
 	var did := false
 	if has_upgrade(safehouse_id, "medstation") and player.health < 100.0:
 		player.health = 100.0
+		# Phase 68: Sanitätsstation versorgt auch Verletzungen.
+		var body := player.get_body_system()
+		if body != null and not body.injuries.is_empty():
+			body.heal_all()
 		did = true
 	if has_upgrade(safehouse_id, "armory"):
 		var ws := player.get_weapon_system()
