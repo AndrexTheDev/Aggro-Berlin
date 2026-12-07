@@ -52,9 +52,21 @@ var _collision: CollisionShape3D
 var _step_acc: float = 0.0
 ## Phase 53: gespeicherter Death-Style (aus letztem Treffer abgeleitet).
 var _death_style_pref: String = "back"
+## Phase 64: Archetyp-Trait (persoenlichkeit), via NpcAI gesetzt; bestimmt
+## Idle-Neigung, Kopfhaltungs-Launsen & Tod-Fallrueckseite. Deterministisch.
+@export var archetype: String = "kiez_passant"
+var _personality: Dictionary = {}
+static const PERSONALITIES := {
+	"kiez_passant": {"toughness": 2, "pride": 4, "nerve": 5, "death_bias": "back"},
+	"spaeti_besitzer": {"toughness": 3, "pride": 7, "nerve": 6, "death_bias": "back"},
+	"penner": {"toughness": 6, "pride": 1, "nerve": 8, "death_bias": "slump"},
+	"polizei": {"toughness": 5, "pride": 8, "nerve": 3, "death_bias": "forward"},
+	"gangster": {"toughness": 7, "pride": 6, "nerve": 4, "death_bias": "forward"},
+}
 
 
 func _ready() -> void:
+	_personality = PERSONALITIES.get(archetype, PERSONALITIES["kiez_passant"])
 	_rng.seed = wander_seed + NpcDummy._instance_counter
 	NpcDummy._instance_counter += 1
 	_gravity = ProjectSettings.get_setting("physics/3d/default_gravity")
@@ -178,7 +190,7 @@ func apply_damage(amount: float, hit_pos: Vector3, dir: Vector3, type: String = 
 	elif amount < 20.0:
 		_death_style_pref = "slump"
 	else:
-		_death_style_pref = "back"
+		_death_style_pref = personality_death_bias()
 	Gore.burst_blood(hit_pos, dir)
 	_spawn_ground_decal(hit_pos)
 	velocity += dir * amount * 0.04
@@ -276,6 +288,26 @@ func on_kicked(from_pos: Vector3) -> void:
 	Game.show_hint("Tritt!", 0.4)
 
 
+## Phase 64: Persönlichkeits-Abruf für Tests/HUD (toughness/pride/nerve/death_bias).
+func get_personality() -> Dictionary:
+	return _personality.duplicate()
+
+
+func personality_death_bias() -> String:
+	return str(_personality.get("death_bias", "back"))
+
+
+## Lip-Sync-Handshake für den VoiceManager (Timing kommt aus dem Audio-Stream).
+func start_lipsync(syllables: Array, duration: float, seed: int = 0) -> void:
+	if _rig != null:
+		_rig.face_start_lipsync(syllables, duration, seed)
+
+
+func stop_lipsync() -> void:
+	if _rig != null:
+		_rig.face_stop_lipsync()
+
+
 ## impulse_scale: Phase 37 — Fahrzeug-Impakte ("ram") werfen den Ragdoll
 ## weiter als eine Schusswunde. Rückwärtskompatibel (Default 1.0).
 func die(dir: Vector3, hit_pos: Vector3, impulse_scale: float = 1.0, style: String = "") -> void:
@@ -283,6 +315,8 @@ func die(dir: Vector3, hit_pos: Vector3, impulse_scale: float = 1.0, style: Stri
 		return
 	Gore.unregister_bleeder(self)
 	_rig.set_face_talking(false)
+	_rig.face_stop_lipsync()
+	_rig.set_face_expression("dead")
 	_dead = true
 	_death_style_pref = style if style != "" else _death_style_pref
 	corpse_age = 0.0

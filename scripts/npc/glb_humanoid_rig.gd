@@ -83,6 +83,24 @@ var _face_target := {"boca": 0.0, "sorriso": 0.0, "sobrancelha": 0.0, "franze": 
 var _face_pulses: Array = []       # [{boca, franze, ..., t, decay}]
 var _face_talking := false
 var _face_talk_t := 0.0
+## Phase 64: Visme-Engine (Lip-Sync auf Basis der Simlish-Silben).
+## syllables[] = IOUs des VoiceManagers; Zeitstempel gleichmäßig,
+## Hüllkurve sin(ort*PI) + Coartikulation (Folgesilbe wirkt 45 % vor).
+const VISEME_TABLE := {
+	"a": {"boca": 0.95, "sorriso": 0.05, "franze": 0.00, "sobrancelha": 0.10},
+	"e": {"boca": 0.70, "sorriso": 0.30, "franze": 0.00, "sobrancelha": 0.05},
+	"i": {"boca": 0.38, "sorriso": 0.85, "franze": 0.00, "sobrancelha": 0.15},
+	"o": {"boca": 0.60, "sorriso": 0.00, "franze": 0.18, "sobrancelha": 0.05},
+	"u": {"boca": 0.65, "sorriso": 0.00, "franze": 0.12, "sobrancelha": 0.05},
+	"ei": {"boca": 0.55, "sorriso": 0.55, "franze": 0.00, "sobrancelha": 0.10},
+	"au": {"boca": 0.80, "sorriso": 0.00, "franze": 0.20, "sobrancelha": 0.10},
+	"eu": {"boca": 0.75, "sorriso": 0.15, "franze": 0.15, "sobrancelha": 0.10},
+	"c": {"boca": 0.15, "sorriso": 0.00, "franze": 0.35, "sobrancelha": 0.05},
+}
+var _lipsync_active := false
+var _lipsync_t := 0.0
+var _lipsync_dur := 0.0
+var _lipsync_syllables: Array = []
 var _face_applied := {"boca": 0.0, "sorriso": 0.0, "sobrancelha": 0.0, "franze": 0.0}
 var _rest_rot: Dictionary = {}     # Death-Bone key -> Ruhe-Quaternion
 
@@ -92,6 +110,12 @@ static var _disc_mat: StandardMaterial3D = null
 
 static func is_available(id: String) -> bool:
 	return SkinLib.has_character(id)
+
+
+func _process(delta: float) -> void:
+	# Phase 64 (Bugfix): GLB-Rig hatte keinen Frame-Tick — Gesicht/Lipsync
+	# liefen sonst nie. (Death-Pose tickt weiterhin über update_locomotion.)
+	update_face(delta)
 
 
 func _ready() -> void:
@@ -666,12 +690,89 @@ func set_face_talking(enabled: bool) -> void:
 	_face_talking = enabled
 
 
+## Phase 64: Lip-Sync starten (syllables aus BerlinDialogueBank/VoiceManager,
+## duration = Stream-Dauer). Gilt für beide Rig-Typen via NpcDummy-Passthrough.
+func face_start_lipsync(syllables: Array, duration: float, _seed: int = 0) -> void:
+	if syllables.is_empty() or duration <= 0.0:
+		_lipsync_active = false
+		return
+	_lipsync_syllables = syllables.duplicate()
+	_lipsync_dur = duration
+	_lipsync_t = 0.0
+	_lipsync_active = true
+	_face_talk_t = 0.0   # sinusoidaler Talk-Pfad bleibt, wird aber überdeckt
+
+
+func face_stop_lipsync() -> void:
+	_lipsync_active = false
+	_lipsync_t = 0.0
+	_lipsync_syllables.clear()
+
+
+func lipsync_active() -> bool:
+	return _lipsync_active
+
+
+## Visme-Klasse aus einer Simlish-Silbe (2er-Diphthonge zuerst).
+func _viseme_class(syl: String) -> String:
+	var s := syl.to_lower()
+	if s.contains("ei"):
+		return "ei"
+	if s.contains("au"):
+		return "au"
+	if s.contains("eu"):
+		return "eu"
+	if s.ends_with("a") or s.contains("a"):
+		return "a"
+	if s.ends_with("i") or s.contains("i"):
+		return "i"
+	if s.ends_with("u") or s.contains("u"):
+		return "u"
+	if s.ends_with("o") or s.contains("o"):
+		return "o"
+	if s.ends_with("e") or s.contains("e"):
+		return "e"
+	return "c"
+
+
+## Hüllkurve der aktuellen Silbe + Coartikulation der Folgesilbe (45 % Vorwirkung).
+func _lipsync_sample() -> Dictionary:
+	var n := _lipsync_syllables.size()
+	var out := {"boca": 0.0, "sorriso": 0.0, "franze": 0.0, "sobrancelha": 0.0}
+	if n <= 0:
+		return out
+	var seg := _lipsync_dur / float(n)
+	var idx := clampi(int(_lipsync_t / seg), 0, n - 1)
+	var local := clampf((_lipsync_t - float(idx) * seg) / seg, 0.0, 1.0)
+	var cls: String = _viseme_class(str(_lipsync_syllables[idx]))
+	var cur: Dictionary = VISEME_TABLE[cls]
+	var env := sin(local * PI)
+	var nxt_cls: String = _viseme_class(str(_lipsync_syllables[mini(idx + 1, n - 1)]))
+	var nxt: Dictionary = VISEME_TABLE[nxt_cls]
+	# Antizipation: Folgesilbe wirkt erst in der zweiten Segment-Hälfte
+	# (smoothstep 0.55→1.0) — Coartikulation ohne negative Hülkurven.
+	var anticipation := smoothstep(0.55, 1.0, local)
+	for shape in ["boca", "sorriso", "franze", "sobrancelha"]:
+		var v := float(cur[shape]) * env + 0.30 * float(nxt[shape]) * anticipation
+		out[shape] = clampf(v, 0.0, 1.0)
+	# Betonte Silbe (jede 3.) — leichter Brauen-Akzent.
+	if idx % 3 == 0:
+		out["sobrancelha"] = clampf(float(out["sobrancelha"]) + 0.10 * env, 0.0, 1.0)
+	return out
+
+
 func update_face(delta: float) -> void:
 	if not _face_ready:
 		return
 	var step := 6.0 * delta
 	for shape in FACE_SHAPES:
 		_face_current[shape] = move_toward(float(_face_current[shape]), float(_face_target[shape]), step)
+	var lipsync := {"boca": 0.0, "sorriso": 0.0, "sobrancelha": 0.0, "franze": 0.0}
+	if _lipsync_active:
+		_lipsync_t += delta
+		lipsync = _lipsync_sample()
+		if _lipsync_t >= _lipsync_dur:
+			_lipsync_active = false
 	var pulse_sum := {"boca": 0.0, "sorriso": 0.0, "sobrancelha": 0.0, "franze": 0.0}
 	var alive: Array = []
 	for p in _face_pulses:
@@ -685,13 +786,13 @@ func update_face(delta: float) -> void:
 		alive.append(p)
 	_face_pulses = alive
 	var talk := 0.0
-	if _face_talking:
+	if _face_talking and not _lipsync_active:
 		_face_talk_t += delta
 		var w := 0.5 + 0.5 * sin(_face_talk_t * 11.0)
 		var w2 := 0.5 + 0.5 * sin(_face_talk_t * 17.3 + 1.3)
 		talk = 0.15 + 0.45 * w + 0.15 * w2
 	for shape in FACE_SHAPES:
-		var v: float = clampf(float(_face_current[shape]) + float(pulse_sum[shape]) + (talk if shape == "boca" else 0.0), 0.0, 1.0)
+		var v: float = clampf(float(_face_current[shape]) + float(pulse_sum[shape]) + float(lipsync[shape]) + (talk if shape == "boca" else 0.0), 0.0, 1.0)
 		_face_applied[shape] = v
 		if absf(v - float(_face_applied.get(shape + "_last", -1.0))) > 0.01:
 			_face_applied[shape + "_last"] = v

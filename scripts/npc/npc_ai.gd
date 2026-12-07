@@ -14,6 +14,14 @@ extends NpcDummy
 
 enum State { ALLTAG, PANIK, FLUCHT, ANGRIFF, FOLLOW }
 
+## Phase 64: kurze Berliner Plapper-Texte für das Ambiante-Stadtgespräch
+## (nur die Vokalform ist relevant — sie speist die Visme-Klassifikation).
+const AMBIENT_TALK := [
+	"na wie läuft's", "schönes wetter heute", "guten morgen",
+	"ey alter was geht", "haste mal 'ne marlboro", "ich sag nur s-bahn",
+	"dit wetter dit geht gar nicht", "schon wieder zugausfall",
+]
+
 ## Phase 39 (Panik-Kettenreaktion): Fliehende Nachbarn reißen weitere
 ## dabeistehende ALLTAG-NPCs mit (ein Hop, 8 m, 1×/s) — GTA-Mengenpanik.
 const PANIC_SPREAD_RADIUS := 8.0
@@ -69,6 +77,11 @@ func _choose_model_id() -> String:
 
 
 func _ready() -> void:
+	# Phase 64: Archetyp-Trait fuer Lipsync-/Tod-Bias (Polizei/Gang).
+	if is_gang:
+		archetype = "gangster"
+	elif is_police or is_noose:
+		archetype = "polizei"
 	super._ready()
 	Game.danger_event.connect(_on_danger)
 	_shoot_ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1 | 2 | 8)
@@ -121,6 +134,10 @@ func mark_noose() -> void:
 				helm.material_override = MatLib.get_mat("gunmetal")
 				helm.position = Vector3(0, 0.29, 0)
 				_rig.bones["head"].add_child(helm)
+
+
+func _ambient_talk_text() -> String:
+	return AMBIENT_TALK[_rng.randi() % AMBIENT_TALK.size()]
 
 
 func _on_danger(pos: Vector3, _loud: bool) -> void:
@@ -212,16 +229,19 @@ func _physics_process(delta: float) -> void:
 			_provoke_panic_neighbors()
 	match state:
 		State.ALLTAG:
-			# Phase 53: plappernde Mundbewegung im Stadtgespräch (HL2-Lebendigkeit).
+			# Phase 64: Plapper-Mund via Visme-Engine (Silben aus der
+			# BerlinDialogueBank) statt sinusoidalem Fallback — echter Mundform-Lauf.
 			_talk_timer -= delta
 			if _talk_timer <= 0.0:
 				_talk_timer = _rng.randf_range(5.0, 9.0)
 				_talk_active = 2.6
-				_rig.set_face_talking(true)
+				var seed := int(_rng.randi())
+				var syl: Array = BerlinDialogueBank.simlish_syllables(_ambient_talk_text(), seed)
+				_rig.face_start_lipsync(syl, 2.4, seed)
 			if _talk_active > 0.0:
 				_talk_active -= delta
 				if _talk_active <= 0.0:
-					_rig.set_face_talking(false)
+					_rig.face_stop_lipsync()
 			super._physics_process(delta)   # Wander-Verhalten aus NpcDummy.
 		State.PANIK:
 			_tick_panik(delta)

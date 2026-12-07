@@ -387,6 +387,18 @@ func face_pulse(_kind: String, _amp: float = 1.0, _decay: float = 1.0) -> void:
 	pass
 
 
+func face_start_lipsync(_syllables: Array, _duration: float, _seed: int = 0) -> void:
+	set_face_talking(true)
+
+
+func face_stop_lipsync() -> void:
+	set_face_talking(false)
+
+
+func lipsync_active() -> bool:
+	return false
+
+
 func set_face_talking(_enabled: bool) -> void:
 	pass
 
