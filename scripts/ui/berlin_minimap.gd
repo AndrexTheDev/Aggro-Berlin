@@ -67,6 +67,22 @@ func _draw() -> void:
 		var c := _to_map(Vector2(fp.x, fp.z), center, scale)
 		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -3), c + Vector2(3, 0),
 			c + Vector2(0, 3), c + Vector2(-3, 0)]), Color(0.75, 0.4, 0.95, 0.95))
+	# Phase 76: eigene Verstecke (grünes Haus, aktives mit Ring) + Kiez-Konflikt.
+	var ps := get_tree().get_first_node_in_group("property_system") if is_inside_tree() else null
+	var active_id := str(ps.get("safehouse_id")) if ps != null else ""
+	for p in PropertyLib.CATALOG:
+		var pid := str(p["id"])
+		if ps == null or not bool(ps.call("is_owned", pid)):
+			continue
+		var hp: Vector3 = p["pos"]
+		var hc := _to_map(Vector2(hp.x, hp.z), center, scale)
+		MapMarkers.house(self, hc, 4.0, MapMarkers.COL_OWNED)
+		if pid == active_id:
+			MapMarkers.active_ring(self, hc, 7.0)
+	var kc := get_tree().get_first_node_in_group("kiez_conflict") if is_inside_tree() else null
+	if kc != null and bool(kc.call("is_active")):
+		var kp: Vector3 = kc.call("get_pos")
+		MapMarkers.conflict(self, _to_map(Vector2(kp.x, kp.z), center, scale), 6.0, MapMarkers.COL_CONFLICT)
 	# Auftragsziel als grüner Ring.
 	if _has_objective:
 		var o := _to_map(Vector2(_objective_pos.x, _objective_pos.z), center, scale)

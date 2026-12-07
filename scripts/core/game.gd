@@ -75,6 +75,25 @@ var _heat_timer: float = 0.0
 var melee_owned: Dictionary = {}       # id -> verbleibende Treffer (Fäuste implizit)
 var melee_equipped: String = "fists"
 var gun_alert_s: float = 0.0           # > 0: Schusswaffen gemeldet (Heat-Floor 2★)
+## Phase 76: einmalige Hinweise (id -> true) + entdeckte Karten-Spots (POI-id -> true).
+var tutorial_seen: Dictionary = {}
+var discovered: Dictionary = {}
+var _discover_timer: float = 0.0
+const DISCOVER_RADIUS := 45.0
+## Einmalige Hinweise (Phase 76). Wer den Auslöser trifft, ruft tutorial_hint(id).
+const TUTORIAL := {
+	"wanted": "Gesucht! Brich die Sichtlinie — im eigenen Versteck klingt die Fahndung schneller ab (Karte: grünes Haus).",
+	"carry": "Traglast voll — verkaufe Beute beim Hehler oder lagere sie im Versteck.",
+	"gun": "Schuss gemeldet — mindestens 2★, solange die Meldung läuft. Zeugen machen alles schlimmer.",
+	"melee": "Nahkampf: Linksklick schlägt zu. Ohne Zeugen bleibt der Kiez-Ruf fast unberührt.",
+	"hideout": "Versteck gekauft — dort lagerst du Beute, schläfst und lässt die Fahndung abklingen.",
+	"fence": "Hehler: Beute gegen Bargeld. Der Schnitt hängt von deinem Kiez-Ruf ab.",
+	"injury": "Verletzt — Verbandszeug und Schmerzmittel helfen, im Versteck heilt es schneller.",
+	"intox": "Rausch — Ausdauer und Treffer leiden. Mischrausch und Kater beachten.",
+	"phone": "KiezFon: Kontakte, Aufträge, Börse — im Tab „Kiez“ stehen Ruf, Look und Kiez-Konflikte.",
+	"conflict": "Kiez-Konflikt — zwei Fraktionen prügeln sich. Unterstütze eine Seite im KiezFon oder vor Ort.",
+	"description": "Täterbeschreibung — wer dich erkennt, meldet dich. Wechsel den Look im Kleiderschrank.",
+}
 var _gun_alert_heat: float = 0.0       # Heat dieser Episode (max. GUN_ALERT_MAX)
 const GUN_ALERT_TIME := 90.0
 const GUN_ALERT_FIRST := 12.0
@@ -392,7 +411,7 @@ func add_good(id: String, amount: int = 1) -> int:
 	if not GoodsLib.is_good(id) or amount <= 0:
 		return 0
 	var n := add_item(id, amount)
-	if n < amount:
+	if n < amount and not tutorial_hint("carry"):
 		show_hint("Traglast voll — abgeben oder ins Versteck", 2.2)
 	return n
 
@@ -816,7 +835,7 @@ func _process(delta: float) -> void:
 	# mindestens bei 2★ (nur wenn überhaupt Heat da ist).
 	if gun_alert_s > 0.0:
 		gun_alert_s = maxf(0.0, gun_alert_s - delta)
-		if wanted_heat > 0.0 and wanted_heat < GUN_ALERT_FLOOR:
+		if gun_alert_s > 0.0 and wanted_heat > 0.0 and wanted_heat < GUN_ALERT_FLOOR:
 			wanted_heat = GUN_ALERT_FLOOR
 			var flvl := clampi(int(wanted_heat / 20.0), 0, 5)
 			if flvl != wanted_level:
@@ -858,6 +877,11 @@ func _process(delta: float) -> void:
 	if _district_timer >= 0.5:
 		_district_timer = 0.0
 		_update_district_label()
+	# Phase 76: Kartenmarker — POIs in der Nähe werden „entdeckt" (1 Hz).
+	_discover_timer += delta
+	if _discover_timer >= 1.0:
+		_discover_timer = 0.0
+		_discover_nearby()
 
 
 ## Liefert einen billigen Shake-Offset (Sinus-Rauschen, keine Noise-Allokation).
@@ -890,6 +914,43 @@ func show_hint(text: String, duration: float = 0.15) -> void:
 	hint_changed.emit(text)
 
 
+# ------------------------------------------------------------
+# Phase 76: Hinweise (einmalig) + Kartenmarker (entdeckte Spots)
+# ------------------------------------------------------------
+
+## Einmaligen Hinweis zeigen. true = gezeigt (erstes Mal), false = schon bekannt.
+func tutorial_hint(id: String) -> bool:
+	if tutorial_seen.has(id) or not TUTORIAL.has(id):
+		return false
+	tutorial_seen[id] = true
+	show_hint(str(TUTORIAL[id]), 6.0)
+	return true
+
+
+func discover(id: String) -> void:
+	if id != "":
+		discovered[id] = true
+
+
+func is_discovered(id: String) -> bool:
+	return discovered.has(id)
+
+
+## 1-Hz-Scan: POIs im Umkreis von DISCOVER_RADIUS werden entdeckt.
+func _discover_nearby() -> void:
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null:
+		return
+	var pp := player.global_position
+	for p in BerlinPOI.CATALOG:
+		var id := str(p["id"])
+		if discovered.has(id):
+			continue
+		var pos: Vector3 = p["pos"]
+		if absf(pos.x - pp.x) <= DISCOVER_RADIUS and absf(pos.z - pp.z) <= DISCOVER_RADIUS:
+			discovered[id] = true
+
+
 func set_paused(value: bool) -> void:
 	if value:
 		save_game()   # Phase 7: beim Pausieren sichern (Berlin bleibt erhalten).
@@ -920,6 +981,8 @@ func _on_wanted_changed(level: int) -> void:
 	if level <= 0:
 		col = Color(0.4, 0.4, 0.45, 0.6)
 	_wanted_label.add_theme_color_override("font_color", col)
+	if level >= 1:
+		tutorial_hint("wanted")
 
 
 ## Phase 10: "Mission Passed"-Overlay (GTA5-Look: goldener Titel + Belohnung).
@@ -1015,6 +1078,7 @@ func save_game() -> void:
 		"phase73": get_phase73_save_data(),
 		"phase74": get_phase74_save_data(),
 		"phase75": get_phase75_save_data(),
+		"phase76": get_phase76_save_data(),
 	}
 	var spb := StreamPeerBuffer.new()
 	spb.put_var(data)
@@ -1086,6 +1150,7 @@ func load_game() -> bool:
 	apply_phase73_save_data(data.get("phase73", {}))
 	apply_phase74_save_data(data.get("phase74", {}))
 	apply_phase75_save_data(data.get("phase75", {}))
+	apply_phase76_save_data(data.get("phase76", {}))
 	return true
 
 
@@ -2098,6 +2163,7 @@ func report_gunshot(pos: Vector3) -> void:
 		seen = w.x >= 1 or w.y >= 1
 	if not seen:
 		return
+	tutorial_hint("gun")
 	var add := minf(GUN_ALERT_FIRST if first else GUN_ALERT_NEXT, GUN_ALERT_MAX - _gun_alert_heat)
 	if add <= 0.0:
 		return
@@ -2122,3 +2188,38 @@ func apply_phase75_save_data(data: Dictionary) -> void:
 	melee_equipped = eq if MeleeLib.is_melee(eq) and melee_uses(eq) != 0 else MeleeLib.FISTS
 	gun_alert_s = 0.0
 	_gun_alert_heat = 0.0
+
+
+# ------------------------------------------------------------
+# Phase 76: Integration — Hinweise, Kartenmarker, Kiez-Konflikt
+# ------------------------------------------------------------
+
+func get_phase76_save_data() -> Dictionary:
+	var conflict: Dictionary = {}
+	var kc := get_tree().get_first_node_in_group("kiez_conflict")
+	if kc != null and kc.has_method("get_save_data"):
+		conflict = kc.call("get_save_data")
+	return {"tutorial": tutorial_seen.duplicate(), "discovered": discovered.duplicate(), "conflict": conflict}
+
+
+func apply_phase76_save_data(data: Dictionary) -> void:
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	tutorial_seen = {}
+	var t: Variant = data.get("tutorial", {})
+	if t is Dictionary:
+		for id in (t as Dictionary).keys():
+			if TUTORIAL.has(str(id)):
+				tutorial_seen[str(id)] = true
+	discovered = {}
+	var d: Variant = data.get("discovered", {})
+	if d is Dictionary:
+		var known := {}
+		for p in BerlinPOI.CATALOG:
+			known[str(p["id"])] = true
+		for id in (d as Dictionary).keys():
+			if known.has(str(id)):
+				discovered[str(id)] = true
+	var kc := get_tree().get_first_node_in_group("kiez_conflict")
+	if kc != null and kc.has_method("load_save_data"):
+		kc.call("load_save_data", data.get("conflict", {}))

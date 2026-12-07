@@ -283,7 +283,7 @@ func _check_furniture() -> void:
 		var n := 0
 		for f in SafehouseLib.furniture(poi):
 			var model := str(f[0])
-			var at := Vector3(float(f[2]), float(f[3]), float(f[4]))
+			var at: Vector3 = f[2]
 			if SkinLib.get_furniture_skin(model, float(f[1])).is_empty():
 				_fail("%s: Möbel-Modell %s fehlt" % [id, model])
 				return
@@ -450,6 +450,9 @@ func _check_hideout() -> void:
 	if not Game.heat_hidden or Game.heat_hide_factor != 2.0:
 		_fail("Bude ist kein Versteck (hidden=%s, Faktor %.1f)" % [str(Game.heat_hidden), Game.heat_hide_factor])
 		return
+	# Der echte Game-_process läuft zwischen den Frames weiter — Heat frisch setzen.
+	Game.wanted_heat = 45.0
+	Game.wanted_level = 2
 	Game._process(1.0)
 	var drop := 45.0 - Game.wanted_heat
 	if absf(drop - PoliceLib.decay_rate(2) * 2.0) > 0.01:
@@ -482,7 +485,7 @@ func _check_sell() -> void:
 	if _props.get_interior_for(BUDE) != null:
 		_fail("Verkauf räumt den Innenraum nicht ab")
 		return
-	if _props.get_bag_count() != bags + 1:
+	if _loot.get_bag_count() != bags + 1:
 		_fail("Gelagerte Beute fällt beim Verkauf nicht als Beutel ab (%d → %d)" % [bags, _loot.get_bag_count()])
 		return
 	if _props.get_interior() == null:

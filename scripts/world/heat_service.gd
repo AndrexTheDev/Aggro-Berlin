@@ -213,6 +213,8 @@ func _refresh_description(where: Vector3, gain: float) -> void:
 		if cs != null and cs.has_method("look_signature"):
 			look = cs.call("look_signature")
 	var conceal := _clothing_value(player, "conceal") if player != null else 0.0
+	if description.is_empty():
+		Game.tutorial_hint("description")
 	var base := 0.5 if description.is_empty() else maxf(float(description.get("confidence", 0.0)), 0.5)
 	var conf := clampf(base + gain, 0.0, 1.0) * (1.0 - 0.4 * clampf(conceal, 0.0, 1.0))
 	description = {

@@ -177,12 +177,34 @@ func _rebuild_kiez() -> void:
 				b.text = "Wiedergutmachung — € %d (+25, bis Neutral)" % FactionLib.MAKE_AMENDS_COST
 				b.pressed.connect(_on_amends.bind(id))
 				_list.add_child(b)
+	# Phase 76: Kiez-Konflikt — Status + „Seite unterstützen".
+	var kc := get_tree().get_first_node_in_group("kiez_conflict")
+	if kc != null and bool(kc.call("is_active")):
+		var st: Dictionary = kc.call("get_state")
+		_info("— Kiez-Konflikt —", Color(1.0, 0.7, 0.4))
+		_info(str(kc.call("status_text")), Color(0.95, 0.8, 0.6))
+		if str(st.get("supported", "")) == "":
+			for side in [str(st.get("a", "")), str(st.get("b", ""))]:
+				if side == "":
+					continue
+				var sb := Button.new()
+				sb.text = "%s unterstützen" % FactionLib.name_of(side)
+				sb.pressed.connect(_on_support.bind(side))
+				_list.add_child(sb)
 
 
 func _on_amends(id: String) -> void:
 	var fs := get_tree().get_first_node_in_group("faction_system") as FactionSystem
 	if fs != null:
 		fs.make_amends(id)
+	_rebuild()
+
+
+## Phase 76: Seite im Kiez-Konflikt unterstützen.
+func _on_support(side: String) -> void:
+	var kc := get_tree().get_first_node_in_group("kiez_conflict")
+	if kc != null and kc.has_method("support"):
+		kc.call("support", side)
 	_rebuild()
 
 
@@ -266,6 +288,7 @@ func open() -> void:
 	Game.phone_active = true
 	visible = true
 	_rebuild()
+	Game.tutorial_hint("phone")
 	_update_clock()
 	Sound.play_ui()   # Phase 42: Feedback-Tick
 

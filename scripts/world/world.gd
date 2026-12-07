@@ -113,6 +113,10 @@ func _ready() -> void:
 	var events := RandomEventSystem.new()
 	events.name = "RandomEventSystem"
 	add_child(events)
+	# Phase 76: Kiez-Konflikt — wöchentliches Ereignis (1 Hz, 2 + 2 NPCs).
+	var conflict := KiezConflictSystem.new()
+	conflict.name = "KiezConflictSystem"
+	add_child(conflict)
 	# Phase 17: Hubschrauber & Luftmissionen — Flugschule am Tempelhofer Feld.
 	var flight_school := FlightSchool.new()
 	flight_school.name = "FlightSchool"

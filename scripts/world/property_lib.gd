@@ -93,7 +93,7 @@ static var CATALOG: Array[Dictionary] = [
 	},
 	{
 		"id": "prop_villa_grunewald", "name": "Stadtvilla — Grunewald",
-		"kind": Kind.HAUS, "pos": Vector3(-1100, 0, 580),
+		"kind": Kind.HAUS, "pos": Vector3(-1076, 0, 320),
 		"price": 320000, "weekly": 0, "district": "Grunewald",
 	},
 ]

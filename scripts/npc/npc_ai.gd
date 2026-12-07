@@ -12,7 +12,7 @@ extends NpcDummy
 ##  * Respawn/Pool reuse der Node (NpcDummy.respawn) -> keine GC-Spikes.
 ## ============================================================
 
-enum State { ALLTAG, PANIK, FLUCHT, ANGRIFF, FOLLOW }
+enum State { ALLTAG, PANIK, FLUCHT, ANGRIFF, FOLLOW, KAMPF }
 
 ## Phase 64: kurze Berliner Plapper-Texte für das Ambiante-Stadtgespräch
 ## (nur die Vokalform ist relevant — sie speist die Visme-Klassifikation).
@@ -48,9 +48,16 @@ func apply_damage(amount: float, hit_pos: Vector3, dir: Vector3, type: String = 
 	# Phase 71: Nur Spielerschaden zählt für den Kiez-Ruf (Polizei-/Gang-Kämpfe nicht).
 	if faction != "" and not _dead and amount > 0.0 and NpcDummy.attacker_is_player:
 		provoked = true
-		var fs := get_tree().get_first_node_in_group("faction_system") as FactionSystem
-		if fs != null:
-			fs.on_member_hit(faction, health - amount * damage_scale <= 0.0)
+		# Phase 76: Im Kiez-Konflikt zählt ein Treffer gegen die Gegenseite nicht
+		# als Ruf-Schaden — der Konflikt entscheidet über den Ruf.
+		var kc := get_tree().get_first_node_in_group("kiez_conflict")
+		var in_conflict := false
+		if kc != null and kc.has_method("player_hit"):
+			in_conflict = bool(kc.call("player_hit", self))
+		if not in_conflict:
+			var fs := get_tree().get_first_node_in_group("faction_system") as FactionSystem
+			if fs != null:
+				fs.on_member_hit(faction, health - amount * damage_scale <= 0.0)
 	super.apply_damage(amount, hit_pos, dir, type, can_dismember)
 
 # Phase 10: Gang-Mitglied (rekrutiert) — folgt dem Spieler, kämpft für ihn.
@@ -96,6 +103,9 @@ var _panic_pulse_timer: float = 0.0
 var _talk_timer: float = 2.0
 var _talk_active: float = 0.0
 var _shoot_ray: PhysicsRayQueryParameters3D
+## Phase 76: Kiez-Konflikt — Gegner im Faustkampf (NPC gegen NPC).
+var brawl_target: Node3D = null
+var brawl_damage: float = 9.0
 
 
 ## Phase 52: Polizei/NOOSE tragen Uniform-Modelle (piloto_*), Zivilisten zufällig.
@@ -292,6 +302,8 @@ func _physics_process(delta: float) -> void:
 				_tick_angriff(delta)
 		State.FOLLOW:
 			_tick_follow(delta)
+		State.KAMPF:
+			_tick_kampf(delta)
 
 
 func _tick_panik(delta: float) -> void:
@@ -520,6 +532,9 @@ func set_faction(id: String, district: String) -> void:
 	home_district = district
 	provoked = false
 	_faction_ally = false
+	brawl_target = null
+	if state == State.KAMPF:
+		state = State.ALLTAG
 	_help_timer = 0.0
 	_look_judged = false
 	_greeted = false
@@ -573,6 +588,13 @@ func _tick_faction() -> void:
 	if _faction_ally:
 		_tick_ally(d)
 		return
+	if state == State.KAMPF:
+		# Phase 76: erst die Schlägerei im Kiez-Konflikt; wer den Spieler
+		# provoziert hat, dreht sich zu ihm um.
+		if provoked:
+			brawl_target = null
+			state = State.ANGRIFF
+		return
 	if d > FACTION_RANGE:
 		return
 	var fs := get_tree().get_first_node_in_group("faction_system") as FactionSystem
@@ -591,7 +613,7 @@ func _tick_faction() -> void:
 		fs.note_look(faction, home_district, style)
 	var r := fs.reaction_for(faction, home_district, night, style, provoked)
 	_taunt_timer = maxf(0.0, _taunt_timer - 1.0)
-	if r != FactionLib.Reaction.ANGRIFF and state == State.ANGRIFF:
+	if r != FactionLib.Reaction.ANGRIFF and state == State.ANGRIFF and not has_meta("conflict"):
 		# De-Eskalation (Morgengrauen, Spieler hat aufgehört zu provozieren).
 		state = State.ALLTAG
 		_pick_target()
@@ -688,3 +710,55 @@ func _tick_bubble(delta: float) -> void:
 		_bubble_timer -= delta
 		if _bubble_timer <= 0.0:
 			_bubble.visible = false
+
+
+# ------------------------------------------------------------
+# Phase 76: Kiez-Konflikt — Faustkampf gegen einen anderen NPC
+# ------------------------------------------------------------
+
+## Gegner für den Konflikt setzen (KiezConflictSystem, 1 Hz).
+## Provozierte NPCs bleiben beim Spieler (ANGRIFF).
+func start_brawl(target: Node3D) -> void:
+	brawl_target = target
+	if _dead or provoked or in_vehicle:
+		return
+	state = State.KAMPF
+
+
+func stop_brawl() -> void:
+	brawl_target = null
+	if state == State.KAMPF:
+		state = State.ALLTAG
+		_pick_target()
+
+
+func _tick_kampf(delta: float) -> void:
+	var foe := brawl_target
+	if foe == null or not is_instance_valid(foe) or (foe is NpcDummy and (foe as NpcDummy).is_dead()):
+		brawl_target = null
+		velocity.x = move_toward(velocity.x, 0.0, 8.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 8.0 * delta)
+		_gravity_move(delta)
+		_rig.update_locomotion(delta, 0.0)
+		return
+	var to := foe.global_position - global_position
+	to.y = 0.0
+	var d := to.length()
+	var dir := to / maxf(d, 0.001)
+	if d > 1.4:
+		velocity.x = dir.x * 3.0
+		velocity.z = dir.z * 3.0
+		rotation.y = ProcAnim.damp_angle(rotation.y, atan2(dir.x, dir.z), 8.0, delta)
+		_rig.update_locomotion(delta, 3.0)
+	else:
+		velocity.x = move_toward(velocity.x, 0.0, 8.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 8.0 * delta)
+		_rig.update_locomotion(delta, 0.0)
+	_gravity_move(delta)
+	_rig.aim_head(foe.global_position + Vector3.UP * 1.5, delta * 8.0)
+	if d < 1.9 and _attack_cooldown <= 0.0:
+		_attack_cooldown = KiezConflictLib.BRAWL_COOLDOWN
+		NpcDummy.attacker_is_player = false   # NPC-Schaden ist kein Spielerschaden
+		foe.call("apply_damage", brawl_damage, foe.global_position + Vector3.UP * 1.2, dir, "melee", false)
+		if foe is CharacterBody3D:
+			(foe as CharacterBody3D).velocity += dir * 2.0

@@ -304,3 +304,16 @@ func get_faction_count() -> int:
 
 func force_manage() -> void:
 	_manage()
+
+
+## Phase 76: Boden-Auflösung für fremde Systeme (Kiez-Konflikt-Spot).
+## Rückgabe {pos: Vector3} oder {} (Wasser, Gebäude, Landmark).
+func ground_at(candidate: Vector3) -> Dictionary:
+	return _resolve_ground(candidate)
+
+
+## Phase 76: NPC zurück in den Pool geben (nach Kiez-Konflikt).
+func recycle(npc: NpcAI) -> void:
+	if npc == null or not is_instance_valid(npc):
+		return
+	_despawn(npc)

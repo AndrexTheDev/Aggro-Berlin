@@ -152,6 +152,7 @@ func take(id: String) -> bool:
 	_apply()
 	var st := status()
 	Game.show_hint("%s genommen — %s" % [str(sub["name"]), st if st != "" else "Rausch setzt ein"], 2.2)
+	Game.tutorial_hint("intox")
 	dose_taken.emit(id, bool(sub["legal"]))
 	return true
 

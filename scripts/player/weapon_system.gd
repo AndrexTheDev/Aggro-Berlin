@@ -240,6 +240,7 @@ func _melee_swing() -> void:
 			# Das Opfer ist kein Zeuge seiner eigenen Prügelei (skip).
 			Game.add_crime(float(m["heat"]), origin, "assault", node)
 			Game.notify_enemy(node)
+			Game.tutorial_hint("melee")
 			hit_any = true
 	if float(m["noise"]) >= MeleeLib.NOISE_ALERT:
 		Game.emit_danger(origin, false)

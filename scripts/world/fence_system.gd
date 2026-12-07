@@ -366,6 +366,7 @@ func sell(spot_id: String, good_id: String, amount: int) -> Dictionary:
 	res["ok"] = true
 	res["n"] = n
 	res["paid"] = paid
+	Game.tutorial_hint("fence")
 	res["outcome"] = _visit_outcome
 	# Aufpasser: Verkauf trotzdem kostet Heat und brennt den Spot an.
 	if lookout_present(spot_id):

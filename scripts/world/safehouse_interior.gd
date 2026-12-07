@@ -64,8 +64,8 @@ func setup(p: Dictionary, upgrades: Array = []) -> void:
 	# Phase 74: Stash-Kiste + Möbel der Art (GLB, je 1 Draw Call).
 	_model("fb_cabinet_small", 0.9, stash)
 	for f in SafehouseLib.furniture(p):
-		var at := Vector3(float(f[2]), float(f[3]), float(f[4]))
-		_model(str(f[0]), float(f[1]), _room_pos + at, float(f[5]) if f.size() > 5 else 0.0)
+		# Eintrag: [Modell, Zielbreite, Vector3 (lokal zum Gebäude), Drehung?]
+		_model(str(f[0]), float(f[1]), _room_pos + (f[2] as Vector3), float(f[3]) if f.size() > 3 else 0.0)
 	# Kollision: Bett + Schrank + Kiste (Welt-Layer, damit man nicht durchläuft).
 	var body := StaticBody3D.new()
 	body.collision_layer = 1

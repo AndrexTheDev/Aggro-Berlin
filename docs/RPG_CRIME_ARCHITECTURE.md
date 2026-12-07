@@ -781,7 +781,7 @@ mit Defaults (leere Stash, Start-Ruf 0, Set „kiez", keine Verletzungen, kein R
 | `phase73` | Täterbeschreibung, `lkp`, `unseen_s`, Verdacht |
 | `phase74` | Stash je Immobilie, Ausbau-Status |
 | `phase75` | Nahkampf-Haltbarkeit, `gun_alert_s` |
-| `phase76` | Kiez-Tab-Status, Kartenmarker (entdeckte Spots), Tutorial-Flags |
+| `phase76` | Hinweis-Flags (`tutorial_seen`), Kartenmarker (entdeckte POIs), Kiez-Konflikt (nächster Termin, Zähler) |
 
 **HUD:** eine Statuszeile im vorhandenen `_hud_layer` (4 Hz): „Ausdauer ▮▮▮▯▯ · Bein verletzt ·
 Rausch: Speed · Kater 0:32 · GESUCHT: …". KiezFon-Tab „Kiez": Ruf, Inventar/Beute, Look, Zustand,
@@ -832,8 +832,8 @@ werden müssen.
 | 5 | **72 — Beute & Hehlerei** | Waren, Traglast, 6 Abgabeorte, Kurs/Sättigung, Aufpasser, Zuverlässigkeit; Verkauf gegen **Bargeld** (kein Schwarzgeld, keine Wäsche) | `scripts/world/goods_lib.gd`, `fence_lib.gd`, `fence_system.gd`, `fence_spot.gd` | `game.gd` (Traglast-Helfer, Save-Block), `poi_service.gd` (Raub → Ware + Bargeld), `arrest_service.gd` (heiße Ware konfiszieren), Karten-Marker | `phase72_test` | Mittel: Heist bleibt unverändert (`phase24_test` unberührt); Spot-Positionen gegen `BerlinPOI.blocks()`/Wasser validieren |
 | 6 | **74 — Fahndung & Abtauchen** ✅ | Sichtlinie, `lkp`, Beschreibung, Verdacht, Zeugen-Faktor, Fahrzeug-Signatur, HUD „GESUCHT" | `scripts/world/heat_lib.gd`, `heat_service.gd` | `game.gd` (`add_crime(pos, kind)`, Decay-Gate), `npc_ai.gd` (Ziel `lkp`), `npc_pool.gd` (Spawn um `lkp`) | `phase74_test` | **Hoch:** Verhaltensänderung beim Decay; `phase23_test._check_wanted_decay` muss ohne Cops weiter abbauen |
 | 7 | **74 — Immobilien als Verstecke** ✅ | jede Immobilie = Versteck (entschieden), 3 Tier + 4 neue Objekte, Stash, Abtauchen | — (Erweiterung) | `property_lib.gd` (Katalog, `Kind`, Tier), `property_system.gd` (Interior-Streaming, Stash), `safehouse_lib.gd`, `safehouse_interior.gd` (Stash-Spot), `berlin_poi.gd` (4 POIs), `poi_builder.gd` | `phase74_test` | Mittel: **`phase22_test` erwartet genau 8 Objekte** (→ 12 angepasst); 4 neue POIs brauchen Interiors; Surface-Budget |
-| 8 | **75 — Nahkampf & Gewalt-Balance** | Fäuste/Flasche/Rohr/Schlagstock/Schläger, Haltbarkeit, Ausdauer-Kosten, Schusswaffen-Heat-Floor | `scripts/weapons/melee_lib.gd` | `weapon_system.gd` (Melee-Hieb), `weapon_wheel.gd` (Melee-Einträge), `game.gd` (`gun_alert_s`), `module_library.gd` | `phase75_test` | Mittel: Waffenrad/Equip-Logik; Balance gegen Schusswaffen |
-| 9 | **76 — Integration & Politur** | Kiez-Tab, Kartenmarker, Hinweise, Kiez-Konflikt-Ereignis, Klamottenläden (optional), Balance-Pass, Perf-Audit | — | `kiez_phone.gd`, `berlin_full_map.gd`/`berlin_minimap.gd`, `random_event_system.gd`, `perf_probe.gd` | `phase76_test` | Niedrig–Mittel: nur Querverdrahtung |
+| 8 | **75 — Nahkampf & Gewalt-Balance** ✅ | Fäuste/Flasche/Rohr/Schlagstock/Schläger, Haltbarkeit, Ausdauer-Kosten, Schusswaffen-Heat-Floor | `scripts/weapons/melee_lib.gd` | `weapon_system.gd` (Melee-Hieb), `weapon_wheel.gd` (Melee-Einträge), `game.gd` (`gun_alert_s`), `module_library.gd` | `phase75_test` | Mittel: Waffenrad/Equip-Logik; Balance gegen Schusswaffen |
+| 9 | **76 — Integration & Politur** ✅ | Kiez-Tab, Kartenmarker, Hinweise, Kiez-Konflikt-Ereignis, Balance-Pass, Perf-Audit (Klamottenläden optional: offen) | `scripts/world/kiez_conflict_lib.gd`, `kiez_conflict.gd`, `scripts/ui/map_markers.gd` | `kiez_phone.gd`, `berlin_full_map.gd`/`berlin_minimap.gd`, `npc_ai.gd` (`State.KAMPF`), `npc_pool.gd`, `game.gd` (Hinweise, Entdeckung) | `phase76_test` | Niedrig–Mittel: nur Querverdrahtung |
 
 **Abhängigkeiten:** 69 → 68 · 72 → 71 (+70 optional) · 74 → 72, 73 (Loot), 70 · 75 → 68, 74 ·
 76 → alle. 68, 70 und 71 sind unabhängig voneinander startbar.
@@ -841,8 +841,10 @@ werden müssen.
 **Nummerierung im Code (Stand 2026-12-07):** Code-73 ist das Loot-System (räumliche Erweiterung
 von Phase 72). Die AP 6 und 7 wurden gemeinsam als **Phase 74** umgesetzt
 (`docs/PHASE74_HIDEOUT_RESEARCH.md`, `phase74_test`, Save-Block `phase74`), weil das Versteck der
-Ort ist, an dem die Fahndung abklingt. Offen: **75 — Nahkampf & Gewalt-Balance**,
-**76 — Integration & Politur**.
+Ort ist, an dem die Fahndung abklingt. **75 — Nahkampf & Gewalt-Balance**
+(`docs/PHASE75_MELEE_RESEARCH.md`) und **76 — Integration & Politur**
+(`docs/PHASE76_INTEGRATION_RESEARCH.md`) sind umgesetzt. Offen: nur die optionalen Klamottenläden
+aus AP 9.
 
 **Entschieden (2026-12-07): MVP zuerst** — Umsetzung in der Reihenfolge AP 1 → 3 → 4 → 5
 (Phasen 68, 70, 71, 72): Körper/Ausdauer, Klamotten, Fraktionen, Hehlerei. Damit steht der

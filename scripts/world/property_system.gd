@@ -136,6 +136,7 @@ func buy(id: String) -> bool:
 	_refresh_interiors()
 	# Phase 74: Versteck gekauft → die Kiste des Vormieters verschwindet.
 	if PropertyLib.is_hideout(id):
+		Game.tutorial_hint("hideout")
 		var ls := get_tree().get_first_node_in_group("loot_system")
 		if ls != null and ls.has_method("clear_poi"):
 			ls.call("clear_poi", id)

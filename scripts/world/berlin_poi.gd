@@ -234,7 +234,7 @@ static var CATALOG: Array[Dictionary] = [
 	},
 	{
 		"id": "prop_villa_grunewald", "name": "Stadtvilla Grunewald (zu verkaufen)",
-		"type": Type.IMMOBILIEN, "pos": Vector3(-1100, 0, 580), "size": Vector3(18, 6, 14),
+		"type": Type.IMMOBILIEN, "pos": Vector3(-1076, 0, 320), "size": Vector3(18, 6, 14),
 		"district": "Grunewald",
 	},
 	# Phase 31: Ammu-Nation (Waffenladen) — 2 Filialen, GTA-Waffenkette.

@@ -36,6 +36,8 @@ func _on_mouse_moved(pos: Vector2) -> void:
 	var best := ""
 	var best_d := 14.0
 	for p in BerlinPOI.CATALOG:
+		if not Game.is_discovered(str(p["id"])):
+			continue   # Phase 76: unentdeckte Orte haben keinen Namen
 		var pp: Vector3 = p["pos"]
 		var c := center + Vector2(pp.x, pp.z) * scale
 		var d := c.distance_to(pos)
@@ -51,6 +53,24 @@ func _on_mouse_moved(pos: Vector2) -> void:
 		if d2 < best_d:
 			best_d = d2
 			best = "Hehler: %s" % str(s["name"])
+	# Phase 76: Verstecke (Hover-Name) + Kiez-Konflikt.
+	var ps := get_tree().get_first_node_in_group("property_system") if is_inside_tree() else null
+	for p in PropertyLib.CATALOG:
+		var pp2: Vector3 = p["pos"]
+		var c3 := center + Vector2(pp2.x, pp2.z) * scale
+		var d3 := c3.distance_to(pos)
+		if d3 < best_d:
+			best_d = d3
+			var mine := ps != null and bool(ps.call("is_owned", str(p["id"])))
+			best = "%s%s" % [str(p["name"]), " (dein Versteck)" if mine else " (zu verkaufen)"]
+	var kc := get_tree().get_first_node_in_group("kiez_conflict") if is_inside_tree() else null
+	if kc != null and bool(kc.call("is_active")):
+		var kp: Vector3 = kc.call("get_pos")
+		var c4 := center + Vector2(kp.x, kp.z) * scale
+		var d4 := c4.distance_to(pos)
+		if d4 < best_d:
+			best_d = d4
+			best = str(kc.call("status_text"))
 	if best != _hover_name:
 		_hover_name = best
 		queue_redraw()
@@ -100,6 +120,10 @@ func _draw() -> void:
 	for p in BerlinPOI.CATALOG:
 		var pp: Vector3 = p["pos"]
 		var c := center + Vector2(pp.x, pp.z) * scale
+		if not Game.is_discovered(str(p["id"])):
+			# Phase 76: unentdeckt = kleines graues Quadrat.
+			draw_rect(Rect2(c - Vector2(2, 2), Vector2(4, 4)), MapMarkers.COL_UNKNOWN, true)
+			continue
 		if int(p["type"]) == BerlinPOI.Type.POLIZEI and icon_police != null:
 			draw_texture_rect(icon_police, Rect2(c - Vector2(7, 7), Vector2(14, 14)), false)
 		elif int(p["type"]) == BerlinPOI.Type.KRANKENHAUS and icon_health != null:
@@ -113,6 +137,22 @@ func _draw() -> void:
 		var c := center + Vector2(fp.x, fp.z) * scale
 		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -5), c + Vector2(5, 0),
 			c + Vector2(0, 5), c + Vector2(-5, 0)]), Color(0.75, 0.4, 0.95, 0.95))
+	# Phase 76: Verstecke als Haus-Symbole (eigene grün, aktives mit Ring,
+	# zu verkaufen grau) + Kiez-Konflikt (Kreuz im Ring).
+	var ps := get_tree().get_first_node_in_group("property_system")
+	var active_id := str(ps.get("safehouse_id")) if ps != null else ""
+	for p in PropertyLib.CATALOG:
+		var pid := str(p["id"])
+		var hp: Vector3 = p["pos"]
+		var hc2 := center + Vector2(hp.x, hp.z) * scale
+		var mine := ps != null and bool(ps.call("is_owned", pid))
+		MapMarkers.house(self, hc2, 6.0, MapMarkers.COL_OWNED if mine else MapMarkers.COL_FOR_SALE)
+		if pid == active_id:
+			MapMarkers.active_ring(self, hc2, 10.0)
+	var kc := get_tree().get_first_node_in_group("kiez_conflict")
+	if kc != null and bool(kc.call("is_active")):
+		var kp: Vector3 = kc.call("get_pos")
+		MapMarkers.conflict(self, center + Vector2(kp.x, kp.z) * scale, 9.0, MapMarkers.COL_CONFLICT)
 	# Auftragsziel (grüner Ring + Karten-Pin, Phase 42 CC0).
 	if has_node("/root/Missions"):
 		var ms := get_node("/root/Missions")
@@ -158,6 +198,13 @@ func _draw() -> void:
 	draw_colored_polygon(PackedVector2Array([hc + Vector2(0, -5), hc + Vector2(5, 0),
 		hc + Vector2(0, 5), hc + Vector2(-5, 0)]), Color(0.75, 0.4, 0.95, 0.95))
 	draw_string(font, Vector2(lx + 14, ly), "Hehler", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.8, 0.85, 0.9))
+	# Phase 76: Legende Versteck (Haus) + Kiez-Konflikt (Kreuz im Ring).
+	lx += 62.0
+	MapMarkers.house(self, Vector2(lx + 5, ly - 3), 5.0, MapMarkers.COL_OWNED)
+	draw_string(font, Vector2(lx + 14, ly), "Versteck", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.8, 0.85, 0.9))
+	lx += 57.0
+	MapMarkers.conflict(self, Vector2(lx + 5, ly - 4), 5.0, MapMarkers.COL_CONFLICT)
+	draw_string(font, Vector2(lx + 14, ly), "Konflikt", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.8, 0.85, 0.9))
 
 
 func _poly(line: PackedVector2Array, center: Vector2, scale: float) -> PackedVector2Array:

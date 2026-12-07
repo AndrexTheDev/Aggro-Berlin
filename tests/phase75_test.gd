@@ -9,8 +9,10 @@ extends Node
 ## Start: godot --headless --path . res://tests/phase75_test.tscn
 ## ============================================================
 
-var _frames: int = 0
 var _world: Node = null
+var _steps: Array[Callable] = []
+var _step: int = 0
+var _wait_ms: int = 0
 var _player: PlayerController = null
 var _ws: WeaponSystem = null
 var _body: BodySystem = null
@@ -31,6 +33,9 @@ func _ready() -> void:
 	print("[P75] Lade Open World …")
 	_world = load("res://scenes/world/world.tscn").instantiate()
 	add_child(_world)
+	_steps = [_setup, _check_lib, _check_game, _swing_setup, _check_swing, _check_durability,
+		_gun_setup, _check_gun, _check_wheel, _check_shop, _check_save, _finish]
+	_wait_ms = Time.get_ticks_msec() + 500
 
 
 func _fail(msg: String) -> void:
@@ -46,21 +51,15 @@ func _mark(id: String) -> void:
 	_done[id] = true
 
 
+## Zeit- statt frame-basiert: headless läuft ohne VSync schneller als Echtzeit,
+## die Physik (Körper im Space, Jolt-Broadphase) braucht aber echte Ticks.
 func _process(_delta: float) -> void:
-	_frames += 1
-	match _frames:
-		20: _setup()
-		30: _check_lib()
-		40: _check_game()
-		50: _swing_setup()
-		60: _check_swing()
-		70: _check_durability()
-		80: _gun_setup()
-		90: _check_gun()
-		100: _check_wheel()
-		110: _check_shop()
-		120: _check_save()
-		130: _finish()
+	if Time.get_ticks_msec() < _wait_ms or _step >= _steps.size():
+		return
+	var fn := _steps[_step]
+	_step += 1
+	_wait_ms = Time.get_ticks_msec() + 200   # ein paar Physik-Frames je Schritt
+	fn.call()
 
 
 func _setup() -> void:
@@ -91,7 +90,9 @@ func _spawn_npc(pos: Vector3) -> NpcAI:
 	var n := NpcAI.new()
 	_world.add_child(n)
 	n.global_position = pos
-	n.process_mode = Node.PROCESS_MODE_DISABLED
+	# KI stilllegen, aber die Physik NICHT deaktivieren (ein deaktivierter
+	# CollisionObject3D wird aus dem Physics-Space entfernt — der Hieb träfe nie).
+	n.set_physics_process(false)
 	return n
 
 
@@ -206,6 +207,7 @@ func _swing_setup() -> void:
 	_behind = _spawn_npc(TRACK + Vector3(0, 0, 1.2))
 	_behind.health = 1000.0
 	_behind.remove_from_group("npc")   # steht hinter dem Spieler, zählt nicht als Zeuge
+	_wait_ms = Time.get_ticks_msec() + 600   # Physik-Ticks abwarten
 
 
 func _check_swing() -> void:
@@ -341,6 +343,8 @@ func _check_shop() -> void:
 		_fail("POIService fehlt")
 		return
 	Game.money = 5000
+	Game.melee_owned.erase("rohr")   # aus dem Waffenrad-Test — der Schrottplatz soll ihn geben
+	_ws.equip_melee(MeleeLib.FISTS)
 	poi.call("open_for", "spaeti_kotti")
 	var b := _menu_button(poi, "Flasche")
 	if b == null:

@@ -171,6 +171,7 @@ func on_hit(amount: float, type: String, hit_pos: Vector3) -> void:
 		return
 	injuries = BodyLib.add_injury(injuries, inj)
 	_update_hud()
+	Game.tutorial_hint("injury")
 
 
 ## Im eigenen Versteck? (Heilung ×4)
