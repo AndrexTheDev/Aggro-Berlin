@@ -95,7 +95,7 @@ func equip(w: WeaponResource) -> void:
 ## UND Skins nebeneinander: Customizing bleibt sichtbar, Stock = Skin.
 func _weapon_visual(w: WeaponResource) -> Node3D:
 	if not w.is_customized and has_node("/root/SkinLib"):
-		var wtype: String = SkinLib.weapon_type_for(w)
+		var wtype: String = SkinUtil.weapon_type_for(w)
 		if wtype != "":
 			var skin: Node3D = SkinLib.build_weapon_skin(wtype)
 			if skin != null:

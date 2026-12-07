@@ -146,7 +146,7 @@ func _check_type_map() -> void:
 	var expect := {"Pistole": "pistol", "MP Maschinenpistole": "smg", "Pumpgun": "shotgun", "AK Sturmgewehr": "rifle", "Gravity Manipulator": ""}
 	for name in expect:
 		w.display_name = name
-		var got: String = _sl.weapon_type_for(w)
+		var got: String = SkinUtil.weapon_type_for(w)
 		if got != expect[name]:
 			_fail("type_map '%s' → '%s' (erwartet '%s')" % [name, got, expect[name]]); return
 	_ok("Waffen-Typ-Mapping OK (Pistole/MP/Pump/AK → Skin, Manipulator → Fallback)")
@@ -223,7 +223,7 @@ func _check_weapon_integration() -> void:
 func _check_fallback() -> void:
 	if not _sl._load_merged("gibts_nicht", false).is_empty():
 		_fail("Fallback: fehlendes Modell liefert nicht leer"); return
-	if _sl.weapon_type_for(null) != "":
+	if SkinUtil.weapon_type_for(null) != "":
 		_fail("weapon_type_for(null) nicht leer"); return
 	_ok("Fallback OK (fehlendes Modell → leer/prozedural, null-Waffe → Assembler)")
 

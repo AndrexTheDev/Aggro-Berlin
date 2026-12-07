@@ -208,7 +208,7 @@ Shader-Normale) — die `_n`-ohne-`_c`-Warnung ist erwünscht, nicht falsch.
   `MODEL_DIR + "characters/…"` — Familien-Stem als Suffix eines gequoteten
   Pfads zählt jetzt als Referenz (8 GLB-Warnungen waren dynamisch geladen,
   nicht tot).
-- **Warnungsabbau 2026-12-07:** 63 → 28 eindeutige Warnungen. (Der CI-Zähler
+- **Warnungsabbau 2026-12-07:** 63 → 22 eindeutige Warnungen. (Der CI-Zähler
   las vorher `[WARN]`-Zeilen und zählte den Top-12-Recap im Bericht mit:
   „75" waren real 63. Seitdem liest er die `GESAMT`-Zeile, und jede Warnung
   wird als eigene Annotation ausgegeben — 10 pro Step, wegen des GitHub-Limits.)
@@ -220,8 +220,27 @@ Shader-Normale) — die `_n`-ohne-`_c`-Warnung ist erwünscht, nicht falsch.
     jetzt ein Vertrag (ERROR statt WARN).
   - `npc_dummy.gd`: Leichen-Beute würfelt mit dem pro Instanz geseedeten `_rng`
     statt mit einem eigenen `randomize()` — letzte unseedete Zufallsquelle weg.
-  - Verbleibend: 22× Monolith (> 500 Zeilen), 5× Normal-Map ohne Albedo
+  - AnimationPlayer im GLB-Rig (Phase 53): Der Audit prüft jetzt die Tracks des
+    Rigs (`GLB_RIG_FILE`: 8 erwartete Clips, Länge > 0, Keys, Zielknoten/Bone/
+    Blend-Shape, Loop der Dauerläufer; 130 Tracks). Dabei fiel auf, dass der
+    GLTF-Lader Clips nur bei Namen mit „loop“/„cycle“ schleift — `parado`,
+    `andar`, `correr` liefen einmal und blieben in der Endpose stehen.
+    `GLBHumanoidRig.setup()` setzt sie jetzt explizit auf `LOOP_LINEAR`
+    (`LOOPING_CLIPS`), `phase53_test.gd` prüft das blockierend.
+  - Monolithen 22 → 17: reine Datentabellen und zustandslose Helfer ausgelagert,
+    Blöcke zeichengleich, Aufrufer umgestellt:
+    `berlin_dialogue_bank.gd` 585 → 243 (`berlin_dialogue_data.gd`),
+    `loot_lib.gd` 508 → 316 (`loot_tables.gd`),
+    `mission_system.gd` 535 → 464 (`mission_catalog.gd`),
+    `radio_comms_system.gd` 558 → 398 (`radio_lines.gd`, `radio_audio.gd`),
+    `skin_lib.gd` 585 → 499 (`skin_util.gd`; toter Code `_human_part_color` entfernt).
+  - Verbleibend: 17× Monolith (> 500 Zeilen) und 5× Normal-Map ohne Albedo
     (`brick_n`, `concrete_n`, `water_n`, `detail_n`, `pbr/fabric_n` — bewusst
-    ohne Albedo, als Erinnerung erwünscht, s. o.) und 1× AnimationPlayer im
-    GLB-Rig (Phase 53). Dessen Track-Ziele/Längen sind weiterhin manuell zu
-    verifizieren: `tests/phase53_test.gd` prüft nur, dass die Clips existieren.
+    ohne Albedo, als Erinnerung erwünscht, s. o.).
+    Die 17 Monolithen sind Spiellogik mit gemeinsamem Zustand (keine Tabellen
+    mehr): game 2228, gore 1441, player_controller 1050, glb_humanoid_rig 972,
+    world_streamer 961, park_system 878, poi_service 853, sandbox_vehicle 822,
+    poi_builder 769, npc_ai 769, mat_lib 758, humanoid_rig 670, fence_system 636,
+    property_system 601, vehicle_tuning 598, npc_dummy 545, destructible 507.
+    Ein Aufteilen müsste Zustand über Dateigrenzen tragen — eigener Refactor-
+    Schritt, kein Daten-Export.
