@@ -71,6 +71,7 @@ func _process(_delta: float) -> void:
 
 func _setup_npcs() -> void:
 	_npc_near = _spawn_npc(Vector3(-6.0, 0.08, 0.0))
+	_npc_near.rotation.y = 2.1   # nicht-identisch: Knochenraum-Fehler würden auffallen
 	_npc_far = _spawn_npc(Vector3(28.0, 0.08, 0.0))
 	_npc_sever = _spawn_npc(Vector3(0.0, 0.08, -6.0))
 	if _npc_near == null or _npc_far == null or _npc_sever == null:
@@ -119,7 +120,7 @@ func _check_ragdoll_drive() -> void:
 		_fail("GLB-NPC: echtes Modell unsichtbar (sollte sichtbar bleiben)")
 	else:
 		_ok("GLB-Leiche sichtbar (Skelett-Drive, kein Boxen-Swap)")
-	var moved := rag.bones["body"].global_position.distance_to(_rag_body_pos) if _rag_body_pos != Vector3.ZERO else 0.0
+	var moved: float = rag.bones["body"].global_position.distance_to(_rag_body_pos) if _rag_body_pos != Vector3.ZERO else 0.0
 	if moved < 0.02:
 		_fail("Ragdoll-Body bewegte sich nicht (moved=%.3f m)" % moved)
 	else:

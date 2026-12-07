@@ -463,7 +463,7 @@ func extract_part(limb: String) -> Dictionary:
 ## Material fürs Abtrenn-Teil: Original, aber beidseitig (offene Kante).
 func _part_material(sm: Material) -> Material:
 	if sm is StandardMaterial3D:
-		var m := (sm as StandardMaterial3D).duplicate()
+		var m: StandardMaterial3D = (sm as StandardMaterial3D).duplicate()
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		return m
 	return sm
