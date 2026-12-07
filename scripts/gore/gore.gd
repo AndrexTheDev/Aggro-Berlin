@@ -17,12 +17,16 @@ extends Node
 
 const MAX_DECALS := 150
 const MAX_BLOOD_POOLS := 24
-const MAX_CHUNKS := 20
+const MAX_CHUNKS := 24
 const MAX_PARTS := 12
 const MAX_PANELS := 12
 const MAX_RAGDOLLS := 25
-const MAX_GUTS := 10
-const MAX_SHARDS := 16
+const MAX_GUTS := 14
+const MAX_SHARDS := 24
+## Phase 65: Actionfilm-Streak-Sprays (CPU-Ballistik, 1 MultiMesh,
+## echte Laengsstaffelung entlang der Geschwindigkeit).
+const MAX_STREAKS := 48
+const MAX_RINGS := 8
 const MAX_BULLET_DECALS := 64
 const MAX_BLEEDERS := 8
 const MAX_FLASH := 2
@@ -60,6 +64,19 @@ func _soft_particle_texture() -> ImageTexture:
 	_soft_tex = ImageTexture.create_from_image(img)
 	return _soft_tex
 
+
+## Phase 65: Streak-System + Splatter-Ringe (Actionfilm, prozedural).
+var _streak_mm: MultiMeshInstance3D
+var _streak_index := 0
+var _streaks_spawned := 0
+var _streaks: Array = []          # {pos, vel, life, max_life, size}
+var _streak_box: BoxMesh = null
+var _ring_mm: MultiMeshInstance3D
+var _ring_index := 0
+var _rings_written := 0
+var _ring_tex: ImageTexture = null
+var _gib_meshes: Dictionary = {}  # kind -> Mesh (rib/pelvis/skull/spine)
+var _bone_stub_mesh: CylinderMesh = null
 
 var _blood_emitters: Array[GPUParticles3D] = []
 var _spark_emitters: Array[GPUParticles3D] = []
@@ -125,6 +142,8 @@ func _ready() -> void:
 	_build_guts()
 	_build_shards()
 	_build_flashes()
+	_build_streaks()
+	_build_rings()
 
 
 # ------------------------------------------------------------
@@ -372,6 +391,188 @@ func burst_smoke(pos: Vector3) -> void:
 
 
 # ------------------------------------------------------------
+# Phase 65: Blut-Streaks (prozedurale Ballistik, 1 MultiMesh, 1 Draw Call)
+# ------------------------------------------------------------
+
+func _streak_assets() -> void:
+	if _streak_box != null:
+		return
+	_streak_box = BoxMesh.new()
+	_streak_box.size = Vector3(0.032, 0.032, 1.0)
+	for i in MAX_STREAKS:
+		_streaks.append({})
+
+
+func _build_streaks() -> void:
+	_streak_assets()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _streak_box
+	mm.instance_count = MAX_STREAKS
+	for i in MAX_STREAKS:
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -100, 0)))
+	_streak_mm = MultiMeshInstance3D.new()
+	_streak_mm.multimesh = mm
+	_streak_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_streak_mm.custom_aabb = AABB(Vector3(-60, -20, -60), Vector3(120, 40, 120))
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.30, 0.012, 0.012)
+	m.roughness = 0.14
+	m.metallic = 0.0
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED   # wirkt unter Feuer/Muzzle-Licht ohne Beleuchtung
+	_streak_mm.material_override = m
+	add_child(_streak_mm)
+
+
+## count Streaks von pos in Richtung dir (Winkel-Kegel spread, Standard 25°).
+func spawn_streaks(pos: Vector3, dir: Vector3, count: int, speed_min: float = 5.0,
+		speed_max: float = 10.0, life: float = 1.25, spread: float = 0.45) -> void:
+	if _streak_mm == null:
+		_build_streaks()
+	for n in count:
+		var i := _streak_index
+		_streak_index = (_streak_index + 1) % MAX_STREAKS
+		_streaks_spawned += 1
+		var d := (dir + Vector3(randf_range(-spread, spread),
+			randf_range(-spread * 0.55, spread),
+			randf_range(-spread, spread))).normalized()
+		var spd := randf_range(speed_min, speed_max)
+		var lf := life * randf_range(0.75, 1.15)
+		_streaks[i] = {
+			"pos": pos,
+			"vel": d * spd,
+			"life": lf,
+			"max_life": lf,
+			"size": randf_range(0.65, 1.4),
+		}
+
+
+func _zero_streak(i: int) -> void:
+	_streaks[i] = {}
+	_streak_mm.multimesh.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -100, 0)))
+
+
+func _tick_streaks(delta: float) -> void:
+	if _streak_mm == null:
+		return
+	for i in MAX_STREAKS:
+		var st: Dictionary = _streaks[i]
+		if st.is_empty():
+			continue
+		var vel: Vector3 = st["vel"]
+		vel.y -= 9.8 * delta
+		var pos: Vector3 = st["pos"] + vel * delta
+		var life: float = float(st["life"]) - delta
+		st["vel"] = vel
+		st["pos"] = pos
+		st["life"] = life
+		if pos.y <= 0.03:
+			# Aufprall -> kleiner Blut-Decal (Actionfilm: bleiben wo sie tropfen).
+			spawn_decal(Vector3(pos.x, 0.02, pos.z), Vector3.UP, randf_range(0.22, 0.5) * float(st["size"]), true)
+			_zero_streak(i)
+			continue
+		if life <= 0.0:
+			_zero_streak(i)
+			continue
+		_streaks[i] = st
+		var speed := vel.length()
+		var stretch := clampf(speed * 0.075, 0.18, 1.1)
+		var fade := clampf(life / 0.3, 0.0, 1.0)
+		var z := vel.normalized()
+		var up := Vector3.UP if absf(z.dot(Vector3.UP)) < 0.95 else Vector3.RIGHT
+		var x := up.cross(z).normalized()
+		var y := z.cross(x).normalized()
+		var basis := Basis(x, y, z).scaled(Vector3(float(st["size"]) * fade, float(st["size"]) * fade, stretch))
+		_streak_mm.multimesh.set_instance_transform(i, Transform3D(basis, pos))
+
+
+func get_streaks_spawned() -> int:
+	return _streaks_spawned
+
+
+func get_active_streak_count() -> int:
+	var n := 0
+	for st in _streaks:
+		if not st.is_empty():
+			n += 1
+	return n
+
+
+# ------------------------------------------------------------
+# Phase 65: Splatter-Ringe (Wand-Treffer, 1 MultiMesh, 1 Draw Call)
+# ------------------------------------------------------------
+
+func _ring_texture() -> ImageTexture:
+	if _ring_tex != null:
+		return _ring_tex
+	var img := Image.create(128, 128, false, Image.FORMAT_RGBA8)
+	for y in 128:
+		for x in 128:
+			var dx := (float(x) - 63.5) / 63.5
+			var dy := (float(y) - 63.5) / 63.5
+			var d := sqrt(dx * dx + dy * dy)
+			var a := 0.0
+			if d > 0.38 and d < 1.0:
+				var inner := smoothstep(0.38, 0.52, d)
+				var outer := 1.0 - smoothstep(0.62, 1.0, d)
+				a = inner * outer
+				# Radialer Zacken-Rand (prozedurale "Spritz"-Kante)
+				a *= 0.62 + 0.38 * absf(sin(atan2(dy, dx) * 7.0 + sin(d * 22.0)))
+				a *= 0.85
+			img.set_pixel(x, y, Color(0.42, 0.03, 0.03, a))
+	_ring_tex = ImageTexture.create_from_image(img)
+	return _ring_tex
+
+
+func _build_rings() -> void:
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1, 1)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = quad
+	mm.instance_count = MAX_RINGS
+	for i in MAX_RINGS:
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -100, 0)))
+		mm.set_instance_color(i, Color(1, 1, 1, 1))
+	_ring_mm = MultiMeshInstance3D.new()
+	_ring_mm.multimesh = mm
+	_ring_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ring_mm.custom_aabb = AABB(Vector3(-200, -20, -200), Vector3(400, 60, 400))
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_texture = _ring_texture()
+	m.vertex_color_use_as_albedo = true
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_ring_mm.material_override = m
+	add_child(_ring_mm)
+
+
+## Anuli-Splatter um eine Wand-/Bodentreffer-Stelle (HL2-"Impact ring").
+func spawn_ring(pos: Vector3, normal: Vector3, size: float = 0.75) -> void:
+	if _ring_mm == null:
+		_build_rings()
+	var i := _ring_index
+	_ring_index = (_ring_index + 1) % MAX_RINGS
+	_rings_written += 1
+	var z := normal.normalized()
+	var t := Vector3.UP if absf(z.dot(Vector3.UP)) < 0.99 else Vector3.RIGHT
+	var x := t.cross(z).normalized()
+	var y := z.cross(x).normalized()
+	var ang := randf_range(0.0, TAU)
+	var xr := x * cos(ang) + y * sin(ang)
+	var yr := -x * sin(ang) + y * cos(ang)
+	var basis := Basis(xr, yr, z).scaled(Vector3(size, size, size))
+	_ring_mm.multimesh.set_instance_transform(i, Transform3D(basis, pos + z * 0.022))
+	_ring_mm.multimesh.set_instance_color(i, Color(randf_range(0.6, 1.0), randf_range(0.6, 1.0), randf_range(0.6, 1.0), 1.0))
+
+
+func get_rings_written() -> int:
+	return _rings_written
+
+
+# ------------------------------------------------------------
 # Dismemberment-Chunk-Pool (max 20, Ring-Reuse)
 # ------------------------------------------------------------
 
@@ -518,6 +719,10 @@ func _chunk_shape(kind: String) -> BoxShape3D:
 		"forearm_l", "forearm_r": size = Vector3(0.10, 0.28, 0.10)
 		"thigh_l", "thigh_r": size = Vector3(0.14, 0.44, 0.14)
 		"shin_l", "shin_r": size = Vector3(0.13, 0.42, 0.13)
+		"rib": size = Vector3(0.22, 0.18, 0.12)
+		"pelvis": size = Vector3(0.24, 0.16, 0.16)
+		"skull": size = Vector3(0.17, 0.15, 0.18)
+		"spine": size = Vector3(0.09, 0.24, 0.09)
 	var bs := BoxShape3D.new()
 	bs.size = size
 	_chunk_shapes[kind] = bs
@@ -530,12 +735,17 @@ func spawn_chunk(kind: String, xf: Transform3D, impulse: Vector3) -> void:
 	_chunk_index = (_chunk_index + 1) % MAX_CHUNKS
 	_chunk_spawned += 1
 	var mi: MeshInstance3D = body.get_node("Mesh")
-	mi.mesh = HumanoidRig.get_limb_mesh(kind)
+	mi.mesh = _chunk_mesh_for(kind)
+	if kind in ["rib", "pelvis", "skull", "spine"]:
+		mi.material_override = MatLib.get_mat("bone")
+	else:
+		mi.material_override = null
 	mi.position = Vector3.ZERO
 	var col: CollisionShape3D = body.get_node("Col")
 	col.shape = _chunk_shape(kind)
 	col.position = Vector3.ZERO
 	# Fleisch-/Knochen-Cap am abgetrennten Ende (oben, Kopf: unten).
+	# Phase 65: Knochen-Gibs (rib/pelvis/skull/spine) tragen KEINE Caps.
 	var cap_y := 0.15
 	if kind == "head":
 		cap_y = -0.13
@@ -543,10 +753,17 @@ func spawn_chunk(kind: String, xf: Transform3D, impulse: Vector3) -> void:
 		cap_y = 0.22
 	elif kind.begins_with("shin"):
 		cap_y = 0.21
+	var bone_gib := kind in ["rib", "pelvis", "skull", "spine"]
 	var flesh: MeshInstance3D = body.get_node("FleshCap")
-	flesh.position = Vector3(0, cap_y, 0)
 	var bone_cap: MeshInstance3D = body.get_node("BoneCap")
-	bone_cap.position = Vector3(0, cap_y + 0.03, 0)
+	if bone_gib:
+		flesh.visible = false
+		bone_cap.visible = false
+	else:
+		flesh.visible = true
+		bone_cap.visible = true
+		flesh.position = Vector3(0, cap_y, 0)
+		bone_cap.position = Vector3(0, cap_y + 0.03, 0)
 	body.mass = _chunk_mass(kind)
 	body.global_transform = xf
 	body.freeze = false
@@ -566,7 +783,50 @@ func _chunk_mass(kind: String) -> float:
 		"forearm_l", "forearm_r": return 3.0
 		"thigh_l", "thigh_r": return 10.0
 		"shin_l", "shin_r": return 6.0
+		"rib": return 0.8
+		"pelvis": return 3.5
+		"skull": return 2.4
+		"spine": return 1.6
 	return 4.0
+
+
+## Phase 65: Knochen-Gib-Meshes (Laufzeit gebaut, frei, 1 Material).
+func _chunk_mesh_for(kind: String) -> Mesh:
+	if kind in ["rib", "pelvis", "skull", "spine"]:
+		if not _gib_meshes.has(kind):
+			_gib_meshes[kind] = _build_gib_mesh(kind)
+		return _gib_meshes[kind] as Mesh
+	return HumanoidRig.get_limb_mesh(kind)
+
+
+func _build_gib_mesh(kind: String) -> Mesh:
+	match kind:
+		"rib":
+			var t := TorusMesh.new()
+			t.inner_radius = 0.075
+			t.outer_radius = 0.105
+			t.ring_segments = 10
+			t.rings = 6
+			return t
+		"pelvis":
+			var b := BoxMesh.new()
+			b.size = Vector3(0.22, 0.13, 0.15)
+			return b
+		"skull":
+			var sph := SphereMesh.new()
+			sph.radius = 0.105
+			sph.height = 0.19
+			sph.radial_segments = 10
+			sph.rings = 7
+			return sph
+		"spine":
+			var c := CylinderMesh.new()
+			c.top_radius = 0.035
+			c.bottom_radius = 0.042
+			c.height = 0.21
+			c.radial_segments = 9
+			return c
+	return HumanoidRig.get_limb_mesh(kind)
 
 
 # ------------------------------------------------------------
@@ -656,6 +916,8 @@ func spawn_bullet_decal(pos: Vector3, normal: Vector3, size: float = 0.16) -> vo
 
 ## Wand-Blutspritzer (größer + dunkler als Boden-Decals).
 func spawn_wall_splat(pos: Vector3, normal: Vector3, size: float = 1.35) -> void:
+	spawn_ring(pos, normal, size * 0.55)
+	spawn_streaks(pos + normal * 0.05, normal, 2, 2.5, 5.0, 0.7, 0.85)
 	spawn_decal(pos, normal, size, true)
 
 
@@ -1025,6 +1287,7 @@ func unregister_corpse(npc: Node) -> void:
 
 
 func _process(delta: float) -> void:
+	_tick_streaks(delta)
 	# Muzzle-Flash-Decay (pro Frame, 2 Lichter — HL2: Mündungsfeuer).
 	for f in _flashes:
 		if f.light_energy > 0.0:
@@ -1089,6 +1352,8 @@ func explode(pos: Vector3, radius: float = 5.0, force: float = 14.0, damage: flo
 	flash_muzzle(pos, true)
 	burst_spark(pos, Vector3.UP)
 	burst_smoke(pos)
+	# Phase 65: radialer Schrapnell-/Blutfontänen-Sprühstoß.
+	spawn_streaks(pos, Vector3.UP, 14, 6.0, 13.0, 1.5, 0.95)
 	Game.add_shake(0.6)
 	Game.add_crime(15.0)   # Phase 5: Explosion ist ein Verbrechen.
 	Game.emit_danger(pos, true)
@@ -1142,6 +1407,10 @@ func get_active_ragdoll_count() -> int:
 
 func get_chunk(index: int) -> RigidBody3D:
 	return _chunks[index]
+
+
+func get_chunks_spawned() -> int:
+	return _chunk_spawned
 
 
 func get_guts_spawned() -> int:

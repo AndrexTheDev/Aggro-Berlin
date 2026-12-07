@@ -223,6 +223,19 @@ func get_wound_count() -> int:
 	return mini(_wounds.size(), MAX_WOUNDS)
 
 
+## Phase 65: prozedurales Rig — kein Mesh-Stub (Wunden laufen über Shader).
+func add_bone_stub(_local_pos: Vector3, _world_dir: Vector3) -> void:
+	pass
+
+
+func get_bone_stub_count() -> int:
+	return 0
+
+
+func get_bone_stubs_spawned() -> int:
+	return 0
+
+
 ## Wunden entfernen + zurück auf Basis-Material (Respawn).
 ## Phase 27: Outfit-Material (Kleiderschrank) bleibt erhalten.
 func clear_wounds() -> void:
@@ -304,46 +317,56 @@ func get_death_style() -> String:
 
 
 func _update_death_fall(delta: float) -> void:
-	_death_t = minf(1.0, _death_t + delta * 2.3)
-	var t := smoothstep(0.0, 1.0, _death_t)
+	# Phase 65: Settle-Phase (1.35 statt 1.0) — Auskling-Wippe + Kopf-Loll.
+	_death_t = minf(1.35, _death_t + delta * 2.3)
+	var t := smoothstep(0.0, 1.0, minf(_death_t, 1.0))
+	var s := clampf((_death_t - 1.0) / 0.35, 0.0, 1.0)
+	var settle_dir := -1.0 if _death_style in ["back", "headshot"] else (1.0 if _death_style == "forward" else 0.18)
+	var settle := sin(s * PI) * 0.10 * (1.0 - s)
+	var loll := s * 0.22
 	var flail := sin(_death_t * 8.0) * (1.0 - t) * 0.5
+	var flail_r := sin(_death_t * 8.0 - 0.9) * (1.0 - t) * 0.5
 	match _death_style:
 		"forward":
 			# Gesicht-voran (HL2-Faceplant): Arme vorgestreckt, Kopf nach unten.
-			rotation.x = 1.42 * t
-			position.y = 0.30 * t
+			rotation.x = 1.42 * t + settle_dir * settle
+			position.y = 0.30 * t - 0.05 * s
 			position.z = -0.26 * t * _death_dir
 			bones["arm_l"].rotation.x = -1.15 * t - flail
-			bones["arm_r"].rotation.x = -1.15 * t + flail
-			bones["head"].rotation.x = -0.35 * t
+			bones["arm_r"].rotation.x = -1.15 * t + flail_r
+			bones["body"].rotation.x = 0.18 * t
+			bones["head"].rotation.x = -0.35 * t + loll
 		"slump":
 			# Knie knicken + Körper sinkt — Verbluten/Kollaps.
-			rotation.x = 0.18 * t
-			position.y = -0.62 * t
+			rotation.x = 0.18 * t + settle_dir * settle
+			position.y = -0.62 * t - 0.04 * s
 			bones["thigh_l"].rotation.x = -1.3 * t
 			bones["thigh_r"].rotation.x = -1.3 * t
 			bones["shin_l"].rotation.x = 1.7 * t
 			bones["shin_r"].rotation.x = 1.7 * t
-			bones["body"].rotation.x = 0.30 * t
-			bones["head"].rotation.x = 0.5 * t
+			bones["body"].rotation.x = 0.30 * t + settle * 0.6
+			bones["head"].rotation.x = 0.5 * t + loll * 0.7
 		"headshot":
-			# Wie Rückwärts-Sturz, aber Kopf schnappt zurück (Kinn hoch).
-			rotation.x = -1.5 * t * _death_dir
-			position.y = 0.25 * t
+			# Wie Rückwärts-Sturz + Torso-Twist + Kopf schnappt zurück (Kinn hoch).
+			rotation.x = -1.5 * t * _death_dir + settle_dir * settle
+			rotation.y = 0.38 * t * _death_dir
+			position.y = 0.25 * t - 0.04 * s
 			position.z = 0.30 * t * _death_dir
-			bones["arm_l"].rotation.z = 1.0 * t + flail
-			bones["arm_r"].rotation.z = -1.0 * t - flail
-			bones["head"].rotation.x = -0.95 * t
-		_: # back — Rückwärts-Sturz mit Arm-Flattern (Abkling-Sinus).
-			rotation.x = -1.45 * t * _death_dir
-			position.y = 0.22 * t
+			bones["arm_l"].rotation.z = 1.05 * t + flail
+			bones["arm_r"].rotation.z = -1.05 * t - flail_r
+			bones["body"].rotation.x = -0.15 * t
+			bones["body"].rotation.y = 0.25 * t
+			bones["head"].rotation.x = -0.95 * t + loll
+		_: # back — Rückwärts-Sturz mit Arm-Flattern (Abkling-Sinus, versetzt).
+			rotation.x = -1.45 * t * _death_dir + settle_dir * settle
+			position.y = 0.22 * t - 0.04 * s
 			position.z = 0.30 * t * _death_dir
-			bones["arm_l"].rotation.z = 0.75 * t + flail
-			bones["arm_r"].rotation.z = -0.75 * t - flail
+			bones["arm_l"].rotation.z = 0.78 * t + flail
+			bones["arm_r"].rotation.z = -0.78 * t - flail_r
 			bones["thigh_l"].rotation.x = 0.3 * t
 			bones["thigh_r"].rotation.x = -0.2 * t
-			bones["head"].rotation.x = 0.15 * t
-	if _death_t >= 1.0:
+			bones["head"].rotation.x = 0.15 * t + loll
+	if _death_t >= 1.35:
 		_dying = false   # Pose bleibt stehen, keine weiteren Updates.
 
 

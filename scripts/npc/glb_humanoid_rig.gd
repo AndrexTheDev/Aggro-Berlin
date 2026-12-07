@@ -54,6 +54,11 @@ var _meshes: Array[MeshInstance3D] = []
 var _model_id: String = ""
 var _current_anim: String = ""
 var _wound_discs: Array[MeshInstance3D] = []
+## Phase 65: sichtbare Knochen an schweren Treffern (prozeduraler Mesh,
+## Eltern = Knochen-Attachment wie die Wund-Discs; Respawn räumt auf).
+var _bone_stubs: Array[MeshInstance3D] = []
+var _bone_stubs_spawned := 0
+var _bone_stub_mesh: CylinderMesh = null
 
 # ---- Phase 53: Gesicht (4 Blendshapes der Scitizia-GLBs) + Death-Bones ----
 const FACE_SHAPES := ["boca", "sorriso", "sobrancelha", "franze"]
@@ -301,11 +306,64 @@ func get_wound_count() -> int:
 	return mini(_wound_discs.size(), MAX_WOUNDS)
 
 
+## Persistenter Knochen-Stub an einer offenen Wunde (schwerer Treffer,
+## kein Abtrennen). local_pos = rig-lokal, world_dir = Treffer-Richtung.
+func add_bone_stub(local_pos: Vector3, world_dir: Vector3) -> void:
+	_ensure_bone_stub_assets()
+	var hit_global := to_global(local_pos)
+	var best: Node3D = null
+	var best_d := 0.45
+	for key in bones:
+		var att: Node3D = bones[key]
+		var d: float = att.global_position.distance_to(hit_global)
+		if d < best_d:
+			best_d = d
+			best = att
+	if best == null:
+		return
+	var stub := MeshInstance3D.new()
+	stub.name = "BoneStub"
+	stub.mesh = _bone_stub_mesh
+	stub.material_override = MatLib.get_mat("bone")
+	stub.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	best.add_child(stub)
+	stub.position = best.to_local(hit_global)
+	var in_dir := best.global_transform.basis.inverse() * world_dir.normalized()
+	var tilt := Vector3(randf_range(-0.35, 0.35), 0.0, randf_range(-0.35, 0.35))
+	stub.quaternion = Quaternion(Vector3.UP, (in_dir + tilt + Vector3.UP * 0.55).normalized())
+	stub.position += in_dir * 0.03
+	_bone_stubs.append(stub)
+	_bone_stubs_spawned += 1
+
+
+func _ensure_bone_stub_assets() -> void:
+	if _bone_stub_mesh != null:
+		return
+	var c := CylinderMesh.new()
+	c.top_radius = 0.009
+	c.bottom_radius = 0.017
+	c.height = 0.085
+	c.radial_segments = 7
+	_bone_stub_mesh = c
+
+
+func get_bone_stub_count() -> int:
+	return _bone_stubs.size()
+
+
+func get_bone_stubs_spawned() -> int:
+	return _bone_stubs_spawned
+
+
 func clear_wounds() -> void:
 	for disc in _wound_discs:
 		if is_instance_valid(disc):
 			disc.queue_free()
 	_wound_discs.clear()
+	for stub in _bone_stubs:
+		if is_instance_valid(stub):
+			stub.queue_free()
+	_bone_stubs.clear()
 
 
 
@@ -540,46 +598,57 @@ func _set_pose_offset(key: String, offset: Quaternion) -> void:
 
 
 func _update_death_fall(delta: float) -> void:
-	_death_t = minf(1.0, _death_t + delta * 2.3)
-	var t := smoothstep(0.0, 1.0, _death_t)
+	# Phase 65: Sterbeanimation mit Post-Settle-Phase (1.35 statt 1.0):
+	# Auskling-Wippe + Kopf-Loll nach dem Fall — wirkt wie ein echtes
+	# Aufschlagen statt "eingefroren in der Luft".
+	_death_t = minf(1.35, _death_t + delta * 2.3)
+	var t := smoothstep(0.0, 1.0, minf(_death_t, 1.0))
+	var s := clampf((_death_t - 1.0) / 0.35, 0.0, 1.0)   # Settle 0..1
+	var settle_dir := -1.0 if _death_style in ["back", "headshot"] else (1.0 if _death_style == "forward" else 0.18)
+	var settle := sin(s * PI) * 0.10 * (1.0 - s)          # Wippe, gedämpft
+	var loll := s * 0.22                                  # Kopf sinkt nach vorn
 	var flail := sin(_death_t * 8.0) * (1.0 - t) * 0.55
+	var flail_r := sin(_death_t * 8.0 - 0.9) * (1.0 - t) * 0.55   # rechte Seite versetzt
 	var qx := Vector3.RIGHT
 	var qy := Vector3.UP
 	var qz := Vector3.BACK
 	match _death_style:
 		"forward": # Gesicht-voran: Arme vorausgestreckt, Kopf gesenkt.
-			rotation.x = 1.42 * t
-			position.y = 0.30 * t
+			rotation.x = 1.42 * t + settle_dir * settle
+			position.y = 0.30 * t - 0.05 * s
 			position.z = -0.26 * t * _death_dir
 			_set_pose_offset("arm_l", Quaternion(qx, -1.15 * t) * Quaternion(qz, -flail))
-			_set_pose_offset("arm_r", Quaternion(qx, -1.15 * t) * Quaternion(qz, flail))
-			_set_pose_offset("head", Quaternion(qx, -0.35 * t))
+			_set_pose_offset("arm_r", Quaternion(qx, -1.15 * t) * Quaternion(qz, flail_r))
+			_set_pose_offset("body", Quaternion(qx, 0.18 * t))
+			_set_pose_offset("head", Quaternion(qx, -0.35 * t + loll))
 		"slump":   # Knie knicken + absacken (Verbluten/Kollaps).
-			rotation.x = 0.18 * t
-			position.y = -0.62 * t
+			rotation.x = 0.18 * t + settle_dir * settle
+			position.y = -0.62 * t - 0.04 * s
 			_set_pose_offset("thigh_l", Quaternion(qx, -1.3 * t))
 			_set_pose_offset("thigh_r", Quaternion(qx, -1.3 * t))
 			_set_pose_offset("shin_l", Quaternion(qx, 1.7 * t))
 			_set_pose_offset("shin_r", Quaternion(qx, 1.7 * t))
-			_set_pose_offset("body", Quaternion(qx, 0.30 * t))
-			_set_pose_offset("head", Quaternion(qx, 0.5 * t))
-		"headshot": # Wie Sturz nach hinten + Kopf-Snap-Back.
-			rotation.x = -1.5 * t * _death_dir
-			position.y = 0.25 * t
+			_set_pose_offset("body", Quaternion(qx, 0.30 * t + settle * 0.6))
+			_set_pose_offset("head", Quaternion(qx, 0.5 * t + loll * 0.7))
+		"headshot": # Wie Rückwärts-Sturz + Torso-Twist + Kopf-Snap-Back.
+			rotation.x = -1.5 * t * _death_dir + settle_dir * settle
+			rotation.y = 0.38 * t * _death_dir   # heftiger Torso-Twist
+			position.y = 0.25 * t - 0.04 * s
 			position.z = 0.30 * t * _death_dir
-			_set_pose_offset("arm_l", Quaternion(qz, 1.0 * t + flail))
-			_set_pose_offset("arm_r", Quaternion(qz, -1.0 * t - flail))
-			_set_pose_offset("head", Quaternion(qx, -0.95 * t) * Quaternion(qy, 0.4 * t))
-		_: # back — Sturz nach hinten mit Arm-Flattern (abklingend).
-			rotation.x = -1.45 * t * _death_dir
-			position.y = 0.22 * t
+			_set_pose_offset("arm_l", Quaternion(qz, 1.05 * t + flail))
+			_set_pose_offset("arm_r", Quaternion(qz, -1.05 * t - flail_r))
+			_set_pose_offset("body", Quaternion(qx, -0.15 * t) * Quaternion(qy, 0.25 * t))
+			_set_pose_offset("head", Quaternion(qx, -0.95 * t + loll) * Quaternion(qy, 0.4 * t))
+		_: # back — Sturz nach hinten mit Arm-Flattern (abklingend, versetzt) + Knie-Knick.
+			rotation.x = -1.45 * t * _death_dir + settle_dir * settle
+			position.y = 0.22 * t - 0.04 * s
 			position.z = 0.30 * t * _death_dir
-			_set_pose_offset("arm_l", Quaternion(qz, 0.75 * t + flail))
-			_set_pose_offset("arm_r", Quaternion(qz, -0.75 * t - flail))
+			_set_pose_offset("arm_l", Quaternion(qz, 0.78 * t + flail))
+			_set_pose_offset("arm_r", Quaternion(qz, -0.78 * t - flail_r))
 			_set_pose_offset("thigh_l", Quaternion(qx, 0.3 * t))
 			_set_pose_offset("thigh_r", Quaternion(qx, -0.2 * t))
-			_set_pose_offset("head", Quaternion(qx, 0.15 * t))
-	if _death_t >= 1.0:
+			_set_pose_offset("head", Quaternion(qx, 0.15 * t + loll))
+	if _death_t >= 1.35:
 		_dying = false
 
 
