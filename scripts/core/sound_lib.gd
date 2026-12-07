@@ -77,6 +77,9 @@ static func build_all() -> Dictionary:
 	out["heartbeat"] = _wav(_heartbeat(0.52, 0.85))
 	out["tinnitus"] = _wav(_tinnitus(1.8, 0.16))
 	out["breath"] = _wav(_breath(1.3, 0.50))
+	# Phase 79: Pinkel-Strahl — leises, helles Rauschen (wird alle 0,28 s
+	# nachgelegt, solange die Taste gehalten wird).
+	out["pee_stream"] = _wav(_mix(_bandpass(0.30, 0.20, 1500.0, 61), _noise(0.30, 0.05, 6000.0, 62)))
 	return out
 
 

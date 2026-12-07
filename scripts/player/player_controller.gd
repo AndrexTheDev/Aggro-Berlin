@@ -136,6 +136,7 @@ var _weapon_system: WeaponSystem = null
 var _body: BodySystem = null
 var _clothing: ClothingSystem = null
 var _faction: FactionSystem = null
+var _pee: PeeSystem = null   # Phase 79
 # Phase 5: Spieler-Gesundheit (Polizei/NPC-Angriffe), Respawn bei Tod.
 var health: float = 100.0
 var _player_dead: bool = false
@@ -200,6 +201,11 @@ func _ready() -> void:
 	_faction = FactionSystem.new()
 	_faction.name = "FactionSystem"
 	add_child(_faction)
+	# Phase 79: Pinkeln (Postal 2) — [K] halten.
+	_pee = PeeSystem.new()
+	_pee.name = "PeeSystem"
+	add_child(_pee)
+	_pee.setup(self, _camera)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -837,6 +843,10 @@ func get_clothing_system() -> ClothingSystem:
 
 
 ## Phase 71: Kiez-Ruf.
+func get_pee_system() -> PeeSystem:
+	return _pee
+
+
 func get_faction_system() -> FactionSystem:
 	return _faction
 

@@ -237,6 +237,40 @@ func is_panicking() -> bool:
 	return state == State.PANIK or state == State.FLUCHT
 
 
+## Phase 79: Angepinkelt (Postal 2) — Wut oder Flucht, je nach Charakter.
+## Die Reaktion kommt einmal je "Strahl" (PeeSystem hält einen Cooldown).
+func on_peed(player: Node3D) -> void:
+	if _dead or process_mode == Node.PROCESS_MODE_DISABLED:
+		return
+	if is_gang or _faction_ally:
+		return   # eigene Leute sind geduldig
+	_threat_pos = player.global_position if player != null else global_position
+	_rig.set_face_talking(false)
+	if is_police:
+		_say("Ordnungswidrigkeit!")
+		if Game.wanted_level >= 1:
+			state = State.ANGRIFF
+			_rig.set_face_expression("anger")
+		return
+	if faction != "":
+		provoked = true
+		state = State.ANGRIFF
+		_rig.set_face_expression("anger")
+		_say("Ey! Geht's noch?!")
+		return
+	if _rng.randf() < 0.55:
+		_rig.set_face_expression("anger")
+		_say("Ey! Geht's noch?!")
+		start_brawl(player)   # Faustkampf gegen den Spieler
+	else:
+		_panic_intensity = 1
+		_state_timer = 0.8
+		_panic_pulse_timer = PANIC_PULSE_INTERVAL
+		state = State.PANIK
+		_rig.set_face_expression("fear")
+		_say("Igitt!")
+
+
 func _physics_process(delta: float) -> void:
 	if _dead:
 		return
