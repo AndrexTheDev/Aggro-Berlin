@@ -56,7 +56,7 @@ var _death_style_pref: String = "back"
 ## Idle-Neigung, Kopfhaltungs-Launsen & Tod-Fallrueckseite. Deterministisch.
 @export var archetype: String = "kiez_passant"
 var _personality: Dictionary = {}
-static const PERSONALITIES := {
+const PERSONALITIES := {
 	"kiez_passant": {"toughness": 2, "pride": 4, "nerve": 5, "death_bias": "back"},
 	"spaeti_besitzer": {"toughness": 3, "pride": 7, "nerve": 6, "death_bias": "back"},
 	"penner": {"toughness": 6, "pride": 1, "nerve": 8, "death_bias": "slump"},
@@ -192,6 +192,11 @@ func apply_damage(amount: float, hit_pos: Vector3, dir: Vector3, type: String = 
 	else:
 		_death_style_pref = personality_death_bias()
 	Gore.burst_blood(hit_pos, dir)
+	# Phase 65: Actionfilm-Spray — 3 Streaks ab 25 Schaden, 6 bei Abtrennungs-Treffer.
+	if can_dismember or amount >= 45.0:
+		Gore.spawn_streaks(hit_pos, dir, 6, 5.0, 9.5, 1.15, 0.5)
+	elif amount >= 25.0:
+		Gore.spawn_streaks(hit_pos, dir, 3, 4.0, 7.0, 0.9, 0.5)
 	_spawn_ground_decal(hit_pos)
 	velocity += dir * amount * 0.04
 	# Phase 37 (HL2/GTA-Kern): Fahrzeug-Impakt katapultiert den Körper.
@@ -205,13 +210,25 @@ func apply_damage(amount: float, hit_pos: Vector3, dir: Vector3, type: String = 
 			h = Vector2(0.0, 1.0)
 		velocity += Vector3(h.x, 0.0, h.y) * clampf(amount * 0.16, 5.0, 13.0)
 		velocity.y = maxf(velocity.y, clampf(amount * 0.05, 1.5, 4.0))
+	# Phase 65: Explosions-Gibs — Rippen/Wirbel/Becken fliegen aus dem Torso.
+	if type == "explosion" and amount >= 40.0:
+		Gore.spawn_chunk("rib", Transform3D(Basis(), hit_pos + Vector3(0.1, 0.15, 0.05)), dir * 5.0 + Vector3(randf_range(-1.5, 1.5), 3.5, randf_range(-1.5, 1.5)))
+		Gore.spawn_chunk("rib", Transform3D(Basis(), hit_pos + Vector3(-0.12, 0.05, -0.08)), dir * 4.0 + Vector3(randf_range(-1.5, 1.5), 2.5, randf_range(-1.5, 1.5)))
+		Gore.spawn_chunk("spine", Transform3D(Basis(), hit_pos), dir * 3.5 + Vector3.UP * 4.5)
+		Gore.spawn_chunk("pelvis", Transform3D(Basis(), hit_pos + Vector3(0.0, -0.25, 0.0)), dir * 3.0 + Vector3.UP * 2.0)
 	# Dismemberment: nur bei scharfen/explosiven Treffern >= 35 Schaden.
+	var severed_now := false
 	if can_dismember and amount >= 35.0:
 		var limb := _nearest_limb(hit_pos)
 		if limb != "":
 			_sever_limb(limb, hit_pos, dir)
+			severed_now = true
 			if limb == "head":
 				health = 0.0
+	# Phase 65: schwerer Treffer ohne Abtrennung -> sichtbarer Knochen + Eingeweide.
+	if not severed_now and amount >= 55.0:
+		_rig.add_bone_stub(_rig.to_local(hit_pos), dir)
+		Gore.spawn_guts(hit_pos, 2, dir * 2.0 + Vector3.UP * 1.0)
 	if health <= 0.0:
 		die(dir, hit_pos, 1.6 if type == "ram" else 1.0)
 
@@ -241,11 +258,14 @@ func _sever_limb(limb: String, hit_pos: Vector3, dir: Vector3) -> void:
 	Gore.burst_blood(info["pos"], Vector3.UP)
 	Gore.burst_mist(info["pos"], dir)
 	_rig.add_wound(_rig.to_local(info["pos"]), 0.14)
+	Gore.spawn_streaks(info["pos"], dir, 8, 5.5, 10.0, 1.3, 0.6)
 	if limb == "head":
-		# Kopfschuss: Springbrunnen + Knochen-Splitter + Kopf-Snap-Death.
+		# Kopfschuss: Springbrunnen + Knochen-Splitter + Schädel-Gib + Kopf-Snap-Death.
 		_death_style_pref = "headshot"
 		Gore.burst_arterial(info["pos"], Vector3.UP)
 		Gore.spawn_bone_shards(info["pos"], 6, dir * 4.0 + Vector3.UP * 2.5)
+		Gore.spawn_chunk("skull", Transform3D(Basis(), info["pos"] + Vector3(0, 0.05, 0)), dir * 5.0 + Vector3.UP * 4.5)
+		Gore.spawn_streaks(info["pos"], Vector3.UP, 10, 6.0, 12.0, 1.4, 0.75)
 	else:
 		# Sichtbare Knochen/Gefäße am Stumpf + Organchunks.
 		Gore.expose_guts(_rig, _rig.to_local(info["pos"]), dir, 3)
@@ -306,6 +326,10 @@ func start_lipsync(syllables: Array, duration: float, seed: int = 0) -> void:
 func stop_lipsync() -> void:
 	if _rig != null:
 		_rig.face_stop_lipsync()
+
+
+func get_death_style_pref() -> String:
+	return _death_style_pref
 
 
 ## impulse_scale: Phase 37 — Fahrzeug-Impakte ("ram") werfen den Ragdoll
