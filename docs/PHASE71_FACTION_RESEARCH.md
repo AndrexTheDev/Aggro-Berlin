@@ -6,7 +6,7 @@ Stand: 2026-12-07 · Entwurf: `docs/RPG_CRIME_ARCHITECTURE.md` §3.1, §9 (AP 4)
 |---|---|---|
 | 68 | Körper & Ausdauer | grün (Run 47820520545) |
 | 70 | Klamotten | grün (Run 47828305677) |
-| 71 | Fraktionen & Kiez-Ruf | Code + Test geschrieben, CI-Lauf ausstehend |
+| 71 | Fraktionen & Kiez-Ruf | grün (Run 47844347815, `fbcc193`) |
 
 ## 1. Ziel
 
@@ -128,6 +128,14 @@ Angriff nachts, De-Eskalation, Hilfe + Polizei-Angriff ab 2★), Provokation (nu
 
 **Angepasster Vertrag:** `tests/phase11_test.gd` zählt die Auftrags-Buttons im KiezFon jetzt gegen
 `Missions.get_available_catalog().size()` (bei neutralem Ruf weiterhin 6).
+
+**Lauf-Schutz:** Jeder Check markiert sich am Ende selbst (`_mark(id)`); `_finish()` meldet jeden
+Check, der sich nicht markiert hat, als Fehler. Ein Laufzeitfehler, der eine Check-Funktion
+vorzeitig abbricht, kann so nicht mehr als „grün" durchrutschen.
+
+**CI-Verlauf:** Erstlauf 47841906668 (`923fb52`) rot — Enum-Wert war als `Tier.VERBUNDET`
+geschrieben statt `Tier.VERBUENDET`, dadurch brach schon das Laden von `game.gd` ab. Behoben in
+`fbcc193`; 47844347815 grün (alle Slices, 11/11).
 
 ## 8. Grenzen / offen
 
