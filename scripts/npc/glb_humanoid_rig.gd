@@ -141,6 +141,17 @@ func is_glb() -> bool:
 	return true
 
 
+func get_skeleton() -> Skeleton3D:
+	return _skeleton
+
+
+## Beim Tod einmal pausieren — Ragdoll-Drive (Pose-Override) ersetzt die Pose;
+## der Clip laeuft nicht sichtbar weiter.
+func pause_anim() -> void:
+	if _anim != null:
+		_anim.pause()
+
+
 func get_model_id() -> String:
 	return _model_id
 
@@ -314,6 +325,158 @@ func is_severed(bone_name: String) -> bool:
 	return _severed.get(bone_name, false)
 
 
+
+## ------------------------------------------------------------
+## Phase 55: Abgetrennte Teile mit dem ECHTEN GLB-Mesh (Skinned->starr
+## eingefroren). Vertex-Split nach Summen-Einfluss der Nachfahren des
+## Knochens (>= 0,5), bakt die AKTUELLE Pose (weltkonsistent zum
+## Zeitpunkt des Treffers) und liefert ein eigenständiges Mesh.
+## Rückgabe {} bei Fehler, sonst {mesh, materials, xf, aabb_c, aabb_s, kind}.
+## ------------------------------------------------------------
+
+## Nachfahren-Indizes (inkl. Self) eines Knochens als Bitmap-Dictionary.
+func _bone_descendants(root_idx: int) -> Dictionary:
+	var desc := {root_idx: true}
+	var n := _skeleton.get_bone_count()
+	for i in n:
+		var p := _skeleton.get_bone_parent(i)
+		if p >= 0 and desc.get(p, false):
+			desc[i] = true
+	return desc
+
+
+func extract_part(limb: String) -> Dictionary:
+	if _skeleton == null or _inst == null:
+		return {}
+	var bone_name: String = BONE_MAP.get(limb, "")
+	if bone_name == "":
+		return {}
+	var bone_idx := _skeleton.find_bone(bone_name)
+	if bone_idx < 0:
+		return {}
+	var desc := _bone_descendants(bone_idx)
+	var bone_count := _skeleton.get_bone_count()
+	var cur: Array[Transform3D] = []
+	var rest: Array[Transform3D] = []
+	for i in bone_count:
+		cur.append(_skeleton.get_bone_global_pose(i))
+	for i in bone_count:
+		rest.append(_skeleton.get_bone_global_rest(i))
+	var skel_world := _skeleton.global_transform
+	var skel_inv := skel_world.affine_inverse()
+	var bone_world := skel_world * cur[bone_idx]
+	var part_xf := bone_world
+	var inv_part := part_xf.affine_inverse()
+	# world_v = mi_world * Summe_i w_i * (pose_i * rest_i^-1) * v
+	var out_mesh := ArrayMesh.new()
+	var out_materials: Array = []
+	var global_min := Vector3(INF, INF, INF)
+	var global_max := Vector3(-INF, -INF, -INF)
+	for mi in _meshes:
+		var src: Mesh = mi.mesh
+		if src == null:
+			continue
+		for s in src.get_surface_count():
+			var arr: Array = src.surface_get_arrays(s)
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL] if arr[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+			var uvs: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV] if arr[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+			var bones_arr: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+			var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+			if bones_arr == null or weights == null or verts.is_empty():
+				continue
+			var influence: int = bones_arr.size() / max(1, verts.size())
+			if influence <= 0:
+				continue
+			var order: PackedInt32Array = idx if idx.size() > 0 else _seq_range(verts.size())
+			# Knochen-Chain-Gewichte (Summe der Einflüsse auf Nachfahren) je Vertex.
+			var chain_w := PackedFloat32Array()
+			chain_w.resize(verts.size())
+			for vi in verts.size():
+				var sum := 0.0
+				for k in influence:
+					var bi := bones_arr[vi * influence + k]
+					if desc.get(bi, false):
+						sum += weights[vi * influence + k]
+				chain_w[vi] = sum
+			# Vertex-Mapping alt->neu (nur Nachfahren-dominierte Vertices).
+			var remap: Dictionary = {}
+			var nv_pos := PackedVector3Array()
+			var nv_norm := PackedVector3Array()
+			var nv_uv := PackedVector2Array()
+			var keep_idx := PackedInt32Array()
+			for vi in verts.size():
+				if chain_w[vi] < 0.5:
+					continue
+				var p := verts[vi]
+				var n := norms[vi] if norms.size() == verts.size() else Vector3.UP
+				var skin_p := Vector3.ZERO
+				var skin_n := Vector3.ZERO
+				for k in influence:
+					var bi := bones_arr[vi * influence + k]
+					var w := weights[vi * influence + k]
+					if w <= 0.0:
+						continue
+					var m := cur[bi] * rest[bi].affine_inverse()
+					skin_p += w * (m * p)
+					var mb := m.basis.orthonormalized()
+					skin_n += w * (mb * n)
+				var world_p := skel_world * skin_p
+				var world_n := (skel_world.basis.orthonormalized() * skin_n).normalized()
+				var lp := inv_part * world_p
+				var ln := (part_xf.basis.orthonormalized().inverse() * world_n).normalized()
+				remap[vi] = nv_pos.size()
+				nv_pos.append(lp)
+				nv_norm.append(ln)
+				nv_uv.append(uvs[vi] if uvs.size() == verts.size() else Vector2.ZERO)
+				global_min = global_min.min(lp)
+				global_max = global_max.max(lp)
+			for t in range(0, order.size(), 3):
+				var a := order[t]
+				var b := order[t + 1]
+				var c := order[t + 2]
+				if remap.has(a) and remap.has(b) and remap.has(c):
+					keep_idx.append(remap[a]); keep_idx.append(remap[b]); keep_idx.append(remap[c])
+			if nv_pos.is_empty() or keep_idx.is_empty():
+				continue
+			var surf := []
+			surf.resize(Mesh.ARRAY_MAX)
+			surf[Mesh.ARRAY_VERTEX] = nv_pos
+			surf[Mesh.ARRAY_NORMAL] = nv_norm
+			surf[Mesh.ARRAY_TEX_UV] = nv_uv
+			surf[Mesh.ARRAY_INDEX] = keep_idx
+			out_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surf)
+			# Material übernehmen, aber beidseitig rendern (offene Schnittkante).
+			var sm := src.surface_get_material(s)
+			var mat := _part_material(sm)
+			out_materials.append(mat)
+	if out_mesh.get_surface_count() == 0:
+		return {}
+	for i in out_materials.size():
+		out_mesh.surface_set_material(i, out_materials[i])
+	var c := (global_min + global_max) * 0.5
+	var sz := (global_max - global_min).max(Vector3(0.08, 0.08, 0.08))
+	return {"mesh": out_mesh, "materials": out_materials, "xf": part_xf, "aabb_c": c, "aabb_s": sz, "kind": limb}
+
+
+## Material fürs Abtrenn-Teil: Original, aber beidseitig (offene Kante).
+func _part_material(sm: Material) -> Material:
+	if sm is StandardMaterial3D:
+		var m := (sm as StandardMaterial3D).duplicate()
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		return m
+	return sm
+
+
+func _seq_range(n: int) -> PackedInt32Array:
+	var a := PackedInt32Array()
+	a.resize(n)
+	for i in n:
+		a[i] = i
+	return a
+
+
 func _add_stump_cap(parent_att: Node3D, local_pos: Vector3) -> void:
 	var dir := local_pos.normalized()
 	if dir.length() < 0.01:
@@ -398,6 +561,8 @@ func _update_death_fall(delta: float) -> void:
 
 ## Bind-Pose wiederherstellen (Respawn/Pool-Reuse).
 func reset_bind_pose() -> void:
+	if _skeleton != null:
+		_skeleton.clear_bones_global_pose_override()
 	if _skeleton != null:
 		for key in BONE_MAP:
 			var idx := _skeleton.find_bone(BONE_MAP[key])

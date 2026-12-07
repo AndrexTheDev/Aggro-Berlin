@@ -71,6 +71,11 @@ func is_glb() -> bool:
 	return false
 
 
+## Basis-API: prozedurales Rig hat kein Skeleton3D. GLBHumanoidRig überschreibt.
+func get_skeleton() -> Skeleton3D:
+	return null
+
+
 func _ready() -> void:
 	_build()
 

@@ -211,7 +211,17 @@ func _sever_limb(limb: String, hit_pos: Vector3, dir: Vector3) -> void:
 		return
 	var chunk_xf: Transform3D = _rig.bones[limb].global_transform
 	var impulse := dir * 5.0 + Vector3.UP * 3.0
-	Gore.spawn_chunk(limb, chunk_xf, impulse * _chunk_mass_hint(limb))
+	# Phase 55: GLB-Teile tragen das ECHTE Modell-Mesh (eingefroren).
+	var part_done := false
+	if _rig.is_glb():
+		var glb := _rig as GLBHumanoidRig
+		if glb != null:
+			var part := glb.extract_part(limb)
+			if not part.is_empty():
+				Gore.spawn_part(part, impulse * _chunk_mass_hint(limb), _chunk_mass_hint(limb))
+				part_done = true
+	if not part_done:
+		Gore.spawn_chunk(limb, chunk_xf, impulse * _chunk_mass_hint(limb))
 	Gore.burst_arterial(info["pos"], dir)
 	Gore.burst_blood(info["pos"], Vector3.UP)
 	Gore.burst_mist(info["pos"], dir)
@@ -290,6 +300,9 @@ func die(dir: Vector3, hit_pos: Vector3, impulse_scale: float = 1.0, style: Stri
 	var d := 1e9
 	if _player != null and is_instance_valid(_player):
 		d = global_position.distance_to(_player.global_position)
+	var glb := _rig as GLBHumanoidRig
+	if glb != null:
+		glb.pause_anim()
 	set_corpse_lod(d)
 	if _ragdoll == null:
 		# Ferne (oder GLB-Rig): reine Pose-Animation statt Physik.
@@ -302,8 +315,34 @@ func set_corpse_lod(dist: float) -> void:
 	if not _dead:
 		return
 	if _rig.is_glb():
-		# GLB-Leiche: Pose-Animation statt Boxen-Ragdoll (echtes Modell behalten).
-		_rig.visible = dist <= Gore.CORPSE_HIDE_DIST
+		# Phase 55: GLB-Leiche — das ECHTE Modell bleibt sichtbar; die 10
+		# Ragdoll-Bodies treiben das Skeleton3D (Pose-Override), physikalisch.
+		# > LOD: Bodies einfrieren, Overrides bleiben (Pose frohe) — kein Pop.
+		if dist <= Gore.RAGDOLL_LOD_DIST:
+			if _ragdoll == null:
+				_ragdoll = Gore.acquire_ragdoll()
+				if _ragdoll != null:
+					_ragdoll.sync_from_rig(_rig)
+					_ragdoll.activate()
+					_rig.visible = true
+					if not _impulse_applied:
+						_ragdoll.apply_impulse_at(_death_hit, _death_impulse)
+						_impulse_applied = true
+			elif not _ragdoll.active:
+				_ragdoll.sync_from_rig(_rig)   # Re-Sync aus der frohen Pose
+				_ragdoll.activate()
+		elif dist <= Gore.CORPSE_HIDE_DIST:
+			_rig.visible = true
+			if _ragdoll != null:
+				_ragdoll.deactivate()   # einfrieren, Overrides bleiben gueltig
+				Gore.release_ragdoll(_ragdoll)
+				_ragdoll = null
+		else:
+			_rig.visible = false
+			if _ragdoll != null:
+				_ragdoll.deactivate()
+				Gore.release_ragdoll(_ragdoll)
+				_ragdoll = null
 		return
 	if dist <= Gore.RAGDOLL_LOD_DIST:
 		if _ragdoll == null:

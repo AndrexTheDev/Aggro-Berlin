@@ -17,6 +17,7 @@ extends Node
 
 const MAX_DECALS := 150
 const MAX_CHUNKS := 20
+const MAX_PARTS := 12
 const MAX_PANELS := 12
 const MAX_RAGDOLLS := 25
 const MAX_GUTS := 10
@@ -67,6 +68,9 @@ var _mist_idx: int = 0
 var _chunks: Array[RigidBody3D] = []
 var _chunk_index: int = 0
 var _chunk_spawned: int = 0
+var _parts: Array[RigidBody3D] = []
+var _part_index: int = 0
+var _parts_spawned: int = 0
 var _chunk_shapes: Dictionary = {}
 var _panels: Array[RigidBody3D] = []
 var _panel_index: int = 0
@@ -106,6 +110,7 @@ func _ready() -> void:
 	_build_decals()
 	_build_emitters()
 	_build_chunks()
+	_build_parts()
 	_build_panels()
 	_build_bullet_decals()
 	_build_guts()
@@ -366,6 +371,61 @@ func _build_chunks() -> void:
 		body.add_child(bone_cap)
 		add_child(body)
 		_chunks.append(body)
+
+
+func _build_parts() -> void:
+	for i in MAX_PARTS:
+		var body := RigidBody3D.new()
+		body.freeze = true
+		body.sleeping = true
+		body.collision_layer = 0
+		body.collision_mask = 0
+		body.visible = false
+		body.can_sleep = true
+		body.linear_damp = 0.15
+		body.angular_damp = 0.45
+		body.physics_material_override = PhysicsMatLib.get_material("flesh")
+		var mi := MeshInstance3D.new()
+		mi.name = "Mesh"
+		body.add_child(mi)
+		var col := CollisionShape3D.new()
+		col.name = "Col"
+		var bs := BoxShape3D.new()
+		col.shape = bs
+		body.add_child(col)
+		add_child(body)
+		_parts.append(body)
+
+
+## Phase 55: Abgetrenntes GLB-Teil mit ECHTEM Mesh (Skinned->starr gebacken).
+## part = GLBHumanoidRig.extract_part()-Dictionary {mesh, xf, aabb_c, aabb_s, kind}.
+func spawn_part(part: Dictionary, impulse: Vector3, mass: float = 4.0) -> void:
+	if part.is_empty():
+		return
+	var body := _parts[_part_index]
+	_part_index = (_part_index + 1) % MAX_PARTS
+	_parts_spawned += 1
+	var mi: MeshInstance3D = body.get_node("Mesh")
+	mi.mesh = part.get("mesh")
+	mi.position = Vector3.ZERO   # Vertices bereits relativ zum Knochen gebakt
+	mi.material_override = null   # Materialien stecken im Mesh (Oberflaechen)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var col: CollisionShape3D = body.get_node("Col")
+	var bs := BoxShape3D.new()
+	var sz: Vector3 = part.get("aabb_s", Vector3(0.2, 0.2, 0.2))
+	bs.size = sz.max(Vector3(0.08, 0.08, 0.08))
+	col.shape = bs
+	col.position = part.get("aabb_c", Vector3.ZERO)   # Box-Mitte relativ zum Body
+	body.mass = maxf(mass, 0.5)
+	body.global_transform = part.get("xf", Transform3D.IDENTITY)
+	body.freeze = false
+	body.collision_layer = 4
+	body.collision_mask = 1
+	body.visible = true
+	body.sleeping = false
+	body.linear_velocity = Vector3.ZERO
+	body.angular_velocity = Vector3.ZERO
+	body.apply_central_impulse(impulse)
 
 
 func _chunk_shape(kind: String) -> BoxShape3D:
@@ -990,6 +1050,10 @@ func get_chunk(index: int) -> RigidBody3D:
 
 func get_guts_spawned() -> int:
 	return _guts_spawned
+
+
+func get_parts_spawned() -> int:
+	return _parts_spawned
 
 
 func get_shards_spawned() -> int:

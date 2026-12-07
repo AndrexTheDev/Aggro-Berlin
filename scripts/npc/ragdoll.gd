@@ -13,6 +13,10 @@ extends Node3D
 ##  * LOD >25 m: Gore gibt den Ragdoll in den Pool zurück (freeze,
 ##    layer=0) und stellt die Pose als reine Bone-Animation dar.
 ##  * Meshes aus HumanoidRig-Cache geteilt -> 0 zusätzlicher VRAM.
+##  * Phase 55 (GLB-Ragdoll): 10 RigidBody3D treiben das Skeleton3D des
+##    echten Modells ueber set_bone_global_pose_override (FK-Delta zu den
+##    Ruhe-Posen, alle Knochen abgedeckt). Glaubwdhl: echtes CC0-Modell
+##    bleibt sichtbar, Uebergaenge nahtlos, kein Mesh-Wechsel.
 ## ============================================================
 
 const BONE_ORDER := ["body", "head", "arm_l", "forearm_l", "arm_r", "forearm_r", "thigh_l", "shin_l", "thigh_r", "shin_r"]
@@ -33,6 +37,12 @@ const SPECS := [
 
 var bones: Dictionary = {}    # name -> RigidBody3D
 var active: bool = false
+## Phase 55: 0 = prozeduraler Modus (Meshes sichtbar), 1 = GLB-Skelett-Drive.
+var _mode: int = 0
+var _skeleton: Skeleton3D = null
+var _drive_owner: PackedInt32Array = PackedInt32Array()  # Skelett-Knochen -> Body-Index (BONE_ORDER)
+var _drive_rest: Array[Transform3D] = []                  # Ruhe-Pose (Skelett-Raum) je Knochen
+var _drive_body_rest: PackedInt32Array = PackedInt32Array() # Body-Index -> Skelett-Knochen-Index des Mapping-Knochens
 
 
 func _ready() -> void:
@@ -57,6 +67,7 @@ func _build() -> void:
 		body.sleeping = true
 		add_child(body)
 		var mi := MeshInstance3D.new()
+		mi.name = "Mesh"
 		mi.mesh = HumanoidRig.get_limb_mesh(n)
 		mi.material_override = base_mat
 		mi.position = spec["off"]
@@ -103,22 +114,92 @@ func _configure_joint(j: Generic6DOFJoint3D, swing: float, twist: float) -> void
 
 
 ## Pose vom animierten Rig übernehmen (Tod / LOD-Wechsel zurück in die Nähe).
+## GLB-Rig: Bodies unsichtbar, Drive ans Skeleton3D (Modell bleibt sichtbar).
 func sync_from_rig(rig: HumanoidRig) -> void:
+	if rig != null and rig.is_glb():
+		_mode = 1
+		_skeleton = rig.get_skeleton()
+		_setup_glb_drive()
+		_set_body_visuals(false)
+	else:
+		_mode = 0
+		_skeleton = null
+		_set_body_visuals(true)
 	for n in BONE_ORDER:
 		bones[n].global_transform = rig.bones[n].global_transform
 		bones[n].linear_velocity = Vector3.ZERO
 		bones[n].angular_velocity = Vector3.ZERO
 
 
-## Pose zurück ins Rig schreiben (LOD >25 m: nahtloser Wechsel zu Bone-Anim).
-func copy_to_rig(rig: HumanoidRig) -> void:
+## Sichtbarkeit der Teil-Meshes umschalten (GLB-Drive: aus, proc: an).
+func _set_body_visuals(visible: bool) -> void:
 	for n in BONE_ORDER:
-		rig.bones[n].global_transform = bones[n].global_transform
+		var mi: MeshInstance3D = bones[n].get_node_or_null("Mesh") as MeshInstance3D
+		if mi != null:
+			mi.visible = visible
+
+
+## FK-Delta-Mapping vorbereiten: je Skelett-Knochen den besitzenden Body
+## (nachgefahren zum Mapping, sonst Body 0 = Becken) und Ruhe-Posen merken.
+func _setup_glb_drive() -> void:
+	_drive_owner.clear()
+	_drive_rest.clear()
+	_drive_body_rest.clear()
+	for i in BONE_ORDER.size():
+		_drive_body_rest.append(-1)
+	if _skeleton == null:
+		return
+	var body_of_bone := {}
+	for key in _glb_bone_map():
+		var idx := _skeleton.find_bone(_glb_bone_map()[key])
+		if idx >= 0:
+			body_of_bone[idx] = BONE_ORDER.find(key)
+	for i in BONE_ORDER.size():
+		var idx := _skeleton.find_bone(_glb_bone_map()[BONE_ORDER[i]])
+		_drive_body_rest[i] = idx
+	var count := _skeleton.get_bone_count()
+	for i in count:
+		_drive_rest.append(_skeleton.get_bone_global_rest(i))
+		var owner := -1
+		var j := i
+		while j >= 0:
+			if body_of_bone.has(j):
+				owner = int(body_of_bone[j])
+				break
+			j = _skeleton.get_bone_parent(j)
+		if owner < 0:
+			owner = 0   # Quadril/Wurzel folgt dem Torso-Body
+		_drive_owner.append(owner)
+
+
+## GLB-Knochenname -> Body-Key (lokal kopiert, Quelle: GLBHumanoidRig.BONE_MAP).
+func _glb_bone_map() -> Dictionary:
+	return {
+		"body": "Coluna", "head": "Cabeca",
+		"arm_l": "Braco_E", "forearm_l": "Antebraco_E",
+		"arm_r": "Braco_D", "forearm_r": "Antebraco_D",
+		"thigh_l": "Coxa_E", "shin_l": "Canela_E",
+		"thigh_r": "Coxa_D", "shin_r": "Canela_D",
+	}
+
+
+## Pose zurück ins Rig schreiben (LOD >25 m: nahtloser Wechsel zu Bone-Anim).
+## GLB-Modus: einfrieren-und-aussteigen — Overrides bleiben persistent gesetzt,
+## das Modell rendert froher an der letzten Physik-Pose (kein Pop).
+func copy_to_rig(_rig: HumanoidRig) -> void:
+	if _mode == 1:
+		return
+	for n in BONE_ORDER:
+		_rig.bones[n].global_transform = bones[n].global_transform
 
 
 func activate() -> void:
 	active = true
 	visible = true
+	if _mode == 1:
+		_set_body_visuals(false)
+	else:
+		_set_body_visuals(true)
 	for n in BONE_ORDER:
 		var b: RigidBody3D = bones[n]
 		b.freeze = false
@@ -127,8 +208,37 @@ func activate() -> void:
 		b.sleeping = false
 
 
+func _physics_process(_delta: float) -> void:
+	if _mode != 1 or not active or _skeleton == null:
+		return
+	if not is_instance_valid(_skeleton) or not _skeleton.is_inside_tree():
+		return
+	var skel_inv := _skeleton.global_transform.affine_inverse()
+	var p: Array[Transform3D] = []
+	for n in BONE_ORDER:
+		p.append(skel_inv * bones[n].global_transform)
+	for i in _drive_rest.size():
+		var o := int(_drive_owner[i])
+		var ob := int(_drive_body_rest[o])
+		if ob < 0:
+			ob = i
+		var ov: Transform3D = p[o] * _drive_rest[ob].affine_inverse() * _drive_rest[i]
+		_skeleton.set_bone_global_pose_override(i, ov, 1.0, true)
+
+
 func deactivate() -> void:
 	active = false
+	if _mode == 1:
+		# GLB: Pose einfrieren (Overrides bleiben gesetzt, bleiben gueltig),
+		# Bodies stoppen — kein Mesh-Wechsel, kein Pop.
+		for n in BONE_ORDER:
+			var b: RigidBody3D = bones[n]
+			b.freeze = true
+			b.collision_layer = 0
+			b.collision_mask = 0
+			b.sleeping = true
+		visible = true   # nur Skelett-Drive — keine eigenen Meshes
+		return
 	visible = false
 	for n in BONE_ORDER:
 		var b: RigidBody3D = bones[n]
