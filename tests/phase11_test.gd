@@ -161,7 +161,9 @@ func _check_phone() -> void:
 		_fail("Kontaktliste falsch: %d != %d" % [buttons, StorySystem.CONTACTS.size()])
 	_phone._set_tab(1)
 	var jobs := _count_buttons(_phone._list)
-	if jobs == Missions.get_catalog().size():
+	# Phase 71: Fraktions-Aufträge erscheinen erst ab dem nötigen Kiez-Ruf
+	# (bei neutralem Ruf sind es die 6 Basis-Aufträge).
+	if jobs == Missions.get_available_catalog().size():
 		print("[P11] KiezFon-Aufträge OK (%d)" % jobs)
 	else:
 		_fail("Auftragsliste falsch: %d" % jobs)

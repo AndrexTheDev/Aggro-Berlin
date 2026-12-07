@@ -394,8 +394,12 @@ func _fire_gun() -> void:
 	var dist := from.distance_to(hit["position"])
 	var dmg := BoatGunLib.damage_at_distance(dist)
 	if collider is Node and collider.has_method("apply_damage"):
+		# Phase 71: Spielerschaden markieren (Kiez-Ruf), nur für NPCs.
+		var is_npc := (collider as Node).is_in_group("npc")
+		NpcDummy.attacker_is_player = is_npc
 		collider.call("apply_damage", dmg, hit["position"], dir, "bullet", false)
-		if collider is Node3D and (collider as Node).is_in_group("npc"):
+		NpcDummy.attacker_is_player = false
+		if is_npc and collider is Node3D:
 			Game.notify_enemy(collider as Node3D)
 	if collider is RigidBody3D:
 		(collider as RigidBody3D).apply_central_impulse(dir * 2.0 * (collider as RigidBody3D).mass)

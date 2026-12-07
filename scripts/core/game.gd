@@ -593,6 +593,7 @@ func save_game() -> void:
 		"phase31": get_phase31_save_data(),
 		"phase68": get_phase68_save_data(),
 		"phase70": get_phase70_save_data(),
+		"phase71": get_phase71_save_data(),
 	}
 	var spb := StreamPeerBuffer.new()
 	spb.put_var(data)
@@ -658,6 +659,7 @@ func load_game() -> bool:
 	apply_phase31_save_data(data.get("phase31", {}))
 	apply_phase68_save_data(data.get("phase68", {}))
 	apply_phase70_save_data(data.get("phase70", {}))
+	apply_phase71_save_data(data.get("phase71", {}))
 	return true
 
 
@@ -696,6 +698,24 @@ func apply_phase70_save_data(data: Dictionary) -> void:
 	var cs := get_tree().get_first_node_in_group("clothing_system")
 	if cs != null and cs.has_method("load_data"):
 		cs.call("load_data", data.get("clothing", {}))
+
+
+# ------------------------------------------------------------
+# Phase 71: Kiez-Ruf (3 Fraktionen) + Kontroll-Vektor
+# ------------------------------------------------------------
+
+func get_phase71_save_data() -> Dictionary:
+	var out := {"factions": {}}
+	var fs := get_tree().get_first_node_in_group("faction_system")
+	if fs != null and fs.has_method("get_save_data"):
+		out["factions"] = fs.call("get_save_data")
+	return out
+
+
+func apply_phase71_save_data(data: Dictionary) -> void:
+	var fs := get_tree().get_first_node_in_group("faction_system")
+	if fs != null and fs.has_method("load_data"):
+		fs.call("load_data", data.get("factions", {}))
 
 
 func get_events_save_data() -> Dictionary:

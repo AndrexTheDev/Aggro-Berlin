@@ -1322,7 +1322,9 @@ func _process(delta: float) -> void:
 # Explosion: radialer Impuls + Schaden + Partikel + Shake
 # ------------------------------------------------------------
 
-func explode(pos: Vector3, radius: float = 5.0, force: float = 14.0, damage: float = 80.0) -> void:
+## by_player: Explosion des Spielers (Granate, Werfer, Panzer) — Phase 71:
+## nur diese zählt für den Kiez-Ruf, Kettenreaktionen/Unfälle nicht.
+func explode(pos: Vector3, radius: float = 5.0, force: float = 14.0, damage: float = 80.0, by_player: bool = false) -> void:
 	var world := get_viewport().find_world_3d()
 	if world == null:
 		return
@@ -1344,7 +1346,9 @@ func explode(pos: Vector3, radius: float = 5.0, force: float = 14.0, damage: flo
 			body.apply_central_impulse(dir.normalized() * force * body.mass * falloff)
 		elif collider is Node and collider.has_method("apply_damage"):
 			var dir2 := ((collider as Node3D).global_position - pos).normalized()
+			NpcDummy.attacker_is_player = by_player and (collider as Node).is_in_group("npc")
 			collider.call("apply_damage", damage * falloff, pos, dir2, "explosion", true)
+			NpcDummy.attacker_is_player = false
 	# Phase 12: Explosion schneidet ein Loch in die Welt (Kiez-Mod).
 	if has_node("/root/Destruction"):
 		get_node("/root/Destruction").carve(pos, radius * 0.85, force / 14.0)

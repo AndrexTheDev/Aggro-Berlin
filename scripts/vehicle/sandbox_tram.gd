@@ -185,7 +185,9 @@ func _drive_player(delta: float) -> void:
 func _on_crush_body(body: Node) -> void:
 	if speed >= 3.0 and body.has_method("apply_damage"):
 		var dir := (body as Node3D).global_position - global_position
+		NpcDummy.attacker_is_player = _driver != null   # Phase 71: nur in Spielerhand
 		body.call("apply_damage", 200.0, global_position, dir.normalized(), "ram", true)
+		NpcDummy.attacker_is_player = false
 
 
 # ------------------------------------------------------------

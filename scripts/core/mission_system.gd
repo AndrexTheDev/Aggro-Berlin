@@ -67,6 +67,35 @@ static var CATALOG: Array[Dictionary] = [
 		"reward": {"chain": 1, "scrap_metal": 4},
 		"desc": "Schalte das Ziel am Checkpoint Charlie aus.",
 	},
+	# Phase 71: Fraktions-Aufträge — erscheinen erst ab min_rep bei der Fraktion.
+	{
+		"id": "links_flugblaetter", "title": "Flugblätter verteilen", "type": Type.DELIVERY,
+		"cash": 300, "faction": "links", "min_rep": 20.0,
+		"district": "Kreuzberg", "pos": Vector3(-40, 0, 360), "radius": 12.0,
+		"reward": {"scrap_metal": 2, "electronics": 1},
+		"desc": "Fahr mit einem Wagen zum Checkpoint Charlie und verteile die Flugblätter.",
+	},
+	{
+		"id": "neo_kiezrunde", "title": "Kiez-Runde gehen", "type": Type.DELIVERY,
+		"cash": 350, "faction": "neo", "min_rep": 20.0,
+		"district": "Marzahn", "pos": Vector3(1056, 0, -224), "radius": 12.0,
+		"reward": {"gear": 2, "scrap_metal": 3},
+		"desc": "Fahr die Kiez-Runde in Marzahn ab.",
+	},
+	{
+		"id": "klan_schutzgeld", "title": "Schutzgeld kassieren", "type": Type.TARGET,
+		"cash": 600, "faction": "klan", "min_rep": 20.0,
+		"district": "Neukölln", "pos": Vector3(288, 0, 800), "radius": 10.0,
+		"reward": {"chain": 1, "cell": 1},
+		"desc": "Treib die Schutzgeld-Schuld in Neukölln ein.",
+	},
+	{
+		"id": "klan_spree", "title": "Ware über die Spree", "type": Type.DELIVERY,
+		"cash": 900, "faction": "klan", "min_rep": 60.0,
+		"district": "Oberschöneweide", "pos": Vector3(980, 0, 700), "radius": 14.0,
+		"reward": {"electronics": 3, "cell": 2},
+		"desc": "Bring die Ware zur Industriebrache an der Spree.",
+	},
 ]
 
 var active_id: String = ""
@@ -126,13 +155,49 @@ func accept_mission(id: String) -> void:
 	var m := _find_mission(id)
 	if m.is_empty():
 		return
+	# Phase 71: Fraktions-Aufträge brauchen den nötigen Kiez-Ruf.
+	if not is_available(m):
+		Game.show_hint("Gesperrt — dafür brauchst du Ruf bei %s" % FactionLib.name_of(str(m.get("faction", ""))), 2.2)
+		return
 	_start_mission(m, false)
 
 
 func abort_mission() -> void:
 	if active_id == "":
 		return
+	# Phase 71: Abbruch eines Fraktions-Auftrags kostet Ruf.
+	var fid := str(_active.get("faction", ""))
+	if fid != "":
+		_call_faction("on_mission_aborted", fid)
 	_fail_mission("Auftrag abgebrochen")
+
+
+## Phase 71: Aufträge, die der Spieler annehmen kann (Fraktions-Aufträge
+## erst ab min_rep). Ohne FactionSystem im Baum bleiben sie gesperrt.
+func get_available_catalog() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var fs := get_tree().get_first_node_in_group("faction_system") as FactionSystem
+	for m in CATALOG:
+		var need := float(m.get("min_rep", 0.0))
+		var fid := str(m.get("faction", ""))
+		if fid == "" or need <= 0.0 or (fs != null and fs.get_rep(fid) >= need):
+			out.append(m)
+	return out
+
+
+func is_available(m: Dictionary) -> bool:
+	var need := float(m.get("min_rep", 0.0))
+	var fid := str(m.get("faction", ""))
+	if fid == "" or need <= 0.0:
+		return true
+	var fs := get_tree().get_first_node_in_group("faction_system") as FactionSystem
+	return fs != null and fs.get_rep(fid) >= need
+
+
+func _call_faction(method: String, fid: String) -> void:
+	var fs := get_tree().get_first_node_in_group("faction_system") as FactionSystem
+	if fs != null:
+		fs.call(method, fid)
 
 
 func get_active_id() -> String:
@@ -301,6 +366,10 @@ func _complete_mission() -> void:
 	var cash := int(m.get("cash", 200))
 	Game.add_money(cash)
 	completed[id] = true
+	# Phase 71: Fraktions-Auftrag erfüllt -> Ruf (+ Spillover auf Rivalen).
+	var fid := str(m.get("faction", ""))
+	if fid != "":
+		_call_faction("on_mission_done", fid)
 	Game.show_hint("Auftrag abgeschlossen: %s  (+€ %d)" % [str(m["title"]), cash], 2.5)
 	# Phase 10: GTA5-"Mission Passed"-Screen mit Belohnungs-Zusammenfassung.
 	Game.show_mission_passed(str(m["title"]), "+€ %d  +  %s" % [cash, _reward_text(reward)])
@@ -420,12 +489,14 @@ func _rebuild_menu() -> void:
 	title.add_theme_font_size_override("font_size", 18)
 	_menu_list.add_child(title)
 	var done := Label.new()
-	done.text = "Abgeschlossen: %d / %d" % [completed.size(), CATALOG.size()]
+	done.text = "Abgeschlossen: %d / %d" % [completed.size(), get_available_catalog().size()]
 	_menu_list.add_child(done)
-	for m in CATALOG:
+	for m in get_available_catalog():
 		var btn := Button.new()
 		var mark := "✓ " if completed.has(str(m["id"])) else ""
 		btn.text = "%s%s — %s\n%s · € %d + %s" % [mark, str(m["title"]), str(m["district"]), _type_name(int(m["type"])), int(m.get("cash", 200)), _reward_text(m["reward"])]
+		if str(m.get("faction", "")) != "":
+			btn.text += " · " + FactionLib.short_of(str(m["faction"]))
 		btn.custom_minimum_size = Vector2(0, 48)
 		btn.pressed.connect(accept_mission.bind(str(m["id"])))
 		_menu_list.add_child(btn)

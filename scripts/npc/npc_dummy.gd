@@ -47,6 +47,10 @@ var _rng := RandomNumberGenerator.new()
 static var _instance_counter := 0
 ## Test-Hook: erzwingt das prozedurale Rig (Ragdoll-/IK-Pfade in Phase 2).
 static var force_procedural: bool = false
+## Phase 71: Schadensquelle für Kiez-Ruf-Änderungen. Spieler-Waffen und
+## vom Spieler gefahrene Fahrzeuge setzen das Flag unmittelbar vor dem
+## apply_damage-Aufruf auf true und danach wieder auf false.
+static var attacker_is_player: bool = false
 var _collision: CollisionShape3D
 ## Phase 38: Distanz-Akkumulator für NPC-Fußschritt-Cadenz.
 var _step_acc: float = 0.0
@@ -303,7 +307,9 @@ func _spawn_ground_decal(hit_pos: Vector3) -> void:
 ## Vom PlayerController-Tritt aufgerufen.
 func on_kicked(from_pos: Vector3) -> void:
 	var dir := (global_position - from_pos).normalized()
+	attacker_is_player = true   # Phase 71: Tritt des Spielers zählt für den Kiez-Ruf
 	apply_damage(30.0, global_position + Vector3.UP * 1.0 + dir * 0.3, dir, "kick", false)
+	attacker_is_player = false
 	velocity += dir * 4.0 + Vector3.UP * 1.5
 	Game.show_hint("Tritt!", 0.4)
 

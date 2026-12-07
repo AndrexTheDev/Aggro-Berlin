@@ -126,9 +126,12 @@ func _rebuild() -> void:
 		if not has_node("/root/Missions"):
 			return
 		var ms := get_node("/root/Missions")
-		for m in ms.get_catalog():
+		# Phase 71: Fraktions-Aufträge erscheinen erst ab dem nötigen Kiez-Ruf.
+		for m in ms.call("get_available_catalog"):
 			var b := Button.new()
-			b.text = "%s\n%d € • %s" % [m["title"], m["cash"], m["district"]]
+			var fid := str(m.get("faction", ""))
+			b.text = "%s\n%d € • %s%s" % [m["title"], m["cash"], m["district"],
+				(" • " + FactionLib.short_of(fid)) if fid != "" else ""]
 			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			b.custom_minimum_size = Vector2(0, 44)
 			b.pressed.connect(_on_accept.bind(str(m["id"])))
@@ -154,6 +157,27 @@ func _rebuild_kiez() -> void:
 	var cold := int(round(cs.cold_stress * 100.0))
 	_info("Kältestress: %d %%" % cold, Color(0.6, 0.9, 0.7) if cold == 0 else Color(1.0, 0.6, 0.4))
 	_info("Kleiderschrank im Versteck: wechseln, Sets, kaufen.", Color(0.5, 0.55, 0.6))
+	# Phase 71: Kiez-Ruf der drei Fraktionen + „Wiedergutmachung".
+	var fs := get_tree().get_first_node_in_group("faction_system") as FactionSystem
+	if fs != null:
+		_info("— Kiez-Ruf —", Color(0.9, 0.85, 0.7))
+		for id in FactionLib.IDS:
+			var r := fs.get_rep(id)
+			var ri := int(round(r))
+			_info("%s: %s%d (%s)" % [FactionLib.name_of(id), "+" if ri >= 0 else "", ri, FactionLib.tier_name(r)],
+				FactionLib.color_of(id).lightened(0.45))
+			if fs.can_make_amends(id):
+				var b := Button.new()
+				b.text = "Wiedergutmachung — € %d (+25, bis Neutral)" % FactionLib.MAKE_AMENDS_COST
+				b.pressed.connect(_on_amends.bind(id))
+				_list.add_child(b)
+
+
+func _on_amends(id: String) -> void:
+	var fs := get_tree().get_first_node_in_group("faction_system") as FactionSystem
+	if fs != null:
+		fs.make_amends(id)
+	_rebuild()
 
 
 func _info(text: String, color: Color) -> void:

@@ -209,9 +209,13 @@ func _fire_hitscan() -> void:
 	var collider: Object = hit.get("collider")
 	var dmg := weapon.get_stat("damage")
 	if collider is Node and collider.has_method("apply_damage"):
+		# Phase 71: Spielerschaden markieren (Kiez-Ruf), nur für NPCs.
+		var is_npc := (collider as Node).is_in_group("npc")
+		NpcDummy.attacker_is_player = is_npc
 		collider.call("apply_damage", dmg, hit["position"], dir, "bullet", dmg >= 35.0)
+		NpcDummy.attacker_is_player = false
 		# Phase 10: Getroffenen NPC als Gang-Ziel markieren.
-		if collider is Node3D and (collider as Node).is_in_group("npc"):
+		if is_npc and collider is Node3D:
 			Game.notify_enemy(collider as Node3D)
 	if collider is RigidBody3D:
 		(collider as RigidBody3D).apply_central_impulse(dir * weapon.get_stat("impulse") * (collider as RigidBody3D).mass)
@@ -285,7 +289,7 @@ func _launch_manip() -> void:
 	_release_manip(false)
 	body.apply_central_impulse(dir * 45.0 * body.mass + Vector3.UP * 5.0 * body.mass)
 	# Kopplung an Gore/Zerstörung: radialer Impuls + Schaden am Launch-Punkt.
-	Gore.explode(pos, 3.0, 18.0, 35.0)
+	Gore.explode(pos, 3.0, 18.0, 35.0, true)   # Phase 71: Spieler-Explosion
 	weapon.current_ammo = maxi(0, weapon.current_ammo - 1)
 	weapon.consume_durability(1.0)
 	Game.add_shake(0.4)

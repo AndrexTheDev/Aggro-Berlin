@@ -135,6 +135,7 @@ var _weapon_system: WeaponSystem = null
 # Phase 68: Körperzustand (Ausdauer, Verletzungen, Blutung) — 4-Hz-Tick.
 var _body: BodySystem = null
 var _clothing: ClothingSystem = null
+var _faction: FactionSystem = null
 # Phase 5: Spieler-Gesundheit (Polizei/NPC-Angriffe), Respawn bei Tod.
 var health: float = 100.0
 var _player_dead: bool = false
@@ -195,6 +196,10 @@ func _ready() -> void:
 	_clothing = ClothingSystem.new()
 	_clothing.name = "ClothingSystem"
 	add_child(_clothing)
+	# Phase 71: Kiez-Ruf (3 Fraktionen) + Kontroll-Vektor je Bezirk.
+	_faction = FactionSystem.new()
+	_faction.name = "FactionSystem"
+	add_child(_faction)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -827,6 +832,11 @@ func get_body_system() -> BodySystem:
 ## Phase 70: Klamotten (Kleiderschrank, Look-Signatur, Kälteschutz).
 func get_clothing_system() -> ClothingSystem:
 	return _clothing
+
+
+## Phase 71: Kiez-Ruf.
+func get_faction_system() -> FactionSystem:
+	return _faction
 
 
 ## Phase 27: Körper-Rig-Zugriff (Kleiderschrank-Outfit).
