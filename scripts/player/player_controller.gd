@@ -137,6 +137,10 @@ var _body: BodySystem = null
 var _clothing: ClothingSystem = null
 var _faction: FactionSystem = null
 var _pee: PeeSystem = null   # Phase 79
+var _surf: SurfSystem = null   # Phase 81: Dach-Surfen
+var _mantle_anchor: Node3D = null   # Phase 81: Fahrzeug, an dem das Kletterziel hängt
+var _mantle_local: Vector3 = Vector3.ZERO
+var _mantle_dur: float = MANTLE_TIME
 # Phase 5: Spieler-Gesundheit (Polizei/NPC-Angriffe), Respawn bei Tod.
 var health: float = 100.0
 var _player_dead: bool = false
@@ -206,6 +210,13 @@ func _ready() -> void:
 	_pee.name = "PeeSystem"
 	add_child(_pee)
 	_pee.setup(self, _camera)
+	# Phase 81: Dach-Surfen. Die eingebaute Plattform-Mitnahme darf Tram und
+	# S-Bahn (Ebene 16) NICHT zusätzlich tragen — das macht SurfSystem exakt.
+	_surf = SurfSystem.new()
+	_surf.name = "SurfSystem"
+	add_child(_surf)
+	_surf.setup(self)
+	platform_floor_layers = 1 | 4 | 8
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -749,6 +760,8 @@ func _try_mantle() -> bool:
 	_mantle_up = Vector3(global_position.x, ledge.y + 0.05, global_position.z)
 	_mantle_to = ledge + fwd * 0.45 + Vector3.UP * 0.05
 	_mantle_t = 0.0
+	_mantle_anchor = null
+	_mantle_dur = MANTLE_TIME
 	_move_state = MoveState.MANTLING
 	velocity = Vector3.ZERO
 	if _body != null:
@@ -759,20 +772,51 @@ func _try_mantle() -> bool:
 func _process_mantle(delta: float) -> void:
 	# Phase 70: unbewegliche Klamotten (Mantel, Daunenjacke) verlangsamen das Hochziehen.
 	var mob := _body.mobility if _body != null else 1.0
-	_mantle_t += delta / (MANTLE_TIME / clampf(mob, 0.9, 1.05))
+	_mantle_t += delta / (_mantle_dur / clampf(mob, 0.9, 1.05))
 	var t := clampf(_mantle_t, 0.0, 1.0)
 	# Zweiphasige Kurve: erst hoch (0-0.55), dann vor (0.45-1.0), smoothstep.
 	var up_t := smoothstep(0.0, 0.6, t)
 	var fwd_t := smoothstep(0.4, 1.0, t)
-	var pos := _mantle_from.lerp(_mantle_up, up_t)
-	pos = pos.lerp(_mantle_to, fwd_t)
-	# Bewegung über move_and_collide statt Teleport -> keine Tunneling-Fehler.
-	var motion := pos - global_position
-	if motion.length_squared() > 0.000001:
-		move_and_collide(motion)
+	if _mantle_anchor != null and is_instance_valid(_mantle_anchor):
+		# Phase 81: Leiter-Aufstieg im Fahrzeug-Raum — das Ziel wandert mit
+		# dem Zug mit, der Weg führt außen hoch und dann aufs Dach.
+		var xf := _mantle_anchor.global_transform
+		var lf := xf.affine_inverse() * _mantle_from
+		var lu := Vector3(lf.x, _mantle_local.y, lf.z)
+		global_position = xf * lf.lerp(lu, up_t).lerp(_mantle_local, fwd_t)
+	else:
+		var pos := _mantle_from.lerp(_mantle_up, up_t)
+		pos = pos.lerp(_mantle_to, fwd_t)
+		# Bewegung über move_and_collide statt Teleport -> keine Tunneling-Fehler.
+		var motion := pos - global_position
+		if motion.length_squared() > 0.000001:
+			move_and_collide(motion)
 	if t >= 1.0:
 		_move_state = MoveState.NORMAL
 		velocity = Vector3.ZERO
+		_mantle_anchor = null
+		_mantle_dur = MANTLE_TIME
+
+
+## Phase 81: Über eine Dachleiter aufs Fahrzeugdach klettern. `local` ist
+## der Zielpunkt in Fahrzeug-Koordinaten (wandert mit dem Fahrzeug mit).
+func climb_to(anchor: Node3D, local: Vector3) -> bool:
+	if _player_dead or anchor == null or not is_instance_valid(anchor):
+		return false
+	if _move_state == MoveState.MANTLING or is_in_water():
+		return false
+	_mantle_anchor = anchor
+	_mantle_local = local
+	_mantle_from = global_position
+	_mantle_t = 0.0
+	_mantle_dur = 1.0
+	_move_state = MoveState.MANTLING
+	velocity = Vector3.ZERO
+	return true
+
+
+func is_mantling() -> bool:
+	return _move_state == MoveState.MANTLING
 
 
 ## Nahkampf-Tritt: Sphere-Query NUR im Tritt-Frame, Impuls auf alle Props.
@@ -845,6 +889,10 @@ func get_clothing_system() -> ClothingSystem:
 ## Phase 71: Kiez-Ruf.
 func get_pee_system() -> PeeSystem:
 	return _pee
+
+
+func get_surf_system() -> SurfSystem:
+	return _surf
 
 
 func get_faction_system() -> FactionSystem:

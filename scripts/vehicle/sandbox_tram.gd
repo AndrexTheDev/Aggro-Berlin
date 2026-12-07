@@ -40,6 +40,7 @@ func _init() -> void:
 func _ready() -> void:
 	add_to_group("tram")
 	add_to_group("interactable_tram")
+	add_to_group("surfable")   # Phase 81: Dach-Surfen
 	_build_model()
 	_ai_ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1 | 4 | 16)
 	_ai_ray.exclude = [get_rid()]
@@ -112,6 +113,14 @@ func _build_model() -> void:
 	zone.add_child(zc)
 	add_child(zone)
 	zone.body_entered.connect(_on_crush_body)
+	# Phase 81: Dachleitern an beiden Stirnseiten (E klettert aufs Dach).
+	for end in [-1.0, 1.0]:
+		var ladder := SurfLadder.new()
+		ladder.vehicle = self
+		ladder.size = Vector3(1.2, 3.0, 0.5)
+		ladder.position = Vector3(0.0, 1.5, float(end) * 9.4)
+		ladder.roof_local = Vector3(0.0, 3.06, float(end) * 7.8)
+		add_child(ladder)
 	# Verfolgerkamera (hinter dem Wagen, Vorwärts = +Z).
 	_camera = Camera3D.new()
 	_camera.position = Vector3(0, 5.0, -16.0)
@@ -263,6 +272,17 @@ func set_s(new_s: float) -> void:
 	speed = 0.0
 	_state = 0
 	_apply_transform()
+
+
+## Phase 81: Dachleiter am Heck (i = 0) bzw. an der Front (i = 1).
+func get_ladder(i: int = 0) -> SurfLadder:
+	var n := 0
+	for c in get_children():
+		if c is SurfLadder:
+			if n == i:
+				return c
+			n += 1
+	return null
 
 
 func get_interact_hint() -> String:

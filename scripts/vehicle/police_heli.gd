@@ -41,6 +41,7 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	add_to_group("surfable")   # Phase 81: Mitnahme über SurfSystem
 	add_to_group("police_heli")
 	_rng.seed = 242424 + _idx
 	_build_mesh()

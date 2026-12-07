@@ -51,12 +51,35 @@ func _build_train(line: Dictionary) -> void:
 	var door := TransitDoor.new()
 	door.line_id = id
 	node.add_child(door)
+	# Phase 81: begehbares Dach. Nur der obere Kastenrand ist fest, damit
+	# der Einstieg am Boden frei bleibt. Dazu Dachleitern an beiden Enden.
+	var train_len := 16.0 if bool(line["ubahn"]) else 20.0
+	var roof := AnimatableBody3D.new()
+	roof.name = "Roof"
+	roof.sync_to_physics = false
+	roof.collision_layer = 16
+	roof.collision_mask = 0
+	roof.add_to_group("surfable")
+	var rc := CollisionShape3D.new()
+	var rs := BoxShape3D.new()
+	rs.size = Vector3(train_len, 0.5, 2.6)
+	rc.shape = rs
+	rc.position = Vector3(0.0, 2.95, 0.0)
+	roof.add_child(rc)
+	node.add_child(roof)
+	for end in [-1.0, 1.0]:
+		var ladder := SurfLadder.new()
+		ladder.vehicle = node
+		ladder.size = Vector3(0.5, 3.0, 1.2)
+		ladder.position = Vector3(float(end) * (train_len * 0.5 + 0.4), 1.5, 0.0)
+		ladder.roof_local = Vector3(float(end) * (train_len * 0.5 - 1.2), 3.26, 0.0)
+		node.add_child(ladder)
 	add_child(node)
 	var pts: Array[Vector3] = []
 	for sid in line["stations"]:
 		pts.append(_station_point(str(sid)))
 	node.position = pts[0]
-	_trains[id] = {"node": node, "door": door, "pts": pts, "idx": 0, "dir": 1, "moving": false, "timer": STOP_TIME, "target": pts[0], "ubahn": bool(line["ubahn"])}
+	_trains[id] = {"node": node, "door": door, "roof": roof, "pts": pts, "idx": 0, "dir": 1, "moving": false, "timer": STOP_TIME, "target": pts[0], "ubahn": bool(line["ubahn"])}
 	door.set_open(true)
 
 
@@ -204,6 +227,25 @@ func get_riding_line() -> String:
 
 func get_train(id: String) -> Node3D:
 	return _trains[id]["node"] if _trains.has(id) else null
+
+
+## Phase 81: Dach-Körper bzw. erste Dachleiter eines Zuges.
+func get_roof(id: String) -> Node3D:
+	return _trains[id]["roof"] if _trains.has(id) else null
+
+
+func get_ladder(id: String) -> SurfLadder:
+	if not _trains.has(id):
+		return null
+	for c in (_trains[id]["node"] as Node3D).get_children():
+		if c is SurfLadder:
+			return c
+	return null
+
+
+func depart(id: String) -> void:
+	if _trains.has(id) and not bool(_trains[id]["moving"]):
+		_depart(id, _trains[id])
 
 
 func is_stopped(id: String) -> bool:
