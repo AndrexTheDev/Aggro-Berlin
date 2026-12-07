@@ -334,7 +334,7 @@ static func loc_for_type(type: int) -> String:
 		BerlinPOI.Type.POLIZEI: return "polizei"
 		BerlinPOI.Type.KRANKENHAUS: return "klinik"
 		BerlinPOI.Type.APOTHEKE: return "apotheke"
-		BerlinPOI.Type.SPAETI, BerlinPOI.Type.SUPERMARKT: return "laden"
+		BerlinPOI.Type.SPAETI, BerlinPOI.Type.SUPERMARKT, BerlinPOI.Type.KLAMOTTEN: return "laden"
 		BerlinPOI.Type.DOENER: return "gastro"
 		BerlinPOI.Type.LAGERHALLE: return "lager"
 		BerlinPOI.Type.TANKSTELLE: return "tankstelle"

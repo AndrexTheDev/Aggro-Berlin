@@ -93,6 +93,7 @@ const TUTORIAL := {
 	"phone": "KiezFon: Kontakte, Aufträge, Börse — im Tab „Kiez“ stehen Ruf, Look und Kiez-Konflikte.",
 	"conflict": "Kiez-Konflikt — zwei Fraktionen prügeln sich. Unterstütze eine Seite im KiezFon oder vor Ort.",
 	"description": "Täterbeschreibung — wer dich erkennt, meldet dich. Wechsel den Look im Kleiderschrank.",
+	"klamotten": "Klamottenladen — Stücke und Sets kaufen. Kiez-Ruf schlägt auf den Preis, Business-Look gibt 5 % Rabatt.",
 }
 var _gun_alert_heat: float = 0.0       # Heat dieser Episode (max. GUN_ALERT_MAX)
 const GUN_ALERT_TIME := 90.0

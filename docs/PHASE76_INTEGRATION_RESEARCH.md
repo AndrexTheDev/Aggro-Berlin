@@ -128,9 +128,9 @@ Möbel-Datenform `[Modell, Breite, Vector3, Drehung?]` korrigiert (gleiche Form 
 ## 9. Grenzen / offen
 
 - **Kein lokaler Laufzeittest** — geprüft per Parser, Querverweis-Check und CI.
-- **Klamottenläden (optional, AP 9):** nicht umgesetzt. Klamotten gibt es weiterhin im
-  Kleiderschrank des Verstecks (Menü mit Kauf) — ein physischer Laden wäre ein neuer POI-Typ mit
-  Auswirkung auf die POI-Zählungen der Bestandstests.
+- **Klamottenläden (optional, AP 9):** in Phase 76 nicht umgesetzt — Klamotten gab es nur im
+  Kleiderschrank des Verstecks (Menü mit Kauf). Umgesetzt in Phase 77
+  (`docs/PHASE77_KLAMOTTEN_RESEARCH.md`): neuer POI-Typ `KLAMOTTEN`, drei Läden.
 - **NPC-Gegenwehr** im Nahkampf außerhalb des Konflikts gibt es nicht (siehe Phase 75).
 - **Kiez-Konflikt ohne Spieler:** endet nach 3 Tagen nach Stärke; die NPCs kämpfen nur in der Nähe
   des Spielers (keine Simulation in der Ferne).

@@ -16,7 +16,7 @@ extends RefCounted
 ##    distanz-basiertes Streaming, 1 Material pro Mesh-Gruppe.
 ## ============================================================
 
-enum Type { SPAETI, DOENER, SUPERMARKT, POLIZEI, BAHNHOF, UBAHNHOF, FLUGHAFEN, KRANKENHAUS, WERKSTATT, REEDEREI, IMMOBILIEN, FLUGPLATZ, WAFFENLADEN, LAGERHALLE, TANKSTELLE, SCHROTTHANDEL, APOTHEKE }
+enum Type { SPAETI, DOENER, SUPERMARKT, POLIZEI, BAHNHOF, UBAHNHOF, FLUGHAFEN, KRANKENHAUS, WERKSTATT, REEDEREI, IMMOBILIEN, FLUGPLATZ, WAFFENLADEN, LAGERHALLE, TANKSTELLE, SCHROTTHANDEL, APOTHEKE, KLAMOTTEN }
 
 ## Feste POIs: id, Name (überspitzt), Typ, Position, Größe (w,h,d), Bezirk.
 ## Tür zeigt nach -Z (wie die Gebäude-Hüllen des Streamers).
@@ -282,6 +282,25 @@ static var CATALOG: Array[Dictionary] = [
 		"type": Type.APOTHEKE, "pos": Vector3(80, 0, 346), "size": Vector3(12, 4.5, 9),
 		"district": "Kreuzberg",
 	},
+	# Phase 77: Klamottenläden (AP 9) — 3 Filialen in Altbau-Chunks.
+	# Positionen geprüft (kein Wasser, abseits benannter Straßen, Abstand zu
+	# POIs >= 40 m / Landmarken >= 60 m / Startbahn); GEN_VERSION 7 räumt die
+	# Flächen im Chunk-Cache frei.
+	{
+		"id": "klamotten_neukoelln", "name": "Kiez-Klamotten Neukölln — Hoodies & Haltung",
+		"type": Type.KLAMOTTEN, "pos": Vector3(384, 0, 716), "size": Vector3(10, 4.5, 8),
+		"district": "Neukölln",
+	},
+	{
+		"id": "klamotten_mitte", "name": "Textilhaus Mitte — Anzug von der Stange",
+		"type": Type.KLAMOTTEN, "pos": Vector3(-112, 0, -52), "size": Vector3(10, 4.5, 8),
+		"district": "Mitte",
+	},
+	{
+		"id": "klamotten_kreuzberg", "name": "Secondhand Kreuzberg — Kapuze hoch, Blicke runter",
+		"type": Type.KLAMOTTEN, "pos": Vector3(-112, 0, 384), "size": Vector3(10, 4.5, 8),
+		"district": "Kreuzberg",
+	},
 ]
 
 ## Schild-/Kartenfarbe pro Typ (Minimap + Schildband an der Fassade).
@@ -304,6 +323,7 @@ static func color_for(type: int) -> Color:
 		Type.TANKSTELLE: return Color(0.95, 0.45, 0.2)
 		Type.SCHROTTHANDEL: return Color(0.7, 0.5, 0.35)
 		Type.APOTHEKE: return Color(0.95, 0.3, 0.35)
+		Type.KLAMOTTEN: return Color(0.8, 0.4, 0.95)
 	return Color(0.8, 0.8, 0.8)
 
 
@@ -326,6 +346,7 @@ static func type_name(type: int) -> String:
 		Type.TANKSTELLE: return "Tankstelle"
 		Type.SCHROTTHANDEL: return "Schrotthandel"
 		Type.APOTHEKE: return "Apotheke"
+		Type.KLAMOTTEN: return "Klamottenladen"
 	return "Ort"
 
 
@@ -348,6 +369,7 @@ static func sign_mat(type: int) -> String:
 		Type.TANKSTELLE: return "poi_yellow"
 		Type.SCHROTTHANDEL: return "poi_dark"
 		Type.APOTHEKE: return "poi_red"
+		Type.KLAMOTTEN: return "poi_violet"
 	return "poi_white"
 
 

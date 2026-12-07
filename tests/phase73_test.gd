@@ -369,7 +369,7 @@ func _check_tables() -> void:
 		if not LootLib.is_item(str(id)):
 			_fail("Leichen-Beute enthält unbekannte ID: %s" % id)
 			return
-	for t in 17:
+	for t in BerlinPOI.Type.size():
 		if not LootLib.LOC_EXTRA.has(LootLib.loc_for_type(t)):
 			_fail("POI-Typ %d hat keinen Orts-Schlüssel" % t)
 			return
@@ -514,8 +514,8 @@ func _check_spots() -> void:
 			boxes.append([pos.x, pos.z, hx, hz])
 		total += spots.size()
 		interior.free()
-	if seen.size() != 17:
-		_fail("Katalog deckt %d statt 17 POI-Typen ab" % seen.size())
+	if seen.size() != BerlinPOI.Type.size():
+		_fail("Katalog deckt %d statt %d POI-Typen ab" % [seen.size(), BerlinPOI.Type.size()])
 		return
 	_ok("Loot-Spots OK (%d Orte, %d Container, keine Wand-/Tür-/Tresen-Konflikte)" % [BerlinPOI.CATALOG.size(), total])
 	_mark("spots")

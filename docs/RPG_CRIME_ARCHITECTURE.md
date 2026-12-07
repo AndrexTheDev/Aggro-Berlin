@@ -371,8 +371,13 @@ ein Material + Aufsätze) und hängt ≤ 5 kleine Box-Meshes (Kapuze, Mütze, Br
 Rucksack, Kette) an die Bone-Pivots. Kosten: ≤ 6 zusätzliche Surfaces, nur am Spieler.
 
 **Kauf/Wechsel:** Kleiderschrank im Safehouse (vorhandener Spot) öffnet ein Menü (Slots, Sets,
-Kauf aus dem Katalog — Lieferung „heute noch" ins Versteck). KiezFon-Tab „Kiez" zeigt den
-aktuellen Look und die Werte. Physische Läden sind optional (AP 76).
+Kauf aus dem Katalog — Lieferung ins Versteck). KiezFon-Tab „Kiez“ zeigt den
+aktuellen Look und die Werte. **Physische Klamottenläden (Phase 77, AP 9):** drei begehbare
+POIs (`klamotten_neukoelln`, `klamotten_mitte`, `klamotten_kreuzberg`) mit eigenem Typ
+`KLAMOTTEN`; das Laden-Menü (`POIService._clothes_buttons`) verkauft Stücke und Sets zum
+Laden-Preis (`_price()`: Kiez-Ruf × Business-Look × Rausch), zieht Besessenes kostenlos an und
+hat eine Kasse zum Knacken. `ClothingSystem.buy(piece_id, price = -1)` nimmt dafür den Endpreis
+entgegen (`-1` = Katalogpreis, wie im Kleiderschrank).
 
 ### 3.4 Körperzustand, Verletzungen & Ausdauer
 
@@ -833,7 +838,8 @@ werden müssen.
 | 6 | **74 — Fahndung & Abtauchen** ✅ | Sichtlinie, `lkp`, Beschreibung, Verdacht, Zeugen-Faktor, Fahrzeug-Signatur, HUD „GESUCHT" | `scripts/world/heat_lib.gd`, `heat_service.gd` | `game.gd` (`add_crime(pos, kind)`, Decay-Gate), `npc_ai.gd` (Ziel `lkp`), `npc_pool.gd` (Spawn um `lkp`) | `phase74_test` | **Hoch:** Verhaltensänderung beim Decay; `phase23_test._check_wanted_decay` muss ohne Cops weiter abbauen |
 | 7 | **74 — Immobilien als Verstecke** ✅ | jede Immobilie = Versteck (entschieden), 3 Tier + 4 neue Objekte, Stash, Abtauchen | — (Erweiterung) | `property_lib.gd` (Katalog, `Kind`, Tier), `property_system.gd` (Interior-Streaming, Stash), `safehouse_lib.gd`, `safehouse_interior.gd` (Stash-Spot), `berlin_poi.gd` (4 POIs), `poi_builder.gd` | `phase74_test` | Mittel: **`phase22_test` erwartet genau 8 Objekte** (→ 12 angepasst); 4 neue POIs brauchen Interiors; Surface-Budget |
 | 8 | **75 — Nahkampf & Gewalt-Balance** ✅ | Fäuste/Flasche/Rohr/Schlagstock/Schläger, Haltbarkeit, Ausdauer-Kosten, Schusswaffen-Heat-Floor | `scripts/weapons/melee_lib.gd` | `weapon_system.gd` (Melee-Hieb), `weapon_wheel.gd` (Melee-Einträge), `game.gd` (`gun_alert_s`), `module_library.gd` | `phase75_test` | Mittel: Waffenrad/Equip-Logik; Balance gegen Schusswaffen |
-| 9 | **76 — Integration & Politur** ✅ | Kiez-Tab, Kartenmarker, Hinweise, Kiez-Konflikt-Ereignis, Balance-Pass, Perf-Audit (Klamottenläden optional: offen) | `scripts/world/kiez_conflict_lib.gd`, `kiez_conflict.gd`, `scripts/ui/map_markers.gd` | `kiez_phone.gd`, `berlin_full_map.gd`/`berlin_minimap.gd`, `npc_ai.gd` (`State.KAMPF`), `npc_pool.gd`, `game.gd` (Hinweise, Entdeckung) | `phase76_test` | Niedrig–Mittel: nur Querverdrahtung |
+| 9 | **76 — Integration & Politur** ✅ | Kiez-Tab, Kartenmarker, Hinweise, Kiez-Konflikt-Ereignis, Balance-Pass, Perf-Audit | `scripts/world/kiez_conflict_lib.gd`, `kiez_conflict.gd`, `scripts/ui/map_markers.gd` | `kiez_phone.gd`, `berlin_full_map.gd`/`berlin_minimap.gd`, `npc_ai.gd` (`State.KAMPF`), `npc_pool.gd`, `game.gd` (Hinweise, Entdeckung) | `phase76_test` | Niedrig–Mittel: nur Querverdrahtung |
+| 9 (Rest) | **77 — Klamottenläden** ✅ | POI-Typ `KLAMOTTEN` (3 Läden), Innenraum, Laden-Menü (Stücke, Sets, Kasse), Preise wie alle Läden, Hinweis | — (Erweiterung) | `berlin_poi.gd` (Typ, Katalog, Farbe, Schild), `poi_builder.gd` (`_klamotten`, `_rack`), `poi_service.gd` (`_clothes_buttons`), `poi_service_point.gd`, `clothing_system.gd` (`buy(piece_id, price)`), `loot_lib.gd`, `goods_lib.gd`, `mat_lib.gd` (`poi_violet`), `chunk_generator.gd` (`GEN_VERSION` 7), `game.gd` (Hinweis) | `phase77_test` | Niedrig: neuer Enum-Wert am Ende; `phase73_test` zählt Typen jetzt über `BerlinPOI.Type.size()` |
 
 **Abhängigkeiten:** 69 → 68 · 72 → 71 (+70 optional) · 74 → 72, 73 (Loot), 70 · 75 → 68, 74 ·
 76 → alle. 68, 70 und 71 sind unabhängig voneinander startbar.
@@ -843,13 +849,15 @@ von Phase 72). Die AP 6 und 7 wurden gemeinsam als **Phase 74** umgesetzt
 (`docs/PHASE74_HIDEOUT_RESEARCH.md`, `phase74_test`, Save-Block `phase74`), weil das Versteck der
 Ort ist, an dem die Fahndung abklingt. **75 — Nahkampf & Gewalt-Balance**
 (`docs/PHASE75_MELEE_RESEARCH.md`) und **76 — Integration & Politur**
-(`docs/PHASE76_INTEGRATION_RESEARCH.md`) sind umgesetzt. Offen: nur die optionalen Klamottenläden
-aus AP 9.
+(`docs/PHASE76_INTEGRATION_RESEARCH.md`) sind umgesetzt. **77 — Klamottenläden**
+(`docs/PHASE77_KLAMOTTEN_RESEARCH.md`, `phase77_test`, CI-Slice `i`) schließt den optionalen
+Rest aus AP 9 ab. Damit ist die Roadmap (AP 1–9) vollständig umgesetzt.
 
 **Entschieden (2026-12-07): MVP zuerst** — Umsetzung in der Reihenfolge AP 1 → 3 → 4 → 5
 (Phasen 68, 70, 71, 72): Körper/Ausdauer, Klamotten, Fraktionen, Hehlerei. Damit steht der
-Kern-Loop „Tat → Beute → Hehler → Ruf → Klamotten". Fahndung (6) und Verstecke (7) sind als
-Phase 74 umgesetzt; Nahkampf (8) und Politur (9) folgen.
+Kern-Loop „Tat → Beute → Hehler → Ruf → Klamotten“. Fahndung (6) und Verstecke (7) sind als
+Phase 74 umgesetzt, Nahkampf (8) und Politur (9) als Phasen 75/76, die Klamottenläden (Rest
+aus AP 9) als Phase 77.
 
 ---
 
@@ -868,8 +876,10 @@ Phase 74 umgesetzt; Nahkampf (8) und Politur (9) folgen.
 
 - Inhaltliche Linie für die Fraktionen (fiktive Namen, keine realen Symbole/Personen, keine
   Verherrlichung) — im Entwurf so umgesetzt; Rückmeldung jederzeit.
-- Klamottenläden als begehbare POIs (AP 9, optional) oder reicht Kleiderschrank + KiezFon?
 - Detailwerte der Balance (Kurse, Schnitte, Heilzeiten) werden im Spieltest nachgezogen.
+
+**Umgesetzt (Phase 77, 2026-12-07):** Klamottenläden als begehbare POIs — zusätzlich zu
+Kleiderschrank und KiezFon.
 
 ## 11. Quellen
 

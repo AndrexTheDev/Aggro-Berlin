@@ -207,6 +207,7 @@ func _build_all() -> void:
 	_make_flat_mat("poi_white", Color(0.88, 0.88, 0.86), 0.5)     # Kacheln/Kühlschränke/Klinik
 	_make_flat_mat("poi_dark", Color(0.10, 0.10, 0.12), 0.8)      # Bahnsteigkante/Anzeigetafeln
 	_make_flat_mat("poi_cyan", Color(0.10, 0.55, 0.62), 0.45)     # Phase 11: Kiez-Customs (Tuning)
+	_make_flat_mat("poi_violet", Color(0.62, 0.22, 0.72), 0.5)    # Phase 77: Klamottenladen (Schildband, Vorhang)
 	var neon := StandardMaterial3D.new()
 	neon.albedo_color = Color(1.0, 0.35, 0.75)
 	neon.emission_enabled = true

@@ -52,6 +52,9 @@ func open_for(poi_id: String) -> void:
 		return
 	_current = p
 	Game.travel_menu_active = true
+	# Phase 77: erster Besuch im Klamottenladen erklärt Preise und Sets.
+	if int(p["type"]) == BerlinPOI.Type.KLAMOTTEN:
+		Game.tutorial_hint("klamotten")
 	_rebuild()
 	_sync()
 
@@ -175,6 +178,9 @@ func _rebuild() -> void:
 			_shop_item("Kopfschmerztabletten (Placebo)", 6, 12)
 			_supply_item("Verbandszeug", "bandage", 8)
 			_supply_item("Schmerzmittel", "painkiller", 12)
+			_rob_button()
+		BerlinPOI.Type.KLAMOTTEN:
+			_clothes_buttons()
 			_rob_button()
 		BerlinPOI.Type.TANKSTELLE:
 			_shop_item("Kaltgetränk aus der Kühlung", 4, 12)
@@ -329,6 +335,127 @@ func _buy_melee(id: String, price: int) -> void:
 		return
 	Game.melee_add(id)
 	Game.show_hint("%s eingesteckt — im Waffenrad (Tab) wählen" % str(MeleeLib.by_id(id)["name"]), 2.2)
+	_rebuild()
+
+
+# ------------------------------------------------------------
+# Phase 77: Klamottenladen (AP 9)
+# ------------------------------------------------------------
+
+## Katalog mit Kiez-Ruf-Preis (wie alle Läden), Sets und Kasse.
+## Stücke, die man besitzt, zieht man hier kostenlos an — der Kleiderschrank
+## im Versteck bleibt der Ort für den Lookwechsel, der Laden der für Neues.
+func _clothes_buttons() -> void:
+	var cs := get_tree().get_first_node_in_group("clothing_system") as ClothingSystem
+	if cs == null:
+		var none := Label.new()
+		none.text = "Die Ständer sind leer — keine Garderobe im System."
+		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		none.custom_minimum_size = Vector2(420, 0)
+		_list.add_child(none)
+		return
+	var set_id := cs.active_set()
+	var look := Label.new()
+	look.text = "Look: %s · Stil: %s" % [WardrobeLib.look_name(set_id) if set_id != "" else "Eigenbau",
+		str(WardrobeLib.STYLE_NAMES.get(cs.dominant_style(), "Zivil"))]
+	look.add_theme_color_override("font_color", Color(0.9, 0.85, 0.7))
+	_list.add_child(look)
+	var stats := Label.new()
+	stats.text = cs.status_line()
+	stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stats.custom_minimum_size = Vector2(420, 0)
+	stats.add_theme_font_size_override("font_size", 12)
+	stats.add_theme_color_override("font_color", Color(0.6, 0.75, 0.85))
+	_list.add_child(stats)
+	# Sets: komplett kaufen (nur die fehlenden Stücke) oder anziehen.
+	for s in WardrobeLib.SETS:
+		var sid := str(s["id"])
+		var missing := cs.missing_for_set(sid)
+		if missing.is_empty():
+			_action_button("Set „%s“ anziehen%s" % [str(s["name"]), "  ✓" if sid == set_id else ""], _wear_set.bind(sid))
+		else:
+			var total := 0
+			for id in missing:
+				total += _clothes_price(int(WardrobeLib.piece(id).get("price", 0)))
+			var btn := Button.new()
+			btn.text = "Set „%s“ komplett — € %d (fehlt: %d)" % [str(s["name"]), total, missing.size()]
+			btn.disabled = Game.money < total
+			btn.pressed.connect(_buy_set.bind(sid))
+			_list.add_child(btn)
+	# Stücke je Slot: anziehen (besessen) / kaufen (Katalog + Faktor).
+	for slot in WardrobeLib.SLOTS:
+		var head := Label.new()
+		head.text = "— %s —" % str(WardrobeLib.SLOT_NAMES[slot])
+		head.add_theme_color_override("font_color", Color(0.7, 0.8, 0.95))
+		_list.add_child(head)
+		for p in WardrobeLib.pieces_for_slot(slot):
+			_piece_button(cs, p)
+
+
+## Katalogpreis durch den Laden-Faktor — 0 bleibt 0 (Gratis-Stücke wie
+## „Kapuze hoch“; _price() hätte daraus 1 € gemacht).
+func _clothes_price(base: int) -> int:
+	return _price(base) if base > 0 else 0
+
+
+func _piece_button(cs: ClothingSystem, p: Dictionary) -> void:
+	var pid := str(p["id"])
+	var btn := Button.new()
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	if str(cs.equipped.get(str(p["slot"]), "")) == pid:
+		btn.text = "%s  ✓" % str(p["name"])
+		btn.disabled = true
+	elif cs.is_owned(pid):
+		btn.text = "%s — anziehen" % str(p["name"])
+		btn.pressed.connect(_wear_piece.bind(pid))
+	else:
+		var price := _clothes_price(int(p["price"]))
+		btn.text = "%s — € %d" % [str(p["name"]), price]
+		btn.disabled = Game.money < price
+		btn.pressed.connect(_buy_piece.bind(pid, price))
+	_list.add_child(btn)
+
+
+func _wear_piece(piece_id: String) -> void:
+	var cs := get_tree().get_first_node_in_group("clothing_system") as ClothingSystem
+	if cs != null:
+		cs.equip(piece_id)
+	_rebuild()
+
+
+func _buy_piece(piece_id: String, price: int) -> void:
+	var cs := get_tree().get_first_node_in_group("clothing_system") as ClothingSystem
+	if cs == null:
+		return
+	if cs.buy(piece_id, price):
+		Game.show_hint("%s gekauft und angezogen" % WardrobeLib.piece_name(piece_id), 1.8)
+	_rebuild()
+
+
+func _wear_set(set_id: String) -> void:
+	var cs := get_tree().get_first_node_in_group("clothing_system") as ClothingSystem
+	if cs != null:
+		cs.equip_set(set_id)
+	_rebuild()
+
+
+## Set komplett kaufen: fehlende Stücke in Slot-Reihenfolge, bei Geldmangel
+## bleibt der Rest im Laden (kein halbes Set angezogen).
+func _buy_set(set_id: String) -> void:
+	var cs := get_tree().get_first_node_in_group("clothing_system") as ClothingSystem
+	if cs == null:
+		return
+	var bought := 0
+	for id in cs.missing_for_set(set_id):
+		if not cs.buy(id, _clothes_price(int(WardrobeLib.piece(id).get("price", 0)))):
+			break
+		bought += 1
+	var sname := str(WardrobeLib.set_by_id(set_id).get("name", set_id))
+	if bought > 0 and cs.missing_for_set(set_id).is_empty():
+		cs.equip_set(set_id)
+		Game.show_hint("Set „%s“ komplett — angezogen" % sname, 2.0)
+	elif bought == 0:
+		Game.show_hint("Zu wenig Geld für Set „%s“" % sname, 1.6)
 	_rebuild()
 
 

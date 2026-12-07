@@ -138,4 +138,7 @@ static func loot_for(poi_id: String, jewelry_today: bool = false) -> Dictionary:
 		BerlinPOI.Type.TANKSTELLE:
 			out["cash"] = 150
 			out["goods"] = {"cigarettes": 2}
+		BerlinPOI.Type.KLAMOTTEN:
+			# Phase 77: Klamottenladen — nur die Kasse, keine Hehler-Ware.
+			out["cash"] = 110
 	return out

@@ -157,4 +157,4 @@ Straße — Fixture ist jetzt eingefroren, Verkehr und Pool sind für die Messun
   `phase69_test` die FX-Skalare exakt prüft (die Decke aus §3.4 „Vignette +" ist damit offen).
 - **Rausch-Anzeige:** HUD zeigt sie über `BodySystem.hud_text()`, das KiezFon jetzt im Kiez-Tab.
 - **Balance** (Stash-Größen, Verdachtszeiten, Zeugen-Faktor) ist ein erster Wurf.
-- **Kartenmarker** für Verstecke, Kiez-Tab und Klamottenläden: Phase 76.
+- **Kartenmarker** für Verstecke und Kiez-Tab: Phase 76. Klamottenläden: Phase 77.

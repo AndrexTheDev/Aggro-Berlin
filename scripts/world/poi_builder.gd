@@ -165,6 +165,7 @@ static func build_interior(p: Dictionary) -> Node3D:
 		BerlinPOI.Type.WERKSTATT: floor_mat = "concrete"
 		BerlinPOI.Type.REEDEREI: floor_mat = "deck"
 		BerlinPOI.Type.WAFFENLADEN: floor_mat = "wood"
+		BerlinPOI.Type.KLAMOTTEN: floor_mat = "wood"
 		BerlinPOI.Type.LAGERHALLE, BerlinPOI.Type.SCHROTTHANDEL: floor_mat = "concrete"
 	_box(buckets, floor_mat, Transform3D(Basis(), Vector3(0, 0.05, 0)), Vector3(size.x - WALL_T * 2, 0.1, size.z - WALL_T * 2))
 	var keeper := Vector3.ZERO
@@ -275,6 +276,11 @@ static func build_interior(p: Dictionary) -> Node3D:
 			spots = [Vector3(-2.0, 0, -1.5), Vector3(2.0, 0, -2.5)]
 			loot = [_spot("medbox", 3.2, 3.9), _spot("medbox", 4.0, 3.9), _spot("cabinet", 5.05, 3.8),
 				_spot("fridge", 5.3, -1.0, -PI * 0.5), _spot("safe", -5.2, -3.4)]
+		BerlinPOI.Type.KLAMOTTEN:
+			keeper = _klamotten(buckets, size)
+			spots = [Vector3(-1.5, 0, -0.5), Vector3(0.5, 0, 1.0)]
+			loot = [_spot("shelf", -3.6, 3.2), _spot("cabinet", -4.0, 0.0, PI * 0.5),
+				_spot("crate_small", 4.1, 0.2)]
 	# Buckets committen: 1 Mesh + 1 Material pro Bucket (wenige Draw Calls).
 	for mat_name in buckets:
 		var st: SurfaceTool = buckets[mat_name]
@@ -673,6 +679,43 @@ static func _apotheke(b: Dictionary, size: Vector3) -> Vector3:
 	_box(b, "poi_green", Transform3D(Basis(), Vector3(0, size.y - 1.0, size.z * 0.5 - WALL_T - 0.1)), Vector3(1.2, 0.35, 0.1))
 	_box(b, "poi_green", Transform3D(Basis(), Vector3(0, size.y - 1.0, size.z * 0.5 - WALL_T - 0.1)), Vector3(0.35, 1.2, 0.1))
 	return counter
+
+
+## Klamottenladen (Phase 77): Kasse hinten rechts, Kleiderstange an der
+## Rückwand + an der linken Wand, Umkleide mit Vorhang vorne rechts,
+## Spiegel an der Umkleidewand, Neon über der Kasse.
+static func _klamotten(b: Dictionary, size: Vector3) -> Vector3:
+	var counter := Vector3(size.x * 0.25, 0, size.z * 0.5 - 1.6)
+	_box(b, "wood", Transform3D(Basis(), counter + Vector3(0, 0.55, 0)), Vector3(3.0, 1.1, 0.8))
+	_box(b, "poi_dark", Transform3D(Basis(), counter + Vector3(0.8, 1.25, 0)), Vector3(0.5, 0.35, 0.4))   # Kasse
+	_rack(b, Vector3(-0.9, 0, size.z * 0.5 - 0.65), 2.6, true)
+	_rack(b, Vector3(-size.x * 0.5 + 0.7, 0, -2.2), 1.6, false)
+	# Umkleide (vorne rechts): Trennwand entlang Z, Vorhang halb offen,
+	# Spiegel auf der Ladenseite. Keine Collider — der Laden bleibt begehbar.
+	var ux := size.x * 0.5 - 1.9          # x der Trennwand
+	var uz := -size.z * 0.5 + 0.45        # knapp hinter der Vorderwand
+	var cw := size.x * 0.5 - WALL_T - ux  # Breite der Kabine bis zur Außenwand
+	_box(b, "poi_white", Transform3D(Basis(), Vector3(ux, 1.1, uz + 0.95)), Vector3(0.08, 2.2, 1.9))
+	_box(b, "poi_violet", Transform3D(Basis(), Vector3(ux + cw * 0.225, 1.05, uz + 1.9)), Vector3(cw * 0.45, 2.0, 0.05))
+	_box(b, "glass", Transform3D(Basis(), Vector3(ux - 0.06, 1.2, uz + 0.95)), Vector3(0.04, 1.6, 0.8))
+	_box(b, "neon", Transform3D(Basis(), counter + Vector3(0, 2.6, 0)), Vector3(2.6, 0.12, 0.12))
+	return counter
+
+
+## Kleiderstange: Stange auf zwei Füßen + hängende Teile in wechselnden
+## Farben. along_x = Stange läuft entlang X, sonst entlang Z.
+static func _rack(b: Dictionary, pos: Vector3, length: float, along_x: bool) -> void:
+	var cols: Array[String] = ["poi_red", "poi_blue", "poi_yellow", "poi_white", "poi_green", "poi_violet"]
+	var dir := Vector3(1, 0, 0) if along_x else Vector3(0, 0, 1)
+	var bar := Vector3(length, 0.05, 0.05) if along_x else Vector3(0.05, 0.05, length)
+	_box(b, "metal", Transform3D(Basis(), pos + Vector3(0, 1.75, 0)), bar)
+	for s in [-1.0, 1.0]:
+		_box(b, "metal", Transform3D(Basis(), pos + dir * (float(s) * length * 0.5) + Vector3(0, 0.875, 0)), Vector3(0.05, 1.75, 0.05))
+	var n := int(length / 0.32)
+	for i in n:
+		var along := -length * 0.5 + 0.2 + float(i) * (length - 0.4) / float(maxi(1, n - 1))
+		var g := Vector3(0.06, 0.9, 0.44) if along_x else Vector3(0.44, 0.9, 0.06)
+		_box(b, cols[i % cols.size()], Transform3D(Basis(), pos + dir * along + Vector3(0, 1.25, 0)), g)
 
 
 # ------------------------------------------------------------

@@ -67,4 +67,5 @@ func get_interact_hint() -> String:
 		BerlinPOI.Type.SCHROTTHANDEL: return "[E] Schrotthandel — Schrotthändler"
 		BerlinPOI.Type.TANKSTELLE: return "[E] Tankstelle — Einkaufen / Kasse knacken"
 		BerlinPOI.Type.APOTHEKE: return "[E] Apotheke — Einkaufen / Kasse knacken"
+		BerlinPOI.Type.KLAMOTTEN: return "[E] Klamottenladen — Klamotten kaufen / anprobieren"
 	return "[E] Benutzen"
