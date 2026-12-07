@@ -19,6 +19,11 @@ const MAX_DECALS := 150
 const MAX_CHUNKS := 20
 const MAX_PANELS := 12
 const MAX_RAGDOLLS := 25
+const MAX_GUTS := 10
+const MAX_SHARDS := 16
+const MAX_BULLET_DECALS := 64
+const MAX_BLEEDERS := 8
+const MAX_FLASH := 2
 const RAGDOLL_LOD_DIST := 25.0
 const CORPSE_HIDE_DIST := 70.0
 const CORPSE_TTL := 40.0
@@ -51,9 +56,13 @@ func _soft_particle_texture() -> ImageTexture:
 var _blood_emitters: Array[GPUParticles3D] = []
 var _spark_emitters: Array[GPUParticles3D] = []
 var _smoke_emitters: Array[GPUParticles3D] = []
+var _arterial_emitters: Array[GPUParticles3D] = []
+var _mist_emitters: Array[GPUParticles3D] = []
 var _blood_idx: int = 0
 var _spark_idx: int = 0
 var _smoke_idx: int = 0
+var _arterial_idx: int = 0
+var _mist_idx: int = 0
 
 var _chunks: Array[RigidBody3D] = []
 var _chunk_index: int = 0
@@ -62,6 +71,26 @@ var _chunk_shapes: Dictionary = {}
 var _panels: Array[RigidBody3D] = []
 var _panel_index: int = 0
 var _panel_meshes: Dictionary = {}
+
+# Phase 53: Eingeweide/Splitter/Bleeder/Bullet-Decals/Muzzle-Flash
+var _guts: Array[RigidBody3D] = []
+var _gut_index: int = 0
+var _guts_spawned: int = 0
+var _org_mats: Array[StandardMaterial3D] = []
+var _shards: Array[RigidBody3D] = []
+var _shard_index: int = 0
+var _shards_spawned: int = 0
+var _shard_mat: StandardMaterial3D = null
+var _shard_mesh: ArrayMesh = null
+var _bleeders: Array = []
+var _bullet_mm: MultiMeshInstance3D
+var _bullet_index: int = 0
+var _bullet_decals_written: int = 0
+var _flashes: Array[OmniLight3D] = []
+var _flash_index: int = 0
+var _spike_mesh: CylinderMesh = null
+var _gutbed_mesh: CircleMesh = null
+var _gutbed_mat: StandardMaterial3D = null
 
 var _ragdolls: Array[Ragdoll] = []
 var _corpses: Array = []
@@ -78,6 +107,10 @@ func _ready() -> void:
 	_build_emitters()
 	_build_chunks()
 	_build_panels()
+	_build_bullet_decals()
+	_build_guts()
+	_build_shards()
+	_build_flashes()
 
 
 # ------------------------------------------------------------
@@ -107,7 +140,7 @@ func _build_decals() -> void:
 
 
 ## Blutfleck auf Oberfläche (pos, normal). Ring-Buffer überschreibt den ältesten.
-func spawn_decal(pos: Vector3, normal: Vector3, size: float = 0.9) -> void:
+func spawn_decal(pos: Vector3, normal: Vector3, size: float = 0.9, dark: bool = false) -> void:
 	var i := _decal_index
 	_decal_index = (_decal_index + 1) % MAX_DECALS
 	_decals_written += 1
@@ -125,7 +158,11 @@ func spawn_decal(pos: Vector3, normal: Vector3, size: float = 0.9) -> void:
 	var xf := Transform3D(basis, pos + z * 0.015)
 	var mm := _decal_mm.multimesh
 	mm.set_instance_transform(i, xf)
-	var shade := randf_range(0.7, 1.0)
+	var shade: float
+	if dark:
+		shade = randf_range(0.30, 0.5)   # Wand-Blutspritzer: dunkler
+	else:
+		shade = randf_range(0.7, 1.0)
 	mm.set_instance_color(i, Color(shade, shade, shade, randf_range(0.75, 1.0)))
 
 
@@ -158,6 +195,10 @@ func _build_emitters() -> void:
 		_spark_emitters.append(_make_emitter("spark"))
 	for i in 3:
 		_smoke_emitters.append(_make_emitter("smoke"))
+	for i in 4:
+		_arterial_emitters.append(_make_emitter("arterial"))
+	for i in 3:
+		_mist_emitters.append(_make_emitter("mist"))
 
 
 func _make_emitter(kind: String) -> GPUParticles3D:
@@ -192,6 +233,30 @@ func _make_emitter(kind: String) -> GPUParticles3D:
 			mat.scale_max = 1.2
 			mat.color_ramp = _ramp([Color(0.5, 0.02, 0.02, 1), Color(0.22, 0.01, 0.01, 1), Color(0.1, 0, 0, 0)])
 			quad.size = Vector2(0.07, 0.07)
+		"arterial":
+			# Arterieller Spritzstrahl: enger Kegel, schnell/hart fallend.
+			p.amount = 56
+			p.lifetime = 0.85
+			mat.spread = 20.0
+			mat.initial_velocity_min = 3.5
+			mat.initial_velocity_max = 7.5
+			mat.gravity = Vector3(0, -12.0, 0)
+			mat.scale_min = 0.4
+			mat.scale_max = 1.1
+			mat.color_ramp = _ramp([Color(0.42, 0.04, 0.04, 1), Color(0.2, 0.01, 0.01, 1), Color(0.08, 0, 0, 0)])
+			quad.size = Vector2(0.065, 0.065)
+		"mist":
+			# Blutnebel: fein, langsam, alpha-arm (Explosion/Nahtreffer).
+			p.amount = 40
+			p.lifetime = 0.7
+			mat.spread = 65.0
+			mat.gravity = Vector3(0, -2.0, 0)
+			mat.initial_velocity_min = 0.8
+			mat.initial_velocity_max = 2.2
+			mat.scale_min = 0.35
+			mat.scale_max = 0.9
+			mat.color_ramp = _ramp([Color(0.35, 0.03, 0.03, 0.75), Color(0.25, 0.02, 0.02, 0.4), Color(0.15, 0.01, 0.01, 0)])
+			quad.size = Vector2(0.05, 0.05)
 		"spark":
 			p.amount = 24
 			p.lifetime = 0.4
@@ -226,6 +291,22 @@ func _ramp(colors: Array) -> GradientTexture1D:
 	var tex := GradientTexture1D.new()
 	tex.gradient = g
 	return tex
+
+
+func burst_arterial(pos: Vector3, dir: Vector3) -> void:
+	var p := _arterial_emitters[_arterial_idx]
+	_arterial_idx = (_arterial_idx + 1) % _arterial_emitters.size()
+	p.global_position = pos
+	(p.process_material as ParticleProcessMaterial).direction = dir.normalized()
+	p.restart()
+
+
+func burst_mist(pos: Vector3, dir: Vector3 = Vector3.UP) -> void:
+	var p := _mist_emitters[_mist_idx]
+	_mist_idx = (_mist_idx + 1) % _mist_emitters.size()
+	p.global_position = pos
+	(p.process_material as ParticleProcessMaterial).direction = dir.normalized()
+	p.restart()
 
 
 func burst_blood(pos: Vector3, dir: Vector3) -> void:
@@ -349,6 +430,372 @@ func _chunk_mass(kind: String) -> float:
 
 
 # ------------------------------------------------------------
+# Phase 53: Bullet-Hole-Decals (eigener Ring-Buffer, 64)
+# ------------------------------------------------------------
+
+func _build_bullet_decals() -> void:
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1, 1)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.instance_count = MAX_BULLET_DECALS
+	mm.mesh = quad
+	for i in MAX_BULLET_DECALS:
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ZERO), Vector3(0, -100, 0)))
+		mm.set_instance_color(i, Color(1, 1, 1, 0))
+	_bullet_mm = MultiMeshInstance3D.new()
+	_bullet_mm.multimesh = mm
+	_bullet_mm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_bullet_mm.custom_aabb = AABB(Vector3(-200, -20, -200), Vector3(400, 60, 400))
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://scripts/gore/blood.gdshader")
+	mat.set_shader_parameter("splat", _bullet_splat_texture())
+	mat.set_shader_parameter("tint", Color(1.0, 1.0, 1.0, 1.0))
+	_bullet_mm.material_override = mat
+	add_child(_bullet_mm)
+
+
+## Laufzeit-Textur: dunkles Einschlagloch + Sprenkel + gerösteter Rand (kein Asset).
+func _bullet_splat_texture() -> ImageTexture:
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	var center := 31.5
+	for y in 64:
+		for x in 64:
+			var dx := (x - center) / 32.0
+			var dy := (y - center) / 32.0
+			var d := sqrt(dx * dx + dy * dy)
+			var a := 0.0
+			var v := 0.0
+			if d < 0.22:
+				a = 0.96
+				v = 0.03
+			elif d < 0.34:
+				a = (1.0 - (d - 0.22) / 0.12) * 0.85
+				v = 0.07 + (d - 0.22) * 0.35
+			if a > 0.02:
+				img.set_pixel(x, y, Color(v, v, v, a))
+	# Splitter-Sprenkel (7 kleine Punkte um den Kern)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1337
+	for i in 7:
+		var ang := rng.randf() * TAU
+		var dist := rng.randf_range(0.12, 0.30) * 64.0
+		var px := int(center + cos(ang) * dist)
+		var py := int(center + sin(ang) * dist)
+		var rad := rng.randi_range(1, 2)
+		for oy in range(-rad, rad + 1):
+			for ox in range(-rad, rad + 1):
+				if ox * ox + oy * oy > rad * rad:
+					continue
+				var xx := px + ox
+				var yy := py + oy
+				if xx < 0 or yy < 0 or xx >= 64 or yy >= 64:
+					continue
+				img.set_pixel(xx, yy, Color(0.04, 0.04, 0.04, 0.85))
+	return ImageTexture.create_from_image(img)
+
+
+func spawn_bullet_decal(pos: Vector3, normal: Vector3, size: float = 0.16) -> void:
+	var i := _bullet_index
+	_bullet_index = (_bullet_index + 1) % MAX_BULLET_DECALS
+	_bullet_decals_written += 1
+	var z := normal.normalized()
+	var t := Vector3.UP if absf(z.dot(Vector3.UP)) < 0.99 else Vector3.RIGHT
+	var x := t.cross(z).normalized()
+	var y := z.cross(x).normalized()
+	var ang := randf_range(0.0, TAU)
+	var xr := x * cos(ang) + y * sin(ang)
+	var yr := -x * sin(ang) + y * cos(ang)
+	var sz := size * randf_range(0.8, 1.3)
+	var basis := Basis(xr, yr, z).scaled(Vector3(sz, sz, sz))
+	_bullet_mm.multimesh.set_instance_transform(i, Transform3D(basis, pos + z * 0.012))
+	var shade := randf_range(0.8, 1.0)
+	_bullet_mm.multimesh.set_instance_color(i, Color(shade, shade, shade, randf_range(0.9, 1.0)))
+
+
+## Wand-Blutspritzer (größer + dunkler als Boden-Decals).
+func spawn_wall_splat(pos: Vector3, normal: Vector3, size: float = 1.35) -> void:
+	spawn_decal(pos, normal, size, true)
+
+
+# ------------------------------------------------------------
+# Phase 53: Eingeweide-Chunks (Organ-Kugeln, Pool 10)
+# ------------------------------------------------------------
+
+func _org_material(kind: int) -> StandardMaterial3D:
+	if _org_mats.size() == 3:
+		return _org_mats[kind]
+	var cols := [Color(0.33, 0.09, 0.09), Color(0.24, 0.23, 0.07), Color(0.29, 0.06, 0.10)]
+	for c in cols:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = c
+		m.roughness = 0.38
+		m.metallic = 0.0
+		_org_mats.append(m)
+	return _org_mats[kind]
+
+
+func _build_guts() -> void:
+	for i in MAX_GUTS:
+		var body := RigidBody3D.new()
+		body.freeze = true
+		body.sleeping = true
+		body.collision_layer = 0
+		body.collision_mask = 0
+		body.visible = false
+		body.linear_damp = 0.25
+		body.angular_damp = 0.4
+		var mi := MeshInstance3D.new()
+		var mesh := SphereMesh.new()
+		mesh.radius = 0.075
+		mesh.height = 0.13
+		mesh.radial_segments = 8
+		mesh.rings = 5
+		mi.mesh = mesh
+		var squash := [1.0, 0.8, 1.25][i % 3]
+		mi.scale = Vector3(squash, 0.72, 2.0 - squash)
+		mi.material_override = _org_material(i % 3)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		body.add_child(mi)
+		var col := CollisionShape3D.new()
+		var sph := SphereShape3D.new()
+		sph.radius = 0.075
+		col.shape = sph
+		body.add_child(col)
+		add_child(body)
+		_guts.append(body)
+
+
+func spawn_guts(pos: Vector3, count: int, impulse: Vector3) -> void:
+	for n in count:
+		var body := _guts[_gut_index]
+		_gut_index = (_gut_index + 1) % MAX_GUTS
+		_guts_spawned += 1
+		body.global_position = pos + Vector3(randf_range(-0.08, 0.08), randf_range(-0.05, 0.08), randf_range(-0.08, 0.08))
+		body.freeze = false
+		body.collision_layer = 4
+		body.collision_mask = 1
+		body.visible = true
+		body.sleeping = false
+		body.linear_velocity = Vector3.ZERO
+		body.angular_velocity = Vector3(randf_range(-6.0, 6.0), randf_range(-6.0, 6.0), randf_range(-6.0, 6.0))
+		body.apply_central_impulse(impulse * randf_range(0.7, 1.3))
+
+
+# ------------------------------------------------------------
+# Phase 53: Knochen-Splitter (Tetraeder, Pool 16)
+# ------------------------------------------------------------
+
+func _shard_assets() -> void:
+	if _shard_mesh != null:
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var a := Vector3(0.0, 0.085, 0.0)
+	var b := Vector3(-0.055, -0.03, 0.045)
+	var c := Vector3(0.055, -0.03, 0.045)
+	var d := Vector3(0.0, -0.03, -0.075)
+	st.add_vertex(a); st.add_vertex(b); st.add_vertex(c)
+	st.add_vertex(a); st.add_vertex(c); st.add_vertex(d)
+	st.add_vertex(a); st.add_vertex(d); st.add_vertex(b)
+	st.add_vertex(b); st.add_vertex(d); st.add_vertex(c)
+	st.generate_normals()
+	_shard_mesh = st.commit()
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.87, 0.84, 0.72)
+	m.roughness = 0.55
+	m.metallic = 0.0
+	_shard_mat = m
+
+
+func _build_shards() -> void:
+	_shard_assets()
+	for i in MAX_SHARDS:
+		var body := RigidBody3D.new()
+		body.freeze = true
+		body.sleeping = true
+		body.collision_layer = 0
+		body.collision_mask = 0
+		body.visible = false
+		body.linear_damp = 0.15
+		body.angular_damp = 0.25
+		var mi := MeshInstance3D.new()
+		mi.mesh = _shard_mesh
+		mi.material_override = _shard_mat
+		mi.scale = Vector3.ONE * randf_range(0.6, 1.4)
+		body.add_child(mi)
+		var col := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(0.09, 0.09, 0.09)
+		col.shape = bs
+		body.add_child(col)
+		add_child(body)
+		_shards.append(body)
+
+
+func spawn_bone_shards(pos: Vector3, count: int, impulse: Vector3) -> void:
+	for n in count:
+		var body := _shards[_shard_index]
+		_shard_index = (_shard_index + 1) % MAX_SHARDS
+		_shards_spawned += 1
+		body.global_position = pos + Vector3(randf_range(-0.06, 0.06), randf_range(-0.06, 0.06), randf_range(-0.06, 0.06))
+		body.freeze = false
+		body.collision_layer = 4
+		body.collision_mask = 1
+		body.visible = true
+		body.sleeping = false
+		body.linear_velocity = Vector3.ZERO
+		body.angular_velocity = Vector3(randf_range(-9.0, 9.0), randf_range(-9.0, 9.0), randf_range(-9.0, 9.0))
+		body.apply_central_impulse(impulse * randf_range(0.6, 1.4))
+
+
+# ------------------------------------------------------------
+# Phase 53: Muzzle-Flash-Lichter (2er-Pool, HL2: Welt leuchtet auf)
+# ------------------------------------------------------------
+
+func _build_flashes() -> void:
+	for i in MAX_FLASH:
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.84, 0.6)
+		l.light_energy = 0.0
+		l.omni_range = 3.5
+		l.shadow_enabled = false
+		l.visible = false
+		add_child(l)
+		_flashes.append(l)
+
+
+func flash_muzzle(pos: Vector3, big: bool = false) -> void:
+	var l := _flashes[_flash_index]
+	_flash_index = (_flash_index + 1) % MAX_FLASH
+	l.global_position = pos
+	l.light_energy = 5.0 if big else 2.6
+	l.visible = true
+
+
+func get_active_flash_count() -> int:
+	var n := 0
+	for l in _flashes:
+		if l.light_energy > 0.05:
+			n += 1
+	return n
+
+
+# ------------------------------------------------------------
+# Phase 53: Sichtbare Knochen/Gefäße am Stumpf (Open Wound)
+# ------------------------------------------------------------
+
+func _gut_fx_assets() -> void:
+	if _spike_mesh == null:
+		var spike := CylinderMesh.new()
+		spike.top_radius = 0.012
+		spike.bottom_radius = 0.021
+		spike.height = 0.13
+		spike.radial_segments = 7
+		_spike_mesh = spike
+	if _gutbed_mesh == null:
+		var bed := CircleMesh.new()
+		bed.radius = 0.085
+		bed.rings = 3
+		_gutbed_mesh = bed
+	if _gutbed_mat != null:
+		return
+	var img := Image.create(64, 64, false, Image.FORMAT_RGBA8)
+	for y in 64:
+		for x in 64:
+			var dx := (x - 31.5) / 32.0
+			var dy := (y - 31.5) / 32.0
+			var d := sqrt(dx * dx + dy * dy)
+			var a := clampf(1.15 - d * 1.15, 0.0, 1.0)
+			var shade := 0.16 + 0.10 * absf(sin(x * 0.35 + sin(y * 0.3))) + 0.06 * sin(y * 0.5)
+			img.set_pixel(x, y, Color(shade, shade * 0.28, shade * 0.3, a))
+	_gutbed_mat = StandardMaterial3D.new()
+	_gutbed_mat.albedo_texture = ImageTexture.create_from_image(img)
+	_gutbed_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_gutbed_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+
+
+## Stumpfund veredeln: 2 Knochen-Spikes + dunkle Gefäßscheibe + Organchunks.
+## parent = Rig (meshes landen in _caps → Respawn/Pool-Reuse räumt auf).
+func expose_guts(parent: Node3D, local_pos: Vector3, world_dir: Vector3, count: int = 3) -> void:
+	if parent == null or not is_instance_valid(parent):
+		return
+	_gut_fx_assets()
+	var dir := world_dir.normalized()
+	var caps: Variant = parent.get("_caps")
+	if not (caps is Array):
+		caps = []
+	for i in 2:
+		var spike := MeshInstance3D.new()
+		spike.name = "BoneSpike"
+		spike.mesh = _spike_mesh
+		spike.material_override = MatLib.get_mat("bone")
+		spike.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		spike.position = local_pos + dir * (0.03 + i * 0.035)
+		spike.position += Vector3(randf_range(-0.02, 0.02), randf_range(-0.02, 0.02), randf_range(-0.02, 0.02))
+		var d := (dir + Vector3(randf_range(-0.4, 0.4), randf_range(0.1, 0.6), randf_range(-0.4, 0.4))).normalized()
+		spike.quaternion = Quaternion(Vector3.UP, d)
+		parent.add_child(spike)
+		caps.append(spike)
+	var bed := MeshInstance3D.new()
+	bed.name = "GutBed"
+	bed.mesh = _gutbed_mesh
+	bed.material_override = _gutbed_mat
+	bed.position = local_pos + dir * 0.01
+	bed.quaternion = Quaternion(Vector3(0, 0, 1), dir)
+	parent.add_child(bed)
+	caps.append(bed)
+	spawn_guts(parent.to_global(local_pos) + dir * 0.05, count, dir * 2.2 + Vector3.UP * 1.5)
+
+
+# ------------------------------------------------------------
+# Phase 53: Bleeder-System (Verwundet → Tropfen-Spur)
+# ------------------------------------------------------------
+
+func register_bleeder(npc: Node, duration: float = 3.0) -> void:
+	if _bleeders.size() >= MAX_BLEEDERS:
+		return
+	for b in _bleeders:
+		if b["npc"] == npc:
+			b["t"] = maxf(b["t"], duration)
+			b["tick"] = minf(b["tick"], 0.2)
+			return
+	_bleeders.append({"npc": npc, "t": duration, "tick": 0.3})
+
+
+func unregister_bleeder(npc: Node) -> void:
+	for i in range(_bleeders.size() - 1, -1, -1):
+		if _bleeders[i]["npc"] == npc:
+			_bleeders.remove_at(i)
+
+
+func get_bleeder_count() -> int:
+	return _bleeders.size()
+
+
+func _tick_bleeders(dt: float) -> void:
+	if _bleeders.is_empty():
+		return
+	var keep: Array = []
+	for b in _bleeders:
+		var npc = b["npc"]
+		if npc == null or not is_instance_valid(npc):
+			continue
+		if npc.get("_dead") != null and bool(npc.get("_dead")):
+			continue   # Leichnam blutet nicht mehr (Pool lädt/respawnt)
+		b["t"] = float(b["t"]) - dt
+		b["tick"] = float(b["tick"]) - dt
+		if b["tick"] <= 0.0:
+			b["tick"] = 0.5
+			var p: Vector3 = npc.global_position
+			spawn_decal(p + Vector3(randf_range(-0.6, 0.6), 0.03, randf_range(-0.6, 0.6)), Vector3.UP, randf_range(0.3, 0.55), true)
+		if b["t"] > 0.0:
+			keep.append(b)
+	_bleeders = keep
+
+
+# ------------------------------------------------------------
 # Fahrzeug-Karosserie-Panel-Pool (max 12, Ring-Reuse)
 # ------------------------------------------------------------
 
@@ -436,10 +883,17 @@ func unregister_corpse(npc: Node) -> void:
 
 
 func _process(delta: float) -> void:
+	# Muzzle-Flash-Decay (pro Frame, 2 Lichter — HL2: Mündungsfeuer).
+	for f in _flashes:
+		if f.light_energy > 0.0:
+			f.light_energy = maxf(0.0, f.light_energy - delta * 32.0)
+			if f.light_energy <= 0.0:
+				f.visible = false
 	_lod_timer += delta
 	if _lod_timer < 0.25:
 		return
 	_lod_timer = 0.0
+	_tick_bleeders(0.25)
 	if _player == null or not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player") as Node3D
 	if _player == null:
@@ -489,6 +943,8 @@ func explode(pos: Vector3, radius: float = 5.0, force: float = 14.0, damage: flo
 	# Phase 12: Explosion schneidet ein Loch in die Welt (Kiez-Mod).
 	if has_node("/root/Destruction"):
 		get_node("/root/Destruction").carve(pos, radius * 0.85, force / 14.0)
+	burst_mist(pos, Vector3.UP)
+	flash_muzzle(pos, true)
 	burst_spark(pos, Vector3.UP)
 	burst_smoke(pos)
 	Game.add_shake(0.6)
@@ -528,3 +984,15 @@ func get_active_ragdoll_count() -> int:
 
 func get_chunk(index: int) -> RigidBody3D:
 	return _chunks[index]
+
+
+func get_guts_spawned() -> int:
+	return _guts_spawned
+
+
+func get_shards_spawned() -> int:
+	return _shards_spawned
+
+
+func get_bullet_decals_written() -> int:
+	return _bullet_decals_written

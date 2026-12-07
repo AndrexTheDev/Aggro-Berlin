@@ -55,6 +55,37 @@ var _model_id: String = ""
 var _current_anim: String = ""
 var _wound_discs: Array[MeshInstance3D] = []
 
+# ---- Phase 53: Gesicht (4 Blendshapes der Scitizia-GLBs) + Death-Bones ----
+const FACE_SHAPES := ["boca", "sorriso", "sobrancelha", "franze"]
+const FACE_PRESETS := {
+	"neutral": {},
+	"smile": {"sorriso": 1.0},
+	"yell": {"boca": 1.0, "sobrancelha": 0.75},
+	"pain": {"franze": 1.0, "boca": 0.6},
+	"wince": {"franze": 0.8, "sobrancelha": 0.6, "boca": 0.2},
+	"fear": {"sobrancelha": 1.0, "boca": 0.7, "franze": 0.35},
+	"anger": {"franze": 0.9, "sobrancelha": 0.2},
+	"dead": {"boca": 0.75, "franze": 0.4},
+}
+const DEATH_BONES := {
+	"head": "Cabeca",
+	"body": "Coluna",
+	"arm_l": "Braco_E", "arm_r": "Braco_D",
+	"forearm_l": "Antebraco_E", "forearm_r": "Antebraco_D",
+	"thigh_l": "Coxa_E", "thigh_r": "Coxa_D",
+	"shin_l": "Canela_E", "shin_r": "Canela_D",
+}
+
+var _face_ready := false
+var _face_mesh_map: Array = []     # [{mi: MeshInstance3D, idx: {shape -> int}}]
+var _face_current := {"boca": 0.0, "sorriso": 0.0, "sobrancelha": 0.0, "franze": 0.0}
+var _face_target := {"boca": 0.0, "sorriso": 0.0, "sobrancelha": 0.0, "franze": 0.0}
+var _face_pulses: Array = []       # [{boca, franze, ..., t, decay}]
+var _face_talking := false
+var _face_talk_t := 0.0
+var _face_applied := {"boca": 0.0, "sorriso": 0.0, "sobrancelha": 0.0, "franze": 0.0}
+var _rest_rot: Dictionary = {}     # Death-Bone key -> Ruhe-Quaternion
+
 static var _disc_mesh: SphereMesh = null
 static var _disc_mat: StandardMaterial3D = null
 
@@ -81,6 +112,8 @@ func setup(id: String) -> bool:
 	_skeleton = _find_child_type(_inst, "Skeleton3D") as Skeleton3D
 	_meshes.clear()
 	_collect_meshes(_inst)
+	_scan_face()
+	_cache_rest_poses()
 	var sh := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	for mi in _meshes:
 		mi.cast_shadow = sh
@@ -94,6 +127,10 @@ func setup(id: String) -> bool:
 			ba.bone_idx = idx
 			_skeleton.add_child(ba)
 			bones[key] = ba
+	_face_target = {"boca": 0.0, "sorriso": 0.0, "sobrancelha": 0.0, "franze": 0.0}
+	_face_current = {"boca": 0.0, "sorriso": 0.0, "sobrancelha": 0.0, "franze": 0.0}
+	_face_pulses.clear()
+	_face_talking = false
 	if _anim != null:
 		_current_anim = ANIM_IDLE
 		_anim.play(ANIM_IDLE)
@@ -296,20 +333,65 @@ func _add_stump_cap(parent_att: Node3D, local_pos: Vector3) -> void:
 # Tod: gewurzelte Pose-Animation (kein Physik-Ragdoll mehr).
 # ------------------------------------------------------------
 
-func start_death_fall(dir_sign: float) -> void:
+func start_death_fall(dir_sign: float, style: String = "back") -> void:
 	_dying = true
 	_death_t = 0.0
 	_death_dir = dir_sign
+	_death_style = style if style in ["back", "forward", "slump", "headshot"] else "back"
+	set_face_expression("dead")
 	if _anim != null:
 		_anim.pause()
 
 
+func _set_pose_offset(key: String, offset: Quaternion) -> void:
+	if _skeleton == null or not _rest_rot.has(key):
+		return
+	var idx := _skeleton.find_bone(DEATH_BONES[key])
+	if idx < 0:
+		return
+	_skeleton.set_bone_pose_rotation(idx, _rest_rot[key] * offset)
+
+
 func _update_death_fall(delta: float) -> void:
-	_death_t = minf(1.0, _death_t + delta * 2.2)
+	_death_t = minf(1.0, _death_t + delta * 2.3)
 	var t := smoothstep(0.0, 1.0, _death_t)
-	rotation.x = -1.45 * t * _death_dir
-	position.y = 0.22 * t
-	position.z = 0.30 * t * _death_dir
+	var flail := sin(_death_t * 8.0) * (1.0 - t) * 0.55
+	var qx := Vector3.RIGHT
+	var qy := Vector3.UP
+	var qz := Vector3.BACK
+	match _death_style:
+		"forward": # Gesicht-voran: Arme vorausgestreckt, Kopf gesenkt.
+			rotation.x = 1.42 * t
+			position.y = 0.30 * t
+			position.z = -0.26 * t * _death_dir
+			_set_pose_offset("arm_l", Quaternion(qx, -1.15 * t) * Quaternion(qz, -flail))
+			_set_pose_offset("arm_r", Quaternion(qx, -1.15 * t) * Quaternion(qz, flail))
+			_set_pose_offset("head", Quaternion(qx, -0.35 * t))
+		"slump":   # Knie knicken + absacken (Verbluten/Kollaps).
+			rotation.x = 0.18 * t
+			position.y = -0.62 * t
+			_set_pose_offset("thigh_l", Quaternion(qx, -1.3 * t))
+			_set_pose_offset("thigh_r", Quaternion(qx, -1.3 * t))
+			_set_pose_offset("shin_l", Quaternion(qx, 1.7 * t))
+			_set_pose_offset("shin_r", Quaternion(qx, 1.7 * t))
+			_set_pose_offset("body", Quaternion(qx, 0.30 * t))
+			_set_pose_offset("head", Quaternion(qx, 0.5 * t))
+		"headshot": # Wie Sturz nach hinten + Kopf-Snap-Back.
+			rotation.x = -1.5 * t * _death_dir
+			position.y = 0.25 * t
+			position.z = 0.30 * t * _death_dir
+			_set_pose_offset("arm_l", Quaternion(qz, 1.0 * t + flail))
+			_set_pose_offset("arm_r", Quaternion(qz, -1.0 * t - flail))
+			_set_pose_offset("head", Quaternion(qx, -0.95 * t) * Quaternion(qy, 0.4 * t))
+		_: # back — Sturz nach hinten mit Arm-Flattern (abklingend).
+			rotation.x = -1.45 * t * _death_dir
+			position.y = 0.22 * t
+			position.z = 0.30 * t * _death_dir
+			_set_pose_offset("arm_l", Quaternion(qz, 0.75 * t + flail))
+			_set_pose_offset("arm_r", Quaternion(qz, -0.75 * t - flail))
+			_set_pose_offset("thigh_l", Quaternion(qx, 0.3 * t))
+			_set_pose_offset("thigh_r", Quaternion(qx, -0.2 * t))
+			_set_pose_offset("head", Quaternion(qx, 0.15 * t))
 	if _death_t >= 1.0:
 		_dying = false
 
@@ -328,6 +410,15 @@ func reset_bind_pose() -> void:
 	_caps.clear()
 	_dying = false
 	_death_t = 0.0
+	_death_style = "back"
+	if _skeleton != null:
+		for key in _rest_rot:
+			var idx := _skeleton.find_bone(DEATH_BONES[key])
+			if idx >= 0:
+				_skeleton.set_bone_pose_rotation(idx, _rest_rot[key])
+	set_face_expression("neutral")
+	_face_pulses.clear()
+	_face_talking = false
 	rotation = Vector3.ZERO
 	position = Vector3.ZERO
 	if _inst != null:
@@ -340,6 +431,117 @@ func reset_bind_pose() -> void:
 	clear_wounds()
 
 
+
+
+# ------------------------------------------------------------
+# Phase 53: Gesicht (Blendshapes) + Ruheposen-Cache
+# ------------------------------------------------------------
+
+func _cache_rest_poses() -> void:
+	_rest_rot.clear()
+	if _skeleton == null:
+		return
+	for key in DEATH_BONES:
+		var idx := _skeleton.find_bone(DEATH_BONES[key])
+		if idx < 0:
+			continue
+		_rest_rot[key] = _skeleton.get_bone_rest(idx).basis.get_rotation_quaternion()
+
+
+func _scan_face() -> void:
+	_face_mesh_map.clear()
+	_face_ready = false
+	for mi in _meshes:
+		var mesh: Mesh = mi.mesh
+		if mesh == null:
+			continue
+		var count := mesh.get_blend_shape_count()
+		if count <= 0:
+			continue
+		var idx := {}
+		for i in count:
+			var shape: String = mesh.get_blend_shape_name(i)
+			if shape in FACE_SHAPES:
+				idx[shape] = i
+		if not idx.is_empty():
+			_face_mesh_map.append({"mi": mi, "idx": idx})
+	_face_ready = not _face_mesh_map.is_empty()
+
+
+func face_available() -> bool:
+	return _face_ready
+
+
+func set_face_expression(preset: String) -> void:
+	var p: Dictionary = FACE_PRESETS.get(preset, FACE_PRESETS["neutral"])
+	for shape in FACE_SHAPES:
+		_face_target[shape] = float(p.get(shape, 0.0))
+
+
+func face_pulse(kind: String, amp: float = 1.0, decay: float = 1.0) -> void:
+	var p := {"t": 0.0, "decay": maxf(decay, 0.05)}
+	match kind:
+		"pain":
+			p["boca"] = 0.6 * amp
+			p["franze"] = 1.0 * amp
+		"wince":
+			p["boca"] = 0.25 * amp
+			p["franze"] = 0.7 * amp
+			p["sobrancelha"] = 0.5 * amp
+		"yell":
+			p["boca"] = 1.0 * amp
+			p["sobrancelha"] = 0.75 * amp
+		_:
+			p["boca"] = 0.5 * amp
+	_face_pulses.append(p)
+
+
+func set_face_talking(enabled: bool) -> void:
+	_face_talking = enabled
+
+
+func update_face(delta: float) -> void:
+	if not _face_ready:
+		return
+	var step := 6.0 * delta
+	for shape in FACE_SHAPES:
+		_face_current[shape] = move_toward(float(_face_current[shape]), float(_face_target[shape]), step)
+	var pulse_sum := {"boca": 0.0, "sorriso": 0.0, "sobrancelha": 0.0, "franze": 0.0}
+	var alive: Array = []
+	for p in _face_pulses:
+		p["t"] = float(p["t"]) + delta
+		var e := maxf(0.0, 1.0 - float(p["t"]) / float(p["decay"]))
+		if e <= 0.0:
+			continue
+		for shape in FACE_SHAPES:
+			if p.has(shape):
+				pulse_sum[shape] += float(p[shape]) * e
+		alive.append(p)
+	_face_pulses = alive
+	var talk := 0.0
+	if _face_talking:
+		_face_talk_t += delta
+		var w := 0.5 + 0.5 * sin(_face_talk_t * 11.0)
+		var w2 := 0.5 + 0.5 * sin(_face_talk_t * 17.3 + 1.3)
+		talk = 0.15 + 0.45 * w + 0.15 * w2
+	for shape in FACE_SHAPES:
+		var v: float = clampf(float(_face_current[shape]) + float(pulse_sum[shape]) + (talk if shape == "boca" else 0.0), 0.0, 1.0)
+		_face_applied[shape] = v
+		if absf(v - float(_face_applied.get(shape + "_last", -1.0))) > 0.01:
+			_face_applied[shape + "_last"] = v
+			for entry in _face_mesh_map:
+				var mi: MeshInstance3D = entry["mi"]
+				var idx: Dictionary = entry["idx"]
+				if idx.has(shape):
+					mi.set_blend_shape_value(int(idx[shape]), v)
+
+
+func get_face_weight(shape: String) -> float:
+	return float(_face_applied.get(shape, 0.0))
+
+
+func get_face_blend_count() -> int:
+	return _face_mesh_map.size()
 
 
 # ------------------------------------------------------------

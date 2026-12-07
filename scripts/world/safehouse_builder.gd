@@ -302,10 +302,10 @@ func _build_lighting() -> void:
 	# Phase 45 (HL2): minimales HDR-Glow NUR für HDR-Emission (Lampen/
 	# Fenster, >1.15) — iGPU-verträglich bei 720p (Mip-Chain-Blur).
 	env.glow_enabled = true
-	env.glow_intensity = 0.18
+	env.glow_intensity = 0.25
 	env.glow_strength = 1.0
-	env.glow_bloom = 0.05
-	env.glow_hdr_threshold = 1.15
+	env.glow_bloom = 0.06
+	env.glow_hdr_threshold = 1.05
 	env.glow_hdr_scale = 2.0
 	env.ssao_enabled = false          # SSR/SSAO/SDFGI verboten auf iGPU
 	env.ssil_enabled = false

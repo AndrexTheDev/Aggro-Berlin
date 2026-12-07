@@ -64,6 +64,7 @@ var _death_t: float = 0.0
 var _death_dir: float = 1.0
 var _severed: Dictionary = {}
 var _caps: Array[MeshInstance3D] = []
+var _death_style: String = "back"
 
 
 func is_glb() -> bool:
@@ -285,23 +286,58 @@ func _add_stump_cap(parent_pivot: Node3D, local_pos: Vector3) -> void:
 
 
 ## Todes-Fall als reine Bone-Animation (LOD >25 m, keine Physik).
-func start_death_fall(dir_sign: float) -> void:
+func start_death_fall(dir_sign: float, style: String = "back") -> void:
 	_dying = true
 	_death_t = 0.0
 	_death_dir = dir_sign
+	_death_style = style if style in ["back", "forward", "slump", "headshot"] else "back"
+	set_face_expression("dead")
+
+
+func get_death_style() -> String:
+	return _death_style
 
 
 func _update_death_fall(delta: float) -> void:
-	_death_t = minf(1.0, _death_t + delta * 2.2)
+	_death_t = minf(1.0, _death_t + delta * 2.3)
 	var t := smoothstep(0.0, 1.0, _death_t)
-	rotation.x = -1.45 * t * _death_dir
-	position.y = 0.22 * t
-	position.z = 0.30 * t * _death_dir
-	bones["arm_l"].rotation.z = 0.7 * t
-	bones["arm_r"].rotation.z = -0.7 * t
-	bones["thigh_l"].rotation.x = 0.3 * t
-	bones["thigh_r"].rotation.x = -0.2 * t
-	bones["head"].rotation.x = 0.4 * t
+	var flail := sin(_death_t * 8.0) * (1.0 - t) * 0.5
+	match _death_style:
+		"forward":
+			# Gesicht-voran (HL2-Faceplant): Arme vorgestreckt, Kopf nach unten.
+			rotation.x = 1.42 * t
+			position.y = 0.30 * t
+			position.z = -0.26 * t * _death_dir
+			bones["arm_l"].rotation.x = -1.15 * t - flail
+			bones["arm_r"].rotation.x = -1.15 * t + flail
+			bones["head"].rotation.x = -0.35 * t
+		"slump":
+			# Knie knicken + Körper sinkt — Verbluten/Kollaps.
+			rotation.x = 0.18 * t
+			position.y = -0.62 * t
+			bones["thigh_l"].rotation.x = -1.3 * t
+			bones["thigh_r"].rotation.x = -1.3 * t
+			bones["shin_l"].rotation.x = 1.7 * t
+			bones["shin_r"].rotation.x = 1.7 * t
+			bones["body"].rotation.x = 0.30 * t
+			bones["head"].rotation.x = 0.5 * t
+		"headshot":
+			# Wie Rückwärts-Sturz, aber Kopf schnappt zurück (Kinn hoch).
+			rotation.x = -1.5 * t * _death_dir
+			position.y = 0.25 * t
+			position.z = 0.30 * t * _death_dir
+			bones["arm_l"].rotation.z = 1.0 * t + flail
+			bones["arm_r"].rotation.z = -1.0 * t - flail
+			bones["head"].rotation.x = -0.95 * t
+		_: # back — Rückwärts-Sturz mit Arm-Flattern (Abkling-Sinus).
+			rotation.x = -1.45 * t * _death_dir
+			position.y = 0.22 * t
+			position.z = 0.30 * t * _death_dir
+			bones["arm_l"].rotation.z = 0.75 * t + flail
+			bones["arm_r"].rotation.z = -0.75 * t - flail
+			bones["thigh_l"].rotation.x = 0.3 * t
+			bones["thigh_r"].rotation.x = -0.2 * t
+			bones["head"].rotation.x = 0.15 * t
 	if _death_t >= 1.0:
 		_dying = false   # Pose bleibt stehen, keine weiteren Updates.
 
@@ -317,6 +353,8 @@ func reset_bind_pose() -> void:
 	_caps.clear()
 	_dying = false
 	_death_t = 0.0
+	_death_style = "back"
+	set_face_expression("neutral")
 	rotation = Vector3.ZERO
 	position = Vector3.ZERO
 	clear_wounds()
@@ -326,8 +364,38 @@ func _process(delta: float) -> void:
 	# Wund-Shader braucht die Rig->Welt-Matrix nur wenn verwundet + sichtbar.
 	if _wound_mat != null and is_visible_in_tree():
 		_wound_mat.set_shader_parameter("rig_from_world", global_transform.affine_inverse())
+	update_face(delta)
 	if _dying:
 		_update_death_fall(delta)
+
+
+## ---- Face-API (Phase 53) — prozedurales Rig: kein Gesicht --------
+func face_available() -> bool:
+	return false
+
+
+func set_face_expression(_preset: String) -> void:
+	pass
+
+
+func face_pulse(_kind: String, _amp: float = 1.0, _decay: float = 1.0) -> void:
+	pass
+
+
+func set_face_talking(_enabled: bool) -> void:
+	pass
+
+
+func update_face(_delta: float) -> void:
+	pass
+
+
+func get_face_weight(_shape: String) -> float:
+	return 0.0
+
+
+func get_face_blend_count() -> int:
+	return 0
 
 
 # ------------------------------------------------------------

@@ -55,6 +55,8 @@ var _threat_pos: Vector3 = Vector3.ZERO
 var _state_timer: float = 0.0
 var _attack_cooldown: float = 0.0
 var _panic_pulse_timer: float = 0.0
+var _talk_timer: float = 2.0
+var _talk_active: float = 0.0
 var _shoot_ray: PhysicsRayQueryParameters3D
 
 
@@ -131,12 +133,16 @@ func _on_danger(pos: Vector3, _loud: bool) -> void:
 	if is_police:
 		if Game.wanted_level >= 1 and d < 90.0:
 			state = State.ANGRIFF
+			_rig.set_face_talking(false)
+			_rig.set_face_expression("anger")
 	elif d < 45.0:
 		_threat_pos = pos
 		# Phase 41: Intensität ∝ gesichteten Opfern (0–1 → 1, 2–3 → 2, ≥ 4 → 3).
 		var seen := _witnessed_victims()
 		_panic_intensity = 3 if seen >= 4 else (2 if seen >= 2 else 1)
 		state = State.PANIK
+		_rig.set_face_talking(false)
+		_rig.set_face_expression("fear")
 		_state_timer = 0.8
 		_panic_pulse_timer = PANIC_PULSE_INTERVAL   # erster Impuls nach 1 s
 		# Phase 40: Panik-Schrei (ein globaler Cooldown im Sound-Autoload
@@ -206,6 +212,16 @@ func _physics_process(delta: float) -> void:
 			_provoke_panic_neighbors()
 	match state:
 		State.ALLTAG:
+			# Phase 53: plappernde Mundbewegung im Stadtgespräch (HL2-Lebendigkeit).
+			_talk_timer -= delta
+			if _talk_timer <= 0.0:
+				_talk_timer = _rng.randf_range(5.0, 9.0)
+				_talk_active = 2.6
+				_rig.set_face_talking(true)
+			if _talk_active > 0.0:
+				_talk_active -= delta
+				if _talk_active <= 0.0:
+					_rig.set_face_talking(false)
 			super._physics_process(delta)   # Wander-Verhalten aus NpcDummy.
 		State.PANIK:
 			_tick_panik(delta)
