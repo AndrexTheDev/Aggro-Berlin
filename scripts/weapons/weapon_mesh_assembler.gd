@@ -62,7 +62,7 @@ static func assemble(weapon: WeaponResource, explode: float = 0.0) -> Node3D:
 		if part == null:
 			var empty := Node3D.new()
 			empty.name = "slot_%d" % slot
-			var base_pos := SLOT_POS[slot]
+			var base_pos: Vector3 = SLOT_POS[slot]
 			if slot == 5:
 				base_pos = Vector3(0, 0.015, barrel_tip - 0.02)
 			empty.position = base_pos
