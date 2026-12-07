@@ -56,9 +56,10 @@ func _check_project_settings() -> void:
 		_fail("MSAA 3D nicht aktiv (%d)" % msaa)
 		return
 	var aniso_setting := "rendering/textures/default_filters/anisotropic_filtering_level"
+	# Godot 4: Enum-Stufe (0 aus, 1 = 2x, 2 = 4x, 3 = 8x, 4 = 16x) — 4x ist Stufe 2.
 	var aniso: int = int(ProjectSettings.get_setting(aniso_setting))
-	if aniso < 4:
-		_fail("Aniso-Filtering < 4x (%d)" % aniso)
+	if aniso != 2:
+		_fail("Aniso-Filtering nicht 4x (Stufe %d)" % aniso)
 		return
 	if not bool(ProjectSettings.get_setting("rendering/anti_aliasing/quality/use_debanding")):
 		_fail("Debanding aus — Farbstreifen im Himmel")

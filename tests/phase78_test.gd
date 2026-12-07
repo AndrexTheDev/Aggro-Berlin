@@ -198,7 +198,8 @@ func _check_apply() -> void:
 		_fail("Sonne/Kamera nicht gefunden")
 		return
 	var want_msaa := [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X]
-	var want_aniso := [Viewport.ANISOTROPY_DISABLED, Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X]
+	# Niedrig = 2x, Mittel = 4x, Hoch = 8x (MSAA: aus, 2x, 4x).
+	var want_aniso := [Viewport.ANISOTROPY_2X, Viewport.ANISOTROPY_4X, Viewport.ANISOTROPY_8X]
 	for i in GraphicsSettings.PRESET_NAMES.size():
 		Game.apply_gfx_preset(i)
 		var p: Dictionary = GraphicsSettings.PRESETS[i]

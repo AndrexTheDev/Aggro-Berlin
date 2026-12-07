@@ -78,7 +78,9 @@ driver/threads/thread_model=1
 ; ruhige Oberflächen (Fassaden-Fenster, Asphalt). Charaktere behalten
 ; ihren PS2-Look (explizit NEAREST im Humanoid-Material).
 textures/default_filters/use_nearest_mipmap_filter=false
-textures/default_filters/anisotropic_filtering_level=4
+; Godot 4 zählt die Stufen: 0 aus, 1 = 2x, 2 = 4x, 3 = 8x, 4 = 16x.
+; "4x" ist also Stufe 2 (vorher stand hier 4 = 16x — auf iGPU zu teuer).
+textures/default_filters/anisotropic_filtering_level=2
 textures/canvas_textures/default_texture_filter=0
 ; VRAM-Kompression für Desktop-GL (S3TC/BPTC) statt unkomprimierter RGBA8.
 textures/vram_compression/import_s3tc_bptc=true
