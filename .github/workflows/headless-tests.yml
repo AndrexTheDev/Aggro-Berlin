@@ -316,11 +316,9 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Non-blocking Audit-Job (User-Freigabe 2026-12-06, "Neuer Job im
-    # bestehenden Workflow"). Bestehende Slices bleiben unangetastet.
-    # Job-Status bei continue-on-error NICHT als PASS werten — Wahrheit
-    # sind die Annotations dieses Jobs (exit=… + [AUDIT]-Zeilen).
-    continue-on-error: true
+    # Audit-Job: seit 2026-12-07 BLOCKING (User-Freigabe). Baseline grün:
+    # 0 Fehler. Ein Audit-ERROR (z. B. GLB-Struktur, fehlende Ressource)
+    # bricht den Lauf jetzt ab. Historie: bis 2026-12-06 non-blocking.
     steps:
       - uses: actions/checkout@v4
 
@@ -480,12 +478,9 @@ jobs:
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Non-blocking Validierungs-Job (User-Freigabe 2026-12-06, wie der
-    # Audit-Job). Bestehende Slices bleiben unangetastet. Job-Status bei
-    # continue-on-error NICHT als PASS werten — Wahrheit sind die
-    # Annotations (exit=… + [VALIDATE]-Zeilen). Blocking erst nach
-    # grüner Baseline mit expliziter Freigabe.
-    continue-on-error: true
+    # Validierungs-Job: seit 2026-12-07 BLOCKING (User-Freigabe). Baseline
+    # grün: 0 Fehler, 0 Warnungen (Lauf 47932443016). Historie: bis
+    # 2026-12-06 non-blocking.
     steps:
       - uses: actions/checkout@v4
 
