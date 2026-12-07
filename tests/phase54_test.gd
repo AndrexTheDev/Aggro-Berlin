@@ -78,10 +78,11 @@ func _check_face_available() -> void:
 	var found := {}
 	for mi in _rig._meshes:
 		var m: Mesh = mi.mesh
-		if m == null:
+		if m == null or not (m is ArrayMesh):
 			continue
-		for i in m.get_blend_shape_count():
-			found[String(m.get_blend_shape_name(i))] = true
+		var am: ArrayMesh = m as ArrayMesh
+		for i in am.get_blend_shape_count():
+			found[String(am.get_blend_shape_name(i))] = true
 	for shape in ["boca", "sorriso", "sobrancelha", "franze"]:
 		if not found.has(shape):
 			_fail("Blendshape '%s' fehlt am GLB-Mesh" % shape)

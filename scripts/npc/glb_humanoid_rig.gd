@@ -453,14 +453,15 @@ func _scan_face() -> void:
 	_face_ready = false
 	for mi in _meshes:
 		var mesh: Mesh = mi.mesh
-		if mesh == null:
+		if mesh == null or not (mesh is ArrayMesh):
 			continue
-		var count := mesh.get_blend_shape_count()
+		var amesh: ArrayMesh = mesh as ArrayMesh
+		var count := amesh.get_blend_shape_count()
 		if count <= 0:
 			continue
 		var idx := {}
 		for i in count:
-			var shape := String(mesh.get_blend_shape_name(i))
+			var shape := String(amesh.get_blend_shape_name(i))
 			if shape in FACE_SHAPES:
 				idx[shape] = i
 		if not idx.is_empty():
