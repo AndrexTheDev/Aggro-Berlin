@@ -238,12 +238,13 @@ func _check_weapon_assembler() -> void:
 		_fail("Assembler hat zu wenige Teile (%d)" % node.get_child_count())
 	else:
 		_ok("Assembler OK (%d Teile + Muzzle, GLB-Receiver)" % node.get_child_count())
-	var barrel := node.get_node_or_null("slot_1")
+	var barrel: Node3D = node.get_node_or_null("slot_1") as Node3D
 	if barrel != null:
 		WeaponMeshAssembler.set_explode(node, 1.0)
-		var moved := barrel.position.z - float(barrel.get_meta("base_pos").z)
+		var base: Vector3 = barrel.get_meta("base_pos")
+		var moved: float = barrel.position.z - base.z
 		if absf(moved + 0.35) > 0.01:
-			_fail("Zerlegung versetzt Barrel-Teil nicht (Δz=%.3f)" % moved)
+			_fail("Zerlegung versetzt Barrel-Teil nicht (Delta=%.3f)" % moved)
 		else:
 			_ok("Zerlegungs-Ansicht OK (slot_1 fährt -z um 0.35 m aus)")
 	node.free()

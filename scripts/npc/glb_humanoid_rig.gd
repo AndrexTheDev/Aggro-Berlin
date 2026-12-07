@@ -43,7 +43,6 @@ const ANIM_AIM := "apontar"
 const ANIM_PUSH := "empurrar"
 const ANIM_WAVE := "acenar"
 const ANIM_CHEER := "torcer"
-const MAX_WOUNDS := 12
 
 # bones (Dictionary name -> BoneAttachment3D), _dying, _death_t, _death_dir,
 # _flinch, _land, _severed, _caps, outfit_mat und get_limb_mesh() werden von

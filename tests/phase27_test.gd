@@ -312,6 +312,9 @@ func _check_outfit() -> void:
 		_fail("Outfit nach Kleiderschrank nicht kiez_blau (%s)" % Game.outfit_id)
 		return
 	var rig := _player.get_body_mesh().get_rig()
+	if rig == null:
+		_fail("Player-Rig fehlt")
+		return
 	var expect := OutfitLib.material_for("kiez_blau")
 	var all_ok := true
 	for mi in rig.find_children("*", "MeshInstance3D", true, false):
@@ -360,6 +363,9 @@ func _check_persistence() -> void:
 		return
 	Game.set_outfit("")
 	var rig := _player.get_body_mesh().get_rig()
+	if rig == null:
+		_fail("Player-Rig nach Standard-Outfit fehlt")
+		return
 	var expect2 := MatLib.get_mat("humanoid")
 	var all_ok2 := true
 	for mi in rig.find_children("*", "MeshInstance3D", true, false):

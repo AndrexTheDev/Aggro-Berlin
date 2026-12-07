@@ -200,15 +200,19 @@ func _check_crowd_variants() -> void:
 
 
 ## (B) Animationen gestrippt -> kleine Dateien (Footprint-Optimierung).
+## Phase 52: gilt NUR für die 8 MultiMesh-Crowd-Dateien (human + crowd_1..7);
+## die 22 benannten Charaktere (Zivilisten/piloto_*/cody) tragen ihre
+## Skelett-Animationen absichtlich (echte NPC-/Spieler-Bewegung).
 func _check_anim_stripped() -> void:
-	for f in DirAccess.get_files_at(CHAR_DIR):
-		if f.ends_with(".glb"):
-			var sz := FileAccess.get_size(CHAR_DIR + f)
-			if sz > 200 * 1024:
-				_fail("Crowd-GLB nicht gestrippt/zu groß: %s (%d KB)" % [f, int(sz / 1024)])
-				return
-	# Phase 36: 8 gestrippte Varianten (Human/Crowd 1–7); größte 198 KB (crowd_6).
-	_ok("Animations-Strip OK (alle Crowd-GLBs < 200 KB, ungenutzte Clips entfernt)")
+	for f in ["human.glb", "crowd_1.glb", "crowd_2.glb", "crowd_3.glb", "crowd_4.glb", "crowd_5.glb", "crowd_6.glb", "crowd_7.glb"]:
+		var sz := FileAccess.get_size(CHAR_DIR + f)
+		if sz == 0:
+			_fail("Crowd-Variante fehlt: %s" % f)
+			return
+		if sz > 200 * 1024:
+			_fail("Crowd-GLB nicht gestrippt/zu groß: %s (%d KB)" % [f, int(sz / 1024)])
+			return
+	_ok("Animations-Strip OK (8 Crowd-GLBs < 200 KB, ungenutzte Clips entfernt)")
 
 
 ## (E) Repo-Größenbudget: gesamte Assets bleiben klein (< 4 MiB).
