@@ -15,7 +15,10 @@ extends Node
 signal mission_completed(id: String)
 signal mission_failed(id: String)
 
-enum Type { DELIVERY, TARGET, SABOTAGE, ESCAPE }
+## Auftragstypen und der feste Katalog liegen in MissionCatalog (reine Daten,
+## 76 Zeilen). MissionCatalog.Type.* ersetzt das fruehere eigene Enum,
+## MissionCatalog.CATALOG den frueheren static var (phase71_test liest ihn).
+
 
 const TARGET_RADIUS := 12.0
 const SABOTAGE_COUNT := 3
@@ -23,80 +26,6 @@ const ESCAPE_HEAT := 60.0
 const TICK_INTERVAL := 0.25
 const ENTITY_ACTIVE_DIST := 70.0   # Entities erst in LOD0-Nähe physikalisch aktiv
 
-## Feste Aufträge an festen Berlin-Orten (kein Zufalls-Generator).
-static var CATALOG: Array[Dictionary] = [
-	{
-		"id": "delivery_oberbaum", "title": "Kiez-Lieferung", "type": Type.DELIVERY,
-		"cash": 350,
-		"district": "Friedrichshain", "pos": Vector3(430, 0, 210), "radius": 12.0,
-		"reward": {"scrap_metal": 4, "electronics": 1},
-		"desc": "Fahr mit einem Wagen zur Oberbaumbrücke.",
-	},
-	{
-		"id": "target_rathaus", "title": "Schulden eintreiben", "type": Type.TARGET,
-		"cash": 500,
-		"district": "Mitte", "pos": Vector3(90, 0, 60), "radius": 10.0,
-		"reward": {"scrap_metal": 3, "gear": 2},
-		"desc": "Schalte das Ziel am Roten Rathaus aus.",
-	},
-	{
-		"id": "sabotage_schoeneweide", "title": "Brache sprengen", "type": Type.SABOTAGE,
-		"cash": 650,
-		"district": "Oberschöneweide", "pos": Vector3(980, 0, 700), "radius": 14.0,
-		"reward": {"fuel_tank": 2, "barrel_scrap": 3},
-		"desc": "Zerstöre drei Gasflaschen in der Industriebrache.",
-	},
-	{
-		"id": "escape_safehouse", "title": "Aus dem Kiez fliehen", "type": Type.ESCAPE,
-		"cash": 400,
-		"district": "Kreuzberg", "pos": Vector3(0, 0, 0), "radius": 14.0,
-		"reward": {"electronics": 2, "cell": 1},
-		"desc": "Wanted abbauen und zurück zum Safehouse.",
-	},
-	{
-		"id": "delivery_turm", "title": "Turm-Bote", "type": Type.DELIVERY,
-		"cash": 300,
-		"district": "Mitte", "pos": Vector3(40, 0, -20), "radius": 12.0,
-		"reward": {"lens": 1, "spring": 2},
-		"desc": "Fahr mit einem Wagen zum Fernsehturm.",
-	},
-	{
-		"id": "target_checkpoint", "title": "Checkpoint säubern", "type": Type.TARGET,
-		"cash": 550,
-		"district": "Kreuzberg", "pos": Vector3(-40, 0, 360), "radius": 10.0,
-		"reward": {"chain": 1, "scrap_metal": 4},
-		"desc": "Schalte das Ziel am Checkpoint Charlie aus.",
-	},
-	# Phase 71: Fraktions-Aufträge — erscheinen erst ab min_rep bei der Fraktion.
-	{
-		"id": "links_flugblaetter", "title": "Flugblätter verteilen", "type": Type.DELIVERY,
-		"cash": 300, "faction": "links", "min_rep": 20.0,
-		"district": "Kreuzberg", "pos": Vector3(-40, 0, 360), "radius": 12.0,
-		"reward": {"scrap_metal": 2, "electronics": 1},
-		"desc": "Fahr mit einem Wagen zum Checkpoint Charlie und verteile die Flugblätter.",
-	},
-	{
-		"id": "neo_kiezrunde", "title": "Kiez-Runde gehen", "type": Type.DELIVERY,
-		"cash": 350, "faction": "neo", "min_rep": 20.0,
-		"district": "Marzahn", "pos": Vector3(1056, 0, -224), "radius": 12.0,
-		"reward": {"gear": 2, "scrap_metal": 3},
-		"desc": "Fahr die Kiez-Runde in Marzahn ab.",
-	},
-	{
-		"id": "klan_schutzgeld", "title": "Schutzgeld kassieren", "type": Type.TARGET,
-		"cash": 600, "faction": "klan", "min_rep": 20.0,
-		"district": "Neukölln", "pos": Vector3(288, 0, 800), "radius": 10.0,
-		"reward": {"chain": 1, "cell": 1},
-		"desc": "Treib die Schutzgeld-Schuld in Neukölln ein.",
-	},
-	{
-		"id": "klan_spree", "title": "Ware über die Spree", "type": Type.DELIVERY,
-		"cash": 900, "faction": "klan", "min_rep": 60.0,
-		"district": "Oberschöneweide", "pos": Vector3(980, 0, 700), "radius": 14.0,
-		"reward": {"electronics": 3, "cell": 2},
-		"desc": "Bring die Ware zur Industriebrache an der Spree.",
-	},
-]
 
 var active_id: String = ""
 var completed: Dictionary = {}
@@ -177,7 +106,7 @@ func abort_mission() -> void:
 func get_available_catalog() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var fs := get_tree().get_first_node_in_group("faction_system") as FactionSystem
-	for m in CATALOG:
+	for m in MissionCatalog.CATALOG:
 		var need := float(m.get("min_rep", 0.0))
 		var fid := str(m.get("faction", ""))
 		if fid == "" or need <= 0.0 or (fs != null and fs.get_rep(fid) >= need):
@@ -209,7 +138,7 @@ func get_completed_count() -> int:
 
 
 func get_catalog() -> Array[Dictionary]:
-	return CATALOG
+	return MissionCatalog.CATALOG
 
 
 func force_tick() -> void:
@@ -253,11 +182,11 @@ func _start_mission(m: Dictionary, from_save: bool) -> void:
 	_marker.visible = true
 	var t: int = m["type"]
 	match t:
-		Type.TARGET:
+		MissionCatalog.Type.TARGET:
 			_spawn_target(pos)
-		Type.SABOTAGE:
+		MissionCatalog.Type.SABOTAGE:
 			_spawn_bottles(pos)
-		Type.ESCAPE:
+		MissionCatalog.Type.ESCAPE:
 			if not from_save:
 				Game.add_crime(ESCAPE_HEAT)
 	if not from_save:
@@ -327,20 +256,20 @@ func _tick_objectives() -> void:
 	var radius: float = float(_active["radius"])
 	var t: int = _active["type"]
 	match t:
-		Type.DELIVERY:
+		MissionCatalog.Type.DELIVERY:
 			for v in get_tree().get_nodes_in_group("vehicle"):
 				if v is SandboxVehicle:
 					var sv := v as SandboxVehicle
 					if sv.is_driven() and sv.global_position.distance_to(pos) <= radius:
 						_complete_mission()
 						return
-		Type.TARGET:
+		MissionCatalog.Type.TARGET:
 			if _target != null and is_instance_valid(_target):
 				var near := player.global_position.distance_to(_target.global_position) <= ENTITY_ACTIVE_DIST
 				_target.process_mode = Node.PROCESS_MODE_INHERIT if near else Node.PROCESS_MODE_DISABLED
 				if _target.is_dead():
 					_complete_mission()
-		Type.SABOTAGE:
+		MissionCatalog.Type.SABOTAGE:
 			var near := player.global_position.distance_to(pos) <= ENTITY_ACTIVE_DIST
 			var exploded := 0
 			for b in _bottles:
@@ -351,7 +280,7 @@ func _tick_objectives() -> void:
 						exploded += 1
 			if _bottles.size() > 0 and exploded >= _bottles.size():
 				_complete_mission()
-		Type.ESCAPE:
+		MissionCatalog.Type.ESCAPE:
 			if Game.wanted_level == 0 and player.global_position.distance_to(pos) <= radius:
 				_complete_mission()
 
@@ -406,15 +335,15 @@ func _update_hud() -> void:
 	var pos: Vector3 = _active["pos"]
 	var objective := str(_active["desc"])
 	var t: int = _active["type"]
-	if t == Type.SABOTAGE:
+	if t == MissionCatalog.Type.SABOTAGE:
 		var exploded := 0
 		for b in _bottles:
 			if is_instance_valid(b) and b._exploded:
 				exploded += 1
 		objective = "Gasflaschen sprengen (%d/%d)" % [exploded, _bottles.size()]
-	elif t == Type.ESCAPE:
+	elif t == MissionCatalog.Type.ESCAPE:
 		objective = "Wanted abbauen (Level %d) + Safehouse erreichen" % Game.wanted_level
-	elif t == Type.TARGET and _target != null and is_instance_valid(_target):
+	elif t == MissionCatalog.Type.TARGET and _target != null and is_instance_valid(_target):
 		pos = _target.global_position
 	var dist := 0.0
 	if player != null:
@@ -512,7 +441,7 @@ func _rebuild_menu() -> void:
 
 
 func _find_mission(id: String) -> Dictionary:
-	for m in CATALOG:
+	for m in MissionCatalog.CATALOG:
 		if str(m["id"]) == id:
 			return m
 	return {}
@@ -520,10 +449,10 @@ func _find_mission(id: String) -> Dictionary:
 
 func _type_name(t: int) -> String:
 	match t:
-		Type.DELIVERY: return "Lieferung (Fahrzeug)"
-		Type.TARGET: return "Ziel ausschalten"
-		Type.SABOTAGE: return "Sabotage (Sprengen)"
-		Type.ESCAPE: return "Flucht (Wanted)"
+		MissionCatalog.Type.DELIVERY: return "Lieferung (Fahrzeug)"
+		MissionCatalog.Type.TARGET: return "Ziel ausschalten"
+		MissionCatalog.Type.SABOTAGE: return "Sabotage (Sprengen)"
+		MissionCatalog.Type.ESCAPE: return "Flucht (Wanted)"
 	return "Auftrag"
 
 
