@@ -149,8 +149,8 @@ func _check_assets() -> void:
 	for f in DirAccess.get_files_at(LootLib.ICON_DIR):
 		if str(f).ends_with(".webp"):
 			icons += 1
-	if icons != 39:
-		_fail("Icon-Ordner hat %d statt 39 WebP-Dateien" % icons)
+	if icons != 40:
+		_fail("Icon-Ordner hat %d statt 40 WebP-Dateien" % icons)
 		return
 	for id in LootLib.item_ids():
 		if LootLib.icon_tex(id) == null:
@@ -197,7 +197,7 @@ func _check_assets() -> void:
 			_fail("Container-Modell lädt nicht: %s (%s)" % [model, ctype])
 			return
 		models += 1
-	_ok("Assets OK (39 Icons, %d Items, 14 Container, 3 Rucksäcke, %d Modelle geladen)" % [LootLib.item_ids().size(), models])
+	_ok("Assets OK (40 Icons, %d Items, 14 Container, 3 Rucksäcke, %d Modelle geladen)" % [LootLib.item_ids().size(), models])
 	_mark("assets")
 
 

@@ -37,6 +37,8 @@ const IDS := [
 	"heartbeat",         # Phase 69 (Rausch): Herzschlag bei Stimulanzien/Party
 	"tinnitus",          # Phase 69 (Rausch): Ohrenklingeln bei Mischrausch/Kater
 	"breath",            # Phase 69 (Rausch): Atem auf Sedativa / im Kater
+	"pee_stream",                       # Phase 79: Pinkel-Strahl
+	"ignite", "fire_crackle",            # Phase 80: Spur anzünden / Knistern
 ]
 
 

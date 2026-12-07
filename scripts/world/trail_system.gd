@@ -184,12 +184,7 @@ func _pour(player: PlayerController, kind: int) -> void:
 
 func _take_container(kind: int) -> bool:
 	var id := FUEL_ITEM if kind == Kind.FUEL else ALCOHOL_ITEM
-	var have := int(Game.components.get(id, 0))
-	if have <= 0:
-		return false
-	Game.components[id] = have - 1
-	Game.loot_take(id, 1)
-	return true
+	return Game.remove_good(id, 1) >= 1
 
 
 func _ground_at(p: Vector3) -> Vector3:
@@ -404,6 +399,20 @@ func burning_count() -> int:
 	return count_state(State.BURNING)
 
 
+## Index des belegten Punkts, der `pos` am nächsten liegt (-1 = keiner).
+func nearest(pos: Vector3) -> int:
+	var best := -1
+	var best_d := INF
+	for i in MAX_POINTS:
+		if _state[i] == State.FREE:
+			continue
+		var d := _pos[i].distance_squared_to(pos)
+		if d < best_d:
+			best_d = d
+			best = i
+	return best
+
+
 func state_at(i: int) -> int:
 	return _state[i]
 
@@ -423,6 +432,7 @@ func ignition_count() -> int:
 func clear() -> void:
 	for i in MAX_POINTS:
 		_state[i] = State.FREE
+	_next = 0
 	_pour_left = 0.0
 	_pour_kind = -1
 	_last_pour = Vector3.INF

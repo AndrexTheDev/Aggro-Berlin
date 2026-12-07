@@ -117,12 +117,14 @@ func _check_full_map() -> void:
 func _check_pause_menu() -> void:
 	Game.set_paused(true)
 	var tabs := Game._pause_tabs
-	if tabs == null or tabs.get_tab_count() != 3:
+	if tabs == null or tabs.get_tab_count() != 4:
 		_fail("Pause-Tabs fehlen")
 		Game.set_paused(false)
 		return
-	var names := "%s/%s/%s" % [tabs.get_tab_title(0), tabs.get_tab_title(1), tabs.get_tab_title(2)]
-	if names == "Karte/Statistik/Einstellungen":
+	# Phase 78 hat den Tab "Grafik" ergänzt.
+	var names := "%s/%s/%s/%s" % [
+		tabs.get_tab_title(0), tabs.get_tab_title(1), tabs.get_tab_title(2), tabs.get_tab_title(3)]
+	if names == "Karte/Statistik/Einstellungen/Grafik":
 		print("[P11] Pause-Tabs OK (%s)" % names)
 	else:
 		_fail("Pause-Tab-Namen falsch: %s" % names)

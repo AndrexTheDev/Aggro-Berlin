@@ -819,7 +819,7 @@ func _check_respawn() -> void:
 func _check_audio() -> void:
 	_reset()
 	for id in ["heartbeat", "tinnitus", "breath"]:
-		if not SoundLib.IDS.has(id) or SoundLib.IDS.size() != 25:
+		if not SoundLib.IDS.has(id) or SoundLib.IDS.size() != 28:
 			_fail("SoundLib.IDS ohne %s (Umfang %d)" % [id, SoundLib.IDS.size()])
 			return
 		var s: Variant = SoundLib.build_all().get(id)
@@ -869,7 +869,7 @@ func _check_audio() -> void:
 			or int(counts.get("breath", 0)) != br2 + 1:
 		_fail("Audio nüchtern: unerwartete Wiedergabe")
 		return
-	_ok("Audio OK (25 Clips, Herzschlag auf Speed, Tinnitus bei Mischrausch, Atem auf Beruhigung, nüchtern still)")
+	_ok("Audio OK (28 Clips, Herzschlag auf Speed, Tinnitus bei Mischrausch, Atem auf Beruhigung, nüchtern still)")
 	_mark("audio")
 
 

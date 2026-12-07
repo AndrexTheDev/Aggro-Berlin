@@ -5,7 +5,7 @@ extends Node
 ## Prüft: Tasten, Schnapsflasche (Item + Icon), Spur legen, zünden,
 ## Ausbreitung, Ausbrennen, NPC-Schaden, Alkohol (schneller, kürzer),
 ## Gießen per Taste + Inventar, leere Bestände, Löschen (Wasser,
-## Pinkeln), Zündung durch Explosion und Schuss, Budget, Takt.
+## Pinkeln), Zündung durch Schuss und Explosion, Budget, Takt.
 ## Start: godot --headless --path . res://tests/phase80_test.tscn
 ## ============================================================
 
@@ -16,6 +16,7 @@ var _pool: NpcPool = null
 var _pee: PeeSystem = null
 var _npc: NpcAI = null
 var _base: Vector3 = Vector3.ZERO
+var _first: int = -1
 var _before: int = 0
 var _fuel_before: int = 0
 var _schnaps_before: int = 0
@@ -30,7 +31,7 @@ var _wait_frames: int = 0
 ## Funktion vorher ab und würde sonst unbemerkt als "grün" durchgehen.
 const CHECKS: Array[String] = [
 	"setup", "input", "item", "lay", "ignite", "spread", "burnout", "npc",
-	"alcohol", "pour", "empty", "water", "pee", "explosion", "bullet",
+	"alcohol", "pour", "empty", "water", "pee", "bullet", "explosion",
 	"bounds", "perf",
 ]
 ## Freie Straße (wie im Phase-77-Test) — der Spieler wird dorthin gesetzt.
@@ -52,9 +53,9 @@ func _ready() -> void:
 		_setup, _check_input, _check_item, _check_lay, _check_ignite,
 		_check_spread, _check_burnout, _check_npc, _check_alcohol,
 		_pour_a, _pour_b, _pour_c, _pour_d, _empty_a, _empty_b, _empty_c,
-		_check_water, _pee_a, _pee_b, _check_explosion,
-		_bullet_a, _bullet_b, _bullet_c, _check_bounds, _wait_perf,
-		_check_perf, _finish,
+		_check_water, _pee_a, _pee_b, _pee_c, _pee_d, _pee_e,
+		_bullet_a, _bullet_b, _bullet_c, _check_explosion,
+		_check_bounds, _wait_perf, _check_perf, _finish,
 	]
 	# Mindestabstand zwischen zwei Schritten (ms) — der Test ist zeit-, nicht
 	# frame-basiert, weil headless ohne VSync schneller als Echtzeit läuft.
@@ -95,12 +96,29 @@ func _frames(n: int) -> void:
 	_wait_frames = n
 
 
+## Spieler zurück auf den Ausgangspunkt (steht still, blickt nach -Z).
+func _home() -> void:
+	_player.global_position = _base
+	_player.velocity = Vector3.ZERO
+
+
 ## Bodenpunkte ab `from` in Spielrichtung (-Z), Abstand = TrailSystem.SPACING.
 func _line(from: Vector3, n: int) -> PackedVector3Array:
 	var out := PackedVector3Array()
 	for i in n:
 		out.append(_trails._ground_at(from + Vector3(0, 0, -TrailSystem.SPACING * float(i))))
 	return out
+
+
+## Wo landen die Tropfen? Mittelwert der aktiven Pfützen (nach dem Pinkeln).
+func _landing_center() -> Vector3:
+	var sum := Vector3.ZERO
+	var n := 0
+	for i in PeeSystem.PUDDLE_MAX:
+		if _pee._puddle_r[i] > 0.0:
+			sum += _pee._puddle_pos[i]
+			n += 1
+	return sum / float(n) if n > 0 else Vector3.INF
 
 
 func _key_of(action: String) -> int:
@@ -166,11 +184,15 @@ func _check_item() -> void:
 func _check_lay() -> void:
 	_base = _player.global_position
 	_trails.clear()
-	var pts := _line(_base + Vector3(0, 0, -3.0), 6)
-	if _trails.lay_trail(pts, TrailSystem.Kind.FUEL) != 6 or _trails.point_count() != 6 \
+	var from := _base + Vector3(0, 0, -3.0)
+	if _trails.lay_trail(_line(from, 6), TrailSystem.Kind.FUEL) != 6 or _trails.point_count() != 6 \
 			or _trails.count_state(TrailSystem.State.WET) != 6 or _trails.burning_count() != 0:
 		_fail("Spur legen fehlgeschlagen (%d Punkte, %d nass)" % [
 			_trails.point_count(), _trails.count_state(TrailSystem.State.WET)])
+		return
+	_first = _trails.nearest(from)
+	if _first < 0:
+		_fail("Spurpunkt nicht auffindbar")
 		return
 	_before = _trails.ignition_count()
 	_ok("Legen OK (6 nasse Benzinpunkte, 3 m lang)")
@@ -179,7 +201,7 @@ func _check_lay() -> void:
 
 
 func _check_ignite() -> void:
-	if _trails.ignite_at(_trails.pos_at(0), 0.5, true) != 1:
+	if _trails.ignite_at(_trails.pos_at(_first), 0.5, true) != 1:
 		_fail("Zünden am Anfangspunkt zündet nicht genau einen Punkt")
 		return
 	if _trails.burning_count() != 1 or _trails.ignition_count() != _before + 1:
@@ -231,7 +253,8 @@ func _check_npc() -> void:
 	_pool.release(_npc)   # nicht vom Pool verwalten (sonst wieder ausgeblendet)
 	_npc.set_physics_process(false)
 	_trails.lay_trail(_line(at, 3), TrailSystem.Kind.FUEL)
-	_trails.ignite_at(_trails.pos_at(0), 0.5, true)
+	_first = _trails.nearest(at)
+	_trails.ignite_at(_trails.pos_at(_first), 0.5, true)
 	_trails.advance(1.5)
 	if not (_npc.health < NpcDummy.MAX_HEALTH or _npc.is_dead()):
 		_fail("NPC in der Flamme nimmt keinen Schaden (health %.1f)" % _npc.health)
@@ -246,8 +269,10 @@ func _check_npc() -> void:
 
 func _check_alcohol() -> void:
 	_trails.clear()
-	_trails.lay_trail(_line(_base + Vector3(0, 0, -3.0), 4), TrailSystem.Kind.ALCOHOL)
-	_trails.ignite_at(_trails.pos_at(0), 0.5, true)
+	var from := _base + Vector3(0, 0, -3.0)
+	_trails.lay_trail(_line(from, 4), TrailSystem.Kind.ALCOHOL)
+	_first = _trails.nearest(from)
+	_trails.ignite_at(_trails.pos_at(_first), 0.5, true)
 	_trails.advance(0.6)
 	if _trails.burning_count() != 4:
 		_fail("Alkohol breitet sich nicht schneller aus (%d von 4 nach 0,6 s)" % _trails.burning_count())
@@ -275,6 +300,7 @@ func _pour_a() -> void:
 	_fuel_before = int(Game.components.get("fuel_tank", 0))
 	_schnaps_before = int(Game.components.get("schnaps", 0))
 	_player.global_position = _base
+	_player.velocity = Vector3.ZERO
 	Input.action_press("pour_fuel")
 	_next(250)
 
@@ -339,12 +365,15 @@ func _empty_c() -> void:
 # ------------------------------------------------------------
 
 func _check_water() -> void:
+	_home()
 	_trails.clear()
-	_trails.lay_trail(_line(_base + Vector3(0, 0, -3.0), 3), TrailSystem.Kind.FUEL)
-	if _trails.ignite_at(_trails.pos_at(1), 1.5, true) != 3:
+	var from := _base + Vector3(0, 0, -3.0)
+	_trails.lay_trail(_line(from, 3), TrailSystem.Kind.FUEL)
+	var mid := _trails.nearest(from + Vector3(0, 0, -TrailSystem.SPACING))
+	if _trails.ignite_at(_trails.pos_at(mid), 1.5, true) != 3:
 		_fail("Zünden in der Spurmitte erfasst nicht alle 3 Punkte")
 		return
-	if _trails.take_water_at(_trails.pos_at(1), 1.0) != 3 or _trails.burning_count() != 0 \
+	if _trails.take_water_at(_trails.pos_at(mid), 1.0) != 3 or _trails.burning_count() != 0 \
 			or _trails.count_state(TrailSystem.State.WET) != 3:
 		_fail("Wasser löscht die Spur nicht")
 		return
@@ -353,19 +382,50 @@ func _check_water() -> void:
 	_next()
 
 
+## Phase 1: ausgangs lospinkeln, damit die Landung der Tropfen bekannt ist.
 func _pee_a() -> void:
+	_home()
 	_trails.clear()
-	# Der Strahl landet ~2,6 m vor dem Spieler.
-	_trails.lay_trail(_line(_base + Vector3(0, 0, -2.0), 3), TrailSystem.Kind.FUEL)
-	_trails.ignite_at(_trails.pos_at(1), 1.5, true)
 	_pee.forced = true
-	_next(1000)
+	_next(900)
 
 
 func _pee_b() -> void:
 	_pee.forced = false
-	if _trails.burning_count() != 0:
-		_fail("Pinkeln löscht die brennende Spur nicht (%d brennen)" % _trails.burning_count())
+	_next(600)   # Tropfen in der Luft landen noch
+
+
+## Phase 2: Spur genau dort anzünden, wo die Tropfen landen.
+func _pee_c() -> void:
+	var c := _landing_center()
+	if not c.is_finite() or c.distance_to(_base) > 6.0:
+		_fail("Kein Tropfen vor dem Spieler gelandet (%s)" % str(c))
+		return
+	var pts := PackedVector3Array()
+	for k in [-1, 0, 1]:
+		var p := _trails._ground_at(c + Vector3(0, 0, TrailSystem.SPACING * float(k)))
+		if not p.is_finite():
+			_fail("Kein Boden an der Landungsstelle der Tropfen")
+			return
+		pts.append(p)
+	_trails.lay_trail(pts, TrailSystem.Kind.FUEL)
+	var mid := _trails.nearest(c)
+	if _trails.ignite_at(_trails.pos_at(mid), 1.5, true) != 3:
+		_fail("Spur vor dem Spieler lässt sich nicht anzünden")
+		return
+	_pee.forced = true
+	_next(1200)
+
+
+func _pee_d() -> void:
+	_pee.forced = false
+	_next(500)
+
+
+func _pee_e() -> void:
+	if _trails.burning_count() != 0 or _trails.count_state(TrailSystem.State.WET) != 3:
+		_fail("Pinkeln löscht die brennende Spur nicht (%d brennen, %d nass)" % [
+			_trails.burning_count(), _trails.count_state(TrailSystem.State.WET)])
 		return
 	_ok("Pinkeln OK (brennende Spur gelöscht)")
 	_mark("pee")
@@ -373,41 +433,30 @@ func _pee_b() -> void:
 
 
 # ------------------------------------------------------------
-# Zündung durch Explosion + Schuss
+# Zündung durch Schuss + Explosion
 # ------------------------------------------------------------
 
-func _check_explosion() -> void:
-	_trails.clear()
-	_trails.lay_trail(_line(_base + Vector3(0, 0, -6.0), 2), TrailSystem.Kind.FUEL)
-	Gore.explode(_trails.pos_at(0) + Vector3(0, 0.5, 0), 3.0, 5.0, 10.0, true)
-	if _trails.burning_count() < 1:
-		_fail("Explosion zündet die Spur nicht")
-		return
-	Game.clear_wanted()
-	_ok("Explosion OK (zündet die Spur)")
-	_mark("explosion")
-	_next()
-
-
-## Kamera auf den ersten Spurpunkt neigen (Vorzeichen wird im nächsten
+## Kamera auf den Spurpunkt neigen (Vorzeichen wird im nächsten
 ## Schritt an der tatsächlichen Kameralage geprüft).
 func _aim(sign: float) -> void:
 	var cam := _player.get_camera()
-	var to := _trails.pos_at(0) + Vector3(0, 0.05, 0) - cam.global_position
+	var to := _trails.pos_at(_first) + Vector3(0, 0.05, 0) - cam.global_position
 	_player._pitch = sign * atan2(to.y, Vector2(to.x, to.z).length())
 	_player._pivot.rotation.x = _player._pitch
 
 
 func _aligned() -> bool:
 	var cam := _player.get_camera()
-	var to := (_trails.pos_at(0) + Vector3(0, 0.05, 0) - cam.global_position).normalized()
+	var to := (_trails.pos_at(_first) + Vector3(0, 0.05, 0) - cam.global_position).normalized()
 	return (-cam.global_transform.basis.z).angle_to(to) < 0.03
 
 
 func _bullet_a() -> void:
+	_home()
 	_trails.clear()
-	_trails.lay_trail(_line(_base + Vector3(0, 0, -5.0), 1), TrailSystem.Kind.FUEL)
-	_player.global_position = _base
+	var from := _base + Vector3(0, 0, -3.0)
+	_trails.lay_trail(_line(from, 1), TrailSystem.Kind.FUEL)
+	_first = _trails.nearest(from)
 	_flipped = false
 	_aim(1.0)
 	_frames(3)
@@ -427,9 +476,14 @@ func _bullet_c() -> void:
 		_fail("Kamera lässt sich nicht auf die Spur neigen")
 		return
 	var ws := _player.get_weapon_system()
-	if ws == null or ws.get_weapon() == null:
+	var w := ws.get_weapon() if ws != null else null
+	if w == null:
 		_fail("Keine Waffe zum Schießen")
 		return
+	if w.current_ammo <= 0:
+		w.current_ammo = w.get_magazine_size()
+	if w.is_broken():
+		w.durability = 100.0
 	ws._fire_hitscan()
 	if _trails.burning_count() < 1:
 		_fail("Schuss in die Spur zündet sie nicht")
@@ -437,7 +491,25 @@ func _bullet_c() -> void:
 	Game.clear_wanted()
 	_ok("Schuss OK (zündet die Spur)")
 	_mark("bullet")
-	_next()
+	_next(300)
+
+
+func _check_explosion() -> void:
+	_home()
+	_trails.clear()
+	# 6 m vor dem Spieler: der Kiez-Mod gräbt bei der Explosion einen
+	# kleinen Krater — weit weg von der Schussprobe bei 3 m.
+	var from := _base + Vector3(0, 0, -6.0)
+	_trails.lay_trail(_line(from, 2), TrailSystem.Kind.FUEL)
+	var i0 := _trails.nearest(from)
+	Gore.explode(_trails.pos_at(i0) + Vector3(0, 0.5, 0), 1.5, 5.0, 10.0, true)
+	if _trails.burning_count() < 1:
+		_fail("Explosion zündet die Spur nicht")
+		return
+	Game.clear_wanted()
+	_ok("Explosion OK (zündet die Spur)")
+	_mark("explosion")
+	_next(300)
 
 
 # ------------------------------------------------------------
@@ -493,7 +565,7 @@ func _finish() -> void:
 	Game.clear_wanted()
 	_wipe_save()
 	if _failures.is_empty():
-		print("[P80] PASS — alle Checks grün (Eingabe, Item, Legen, Zünden, Ausbreitung, Ausbrennen, Schaden, Alkohol, Gießen, Bestände, Wasser, Pinkeln, Explosion, Schuss, Budget, Takt)")
+		print("[P80] PASS — alle Checks grün (Eingabe, Item, Legen, Zünden, Ausbreitung, Ausbrennen, Schaden, Alkohol, Gießen, Bestände, Wasser, Pinkeln, Schuss, Explosion, Budget, Takt)")
 		get_tree().quit(0)
 	else:
 		print("[P80] FAIL — %d Fehler" % _failures.size())
