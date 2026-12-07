@@ -135,6 +135,9 @@ var _weapon_system: WeaponSystem = null
 # Phase 5: Spieler-Gesundheit (Polizei/NPC-Angriffe), Respawn bei Tod.
 var health: float = 100.0
 var _player_dead: bool = false
+## Phase 56: Spieler-Tod mit physikalischem Leichen-Ragdoll (GLB-Skelett-Drive).
+var _death_ragdoll: Ragdoll = null
+var _pre_death_cam_mode: CamMode = CamMode.FIRST_PERSON
 var _respawn_timer: float = 0.0
 var _spawn_pos: Vector3 = Vector3.ZERO
 
@@ -800,6 +803,40 @@ func arrest_respawn(station_pos: Vector3) -> void:
 	Game.armor = 0.0   # Phase 31: Schutzweste bei Busted konfisziert (GTA)
 
 
+## Phase 56: Spielertod als echtes Leichen-Event — das GLB-Modell des Spielers
+## fällt physikalisch (Ragdoll-Pool, Skelett-Drive wie NPC-Leichen), die Kamera
+## zieht auf Third-Person (eigenes Leichenbild sehen, GTA-„Wasted"), Blutpfütze
+## an der Todesstelle. Respawn löst Ragdoll + Pose-Overrides.
+func _enter_death(dir: Vector3, hit_pos: Vector3) -> void:
+	_player_dead = true
+	_respawn_timer = 2.0
+	_pre_death_cam_mode = cam_mode
+	if cam_mode != CamMode.THIRD_PERSON:
+		cam_mode = CamMode.THIRD_PERSON
+		_apply_cam_mode()
+	var bm := get_node_or_null("BodyMesh")
+	var rig: HumanoidRig = null
+	if bm != null and bm.has_method("get_rig"):
+		rig = bm.call("get_rig")
+	var death_pos := global_position
+	if rig != null:
+		var glb := rig as GLBHumanoidRig
+		if glb != null:
+			glb.pause_anim()
+		_death_ragdoll = Gore.acquire_ragdoll()
+		if _death_ragdoll != null:
+			_death_ragdoll.sync_from_rig(rig)
+			_death_ragdoll.activate()
+			rig.visible = true
+			_death_ragdoll.apply_impulse_at(hit_pos, dir * 6.0 + Vector3.UP * 2.5)
+		else:
+			# Pool leer: Pose-Animation statt Physik (Niemand bleibt steif stehen).
+			rig.start_death_fall(1.0 if dir.z >= 0.0 else -1.0, "back")
+	Gore.spawn_blood_pool(Vector3(death_pos.x, 0.03, death_pos.z), randf_range(1.4, 2.0))
+	Game.add_shake(0.5)
+	Game.show_hint("Ausgeschaltet — Respawn …", 2.0)
+
+
 ## Phase 5: Schaden durch Polizei/NPCs. Bei 0 HP -> kurzer Tod + Respawn.
 func apply_damage(amount: float, _hit_pos: Vector3, dir: Vector3, _type: String = "bullet", _can_dismember: bool = false) -> void:
 	if _player_dead:
@@ -831,14 +868,24 @@ func apply_damage(amount: float, _hit_pos: Vector3, dir: Vector3, _type: String 
 		if rig != null:
 			rig.flinch(dir, clampf(amount * 0.02 + 0.15, 0.2, 0.9))
 	if health <= 0.0:
-		_player_dead = true
-		_respawn_timer = 2.0
+		_enter_death(dir, hit_pos)
 		health = 0.0
-		Game.show_hint("Ausgeschaltet — Respawn …", 2.0)
 
 
 func _respawn() -> void:
 	_player_dead = false
+	if _death_ragdoll != null:
+		_death_ragdoll.deactivate()
+		Gore.release_ragdoll(_death_ragdoll)
+		_death_ragdoll = null
+	var bm := get_node_or_null("BodyMesh")
+	if bm != null and bm.has_method("get_rig"):
+		var rig: HumanoidRig = bm.call("get_rig")
+		if rig != null:
+			rig.reset_bind_pose()   # Pose-Overrides lösen + IDLE spielen
+	if cam_mode != _pre_death_cam_mode:
+		cam_mode = _pre_death_cam_mode
+		_apply_cam_mode()
 	health = 100.0
 	Game.armor = 0.0   # Phase 31: Schutzweste bei Wasted weg (GTA)
 	# Phase 15: gekauftes Safehouse wird zum Startpunkt (GTA5-Regel).
