@@ -812,7 +812,8 @@ nur Syntax; kein lokales Godot. **CI komplett grün vor Merge; kein Force-Push; 
 
 **GDScript-Fallstricke (aus früheren Phasen):** kein `static const`; kein `:=` auf `Variant`
 (`Dictionary.get` immer mit `float()/int()/str()`); typisierte Arrays; keine Division durch
-Literal-Null (Audit).
+Literal-Null (Audit); `float`/`int` haben **keine** `is_equal_approx()`-Methode (nur `Color`/`Vector`
+— sonst global `is_equal_approx(a, b)` oder eigener `_near()`-Helfer).
 
 ---
 

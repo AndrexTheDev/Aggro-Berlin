@@ -5,7 +5,7 @@ Stand: 2026-12-07 · Entwurf: `docs/RPG_CRIME_ARCHITECTURE.md` §3.5, §9 (AP 2)
 | Phase | Inhalt | CI |
 |---|---|---|
 | 68 | Körper & Ausdauer | grün (Run 47820520545) |
-| 69 | Rausch & Kater | ausstehend (erster Lauf nach diesem Commit) |
+| 69 | Rausch & Kater | grün (Run 47890084643, `e67ec81`) |
 | 70 | Klamotten | grün (Run 47828305677) |
 | 71 | Fraktionen & Kiez-Ruf | grün (Run 47844347815, `fbcc193`) |
 | 72 | Beute & Hehlerei | grün (Run 47852688186, `19d4283`) |
@@ -167,3 +167,14 @@ Folgetests im selben Slice keine Dosis aus dem Save laden.
 - **Stapelung derselben Substanz** addiert sich (6× Bier ⇒ alle Klemmen greifen). Ein „nüchtern
   werden"-Button gibt es nicht — Zeit, Bett, Tod oder Verhaftung.
 - **Balance erster Wurf:** Dauer/Kater-Längen stammen aus §3.5; das Feel gehört dem Nutzer.
+
+## 10. CI-Läufe
+
+| Run | Commit | Ergebnis | Ursache |
+|---|---|---|---|
+| 47888129285 | `dfa3f93` | rot | Parse-Error im Test: `float.is_equal_approx()` gibt es in Godot 4.7 nicht (nur `Color`/`Vector` haben die Methode; sonst global `is_equal_approx(a, b)`) |
+| 47889322735 | `128db3d` | rot | Zwei falsche Test-Erwartungen: Tönungs-Alpha gegen die Klassenfarbe (Alpha 1,0) verglichen; Statuszeile zeigt nach dem Respawn den behaltenen Vorrat |
+| 47890084643 | `e67ec81` | **grün** | alle Slices + Audit + Perf-Probe |
+
+Lokal gab es in dieser Umgebung kein Godot-Binary — `gdparse` prüft nur die Syntax, nicht den
+Analyzer (Typ-/Member-Fehler wie `float.is_equal_approx` sieht erst der CI-Lauf).
