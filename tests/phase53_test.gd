@@ -86,6 +86,12 @@ func _check_glb_rig() -> void:
 			if not ap.has_animation(clip):
 				_fail("Animation fehlt: %s" % clip)
 				return
+		# Dauerlaeufer muessen loopen — sonst friert die Figur nach einem
+		# Durchlauf in der Endpose ein (Godot loopt nur "loop"/"cycle"-Namen).
+		for clip in ["parado", "andar", "correr"]:
+			if ap.get_animation(clip).loop_mode == Animation.LOOP_NONE:
+				_fail("Dauerlaeufer ohne Loop: %s" % clip)
+				return
 		_ok("GLBHumanoidRig OK (10 Bones, Animationsclips parado/andar/correr/pular)")
 	rig.add_wound(Vector3(0.0, 1.2, 0.0), 0.1)
 	if rig.get_wound_count() != 1:

@@ -43,6 +43,8 @@ const ANIM_AIM := "apontar"
 const ANIM_PUSH := "empurrar"
 const ANIM_WAVE := "acenar"
 const ANIM_CHEER := "torcer"
+## Dauerlaeufer: muessen loopen (siehe setup()).
+const LOOPING_CLIPS := [ANIM_IDLE, ANIM_WALK, ANIM_RUN]
 
 # bones (Dictionary name -> BoneAttachment3D), _dying, _death_t, _death_dir,
 # _flinch, _land, _severed, _caps, outfit_mat und get_limb_mesh() werden von
@@ -163,6 +165,13 @@ func setup(id: String) -> bool:
 	_face_pulses.clear()
 	_face_talking = false
 	if _anim != null:
+		# Godots GLTF-Lader loopt nur Clips, deren Name mit "loop" oder "cycle"
+		# beginnt oder endet (gltf_document.cpp) — parado/andar/correr blieben
+		# sonst nach einem Durchlauf in der Endpose stehen, waehrend die Figur
+		# weiterlaeuft. Dauerlaeufer deshalb hier explizit auf Loop setzen.
+		for clip in LOOPING_CLIPS:
+			if _anim.has_animation(clip):
+				_anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
 		_current_anim = ANIM_IDLE
 		_anim.play(ANIM_IDLE)
 	return _skeleton != null
