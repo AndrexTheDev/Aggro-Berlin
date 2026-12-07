@@ -121,7 +121,15 @@ jobs:
               # danach der Tail als Kontext.
               FAILMSG=$(printf '%s' "$OUT" | grep -E "FAIL:|FAIL —" | tail -c 1200 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ ⏎ /g')
               MSG=$(printf '%s' "$OUT" | tail -c 1100 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ /g' | tr '\n' ' ')
-              echo "::error::$t exit=$CODE fails=[${FAILMSG}] tail=$MSG"
+              # Absturz (Signal, exit >= 128) oder Godot-Backtrace: die letzten 1100
+              # Bytes sind nur Adressen. Dann die Backtrace-Zeilen herausfiltern und
+              # mehr Kontext zeigen — Testausgabe, ERROR-Zeilen, Crash-Header.
+              if [ "$CODE" -ge 128 ] || printf '%s' "$OUT" | grep -q 'BEGIN C++ BACKTRACE'; then
+                MSG=$(printf '%s' "$OUT" | grep -vE '^ *\[[0-9]+\] [0-9a-f]+ ' | tail -c 3000 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ ⏎ /g' | tr '\n' ' ')
+                echo "::error::$t CRASH exit=$CODE fails=[${FAILMSG}] log_ohne_adressen=$MSG"
+              else
+                echo "::error::$t exit=$CODE fails=[${FAILMSG}] tail=$MSG"
+              fi
             fi
           done
           rm -f failures/.gitkeep
