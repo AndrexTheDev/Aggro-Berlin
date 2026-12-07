@@ -194,16 +194,21 @@ func _build_wheels() -> void:
 		Vector3(-0.9, 0.0, -1.2), Vector3(0.9, 0.0, -1.2),   # vorne (Lenkung)
 		Vector3(-0.9, 0.0, 1.3), Vector3(0.9, 0.0, 1.3),     # hinten (Antrieb)
 	]
+	# Phase 63 (Feel-Tuning): leichte Achs-Spreizung — steifere Heckachse
+	# (55) gegen Wanken, weichere Front (45) gegen Untersteuern; mehr
+	# Rebound-Dämpfung (0.65) und Kompression (0.55) für ruhigere Schlag-
+	# bebdämpfung ohne Komfortverlust. Reines Feel-Tuning (nicht headless
+	# verifizierbar); Phase-36/37-Regressionen bleiben grün.
 	for i in 4:
 		var w := VehicleWheel3D.new()
 		w.position = positions[i]
 		w.wheel_radius = 0.35
 		w.wheel_rest_length = 0.25
 		w.suspension_travel = 0.25
-		w.suspension_stiffness = 40.0
+		w.suspension_stiffness = 45.0 if i < 2 else 55.0   # Phase 63: Front weich / Heck steif
 		w.suspension_max_force = 6000.0
-		w.damping_compression = 0.5
-		w.damping_relaxation = 0.6
+		w.damping_compression = 0.55   # Phase 63: weniger Einfederungsschlag
+		w.damping_relaxation = 0.65    # Phase 63: weniger Wallow nach Bodenwellen
 		w.wheel_friction_slip = GRIP_SLIP
 		w.use_as_steering = i < 2
 		w.use_as_traction = i >= 2

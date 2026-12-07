@@ -80,10 +80,10 @@ func _build_wheels() -> void:
 	_front_wheel.wheel_radius = 0.33
 	_front_wheel.wheel_rest_length = 0.2
 	_front_wheel.suspension_travel = 0.2
-	_front_wheel.suspension_stiffness = 55.0
+	_front_wheel.suspension_stiffness = 60.0   # Phase 63: etwas straffer (Längslenker-Front)
 	_front_wheel.suspension_max_force = 4000.0
-	_front_wheel.damping_compression = 0.5
-	_front_wheel.damping_relaxation = 0.6
+	_front_wheel.damping_compression = 0.55    # Phase 63
+	_front_wheel.damping_relaxation = 0.65     # Phase 63
 	_front_wheel.wheel_friction_slip = 3.0
 	_front_wheel.use_as_steering = true
 	_front_wheel.use_as_traction = false
@@ -94,10 +94,10 @@ func _build_wheels() -> void:
 	_rear_wheel.wheel_radius = 0.33
 	_rear_wheel.wheel_rest_length = 0.2
 	_rear_wheel.suspension_travel = 0.2
-	_rear_wheel.suspension_stiffness = 55.0
+	_rear_wheel.suspension_stiffness = 65.0    # Phase 63: Heck stabilisiert bei Beschleunigung
 	_rear_wheel.suspension_max_force = 4000.0
-	_rear_wheel.damping_compression = 0.5
-	_rear_wheel.damping_relaxation = 0.6
+	_rear_wheel.damping_compression = 0.55     # Phase 63
+	_rear_wheel.damping_relaxation = 0.65      # Phase 63
 	_rear_wheel.wheel_friction_slip = 3.2
 	_rear_wheel.use_as_steering = false
 	_rear_wheel.use_as_traction = true
