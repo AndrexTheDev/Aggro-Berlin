@@ -235,7 +235,11 @@ func _check_grid() -> void:
 	if m.move(1, 0, 0, false) or m.move(1, 3, 1, false) or not m.move(1, 2, 1, false):
 		_fail("Raster: move (belegt/außerhalb/frei) falsch")
 		return
-	if not m.move(0, 0, 3, false) or m.move(0, 0, 3, true):
+	# move mit Rotation: 4×1 -> 1×4 braucht 4 Zeilen Höhe (4×3 reicht nicht),
+	# zurück auf 4×1 passt die unterste Zeile.
+	var r := GridInventory.new(4, 4)
+	r.add("weapon_pump", 1)     # (0,0) 4×1
+	if not r.move(0, 0, 0, true) or r.move(0, 0, 3, true) or not r.move(0, 0, 3, false):
 		_fail("Raster: move mit Rotation falsch")
 		return
 	# Drehen: Pumpgun 4×1 -> 1×4 im 5×4-Raster
