@@ -230,10 +230,11 @@ func _check_modifiers() -> void:
 	if absf(BodyLib.melee_factor(arm, false) - 0.80) > 0.001 or absf(BodyLib.melee_factor(arm, true) - 0.56) > 0.001:
 		_fail("melee_factor falsch (Arm −20 %, erschöpft ×0.7)")
 		return
+	# Blutung im Rumpf: (1 − 0,3 × 0,5) × 0,6 = 0,51.
 	if absf(BodyLib.stamina_regen_factor(empty) - 1.0) > 0.001 \
 			or absf(BodyLib.stamina_regen_factor(torso) - 0.70) > 0.001 \
-			or absf(BodyLib.stamina_regen_factor(bleed) - 0.60) > 0.001:
-		_fail("stamina_regen_factor falsch (Rumpf −30 %, Blutung ×0.6)")
+			or absf(BodyLib.stamina_regen_factor(bleed) - 0.51) > 0.001:
+		_fail("stamina_regen_factor falsch (Rumpf −30 %, Blutung ×0.6 → 0.51)")
 		return
 	if absf(BodyLib.bleed_dps(bleed) - 0.6) > 0.001 \
 			or absf(BodyLib.bleed_dps([{"region": "a", "kind": BodyLib.Kind.BLUTUNG, "sev": 1.0}, {"region": "b", "kind": BodyLib.Kind.BLUTUNG, "sev": 1.0}]) - 2.0) > 0.001:

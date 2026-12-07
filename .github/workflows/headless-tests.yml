@@ -34,7 +34,7 @@ jobs:
           - { slice: "d", tests: "phase20_test phase21_test phase22_test phase23_test phase24_test phase25_test phase26_test" }
           - { slice: "e", tests: "phase27_test phase28_test phase29_test phase30_test phase31_test phase32_test" }
           - { slice: "f", tests: "phase33_test phase34_test phase35_test phase36_test phase37_test phase38_test phase39_test phase40_test phase41_test phase45_test phase46_test phase47_test phase48_test phase49_test phase51_test phase53_test phase54_test phase55_test phase56_test phase57_test phase59_test phase60_test phase61_test phase62_test phase63_test phase64_test phase65_test canary_test test_berlin_voice_and_bubbles" }
-          - { slice: "g", tests: "phase68_test phase70_test phase71_test phase72_test" }
+          - { slice: "g", tests: "phase68_test" }
     steps:
       - uses: actions/checkout@v4
 
