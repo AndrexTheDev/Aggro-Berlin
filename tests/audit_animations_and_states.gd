@@ -10,7 +10,9 @@ extends RefCounted
 ##
 ## [statisch]
 ##  * Census AnimationPlayer/AnimationTree/AnimationMixer (erwartet: 1 Datei,
-##    das GLB-Rig — Track-Ziele/Laengen dort weiterhin manuell zu verifizieren)
+##    das GLB-Rig — dort von _glb_rig_tracks() geprueft, sonst WARN)
+##  * GLB-Rig (laufzeitnah): erwartete Clips, Laenge > 0, Tracks mit Keys,
+##    Track-Ziele (Knoten/Bone/Blend-Shape) existieren, Dauerlaeufer loopen
 ##  * NpcAI.State-Enum: tote States (nie zugewiesen/abgeglichen)
 ##  * Reset-/Cleanup-Invarianten: Texte der zuständigen Funktionen
 ##    (Tod/Respawn, Fahrzeug Enter/Exit, Missions-Reset) — fehlt ein
@@ -31,11 +33,19 @@ const VEHICLE_FILE := "res://scripts/vehicle/sandbox_vehicle.gd"
 const MISSIONS_FILE := "res://scripts/core/mission_system.gd"
 const RIG_FILE := "res://scripts/npc/humanoid_rig.gd"
 const PARA_FILE := "res://scripts/player/parachute.gd"
+const GLB_RIG_FILE := "res://scripts/npc/glb_humanoid_rig.gd"
+const GLB_RIG_MODEL := "bento"
+const GLB_RIG_CLIPS := ["parado", "andar", "correr", "pular", "apontar", "empurrar", "acenar", "torcer"]
+const GLB_RIG_LOOPING := ["parado", "andar", "correr"]
+## Dateien, deren AnimationPlayer-Tracks _glb_rig_tracks() tatsaechlich prueft
+## (nur diese sind vom Census-Warnfall ausgenommen).
+const TRACK_VERIFIED := {"res://scripts/npc/glb_humanoid_rig.gd": true}
 
 
 static func run(report) -> void:
     report.module_start(MODULE)
     _framework_census(report)
+    _glb_rig_tracks(report)
     _npc_state_reachability(report)
     _reset_invariants(report)
     _spring_convergence(report)
@@ -119,7 +129,7 @@ static func _count_call_sites(symbol: String) -> int:
 ## ---------- 1) Standard-Animations-Frameworks ----------
 
 static func _framework_census(report) -> void:
-    var hits := {}
+    var hit_files := {}
     var needles := ["AnimationPlayer", "AnimationTree", "AnimationNodeStateMachine", "AnimationMixer"]
     for f in _list_files("res://", [".gd", ".tscn"]):
         if f.begins_with("res://tests/"):
@@ -127,15 +137,114 @@ static func _framework_census(report) -> void:
         var txt := _strip_comments(FileAccess.get_file_as_string(f))
         for n in needles:
             if txt.contains(n):
-                hits[n] = int(hits.get(n, 0)) + 1
+                if not hit_files.has(n):
+                    hit_files[n] = []
+                hit_files[n].append(f)
     var total := 0
-    for k in hits:
-        total += hits[k]
+    for k in hit_files:
+        total += (hit_files[k] as Array).size()
     if total == 0:
         print("[AUDIT] Hinweis: 0 Treffer für AnimationPlayer/AnimationTree/AnimationMixer — prozedurales Rig-System (HumanoidRig/ProcAnim), Standard-Track-/StateMachine-Checks entfallen ehrlich.")
         return
-    for k in hits:
-        report.warn("[statisch] Animations-Frameworks", "res://", "%s × %d" % [k, hits[k]], "Standard-Animations-Framework referenziert — Track-Ziele/Laengen manuell verifizieren (Modul prueft nur das prozedurale System)")
+    for k in hit_files:
+        var files: Array = hit_files[k]
+        var unverified: Array = []
+        for f in files:
+            if not TRACK_VERIFIED.has(f):
+                unverified.append(f)
+        if not unverified.is_empty():
+            report.warn("[statisch] Animations-Frameworks", "res://", "%s × %d (%s)" % [k, unverified.size(), ", ".join(unverified)], "Standard-Animations-Framework referenziert — Track-Ziele/Laengen manuell verifizieren (Modul prueft nur das prozedurale System)")
+        else:
+            print("[AUDIT] Hinweis: %s nur in %s — Tracks, Laengen und Loop werden von _glb_rig_tracks() geprueft." % [k, ", ".join(files)])
+
+
+static func _find_descendant(node: Node, cls: String) -> Node:
+    var stack: Array = [node]
+    while not stack.is_empty():
+        var n: Node = stack.pop_back()
+        if n.is_class(cls):
+            return n
+        for c in n.get_children():
+            stack.append(c)
+    return null
+
+
+## ---------- 1b) GLB-Rig: Clips, Laengen, Track-Ziele, Loop (Phase 53) ----------
+## Der Census meldet nur, DASS ein AnimationPlayer im Spiel ist. Diese Pruefung
+## erledigt, was die fruehere Warnung verlangte: jeder erwartete Clip hat eine
+## Laenge, Tracks mit Keys, und jedes Track-Ziel (Knoten, Bone, Blend-Shape)
+## existiert im geladenen Modell. Dauerlaeufer muessen loopen — Godots
+## GLTF-Lader setzt den Loop nur bei Clip-Namen mit "loop"/"cycle".
+static func _glb_rig_tracks(report) -> void:
+    var rig := GLBHumanoidRig.new()
+    var ok := rig.setup(GLB_RIG_MODEL)
+    if not ok:
+        report.error("[laufzeit] GLB-Rig", GLB_RIG_FILE, GLB_RIG_MODEL, "setup() fehlgeschlagen — Modell/Skelett nicht ladbar")
+        rig.free()
+        return
+    var ap := _find_descendant(rig, "AnimationPlayer") as AnimationPlayer
+    var skel := _find_descendant(rig, "Skeleton3D") as Skeleton3D
+    if ap == null:
+        report.error("[laufzeit] GLB-Rig", GLB_RIG_FILE, GLB_RIG_MODEL, "Kein AnimationPlayer im Modell — Clips nicht abspielbar")
+        rig.free()
+        return
+    var base: Node = ap.get_node_or_null(ap.root_node)
+    var total_tracks := 0
+    for clip in GLB_RIG_CLIPS:
+        if not ap.has_animation(clip):
+            report.error("[laufzeit] GLB-Rig", GLB_RIG_FILE, clip, "Clip fehlt im Modell — play_clip() liefert false")
+            continue
+        var anim: Animation = ap.get_animation(clip)
+        if anim.length <= 0.0:
+            report.error("[laufzeit] GLB-Rig", GLB_RIG_FILE, clip, "Clip ohne Laenge (0 s) — Animation bleibt sofort stehen")
+        var n_tracks := anim.get_track_count()
+        total_tracks += n_tracks
+        if n_tracks == 0:
+            report.error("[laufzeit] GLB-Rig", GLB_RIG_FILE, clip, "Clip ohne Tracks")
+            continue
+        var no_keys := 0
+        var no_node := 0
+        var no_bone := 0
+        var no_shape := 0
+        var first_bad := ""
+        for t in n_tracks:
+            if anim.track_get_key_count(t) == 0:
+                no_keys += 1
+            var path: NodePath = anim.track_get_path(t)
+            var node_path := path.slice(0, path.get_subname_count())
+            var target: Node = base.get_node_or_null(node_path) if base != null else null
+            if target == null:
+                no_node += 1
+                if first_bad == "":
+                    first_bad = str(path)
+                continue
+            var sub := path.get_concatenated_subnames()
+            if sub == "":
+                continue
+            if anim.track_get_type(t) == Animation.TYPE_BLEND_SHAPE:
+                var mi := target as MeshInstance3D
+                var shape := sub.trim_prefix("blend_shapes/")
+                if mi == null or mi.mesh == null or mi.mesh.find_blend_shape_by_name(shape) < 0:
+                    no_shape += 1
+                    if first_bad == "":
+                        first_bad = str(path)
+            elif skel != null and target == skel:
+                if skel.find_bone(sub) < 0:
+                    no_bone += 1
+                    if first_bad == "":
+                        first_bad = str(path)
+        if no_keys > 0:
+            report.error("[laufzeit] GLB-Rig", GLB_RIG_FILE, "%s: %d/%d Tracks ohne Keys" % [clip, no_keys, n_tracks], "Leere Tracks — Import defekt")
+        if no_node > 0:
+            report.error("[laufzeit] GLB-Rig", GLB_RIG_FILE, "%s: %d/%d Tracks ohne Zielknoten (z. B. %s)" % [clip, no_node, n_tracks, first_bad], "Track-Pfad laeuft ins Leere — Animation wirkt nicht")
+        if no_bone > 0:
+            report.error("[laufzeit] GLB-Rig", GLB_RIG_FILE, "%s: %d Tracks auf unbekanntem Bone (z. B. %s)" % [clip, no_bone, first_bad], "Bone existiert nicht im Skelett")
+        if no_shape > 0:
+            report.error("[laufzeit] GLB-Rig", GLB_RIG_FILE, "%s: %d Tracks auf unbekanntem Blend-Shape (z. B. %s)" % [clip, no_shape, first_bad], "Blend-Shape existiert nicht am Ziel-Mesh")
+        if clip in GLB_RIG_LOOPING and anim.loop_mode == Animation.LOOP_NONE:
+            report.error("[laufzeit] GLB-Rig", GLB_RIG_FILE, clip, "Dauerlaeufer ohne Loop (loop_mode NONE) — Figur bleibt nach einem Durchlauf in der Endpose stehen")
+    print("[AUDIT] GLB-Rig: %d Clips, %d Tracks geprueft (Laenge, Keys, Ziele, Loop)" % [GLB_RIG_CLIPS.size(), total_tracks])
+    rig.free()
 
 
 ## ---------- 2) NpcAI-State-Enum: tote Zustaende ----------
