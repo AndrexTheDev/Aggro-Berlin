@@ -79,6 +79,18 @@ Kollision: BoxShape3D pro Gebäude; sichtbar nur im Potsdamer-Platz-Chunk.
 (→ MultiMesh: Wald/Park/Büsche; Farben als Vertex-Colors gebacken,
 prozedurale Meshes bleiben Fallback). Keine externen URIs verifiziert.
 
+### Modelle — `assets/models/loot/` — **CC0-1.0** (Phase 73, bereinigt 2026-12-07)
+37 KayKit-GLBs (Loot-Container und Versteck-Möbel; **1,93 MB**, größte
+Datei 0,26 MB). Provenienz, SHA-256 und Import-Anpassungen:
+`assets/models/loot/CREDITS.md`. Verdrahtet in `LootLib`
+(`CONTAINERS.model` → `LootContainer`) und `SafehouseLib`/`SafehouseInterior`
+— Laufzeit-Ladung via `SkinLib` (`GLTFDocument`), fehlende Datei →
+prozedurale Box.
+**Bereinigung 2026-12-07 (Audit „toter Speicher“):** 31 GLBs ohne Code-Referenz
+gelöscht (68 → 37 Dateien, 3,93 → 1,93 MB). Die Liste steht in
+`assets/models/loot/CREDITS.md`; `tests/audit_materials_and_shaders.gd` prüft
+die Referenzpflicht für jede Datei unter `assets/`.
+
 ### UI-Icons — `assets/ui/icons/` — **CC0-1.0** (NEU, Phase 42)
 10 gemalte Icons (`goto`, `progress`, `talk`, `chat`, `journal`, `upgrade`,
 `police`, `day`, `night`, `health`; ~44 KB), Provenienz: `assets/ui/icons/CREDITS.md`.

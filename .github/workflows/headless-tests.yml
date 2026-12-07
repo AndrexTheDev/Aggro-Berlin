@@ -385,6 +385,7 @@ jobs:
           find assets -name '*.import' | while read -r f; do [ -e "${f%.import}" ] || rm -f "$f"; done
           : > /tmp/audit_breadcrumbs.txt
           OUT=$(AUDIT_FULL=1 timeout 300 "$GODOT_BIN" --headless --path . --script res://tests/run_all_audits.gd 2>&1); CODE=$?
+          printf '%s\n' "$OUT" > "$RUNNER_TEMP/audit_out.txt"
           printf '%s\n' "$OUT" | tail -160
           find "$HOME/.local/share/godot" -name audit_progress.log -exec sh -c 'echo "== $1"; tail -40 "$1"' _ {} \; > /tmp/audit_breadcrumbs.txt 2>&1 || true
           SUMMARY=$(printf '%s' "$OUT" | grep -E '^\[AUDIT\]|^ +\[(ERROR|WARN)\]' | tail -c 9000 | sed -e 's/%/%25/g' -e 's/\r//g' | tr '\n' '|')
@@ -400,6 +401,67 @@ jobs:
           done
           if [ "$CODE" -ne 0 ]; then echo "::error::audit script_errors=$RAW"; fi
           exit 0
+
+      # Jede [WARN]-Zeile als eigene Annotation (10 pro Step — GitHub-Limit
+      # pro Annotation-Typ). So ist die vollstaendige Liste ueber die
+      # Check-Run-Annotations-API abrufbar; der SUMMARY-Tail (9 kB) schneidet
+      # sie sonst ab. Acht Steps reichen fuer 80 Warnungen.
+      - name: Audit-Warnungen 1-10
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/audit_out.txt" ] || exit 0
+          grep -E '^ +\[WARN\]' "$RUNNER_TEMP/audit_out.txt" | sed -n '1,10p' | while IFS= read -r line; do
+            echo "::warning title=Audit-Warnung 1::${line# }" | sed -e 's/%/%25/g' -e 's/\r//g'
+          done
+      - name: Audit-Warnungen 11-20
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/audit_out.txt" ] || exit 0
+          grep -E '^ +\[WARN\]' "$RUNNER_TEMP/audit_out.txt" | sed -n '11,20p' | while IFS= read -r line; do
+            echo "::warning title=Audit-Warnung 11::${line# }" | sed -e 's/%/%25/g' -e 's/\r//g'
+          done
+      - name: Audit-Warnungen 21-30
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/audit_out.txt" ] || exit 0
+          grep -E '^ +\[WARN\]' "$RUNNER_TEMP/audit_out.txt" | sed -n '21,30p' | while IFS= read -r line; do
+            echo "::warning title=Audit-Warnung 21::${line# }" | sed -e 's/%/%25/g' -e 's/\r//g'
+          done
+      - name: Audit-Warnungen 31-40
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/audit_out.txt" ] || exit 0
+          grep -E '^ +\[WARN\]' "$RUNNER_TEMP/audit_out.txt" | sed -n '31,40p' | while IFS= read -r line; do
+            echo "::warning title=Audit-Warnung 31::${line# }" | sed -e 's/%/%25/g' -e 's/\r//g'
+          done
+      - name: Audit-Warnungen 41-50
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/audit_out.txt" ] || exit 0
+          grep -E '^ +\[WARN\]' "$RUNNER_TEMP/audit_out.txt" | sed -n '41,50p' | while IFS= read -r line; do
+            echo "::warning title=Audit-Warnung 41::${line# }" | sed -e 's/%/%25/g' -e 's/\r//g'
+          done
+      - name: Audit-Warnungen 51-60
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/audit_out.txt" ] || exit 0
+          grep -E '^ +\[WARN\]' "$RUNNER_TEMP/audit_out.txt" | sed -n '51,60p' | while IFS= read -r line; do
+            echo "::warning title=Audit-Warnung 51::${line# }" | sed -e 's/%/%25/g' -e 's/\r//g'
+          done
+      - name: Audit-Warnungen 61-70
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/audit_out.txt" ] || exit 0
+          grep -E '^ +\[WARN\]' "$RUNNER_TEMP/audit_out.txt" | sed -n '61,70p' | while IFS= read -r line; do
+            echo "::warning title=Audit-Warnung 61::${line# }" | sed -e 's/%/%25/g' -e 's/\r//g'
+          done
+      - name: Audit-Warnungen 71-80
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/audit_out.txt" ] || exit 0
+          grep -E '^ +\[WARN\]' "$RUNNER_TEMP/audit_out.txt" | sed -n '71,80p' | while IFS= read -r line; do
+            echo "::warning title=Audit-Warnung 71::${line# }" | sed -e 's/%/%25/g' -e 's/\r//g'
+          done
 
   validate:
     runs-on: ubuntu-latest

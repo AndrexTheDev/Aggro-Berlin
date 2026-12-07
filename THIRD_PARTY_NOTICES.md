@@ -20,7 +20,7 @@ Komponente ist im Repo erhalten**, wo eine solche Datei existiert.
 | Quaternius „Cars“ (Sedan, Polizei, Taxi, SUV, Sport + Sturmgewehr) via `Touhid-HZ/shooter-asset-library` (CC0-Repack) | **CC0-1.0** | `assets/models/CREDITS.md` |
 | Kayquer „Scitizia People" (8 Crowd-Figuren) — `kayquer/scitizia-pessoas-64` | **CC0-1.0** | `assets/models/CREDITS.md` |
 | Kenney-Waffen (Pistole, SMG, Shotgun) via Touhid-HZ/Repack | **CC0-1.0** | `assets/models/CREDITS.md` |
-| KayKit (Kay Lousberg) — Loot-/Innenraum-Modelle (68 GLBs, 3,94 MB) via `WishsmithAI/wishsmith-pantry` + `KayKit-Game-Assets/KayKit-Furniture-Bits-1.0` / `KayKit-Prototype-Bits-1.0` | **CC0-1.0** (LICENSE.txt der Original-Repos: „Creative Commons Zero, CC0") | `assets/models/loot/CREDITS.md` (Phase 73) |
+| KayKit (Kay Lousberg) — Loot-/Innenraum-Modelle (37 GLBs, 1,93 MB) via `WishsmithAI/wishsmith-pantry` + `KayKit-Game-Assets/KayKit-Furniture-Bits-1.0` / `KayKit-Prototype-Bits-1.0` | **CC0-1.0** (LICENSE.txt der Original-Repos: „Creative Commons Zero, CC0") | `assets/models/loot/CREDITS.md` (Phase 73) |
 
 ## Assets — Texturen (`assets/textures/`)
 | Paket | Lizenz | Detail |

@@ -53,7 +53,7 @@ nach Tagen, Beutel am Boden).
 | `scripts/world/world_streamer.gd` | `_spawn_interior(key, door, zone)`: 1–2 Container an der Rückwand, Ort je Zone |
 | `scripts/world/world.gd` | `LootSystem` als Kindknoten |
 | `scripts/world/poi_service.gd`, `poi_service_point.gd`, `goods_lib.gd` | Service der neuen Typen (Einkaufen/Raub/Info), Hinweistexte, Raub-Beute |
-| `assets/models/loot/` (neu) | 68 GLBs (3,94 MB), KayKit CC0 — `CREDITS.md` |
+| `assets/models/loot/` (neu) | 68 GLBs (3,94 MB), KayKit CC0 — `CREDITS.md`; seit 2026-12-07: 37 GLBs (1,93 MB) nach Audit-Bereinigung |
 | `assets/ui/loot_icons/` (neu) | 39 WebP-Icons (96 × 96), game-icons.net CC BY 3.0 — `CREDITS.md` |
 | `tests/phase73_test.gd/.tscn` (neu) | 13 Checks, Slice `g` |
 
@@ -195,6 +195,8 @@ Links der Behälter (Kiste, Regal, Leiche, Beutel), rechts Taschen und Rucksack.
 - **`assets/models/loot/`** — 68 GLBs (3,94 MB), **KayKit, CC0** (Bezug über
   `WishsmithAI/wishsmith-pantry` mit SHA-256-Prüfung sowie `KayKit-Furniture-Bits-1.0` /
   `KayKit-Prototype-Bits-1.0`, zu self-contained GLBs gepackt). Details: `CREDITS.md`.
+  *Nachtrag 2026-12-07: 31 GLBs ohne Code-Referenz entfernt (Audit „toter Speicher“),
+  Bestand 37 GLBs / 1,93 MB — Liste in `assets/models/loot/CREDITS.md`.*
 - **Normalisierung (36 Dateien):** Die Blender-exportierten KayKit-GLBs trugen an den
   Mesh-Knoten `OMI_physics_body`/`OMI_physics_shape` (+ `KHR_physics_rigid_bodies`,
   `KHR_implicit_shapes`). Godots `GLTFDocument` erzeugt für solche Knoten einen `StaticBody3D`

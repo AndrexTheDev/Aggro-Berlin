@@ -241,7 +241,11 @@ static func _asset_inventory(report, gd_files: Array, tscn_files: Array) -> void
         haystack += FileAccess.get_file_as_string(f)
     for f in files:
         var base: String = f.get_file()
-        if base == "CREDITS.md":
+        # Markdown = Doku/Lizenz, kein Laufzeit-Asset: landet nicht im PCK
+        # (Export-Filter), kann also kein "toter Speicher" sein. CREDITS.md
+        # war schon vorher namentlich ausgenommen, ASSETS.md fiel als
+        # false positive durch.
+        if base.ends_with(".md"):
             continue
         var dot: int = base.rfind(".")
         var stem: String = base.substr(0, dot) if dot != -1 else base
