@@ -445,6 +445,7 @@ func _update_water_state() -> bool:
 
 
 func _enter_water() -> void:
+	Sound.play_splash(global_position)   # Phase 61: Wasser-Eintrittsgeräusch
 	_move_state = MoveState.SWIMMING
 	_diving = false
 	_breath = get_breath_max()

@@ -1045,7 +1045,10 @@ func explode(pos: Vector3, radius: float = 5.0, force: float = 14.0, damage: flo
 	Game.add_shake(0.6)
 	Game.add_crime(15.0)   # Phase 5: Explosion ist ein Verbrechen.
 	Game.emit_danger(pos, true)
-	Sound.play_explosion(pos)   # Phase 38: Explosions-Sound (zentral).
+	if WaterLib.is_water(Vector2(pos.x, pos.z)) and pos.y < WaterLib.surface_y(Vector2(pos.x, pos.z), WaterLib.t):
+		Sound.play_explosion_underwater(pos)   # Phase 61: gedämpfte Unterwasser-Detonation
+	else:
+		Sound.play_explosion(pos)   # Phase 38: Explosions-Sound (zentral).
 	Game.show_hint("Explosion!", 1.0)
 
 
