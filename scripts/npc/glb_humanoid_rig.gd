@@ -172,6 +172,10 @@ func is_glb() -> bool:
 	return true
 
 
+func get_body_meshes() -> Array[MeshInstance3D]:
+	return _meshes
+
+
 func get_skeleton() -> Skeleton3D:
 	return _skeleton
 

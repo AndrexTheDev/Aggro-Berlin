@@ -319,6 +319,14 @@ func get_attachment_count() -> int:
 	return _attachments.size()
 
 
+## Körper-Meshes des Rigs (ohne Aufsätze/Wunden/Waffen) — für Zonen-Shader + Tests.
+func get_body_meshes() -> Array[MeshInstance3D]:
+	var out: Array[MeshInstance3D] = []
+	for p in parts.values():
+		out.append(p as MeshInstance3D)
+	return out
+
+
 ## Glied abtrennen: Pivot ausblenden, Stumpf-Cap setzen, Chunk-Info liefern.
 func sever(bone_name: String) -> Dictionary:
 	if _severed.has(bone_name):

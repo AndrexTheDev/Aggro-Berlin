@@ -356,10 +356,8 @@ func _rig() -> HumanoidRig:
 	return bm.get_rig() if bm != null else null
 
 
-func _body_meshes(rig: HumanoidRig) -> Array:
-	if rig.is_glb():
-		return rig._meshes
-	return rig.parts.values()
+func _body_meshes(rig: HumanoidRig) -> Array[MeshInstance3D]:
+	return rig.get_body_meshes()
 
 
 func _mesh_report(rig: HumanoidRig) -> String:
@@ -450,10 +448,11 @@ func _check_attachments() -> void:
 		_fail("Aufsätze werden nicht abgeräumt")
 		return
 	# Maximal 3 gleichzeitig (1 Surface je Aufsatz -> iGPU-Budget).
+	_cs.buy("head_sturm")
+	_cs.buy("acc_kette")
 	_cs.equip("top_hoodie")
-	_cs.equip("head_sturm")
-	_cs.equip("acc_kette")
-	if rig.get_attachment_count() != 3:
+	if rig.get_attachment_count() != 3 or _cs.equipped["head"] != "head_sturm" \
+			or _cs.equipped["acc"] != "acc_kette":
 		_fail("Aufsatz-Deckel falsch")
 		return
 	_cs.equip_set("kiez")
