@@ -353,21 +353,23 @@ func _add_road(root: Node3D, origin: Vector3, data: WorldChunk) -> void:
 	# Phase 48 (HL2-Stadtboden): BERLINER GEHWEG — je zwei 4-m-
 	# Betonsteinpflaster-Streifen (ambientCG PavingStones001, CC0) neben
 	# der Fahrbahn. y=0.012 (über Grund 0, unter der Straße 0.03), kein
-	# Schattenwurf. +2 Draw Calls pro Straßen-Chunk, Material geteilt.
+	# Schattenwurf. Phase 67 (Draw-Calls): beide Streifen in EIN Merge-Mesh
+	# (gleiches Material) -> 1 Draw Call statt 2 pro Straßen-Chunk.
+	var walk_st := SurfaceTool.new()
+	walk_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var walk_plane := PlaneMesh.new()
+	walk_plane.size = Vector2(4.0, WorldChunk.CHUNK_SIZE)
 	for side in [-1.0, 1.0]:
-		var walk := MeshInstance3D.new()
-		var wm := PlaneMesh.new()
 		if along_z:
-			wm.size = Vector2(4.0, WorldChunk.CHUNK_SIZE)
-			walk.position = origin + Vector3((4.3 + 2.0) * side, 0.012, 0)
+			walk_st.append_from(walk_plane, 0, Transform3D(Basis(), origin + Vector3((4.3 + 2.0) * side, 0.012, 0)))
 		else:
-			wm.size = Vector2(4.0, WorldChunk.CHUNK_SIZE)
-			walk.rotation.y = PI * 0.5
-			walk.position = origin + Vector3(0, 0.012, (4.3 + 2.0) * side)
-		walk.mesh = wm
-		walk.material_override = MatLib.get_mat("paving")
-		walk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(walk)
+			var walk_basis := Basis(Vector3.UP, PI * 0.5)
+			walk_st.append_from(walk_plane, 0, Transform3D(walk_basis, origin + Vector3(0, 0.012, (4.3 + 2.0) * side)))
+	var walk_mi := MeshInstance3D.new()
+	walk_mi.mesh = walk_st.commit()
+	walk_mi.material_override = MatLib.get_mat("paving")
+	walk_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(walk_mi)
 	# Mittelstrich (weiße Dashes, 1 Merge-Mesh) + 2 Laternen (Mast + Glow-Kopf).
 	var dash_st := SurfaceTool.new()
 	dash_st.begin(Mesh.PRIMITIVE_TRIANGLES)
