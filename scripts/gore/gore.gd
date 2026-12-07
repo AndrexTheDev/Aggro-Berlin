@@ -100,6 +100,7 @@ var _bullet_decals_written: int = 0
 var _flashes: Array[OmniLight3D] = []
 var _flash_index: int = 0
 var _spike_mesh: CylinderMesh = null
+var _cut_cap_mat: StandardMaterial3D = null
 var _gutbed_mesh: CylinderMesh = null
 var _gutbed_mat: StandardMaterial3D = null
 
@@ -432,10 +433,12 @@ func _build_parts() -> void:
 
 ## Phase 55: Abgetrenntes GLB-Teil mit ECHTEM Mesh (Skinned->starr gebacken).
 ## part = GLBHumanoidRig.extract_part()-Dictionary {mesh, xf, aabb_c, aabb_s, kind}.
-func spawn_part(part: Dictionary, impulse: Vector3, mass: float = 4.0) -> void:
+## Phase 62: gibt den Body zurück (Caller kann CutCap setzen); leert CutCaps bei Pool-Reuse.
+func spawn_part(part: Dictionary, impulse: Vector3, mass: float = 4.0) -> RigidBody3D:
 	if part.is_empty():
-		return
+		return null
 	var body := _parts[_part_index]
+	_clear_cut_caps(body)
 	_part_index = (_part_index + 1) % MAX_PARTS
 	_parts_spawned += 1
 	var mi: MeshInstance3D = body.get_node("Mesh")
@@ -459,6 +462,50 @@ func spawn_part(part: Dictionary, impulse: Vector3, mass: float = 4.0) -> void:
 	body.linear_velocity = Vector3.ZERO
 	body.angular_velocity = Vector3.ZERO
 	body.apply_central_impulse(impulse)
+	return body
+
+
+## Phase 62: Fleisch-Cap im abgetrennten Teil (verdeckt die offene, gezackte
+## Schnittkante von innen — Abtrennung sieht "geschlossen" aus). Double-sided,
+## Radius konservativ (0.42 × min(aabb.x, aabb.z)), teilt sich den Pool-Body
+## mit dem Teil; bei Reuse-Wiederverwendung wird er ersetzt (Replace-Semantik).
+func _clear_cut_caps(body: Node3D) -> void:
+	for c in body.get_children():
+		if c.name == "CutCap":
+				c.queue_free()
+
+
+func _cut_cap_material() -> StandardMaterial3D:
+	if _cut_cap_mat != null:
+		return _cut_cap_mat
+	var base: Material = MatLib.get_mat("flesh")
+	var m := StandardMaterial3D.new()
+	if base is StandardMaterial3D:
+		m = (base as StandardMaterial3D).duplicate() as StandardMaterial3D
+	m.albedo_color = Color(m.albedo_color.r * 0.45, m.albedo_color.g * 0.42, m.albedo_color.b * 0.42, 1.0)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED   # von beiden Seiten sichtbar
+	m.roughness = 0.62
+	_cut_cap_mat = m
+	return m
+
+
+func add_cut_cap(body: RigidBody3D, radius: float) -> MeshInstance3D:
+	if body == null:
+		return null
+	_clear_cut_caps(body)
+	var disc := CylinderMesh.new()
+	disc.top_radius = radius
+	disc.bottom_radius = radius
+	disc.height = 0.012
+	disc.radial_segments = 12
+	var cap := MeshInstance3D.new()
+	cap.name = "CutCap"
+	cap.mesh = disc
+	cap.material_override = _cut_cap_material()
+	cap.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cap.position = Vector3.ZERO   # Schnittebene des Knochens (part_xf-Ursprung)
+	body.add_child(cap)
+	return cap
 
 
 func _chunk_shape(kind: String) -> BoxShape3D:
@@ -1103,6 +1150,13 @@ func get_guts_spawned() -> int:
 
 func get_parts_spawned() -> int:
 	return _parts_spawned
+
+
+## Phase 62: Pool-Zugriff für Tests (Index der gepoolten Bodys).
+func get_part(index: int) -> RigidBody3D:
+	if _parts.is_empty():
+		return null
+	return _parts[index]
 
 
 func get_shards_spawned() -> int:

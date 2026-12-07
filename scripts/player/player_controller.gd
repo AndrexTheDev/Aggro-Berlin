@@ -843,7 +843,10 @@ func _try_sever_limb(hit_pos: Vector3, dir: Vector3, amount: float, can_dismembe
 	if glb != null:
 		var part: Dictionary = glb.extract_part(best)
 		if not part.is_empty():
-			Gore.spawn_part(part, impulse * mass_hint, mass_hint)
+			var pbody := Gore.spawn_part(part, impulse * mass_hint, mass_hint)
+			if pbody != null:
+				var sz: Vector3 = part.get("aabb_s", Vector3(0.2, 0.2, 0.2))
+				Gore.add_cut_cap(pbody, clampf(minf(sz.x, sz.z) * 0.42, 0.02, 0.12))
 			part_done = true
 	if not part_done:
 		Gore.spawn_chunk(best, rig.bones[best].global_transform, impulse * mass_hint)

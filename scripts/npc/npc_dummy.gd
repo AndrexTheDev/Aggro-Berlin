@@ -218,7 +218,10 @@ func _sever_limb(limb: String, hit_pos: Vector3, dir: Vector3) -> void:
 		if glb != null:
 			var part := glb.extract_part(limb)
 			if not part.is_empty():
-				Gore.spawn_part(part, impulse * _chunk_mass_hint(limb), _chunk_mass_hint(limb))
+				var pbody := Gore.spawn_part(part, impulse * _chunk_mass_hint(limb), _chunk_mass_hint(limb))
+				if pbody != null:
+					var sz: Vector3 = part.get("aabb_s", Vector3(0.2, 0.2, 0.2))
+					Gore.add_cut_cap(pbody, clampf(minf(sz.x, sz.z) * 0.42, 0.02, 0.12))
 				part_done = true
 	if not part_done:
 		Gore.spawn_chunk(limb, chunk_xf, impulse * _chunk_mass_hint(limb))
