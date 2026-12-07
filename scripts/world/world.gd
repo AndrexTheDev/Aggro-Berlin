@@ -190,6 +190,10 @@ func _ready() -> void:
 	var fence := FenceSystem.new()
 	fence.name = "FenceSystem"
 	add_child(fence)
+	# Phase 73: Beute — Container in Innenräumen, Leichen, zerstörte Kisten.
+	var loot := LootSystem.new()
+	loot.name = "LootSystem"
+	add_child(loot)
 	# Phase 31: Metropole — Börse (LCN/BAWSAQ) + belebte Fern-Crowd.
 	var stocks := StockService.new()
 	stocks.name = "StockService"

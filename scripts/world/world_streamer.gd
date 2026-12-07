@@ -757,10 +757,10 @@ func _update_interiors() -> void:
 			if _interiors.size() >= MAX_INTERIORS:
 				return
 			if door["pos"].distance_to(ppos) < INTERIOR_ENTER:
-				_spawn_interior(key, door)
+				_spawn_interior(key, door, int(entry["data"].zone))
 
 
-func _spawn_interior(key: String, door: Dictionary) -> void:
+func _spawn_interior(key: String, door: Dictionary, zone: int = -1) -> void:
 	var room := Node3D.new()
 	room.position = door["center"]
 	room.rotation.y = door["rot"]
@@ -784,6 +784,28 @@ func _spawn_interior(key: String, door: Dictionary) -> void:
 	room.add_child(lamp)
 	add_child(room)
 	_interiors[key] = room
+	# Phase 73: Beute im Gebäude — 1–2 Container an der Rückwand, per
+	# Tür-Schlüssel stabil gewürfelt (gleiches Haus = gleiche Beute).
+	var ls := get_tree().get_first_node_in_group("loot_system")
+	if ls != null and ls.has_method("populate"):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash(key)
+		var loc := "buero"
+		match zone:
+			WorldChunk.Zone.ALTBAU: loc = "altbau"
+			WorldChunk.Zone.PLATTENBAU: loc = "platte"
+			WorldChunk.Zone.INDUSTRIAL: loc = "industrie"
+		var kinds: Array[String] = ["cabinet", "locker", "shelf", "crate_small", "toolbox"]
+		var spots: Array = [{
+			"type": kinds[rng.randi_range(0, kinds.size() - 1)],
+			"pos": Vector3(-size.x * 0.25, 0.0, size.z * 0.5 - 0.8), "rot": 0.0,
+		}]
+		if rng.randf() < 0.5:
+			spots.append({
+				"type": "crate" if rng.randf() < 0.5 else "barrel",
+				"pos": Vector3(size.x * 0.25, 0.0, size.z * 0.5 - 0.9), "rot": rng.randf() * TAU,
+			})
+		ls.call("populate", spots, room, "b_" + key, loc, 1)
 
 
 # ------------------------------------------------------------

@@ -309,10 +309,12 @@ func collapse() -> void:
 	if sys != null:
 		sys.request_rebuild(self)
 	emit_signal("structure_collapsed", structure_id)
-	# Phase 72: Einsturz legt Leitungen und Schrott frei (bis zur Traglast).
-	Game.add_good("copper", 2)
-	Game.add_good("scrap_metal", 2)
-	Game.show_hint("Einsturz! Die Bude kommt runter", 2.0)
+	if not has_meta("loot_kind"):
+		# Phase 72: Einsturz legt Leitungen und Schrott frei (bis zur Traglast).
+		Game.add_good("copper", 2)
+		Game.add_good("scrap_metal", 2)
+		Game.show_hint("Einsturz! Die Bude kommt runter", 2.0)
+	# Phase 73: LootCrate (meta loot_kind) gibt stattdessen seinen Inhalt frei.
 	Game.add_shake(0.7)
 
 
@@ -325,10 +327,11 @@ func _system() -> Node:
 ## Detail-Mesh (Dach, Balkon, Gesims) an einem Fassaden-Anker hängen.
 ## Stirbt die Zelle am Anker, wird das Detail ausgeblendet — sonst
 ## schweben Balkone vor Löchern (Geo-Mod-Problem "Decals auf Faces").
-func add_decoration(mesh: Mesh, material: String, anchor: Vector3) -> void:
+func add_decoration(mesh: Mesh, material: String, anchor: Vector3, keep_material: bool = false) -> void:
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
-	mi.material_override = MatLib.get_mat(material)
+	if not keep_material:
+		mi.material_override = MatLib.get_mat(material)
 	add_child(mi)
 	_decorations.append({"node": mi, "anchor": anchor})
 

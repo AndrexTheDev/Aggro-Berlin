@@ -138,6 +138,29 @@ func get_prop_skin(name: String, target_w: float = 0.26) -> Dictionary:
 	return data
 
 
+## Phase 73: Loot-/Innenraum-Modelle (KayKit, CC0 — siehe
+## assets/models/loot/CREDITS.md). name z. B. "prop_crate_wood".
+## Uniform auf target_w (Breite) skaliert, Unterkante auf y = 0, X/Z zentriert.
+## {} wenn das Modell fehlt -> der Aufrufer nimmt eine prozedurale Box.
+func get_loot_skin(name: String, target_w: float) -> Dictionary:
+	var id := "loot/" + name
+	if _cache.has(id):
+		return _cache[id]
+	var raw := _load_merged(id, false, "")
+	if raw.is_empty():
+		_cache[id] = {}
+		return {}
+	var mesh: ArrayMesh = raw["mesh"]
+	var aabb := mesh.get_aabb()
+	var sz := aabb.size
+	var u := target_w / maxf(sz.x, 0.0001)
+	var center := aabb.position + sz * 0.5
+	var out := _bake_transform(mesh, Vector3(u, u, u), Vector3(-center.x * u, -aabb.position.y * u, -center.z * u))
+	var data := {"mesh": out}
+	_cache[id] = data
+	return data
+
+
 ## Phase 52: Prüft, ob ein Charakter-Modell existiert (ohne es zu laden).
 func has_character(id: String) -> bool:
 	return FileAccess.file_exists(MODEL_DIR + "characters/" + id + ".glb")

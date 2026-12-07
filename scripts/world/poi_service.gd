@@ -157,6 +157,23 @@ func _rebuild() -> void:
 			_property_buttons(str(_current["id"]))
 		BerlinPOI.Type.FLUGPLATZ:
 			_airfield_buttons()
+		BerlinPOI.Type.APOTHEKE:
+			_shop_item("Kopfschmerztabletten (Placebo)", 6, 12)
+			_supply_item("Verbandszeug", "bandage", 8)
+			_supply_item("Schmerzmittel", "painkiller", 12)
+			_rob_button()
+		BerlinPOI.Type.TANKSTELLE:
+			_shop_item("Kaltgetränk aus der Kühlung", 4, 12)
+			_shop_item("Tankstellen-Snack", 6, 25)
+			_supply_item("Verbandszeug", "bandage", 10)
+			_rob_button()
+		BerlinPOI.Type.LAGERHALLE, BerlinPOI.Type.SCHROTTHANDEL:
+			var info := Label.new()
+			info.text = "Hier gibt es nichts zu kaufen. Was in der Halle herumliegt, gehört dem, der es findet — oder dem, der es zerschlägt."
+			info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			info.custom_minimum_size = Vector2(420, 0)
+			info.add_theme_color_override("font_color", Color(0.75, 0.8, 0.85))
+			_list.add_child(info)
 	var close_btn := Button.new()
 	close_btn.text = "Schließen [Esc]"
 	close_btn.pressed.connect(close)

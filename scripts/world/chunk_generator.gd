@@ -16,7 +16,7 @@ const WORLD_SEED := 20261204
 ## Generierungs-Version: invalidiert den Platten-Cache, wenn sich die
 ## Erzeugungs-LOGIK ändert (z. B. Startbahn-Freihaltung), OHNE das
 ## Welt-Layout neu zu würfeln. Der RNG hängt nur am Layout-Seed.
-const GEN_VERSION := 5  # +Props weichen Gebäuden aus (Skip ohne Re-Roll) und ROAD-Gebäude meiden den Fahrbahn-Korridor (Re-Roll in 8 Versuchen, sonst Entfall); Gebäude-Überlappung unverändert abgewiesen. Layout-Seed stabil — Welt bleibt, nur Cache neu.
+const GEN_VERSION := 6  # Phase 73: 6 neue POIs (Lagerhallen, Tankstellen, Schrotthandel, Apotheke) raeumen Chunk-Flaechen frei -> Platten-Cache einmalig neu. Layout-Seed stabil — Welt bleibt, nur Cache neu. Vorher: 5 = +Props weichen Gebäuden aus (Skip ohne Re-Roll) und ROAD-Gebäude meiden den Fahrbahn-Korridor (Re-Roll in 8 Versuchen, sonst Entfall); Gebäude-Überlappung unverändert abgewiesen. Layout-Seed stabil — Welt bleibt, nur Cache neu.
 
 
 ## Cache-Seed trägt Karten- UND Generierungs-Version: alte Caches werden

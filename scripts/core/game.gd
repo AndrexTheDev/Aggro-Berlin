@@ -273,8 +273,11 @@ func store_weapon(w: WeaponResource) -> void:
 
 
 ## Komponenten-Inventar (Phase 3 Werkbank).
+## Phase 73: zählt nur die Stückzahl — das Raster (loot_sync) wird daraus
+## abgeleitet und darf dabei "überladen" sein (Belohnungen passen immer).
 func add_component(id: String, amount: int = 1) -> void:
 	components[id] = int(components.get(id, 0)) + amount
+	_loot_dirty = true
 
 
 func has_components(recipe: Dictionary) -> bool:
@@ -289,6 +292,7 @@ func consume_components(recipe: Dictionary) -> bool:
 		return false
 	for id in recipe:
 		components[id] = int(components.get(id, 0)) - int(recipe[id])
+	_loot_dirty = true
 	return true
 
 
@@ -314,7 +318,7 @@ func carry_limit() -> int:
 		var cs := get_tree().get_first_node_in_group("clothing_system")
 		if cs != null and cs.has_method("carry_bonus"):
 			bonus = int(cs.call("carry_bonus"))
-	return GoodsLib.CARRY_BASE + bonus
+	return GoodsLib.CARRY_BASE + bonus + LootLib.backpack_carry(backpack_id)
 
 
 ## Freie Plätze bis zur Traglast.
@@ -322,14 +326,13 @@ func carry_free() -> int:
 	return GoodsLib.free_slots(components, carry_limit())
 
 
-## Ware aufnehmen (Aufheben/Raub/Bergung): begrenzt durch die Traglast.
-## Liefert die tatsächlich aufgenommene Stückzahl.
+## Ware aufnehmen (Aufheben/Raub/Bergung): begrenzt durch die Traglast
+## (Stück). Was nicht ins Raster passt, bleibt als Stückzahl erhalten
+## (Phase 73: kein Verlust). Liefert die aufgenommene Stückzahl.
 func add_good(id: String, amount: int = 1) -> int:
 	if not GoodsLib.is_good(id) or amount <= 0:
 		return 0
-	var n := mini(amount, carry_free())
-	if n > 0:
-		add_component(id, n)
+	var n := add_item(id, amount)
 	if n < amount:
 		show_hint("Traglast voll — abgeben oder ins Versteck", 2.2)
 	return n
@@ -341,6 +344,7 @@ func remove_good(id: String, amount: int) -> int:
 	var n := mini(amount, have)
 	if n > 0:
 		components[id] = have - n
+		loot_take(id, n)
 	return n
 
 
@@ -349,7 +353,227 @@ func confiscate_hot_goods() -> Dictionary:
 	var taken := GoodsLib.confiscatable(components)
 	for id in taken:
 		components[str(id)] = 0
+	_loot_dirty = true   # Phase 73: Raster folgt den Stückzahlen
 	return taken
+
+# ------------------------------------------------------------
+# Phase 73: Beute-Inventar — Raster (Taschen + Rucksack-Slot) über
+# `components`. `components` bleibt die Stückzahl-Wahrheit (Werkbank,
+# Hehler, POI, Tests); das Raster ist die räumliche Schicht darüber.
+# ------------------------------------------------------------
+
+var backpack_id: String = ""            # Rucksack im Slot (LootLib.BACKPACKS)
+var _pockets: GridInventory = null      # Taschen-Raster
+var _backpack: GridInventory = null     # Raster des Rucksacks im Slot
+var _loot_dirty: bool = true            # Raster passt nicht zu `components`
+var _loot_left: Dictionary = {}         # Stück, die (noch) nicht ins Raster passen
+var _loot_overflow: int = 0             # Summe von _loot_left
+
+
+## Stückzahlen ohne den Rucksack im Slot (der liegt nicht im Raster).
+func _loot_counts() -> Dictionary:
+	var out: Dictionary = {}
+	for id in components:
+		var n := int(components[id])
+		if n > 0 and LootLib.is_item(str(id)):
+			out[str(id)] = n
+	if backpack_id != "" and out.has(backpack_id):
+		out[backpack_id] = int(out[backpack_id]) - 1
+		if int(out[backpack_id]) <= 0:
+			out.erase(backpack_id)
+	return out
+
+
+static func _same_counts(a: Dictionary, b: Dictionary) -> bool:
+	if a.size() != b.size():
+		return false
+	for id in a:
+		if not b.has(id) or int(b[id]) != int(a[id]):
+			return false
+	return true
+
+
+## Raster aus `components` (neu) aufbauen. force = auch wenn es schon passt.
+## Ein manuell sortiertes Raster bleibt erhalten, solange die Stückzahlen
+## stimmen. Liefert die Stückzahl, die NICHT ins Raster passt.
+func loot_sync(force: bool = false) -> int:
+	var counts := _loot_counts()
+	if not force and _pockets != null and _backpack != null and not _loot_dirty:
+		var cur := _pockets.counts()
+		var bc := _backpack.counts()
+		for id in bc:
+			cur[id] = int(cur.get(id, 0)) + int(bc[id])
+		for id in _loot_left:
+			cur[id] = int(cur.get(id, 0)) + int(_loot_left[id])
+		if _same_counts(cur, counts):
+			return _loot_overflow
+	var bp := LootLib.backpack(backpack_id)
+	var p := GridInventory.new(LootLib.POCKET_COLS, LootLib.POCKET_ROWS)
+	var b := GridInventory.new(int(bp["cols"]), int(bp["rows"]))
+	var left: Dictionary = {}
+	var total := 0
+	for id in LootLib.sorted_ids(counts):
+		var want := int(counts[id])
+		var got := p.add(str(id), want)
+		if got < want and b.cols > 0:
+			got += b.add(str(id), want - got)
+		if got < want:
+			left[str(id)] = want - got
+			total += want - got
+	_pockets = p
+	_backpack = b
+	_loot_left = left
+	_loot_overflow = total
+	_loot_dirty = false
+	return total
+
+
+## Raster -> Stückzahlen (nach Drag & Drop / Ablegen im Loot-Menü).
+func loot_commit() -> void:
+	if _pockets == null or _backpack == null:
+		return
+	var out: Dictionary = {}
+	for id in components:
+		if not LootLib.is_item(str(id)):
+			out[str(id)] = int(components[id])   # unbekannte IDs bleiben unangetastet
+	for s in _pockets.stacks:
+		var id := str(s["id"])
+		out[id] = int(out.get(id, 0)) + int(s["count"])
+	for s in _backpack.stacks:
+		var id := str(s["id"])
+		out[id] = int(out.get(id, 0)) + int(s["count"])
+	for id in _loot_left:   # was nicht ins Raster passt, bleibt als Stückzahl erhalten
+		out[id] = int(out.get(id, 0)) + int(_loot_left[id])
+	if backpack_id != "":
+		out[backpack_id] = int(out.get(backpack_id, 0)) + 1
+	components = out
+	_loot_dirty = false
+	_loot_settle()
+
+
+## Item aufnehmen (Beute, Kauf, Belohnung): Waren sind auf die Traglast
+## gedeckelt. Liefert die aufgenommene Stückzahl; was nicht ins Raster
+## passt, bleibt als Stückzahl "lose" daneben (kein Verlust).
+func add_item(id: String, amount: int = 1) -> int:
+	if not LootLib.is_item(id) or amount <= 0:
+		return 0
+	if id == "cash":
+		add_money(amount)
+		return amount
+	var want := amount
+	if GoodsLib.is_good(id):
+		want = mini(want, carry_free())
+	if want <= 0:
+		return 0
+	loot_sync()
+	var got := 0
+	if _loot_overflow == 0:
+		got = _pockets.add(id, want)
+		if got < want and _backpack.cols > 0:
+			got += _backpack.add(id, want - got)
+	if got < want:
+		# Was nicht ins Raster passt, bleibt als Stückzahl "lose" daneben
+		# (kein Verlust) und wird im Loot-Menü als Überladung angezeigt.
+		_loot_left[id] = int(_loot_left.get(id, 0)) + (want - got)
+		_loot_overflow += want - got
+	components[id] = int(components.get(id, 0)) + want
+	return want
+
+
+## Lose Stücke in frei gewordene Zellen rücken lassen.
+func _loot_settle() -> void:
+	if _loot_left.is_empty() or _pockets == null or _backpack == null:
+		return
+	for id in _loot_left.keys():
+		var n := int(_loot_left[id])
+		var got := _pockets.add(str(id), n)
+		if got < n and _backpack.cols > 0:
+			got += _backpack.add(str(id), n - got)
+		if got > 0:
+			_loot_overflow = maxi(0, _loot_overflow - got)
+			if n - got > 0:
+				_loot_left[id] = n - got
+			else:
+				_loot_left.erase(id)
+
+
+## Stück aus dem Raster nehmen (Verkauf, Verbrauch im Menü).
+func loot_take(id: String, count: int) -> void:
+	if _pockets == null or _backpack == null or _loot_dirty:
+		_loot_dirty = true
+		return
+	var n := count
+	if _backpack.cols > 0:
+		n -= _backpack.remove(id, n)
+	if n > 0:
+		n -= _pockets.remove(id, n)
+	if n > 0:
+		var have := int(_loot_left.get(id, 0))
+		var take := mini(have, n)
+		_loot_left[id] = have - take
+		_loot_overflow = maxi(0, _loot_overflow - take)
+		n -= take
+	if n > 0:
+		_loot_dirty = true   # Raster hatte weniger als die Stückzahl
+	else:
+		_loot_settle()
+
+
+func loot_pockets() -> GridInventory:
+	loot_sync()
+	return _pockets
+
+
+func loot_backpack() -> GridInventory:
+	loot_sync()
+	return _backpack
+
+
+## Stück, die nicht ins Raster passen (0 = alles drin).
+func loot_overflow() -> int:
+	loot_sync()
+	return _loot_overflow
+
+
+## Stück, die nicht ins Raster passen (id -> Anzahl).
+func loot_left() -> Dictionary:
+	loot_sync()
+	return _loot_left
+
+
+## Freie Zellen (Taschen + Rucksack).
+func loot_free_cells() -> int:
+	loot_sync()
+	return _pockets.free_cells() + _backpack.free_cells()
+
+
+## Rucksack anlegen (aus dem Bestand). Der alte wandert zurück ins Raster.
+func equip_backpack(id: String) -> bool:
+	if not LootLib.is_backpack(id) or int(components.get(id, 0)) <= 0:
+		return false
+	var old_counts := components.duplicate()
+	var old_id := backpack_id
+	components[id] = int(components.get(id, 0)) - 1
+	backpack_id = id
+	if loot_sync(true) > 0:
+		components = old_counts
+		backpack_id = old_id
+		loot_sync(true)
+		return false
+	return true
+
+
+func unequip_backpack() -> bool:
+	if backpack_id == "":
+		return true
+	var old_id := backpack_id
+	backpack_id = ""
+	if loot_sync(true) > 0:
+		backpack_id = old_id
+		loot_sync(true)
+		return false
+	return true
+
 
 var _hint_label: Label
 var _perf_label: RichTextLabel
@@ -395,8 +619,11 @@ func _ready() -> void:
 	money_changed.connect(_on_money_changed)
 	_on_money_changed(money)
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	# Start-Inventar für die Werkbank (genug für mehrere Module + Manipulator).
-	components = {"scrap_metal": 12, "spring": 6, "gear": 4, "electronics": 5, "fuel_tank": 2, "chain": 2, "barrel_scrap": 5, "lens": 3, "cell": 4}
+	# Start-Inventar für die Werkbank (genug für Manipulator + Langlauf).
+	# Phase 73: muss ins Taschen-Raster passen (6 × 4 Zellen) — sperrige
+	# Teile (Rohr/Fass 2×2, Kanister, Kette) gibt es deshalb nur einzeln,
+	# den Rest muss man sich zusammensuchen (Loot).
+	components = {"scrap_metal": 12, "spring": 6, "gear": 4, "electronics": 5, "fuel_tank": 1, "chain": 1, "barrel_scrap": 2, "lens": 2, "cell": 4}
 
 
 ## Phase 7: Beim Schließen des Fensters den Spielstand sichern.
@@ -651,6 +878,7 @@ func save_game() -> void:
 		"phase70": get_phase70_save_data(),
 		"phase71": get_phase71_save_data(),
 		"phase72": get_phase72_save_data(),
+		"phase73": get_phase73_save_data(),
 	}
 	var spb := StreamPeerBuffer.new()
 	spb.put_var(data)
@@ -718,6 +946,7 @@ func load_game() -> bool:
 	apply_phase70_save_data(data.get("phase70", {}))
 	apply_phase71_save_data(data.get("phase71", {}))
 	apply_phase72_save_data(data.get("phase72", {}))
+	apply_phase73_save_data(data.get("phase73", {}))
 	return true
 
 
@@ -792,6 +1021,42 @@ func apply_phase72_save_data(data: Dictionary) -> void:
 	var fz := get_tree().get_first_node_in_group("fence_system")
 	if fz != null and fz.has_method("load_save_data"):
 		fz.call("load_save_data", data.get("fence", {}))
+
+
+# ------------------------------------------------------------
+# Phase 73: Beute-Inventar (Rucksack-Slot + Raster-Anordnung)
+# ------------------------------------------------------------
+
+func get_phase73_save_data() -> Dictionary:
+	if _loot_dirty or _pockets == null or _backpack == null:
+		loot_sync(true)
+	loot_commit()   # components = Stückzahl-Wahrheit (inkl. Rucksack im Slot)
+	var containers: Dictionary = {}
+	var ls := get_tree().get_first_node_in_group("loot_system")
+	if ls != null and ls.has_method("get_save_data"):
+		containers = ls.call("get_save_data")
+	return {"backpack": backpack_id, "pockets": _pockets.to_dict(), "pack": _backpack.to_dict(),
+		"containers": containers}
+
+
+func apply_phase73_save_data(data: Dictionary) -> void:
+	backpack_id = str(data.get("backpack", ""))
+	if not LootLib.is_backpack(backpack_id):
+		backpack_id = ""
+	_pockets = null
+	_backpack = null
+	_loot_left = {}
+	_loot_overflow = 0
+	loot_sync(true)
+	var p: Dictionary = data.get("pockets", {})
+	if not p.is_empty():
+		_pockets.apply_layout(p)
+	var b: Dictionary = data.get("pack", {})
+	if not b.is_empty() and _backpack.cols > 0:
+		_backpack.apply_layout(b)
+	var ls := get_tree().get_first_node_in_group("loot_system")
+	if ls != null and ls.has_method("load_save_data"):
+		ls.call("load_save_data", data.get("containers", {}))
 
 
 func get_events_save_data() -> Dictionary:

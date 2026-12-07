@@ -20,6 +20,7 @@ Komponente ist im Repo erhalten**, wo eine solche Datei existiert.
 | Quaternius „Cars“ (Sedan, Polizei, Taxi, SUV, Sport + Sturmgewehr) via `Touhid-HZ/shooter-asset-library` (CC0-Repack) | **CC0-1.0** | `assets/models/CREDITS.md` |
 | Kayquer „Scitizia People" (8 Crowd-Figuren) — `kayquer/scitizia-pessoas-64` | **CC0-1.0** | `assets/models/CREDITS.md` |
 | Kenney-Waffen (Pistole, SMG, Shotgun) via Touhid-HZ/Repack | **CC0-1.0** | `assets/models/CREDITS.md` |
+| KayKit (Kay Lousberg) — Loot-/Innenraum-Modelle (68 GLBs, 3,94 MB) via `WishsmithAI/wishsmith-pantry` + `KayKit-Game-Assets/KayKit-Furniture-Bits-1.0` / `KayKit-Prototype-Bits-1.0` | **CC0-1.0** (LICENSE.txt der Original-Repos: „Creative Commons Zero, CC0") | `assets/models/loot/CREDITS.md` (Phase 73) |
 
 ## Assets — Texturen (`assets/textures/`)
 | Paket | Lizenz | Detail |
@@ -31,6 +32,11 @@ Komponente ist im Repo erhalten**, wo eine solche Datei existiert.
 | Paket | Lizenz | Detail |
 |---|---|---|
 | Zuujis „free-game-assets-from-the-ground-up" (10 gemalte Icons) — `zuujis-cc0/free-game-assets-from-the-ground-up` | **CC0-1.0** (LICENSE = CC0 Legal Code) | `assets/ui/icons/CREDITS.md` |
+
+## Assets — Loot-Icons (`assets/ui/loot_icons/`)
+| Paket | Lizenz | Detail |
+|---|---|---|
+| game-icons.net (39 Icons, 96 × 96 WebP) — `game-icons/icons` | **CC BY 3.0** — Namensnennung Pflicht (Autor:innen je Icon) | `assets/ui/loot_icons/CREDITS.md` (Phase 73) |
 
 ## Assets — Fonts (`assets/fonts/`)
 | Paket | Lizenz | Detail |
@@ -61,3 +67,6 @@ Recherchiert und **bewusst nicht** aufgenommen (Details siehe README
   Weitergabe — `Rubik-OFL.txt` liegt bei.
 - Keine CC-BY-SA-/NC-/GPL-Assets im Repo; neue Assets nur nach
   `assets/ASSETS.md` §4-Checkliste.
+- **CC BY 3.0** (game-icons.net) ist die einzige nennungspflichtige Quelle;
+  die Zuordnung je Icon steht in `assets/ui/loot_icons/CREDITS.md` und muss
+  bei Weitergabe erhalten bleiben.

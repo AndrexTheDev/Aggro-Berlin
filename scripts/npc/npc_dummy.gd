@@ -52,6 +52,9 @@ static var force_procedural: bool = false
 ## apply_damage-Aufruf auf true und danach wieder auf false.
 static var attacker_is_player: bool = false
 var _collision: CollisionShape3D
+## Phase 73: Beute der Leiche (einmal bei Tod gewürfelt, beim Plündern geleert).
+var loot: Dictionary = {}
+var _loot_point: CorpseLootPoint = null
 ## Phase 38: Distanz-Akkumulator für NPC-Fußschritt-Cadenz.
 var _step_acc: float = 0.0
 ## Phase 53: gespeicherter Death-Style (aus letztem Treffer abgeleitet).
@@ -362,6 +365,8 @@ func die(dir: Vector3, hit_pos: Vector3, impulse_scale: float = 1.0, style: Stri
 	var pol: Variant = get("is_police")
 	Game.report_kill(pol != null and bool(pol))
 	Gore.register_corpse(self)
+	_roll_loot()
+	_attach_loot_point()
 	# Phase 35: Blutpfütze an der Todesstelle (HL2-Gore-Verbesserung).
 	Gore.spawn_blood_pool(Vector3(global_position.x, 0.03, global_position.z), randf_range(1.5, 2.2))
 	var d := 1e9
@@ -381,6 +386,7 @@ func die(dir: Vector3, hit_pos: Vector3, impulse_scale: float = 1.0, style: Stri
 func set_corpse_lod(dist: float) -> void:
 	if not _dead:
 		return
+	_sync_loot_point()
 	if _rig.is_glb():
 		# Phase 55: GLB-Leiche — das ECHTE Modell bleibt sichtbar; die 10
 		# Ragdoll-Bodies treiben das Skeleton3D (Pose-Override), physikalisch.
@@ -445,6 +451,11 @@ func respawn() -> void:
 		_ragdoll = null
 	Gore.unregister_corpse(self)
 	Gore.unregister_bleeder(self)
+	# Phase 73: Leichen-Beute und E-Punkt gehören zur Leiche, nicht zum Pool.
+	loot = {}
+	if _loot_point != null and is_instance_valid(_loot_point):
+		_loot_point.queue_free()
+	_loot_point = null
 	_death_style_pref = "back"
 	_rig.reset_bind_pose()
 	_rig.visible = true
@@ -462,6 +473,61 @@ func respawn() -> void:
 
 func is_dead() -> bool:
 	return _dead
+
+
+# ------------------------------------------------------------
+# Phase 73: Leichen-Beute
+# ------------------------------------------------------------
+
+## Beute einmal bei Tod würfeln (Art: Polizei / Fraktion / Zivilist).
+func _roll_loot() -> void:
+	var kind := "civ"
+	var pol: Variant = get("is_police")
+	if pol != null and bool(pol):
+		kind = "cop"
+	else:
+		var fac: Variant = get("faction")
+		if fac is String and str(fac) != "":
+			kind = str(fac)
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	loot = LootLib.roll_corpse(kind, rng)
+
+
+## E-Punkt (Layer 32) an der Leiche — die Leiche selbst hat keine Kollision.
+func _attach_loot_point() -> void:
+	if _loot_point != null and is_instance_valid(_loot_point):
+		return
+	_loot_point = CorpseLootPoint.new()
+	_loot_point.npc = self
+	add_child(_loot_point)
+
+
+## Vom CorpseLootPoint (E): Loot-Menü für diese Leiche öffnen.
+func loot_corpse(_player: Node) -> void:
+	if not _dead:
+		return
+	var sys := get_tree().get_first_node_in_group("loot_system")
+	if sys != null and sys.has_method("open_corpse"):
+		sys.call("open_corpse", self)
+
+
+## LootSystem schreibt den geplünderten Inhalt zurück.
+func commit_loot(counts: Dictionary) -> void:
+	loot = counts
+
+
+## E-Punkt folgt dem Rumpf (Ragdoll oder Rig), 4 Hz aus set_corpse_lod.
+func _sync_loot_point() -> void:
+	if _loot_point == null or not is_instance_valid(_loot_point):
+		return
+	var src: Node3D = null
+	if _ragdoll != null and is_instance_valid(_ragdoll) and _ragdoll.active:
+		src = _ragdoll.bones.get("body")
+	if src == null and _rig != null:
+		src = _rig.bones.get("body")
+	if src != null and is_instance_valid(src):
+		_loot_point.global_position = src.global_position
 
 
 func get_rig() -> HumanoidRig:

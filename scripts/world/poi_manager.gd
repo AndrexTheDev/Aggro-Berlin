@@ -146,6 +146,7 @@ func _activate_interior(p: Dictionary) -> void:
 	_interior_id = str(p["id"])
 	_train_time = 0.0
 	_spawn_life(p)
+	_spawn_loot(p)
 
 
 func _deactivate_interior() -> void:
@@ -163,6 +164,19 @@ func _deactivate_interior() -> void:
 		_interior.queue_free()
 	_interior = null
 	_interior_id = ""
+
+
+## Phase 73: Loot-Container an die Loot-Spots des Innenraums setzen
+## (Zustand pro Container-ID im LootSystem, überlebt den Innenraum-Abbau).
+func _spawn_loot(p: Dictionary) -> void:
+	var sys := get_tree().get_first_node_in_group("loot_system")
+	if sys == null or _interior == null or not sys.has_method("populate"):
+		return
+	var spots: Array = _interior.get_meta("loot_spots", [])
+	if spots.is_empty():
+		return
+	var type := int(p["type"])
+	sys.call("populate", spots, _interior, str(p["id"]), LootLib.loc_for_type(type), LootLib.tier_for_type(type))
 
 
 ## Leben: 1 Keeper am Tresen + Kunden/Polizei/Reisende an den Spots.
