@@ -51,6 +51,9 @@ var vehicle_upgrades: Dictionary = {}
 var story_progress: Dictionary = {}
 # Phase 10: Waffen-Locker (GTA5-Waffenrad-Inventar), serialisiert im Save.
 var weapon_locker: Array[Dictionary] = []
+# Phase 78: Grafik-Einstellungen (3 Presets + Einzelwerte + einheitlicher
+# Farbfilter). Persistiert im Spielstand unter "settings" -> "graphics".
+var gfx: Dictionary = GraphicsSettings.DEFAULTS.duplicate()
 # Phase 10: Letztes vom Spieler angegriffenes Ziel (Gang fokussiert es).
 var last_enemy: Node3D = null
 var _last_enemy_ms: int = 0
@@ -182,12 +185,61 @@ func input_blocked(ignore_mission_menu: bool = false) -> bool:
 
 ## Phase 11: Einstellungen (Maus) — werden im Spielstand persistiert.
 func get_settings() -> Dictionary:
-	return {"mouse_sensitivity": mouse_sensitivity, "invert_y": invert_y}
+	return {"mouse_sensitivity": mouse_sensitivity, "invert_y": invert_y, "graphics": gfx.duplicate()}
 
 
 func apply_settings(d: Dictionary) -> void:
 	mouse_sensitivity = clampf(float(d.get("mouse_sensitivity", 0.0022)), 0.0005, 0.006)
 	invert_y = bool(d.get("invert_y", false))
+	# Phase 78: Grafik-Block (fehlt in alten Spielständen -> Standardwerte).
+	gfx = GraphicsSettings.sanitize(d.get("graphics", {}))
+	apply_graphics()
+
+
+## Phase 78: Grafik-Einstellungen auf Viewport, Sonne, Umgebungen, Kamera
+## und Engine anwenden. Wird beim Start, nach dem Laden der Welt und bei
+## jeder Änderung im Menü aufgerufen.
+func apply_graphics() -> void:
+	GraphicsSettings.apply(get_tree(), gfx)
+	if _grain_rect != null:
+		var gm := _grain_rect.material as ShaderMaterial
+		if gm != null:
+			gm.set_shader_parameter("grain", float(gfx["grain"]))
+		_grain_rect.visible = float(gfx["grain"]) > 0.001
+	for dn in get_tree().get_nodes_in_group("day_night"):
+		if dn.has_method("refresh_look"):
+			dn.call("refresh_look")
+
+
+## Einzelnen Grafik-Wert setzen (Menü) — sofort wirksam.
+func set_gfx(key: String, value: Variant) -> void:
+	if not GraphicsSettings.DEFAULTS.has(key):
+		return
+	var d := gfx.duplicate()
+	d[key] = value
+	gfx = GraphicsSettings.sanitize(d)
+	apply_graphics()
+
+
+## Preset (0 Niedrig, 1 Mittel, 2 Hoch) anwenden; Farbfilter bleibt erhalten.
+func apply_gfx_preset(idx: int) -> void:
+	gfx = GraphicsSettings.sanitize(GraphicsSettings.with_preset(gfx, idx))
+	apply_graphics()
+
+
+func reset_gfx() -> void:
+	gfx = GraphicsSettings.DEFAULTS.duplicate()
+	apply_graphics()
+
+
+## Dichte-Faktor für Passanten und Verkehr (0.5 .. 1.5).
+func gfx_npc_density() -> float:
+	return float(gfx["npc_density"])
+
+
+## Sichtfeld-Offset gegenüber dem Standard (75 Grad).
+func gfx_fov_offset() -> float:
+	return float(gfx["fov"]) - GraphicsSettings.DEFAULT_FOV
 
 
 ## Phase 9: Wanted komplett löschen (Polizei-Bestechung am POI).
@@ -708,6 +760,9 @@ var _district_timer: float = 0.0
 var _hud_layer: CanvasLayer
 var _vignette_layer: CanvasLayer
 var _vignette_rect: TextureRect = null
+# Phase 78: Filmkorn-Overlay (LookFilter-Shader) + Grafik-Tab im Pausenmenü.
+var _grain_rect: ColorRect = null
+var _gfx_menu: GraphicsMenu = null
 var _fx_tint: ColorRect = null
 var _water_tint: ColorRect = null
 var _pause_layer: CanvasLayer
@@ -721,6 +776,7 @@ func _ready() -> void:
 	_build_vignette()
 	_build_hud()
 	_build_pause_menu()
+	apply_graphics()   # Phase 78: Grafik-Standardwerte sofort setzen
 	# Wanted-HUD nur bei Level-Wechsel aktualisieren (Signal, kein Per-Frame-String).
 	wanted_changed.connect(_on_wanted_changed)
 	# Phase 9: Geld-HUD nur bei Änderung (Signal).
@@ -809,7 +865,7 @@ func _process(delta: float) -> void:
 	# Phase 69: Rausch-FX — Skalare aus dem IntoxSystem (1 Hz), hier nur
 	# auf die vorhandene Vignette und ein ColorRect gelegt (kein Shader).
 	if _vignette_rect != null:
-		var va := 1.0 + fx_vignette
+		var va := float(gfx["vignette"]) * (1.0 + fx_vignette)   # Phase 78: Grafik-Faktor
 		if _vignette_rect.modulate.a != va:
 			_vignette_rect.modulate.a = va
 	if _fx_tint != null:
@@ -963,6 +1019,8 @@ func set_paused(value: bool) -> void:
 			_sens_slider.value = mouse_sensitivity
 		if _invert_check != null:
 			_invert_check.button_pressed = invert_y
+		if _gfx_menu != null:
+			_gfx_menu.refresh()
 	paused = value
 	get_tree().paused = value
 	_pause_layer.visible = value
@@ -1798,6 +1856,17 @@ func _build_vignette() -> void:
 	_fx_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fx_tint.visible = false
 	_vignette_layer.add_child(_fx_tint)
+	# Phase 78: Filmkorn (LookFilter-Shader, kein Screen-Texture-Read).
+	_grain_rect = ColorRect.new()
+	_grain_rect.name = "GrainRect"
+	_grain_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_grain_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var gmat := ShaderMaterial.new()
+	gmat.shader = LookFilter.grain_shader()
+	gmat.set_shader_parameter("grain", 0.0)
+	_grain_rect.material = gmat
+	_grain_rect.visible = false
+	_vignette_layer.add_child(_grain_rect)
 
 
 func _build_hud() -> void:
@@ -2058,6 +2127,11 @@ func _build_pause_menu() -> void:
 	var _tab_icon_stat := UIIcons.tex("progress")
 	if _tab_icon_stat != null:
 		_pause_tabs.set_tab_icon(1, _tab_icon_stat)
+
+	# Tab 4: Grafik (Phase 78) — Presets, Einzelwerte, einheitlicher Farbfilter.
+	_gfx_menu = GraphicsMenu.new()
+	_gfx_menu.name = "Grafik"
+	_pause_tabs.add_child(_gfx_menu)
 
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 12)

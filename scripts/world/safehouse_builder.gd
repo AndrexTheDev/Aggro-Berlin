@@ -314,6 +314,10 @@ func _build_lighting() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
+	# Phase 78: Umgebung meldet sich für die Grafikeinstellungen an
+	# (Nebel, Glow, einheitlicher Farbfilter).
+	we.add_to_group(GraphicsSettings.GROUP_ENV)
+	Game.apply_graphics()
 
 
 ## Billige Berlin-Skyline: dunkle Boxen am Horizont (1 Merge-Mesh, kein Licht).

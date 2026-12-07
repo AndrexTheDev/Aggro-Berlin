@@ -18,6 +18,7 @@ func _ready() -> void:
 	# Nebel leichter als im Safehouse, damit die Ferne sichtbar bleibt,
 	# aber die Streaming-Grenze im Fog-Horizont verschwindet.
 	for we in find_children("*", "WorldEnvironment", true, false):
+		we.add_to_group(GraphicsSettings.GROUP_ENV)   # Phase 78
 		var env: Environment = (we as WorldEnvironment).environment
 		if env != null:
 			# Phase 35 (HL2-Look): etwas mehr Distanz-Haze + aerial perspective
@@ -27,6 +28,7 @@ func _ready() -> void:
 			env.fog_aerial_perspective = 0.6
 	# Schatten-Distanz der Sonne für Open World erhöhen (weiterhin 2 Cascades, 2048²).
 	for sun in find_children("*", "DirectionalLight3D", true, false):
+		sun.add_to_group(GraphicsSettings.GROUP_LIGHT)   # Phase 78
 		(sun as DirectionalLight3D).directional_shadow_max_distance = 120.0
 	# Phase 5: gepoolte NPCs + Raycast-Wheel-Fahrzeuge in der Welt.
 	var pool := NpcPool.new()
@@ -222,3 +224,6 @@ func _ready() -> void:
 		Game.show_hint("Spielstand geladen — willkommen zurück in Berlin", 2.5)
 	else:
 		Game.show_hint("Willkommen in Berlin — P: KiezFon (Murat anrufen) | N: Karte | F5 speichern", 4.5)
+
+	# Phase 78: Grafik-Einstellungen anwenden, sobald die Welt steht.
+	Game.apply_graphics()

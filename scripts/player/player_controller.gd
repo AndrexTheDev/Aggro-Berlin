@@ -428,7 +428,7 @@ func _process(delta: float) -> void:
 	_spring.spring_length = _cam_dist
 
 	# --- FOV: Sprint-Boost + sanfte Rückkehr ---
-	_fov_target = (FOV_SPRINT if _sprinting else FOV_NORMAL) + Game.fx_fov   # Phase 69: Rausch
+	_fov_target = (FOV_SPRINT if _sprinting else FOV_NORMAL) + Game.fx_fov + Game.gfx_fov_offset()   # Phase 69: Rausch, Phase 78: Sichtfeld
 	_camera.fov = lerpf(_camera.fov, _fov_target, delta * 6.0)
 
 	# --- Tritt-Animation (Viewmodel-Bein) ---

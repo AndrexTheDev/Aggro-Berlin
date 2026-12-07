@@ -117,7 +117,7 @@ func _activate(v: SandboxVehicle, pos: Vector3, rot_y: float) -> void:
 
 func _spawn_traffic(ppos: Vector3) -> void:
 	# Phase 31: Tagesplan — Rush-Hour voll, nachts weniger Verkehr.
-	var target := LifeLib.traffic_target(MAX_TRAFFIC, _current_hour())
+	var target := LifeLib.traffic_target(int(round(MAX_TRAFFIC * Game.gfx_npc_density())), _current_hour())   # Phase 78
 	# Überschüssige Autos (Nacht) despawnen.
 	while _traffic.size() > target:
 		var excess: SandboxVehicle = _traffic.pop_back()

@@ -80,7 +80,7 @@ func _manage() -> void:
 			if npc.faction != "":
 				fac += 1
 	# Phase 31: Tagesplan — nachts weniger Passanten, Rush-Hour voll.
-	var target_civ := LifeLib.civ_target(MAX_CIV, _current_hour())
+	var target_civ := LifeLib.civ_target(int(round(MAX_CIV * Game.gfx_npc_density())), _current_hour())   # Phase 78
 	while civ < target_civ:
 		var fid := _roll_faction(ppos, fac)
 		_spawn(false, ppos, fid)

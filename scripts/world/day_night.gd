@@ -70,9 +70,17 @@ func _find_refs() -> void:
 		root = get_parent()
 	for s in root.find_children("*", "DirectionalLight3D", true, false):
 		_sun = s as DirectionalLight3D
+		if _sun != null:
+			_sun.add_to_group(GraphicsSettings.GROUP_LIGHT)   # Phase 78
 		break
 	for we in root.find_children("*", "WorldEnvironment", true, false):
-		_env = (we as WorldEnvironment).environment
+		var wenv := we as WorldEnvironment
+		_env = wenv.environment
+		if _env != null:
+			wenv.add_to_group(GraphicsSettings.GROUP_ENV)   # Phase 78
+			# Phase 78: diese Umgebung pflegt den Look selbst (2 Hz, mit
+			# Rausch-Offset) — GraphicsSettings fasst dort nur Nebel/Glow an.
+			_env.set_meta("gfx_dynamic", true)
 		break
 
 
@@ -150,8 +158,12 @@ func _apply() -> void:
 		_env.ambient_light_energy = lerpf(float(k0[6]), float(k1[6]), t)
 		_env.fog_light_color = (k0[7] as Color).lerp(k1[7] as Color, t)
 		# Phase 69: Rausch-Offset auf das vorhandene Adjustment (kein Post-Prozess).
-		_env.adjustment_saturation = clampf(BASE_SAT + fx_sat, 0.5, SAT_CAP)
-		_env.adjustment_contrast = clampf(BASE_CONTRAST + fx_contrast, 0.5, CONTRAST_CAP)
+		# Phase 78: Der einheitliche Farbfilter (LookFilter) überlagert die
+		# Basiswerte; das Standard-Preset "Kiez" lässt sie unverändert.
+		_env.fog_enabled = bool(Game.gfx["fog"])
+		LookFilter.apply_env(_env, BASE_SAT, BASE_CONTRAST, fx_sat, fx_contrast,
+			bool(Game.gfx["filter_enabled"]), int(Game.gfx["filter_preset"]),
+			float(Game.gfx["filter_strength"]))
 	var night := hour < 6.0 or hour > 20.5
 	if night != _night:
 		_night = night
@@ -187,6 +199,11 @@ func advance_hours(h: float) -> void:
 
 func is_night() -> bool:
 	return _night
+
+
+## Phase 78: Look sofort neu anwenden (nach Änderung der Grafikeinstellungen).
+func refresh_look() -> void:
+	_apply()
 
 
 ## Phase 11: Uhrzeit für die KiezFon-Anzeige.
