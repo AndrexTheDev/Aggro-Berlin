@@ -251,7 +251,7 @@ func _check_effects() -> void:
 		return
 	# Mischrausch: 3 verschiedene Substanzen → spread +0,20, sway +0,30, stamina_regen −0,30.
 	var mix := IntoxLib.effects([_dose("koffein", 30.0), _dose("beruhigung", 30.0), _dose("pille", 30.0)])
-	if not float(mix.get("mixed", 0.0)).is_equal_approx(1.0):
+	if not _near(float(mix.get("mixed", 0.0)), 1.0):
 		_fail("effects(): Mischrausch-Flag fehlt")
 		return
 	if not _near(float(mix["spread"]), 0.04 - 0.20 + 0.12 + 0.20) or not _near(float(mix["sway"]), 0.05 + 0.20 + 0.30) \
