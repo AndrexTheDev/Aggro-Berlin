@@ -83,8 +83,12 @@ jobs:
           key: godot-import-${{ hashFiles('project.godot', '**/*.gd', '**/*.tscn', 'assets/**') }}
           restore-keys: godot-import-
 
-      - name: Projekt importieren (Cache-Miss)
-        if: steps.importcache.outputs.cache-hit != 'true'
+      - name: Projekt importieren (Cache-Miss oder fehlende .import-Dateien)
+        # .import-Dateien sind bewusst untracked (Konvention im Repo). Ein
+        # Cache-Hit bringt nur .godot/ zurueck, nicht die .import-Dateien —
+        # ohne sie laedt Godot weder Fonts noch GLBs. Deshalb: importieren,
+        # sobald keine .import-Datei unter assets/ liegt.
+        if: steps.importcache.outputs.cache-hit != 'true' || hashFiles('assets/**/*.import') == ''
         run: $GODOT_BIN --headless --path . --import
         timeout-minutes: 15
 
@@ -182,8 +186,12 @@ jobs:
           path: .godot
           key: godot-import-${{ hashFiles('project.godot', '**/*.gd', '**/*.tscn', 'assets/**') }}
           restore-keys: godot-import-
-      - name: Projekt importieren (Cache-Miss)
-        if: steps.importcache.outputs.cache-hit != 'true'
+      - name: Projekt importieren (Cache-Miss oder fehlende .import-Dateien)
+        # .import-Dateien sind bewusst untracked (Konvention im Repo). Ein
+        # Cache-Hit bringt nur .godot/ zurueck, nicht die .import-Dateien —
+        # ohne sie laedt Godot weder Fonts noch GLBs. Deshalb: importieren,
+        # sobald keine .import-Datei unter assets/ liegt.
+        if: steps.importcache.outputs.cache-hit != 'true' || hashFiles('assets/**/*.import') == ''
         run: $GODOT_BIN --headless --path . --import
         timeout-minutes: 15
       - name: P15 flakiness, 3 Isolations-Läufe (Ergebnisse als Annotation)
@@ -263,8 +271,12 @@ jobs:
           path: .godot
           key: godot-import-${{ hashFiles('project.godot', '**/*.gd', '**/*.tscn', 'assets/**') }}
           restore-keys: godot-import-
-      - name: Projekt importieren (Cache-Miss)
-        if: steps.importcache.outputs.cache-hit != 'true'
+      - name: Projekt importieren (Cache-Miss oder fehlende .import-Dateien)
+        # .import-Dateien sind bewusst untracked (Konvention im Repo). Ein
+        # Cache-Hit bringt nur .godot/ zurueck, nicht die .import-Dateien —
+        # ohne sie laedt Godot weder Fonts noch GLBs. Deshalb: importieren,
+        # sobald keine .import-Datei unter assets/ liegt.
+        if: steps.importcache.outputs.cache-hit != 'true' || hashFiles('assets/**/*.import') == ''
         run: $GODOT_BIN --headless --path . --import
         timeout-minutes: 15
       - name: perf_probe (Kernzahlen als Annotation)
@@ -347,8 +359,12 @@ jobs:
           key: godot-import-${{ hashFiles('project.godot', '**/*.gd', '**/*.tscn', 'assets/**') }}
           restore-keys: godot-import-
 
-      - name: Projekt importieren (Cache-Miss)
-        if: steps.importcache.outputs.cache-hit != 'true'
+      - name: Projekt importieren (Cache-Miss oder fehlende .import-Dateien)
+        # .import-Dateien sind bewusst untracked (Konvention im Repo). Ein
+        # Cache-Hit bringt nur .godot/ zurueck, nicht die .import-Dateien —
+        # ohne sie laedt Godot weder Fonts noch GLBs. Deshalb: importieren,
+        # sobald keine .import-Datei unter assets/ liegt.
+        if: steps.importcache.outputs.cache-hit != 'true' || hashFiles('assets/**/*.import') == ''
         run: $GODOT_BIN --headless --path . --import
         timeout-minutes: 15
 
@@ -359,8 +375,12 @@ jobs:
           # Godot-Import extrahiert eingebettete GLB-Texturen neben die Quellen
           # (z. B. assets/models/characters/human_multidao_01.png, UNTRACKED) —
           # für den Audit entfernen, damit der getrackte Stand geprüft wird.
+          # Die .import-Dateien bleiben: sie sind untracked, aber zum Laden
+          # nötig (ein "git clean -fd -- assets" ohne Ausschluss hatte die
+          # Rubik-Fonts unladbar gemacht → Parse-Error im Theme).
           echo "::notice::audit import_artifacts=$(git status --porcelain | tr '\n' '|')"
-          git clean -fd -- assets || true
+          git clean -fd -e '*.import' -- assets || true
+          find assets -name '*.import' | while read -r f; do [ -e "${f%.import}" ] || rm -f "$f"; done
           : > /tmp/audit_breadcrumbs.txt
           OUT=$(AUDIT_FULL=1 timeout 300 "$GODOT_BIN" --headless --path . --script res://tests/run_all_audits.gd 2>&1); CODE=$?
           printf '%s\n' "$OUT" | tail -160
@@ -370,6 +390,12 @@ jobs:
           RAW=$(printf '%s' "$OUT" | grep -iE 'SCRIPT ERROR|Parse Error|Failed to load|Nonexistent|Cannot' | head -c 2500 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ /g')
           echo "::notice::audit exit=$CODE :: $SUMMARY"
           echo "::notice::audit breadcrumbs=$CRUMBS"
+          # Jeder ERROR einzeln als Annotation: der SUMMARY-Tail (9 kB) schneidet
+          # die ERROR-Zeilen sonst ab, exit=1 waere ohne Ursache sichtbar.
+          echo "::notice::audit counts errors=$(printf '%s' "$OUT" | grep -cE '^ +\[ERROR\]') warnings=$(printf '%s' "$OUT" | grep -cE '^ +\[WARN\]')"
+          printf '%s' "$OUT" | grep -E '^ +\[ERROR\]' | head -20 | while IFS= read -r line; do
+            echo "::error::audit $line" | sed -e 's/%/%25/g' -e 's/\r//g'
+          done
           if [ "$CODE" -ne 0 ]; then echo "::error::audit script_errors=$RAW"; fi
           exit 0
 
@@ -430,8 +456,12 @@ jobs:
           key: godot-import-${{ hashFiles('project.godot', '**/*.gd', '**/*.tscn', 'assets/**') }}
           restore-keys: godot-import-
 
-      - name: Projekt importieren (Cache-Miss)
-        if: steps.importcache.outputs.cache-hit != 'true'
+      - name: Projekt importieren (Cache-Miss oder fehlende .import-Dateien)
+        # .import-Dateien sind bewusst untracked (Konvention im Repo). Ein
+        # Cache-Hit bringt nur .godot/ zurueck, nicht die .import-Dateien —
+        # ohne sie laedt Godot weder Fonts noch GLBs. Deshalb: importieren,
+        # sobald keine .import-Datei unter assets/ liegt.
+        if: steps.importcache.outputs.cache-hit != 'true' || hashFiles('assets/**/*.import') == ''
         run: $GODOT_BIN --headless --path . --import
         timeout-minutes: 15
 
@@ -440,13 +470,19 @@ jobs:
           set +e
           chmod +x "$GODOT_BIN" || true
           echo "::notice::validate import_artifacts=$(git status --porcelain | tr '\n' '|')"
-          git clean -fd -- assets || true
+          # Extrahierte GLB-Texturen entfernen, .import-Dateien behalten (siehe Audit-Job).
+          git clean -fd -e '*.import' -- assets || true
+          find assets -name '*.import' | while read -r f; do [ -e "${f%.import}" ] || rm -f "$f"; done
           OUT=$(timeout 600 "$GODOT_BIN" --headless --path . --script res://tests/validate_world.gd 2>&1); CODE=$?
           printf '%s\n' "$OUT" | tail -120
           SUMMARY=$(printf '%s' "$OUT" | grep -E '\[VALIDATE\]|^ +\[(ERROR|WARN)\]' | tail -c 9000 | sed -e 's/%/%25/g' -e 's/\r//g' | tr '\n' '|')
           RAW=$(printf '%s' "$OUT" | grep -iE 'SCRIPT ERROR|Parse Error|Failed to load|Nonexistent|Cannot|Invalid' | head -c 4500 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ /g')
           OUTTAIL=$(printf '%s' "$OUT" | tail -c 4500 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ /g')
           echo "::notice::validate exit=$CODE :: $SUMMARY"
+          echo "::notice::validate counts errors=$(printf '%s' "$OUT" | grep -cE '^ +\[ERROR\]') warnings=$(printf '%s' "$OUT" | grep -cE '^ +\[WARN\]')"
+          printf '%s' "$OUT" | grep -E '^ +\[ERROR\]' | head -20 | while IFS= read -r line; do
+            echo "::error::validate $line" | sed -e 's/%/%25/g' -e 's/\r//g'
+          done
           if [ -n "$RAW" ]; then echo "::error::validate script_errors=$RAW"; fi
           echo "::notice::validate out_tail=$OUTTAIL"
           exit 0
