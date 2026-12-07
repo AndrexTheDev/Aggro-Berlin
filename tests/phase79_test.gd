@@ -112,6 +112,8 @@ func _setup() -> void:
 	_player.velocity = Vector3.ZERO
 	_player.rotation.y = 0.0
 	Game.clear_wanted()
+	_ok("Setup OK (Spieler, PeeSystem, NpcPool gefunden)")
+	_mark("setup")
 	_frames(20)
 	_next(300)
 
@@ -186,6 +188,9 @@ func _check_drained() -> void:
 
 func _start_npc() -> void:
 	_npc = _pool.spawn_npc(_player.global_position + _fwd() * 1.6, false, "")
+	# Aus der Pool-Verwaltung lösen: sonst zählt der Pool den Test-NPC als
+	# 17. Zivilisten und blendet ihn beim nächsten Takt wieder aus.
+	_pool.release(_npc)
 	_npc.set_physics_process(false)   # steht still im Strahl
 	Game.clear_wanted()
 	_before = _pee.npc_hit_count()
@@ -213,7 +218,6 @@ func _check_npc_cooldown() -> void:
 		_fail("NPC reagiert mehrfach im selben Strahl (%d statt 1)" % (_pee.npc_hit_count() - _before + 1))
 		return
 	_pee.forced = false
-	_pool.release(_npc)
 	_pool.recycle(_npc)
 	_npc = null
 	_ok("NPC-Reaktion OK (Wut oder Flucht, genau ein Treffer je Strahl)")
@@ -350,7 +354,6 @@ func _finish() -> void:
 	if _pee != null:
 		_pee.forced = false
 	if _npc != null and _pool != null:
-		_pool.release(_npc)
 		_pool.recycle(_npc)
 	if _fire != null:
 		_fire.queue_free()

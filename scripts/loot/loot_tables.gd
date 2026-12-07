@@ -50,6 +50,7 @@ const ITEMS: Array[Dictionary] = [
 	{"id": "canned_food", "name": "Konserve", "cat": "nahrung", "w": 1, "h": 1, "stack": 3, "search": 0.35, "desc": "Macht satt: +20 HP."},
 	{"id": "chocolate", "name": "Schokolade", "cat": "nahrung", "w": 1, "h": 1, "stack": 3, "search": 0.3, "desc": "Schneller Zucker: +10 HP."},
 	{"id": "ammo_pack", "name": "Munitionspack", "cat": "munition", "w": 1, "h": 1, "stack": 5, "search": 0.5, "desc": "Füllt das Magazin der aktuellen Waffe."},
+	{"id": "schnaps", "name": "Schnapsflasche", "cat": "nahrung", "w": 1, "h": 2, "stack": 3, "search": 0.4, "desc": "Hochprozentig. Brennt wie Zunder — [T] gießt eine Spur."},
 	{"id": "armor_vest", "name": "Schutzweste", "cat": "schutz", "w": 2, "h": 3, "stack": 1, "search": 1.0, "desc": "Rüstung auf 100 Punkte."},
 	# --- Waffen (AmmuLib-IDs über weapon_id) ---
 	{"id": "weapon_pistol", "name": "Pistole 9mm", "cat": "waffe", "w": 2, "h": 1, "stack": 1, "search": 1.2, "desc": "Handfeuerwaffe."},
@@ -107,14 +108,14 @@ const TABLES: Dictionary = {
 		["canned_food", 3, 1, 1], ["cash", 3, 5, 25], ["lens", 1.5, 1, 1], ["cigarettes", 2, 1, 1]]},
 	"barrel": {"rolls": Vector2i(1, 3), "pool": [
 		["fuel_tank", 6, 1, 1], ["barrel_scrap", 6, 1, 1], ["scrap_metal", 8, 1, 2],
-		["copper", 4, 1, 1], ["cell", 3, 1, 2], ["chain", 2, 1, 1]]},
+		["copper", 4, 1, 1], ["cell", 3, 1, 2], ["chain", 2, 1, 1], ["schnaps", 2, 1, 1]]},
 	"pallet": {"rolls": Vector2i(2, 4), "pool": [
 		["scrap_metal", 10, 2, 4], ["barrel_scrap", 4, 1, 1], ["copper", 5, 1, 2], ["car_parts", 2, 1, 1],
 		["chain", 3, 1, 1], ["gear", 3, 1, 2], ["canned_food", 2, 1, 2]]},
 	"shelf": {"rolls": Vector2i(2, 5), "pool": [
 		["canned_food", 8, 1, 3], ["chocolate", 6, 1, 2], ["cigarettes", 4, 1, 2], ["bandage", 3, 1, 1],
 		["painkiller", 2, 1, 1], ["electronics", 4, 1, 2], ["cell", 4, 1, 2], ["lens", 2, 1, 1],
-		["copper", 3, 1, 2], ["meds", 1.5, 1, 1], ["bp_sport", 1, 1, 1]]},
+		["copper", 3, 1, 2], ["meds", 1.5, 1, 1], ["bp_sport", 1, 1, 1], ["schnaps", 3, 1, 1]]},
 	"cabinet": {"rolls": Vector2i(1, 3), "pool": [
 		["bandage", 5, 1, 1], ["painkiller", 4, 1, 1], ["electronics", 5, 1, 2], ["lens", 3, 1, 1],
 		["cell", 4, 1, 2], ["cigarettes", 3, 1, 1], ["cash", 3, 10, 60], ["jewelry", 0.6, 1, 1],
@@ -152,11 +153,13 @@ const LOC_EXTRA: Dictionary = {
 		["cabinet", "meds", 8, 1, 3], ["cabinet", "painkiller", 6, 1, 2]],
 	"laden": [["shelf", "canned_food", 6, 1, 2], ["shelf", "chocolate", 6, 1, 2], ["shelf", "cigarettes", 6, 1, 3],
 		["fridge", "canned_food", 6, 1, 3], ["fridge", "chocolate", 6, 1, 2], ["cabinet", "cash", 4, 10, 80]],
-	"gastro": [["fridge", "canned_food", 8, 1, 3], ["shelf", "chocolate", 4, 1, 2], ["cabinet", "cash", 3, 10, 60]],
+	"gastro": [["fridge", "canned_food", 8, 1, 3], ["shelf", "chocolate", 4, 1, 2], ["cabinet", "cash", 3, 10, 60],
+		["shelf", "schnaps", 5, 1, 2]],
 	"lager": [["crate", "scrap_metal", 4, 1, 3], ["crate", "copper", 4, 1, 2], ["crate", "car_parts", 3, 1, 1],
 		["pallet", "copper", 4, 1, 2], ["pallet", "car_parts", 3, 1, 1], ["shelf", "electronics", 3, 1, 2],
 		["barrel", "fuel_tank", 4, 1, 1]],
 	"tankstelle": [["shelf", "cigarettes", 6, 1, 3], ["shelf", "chocolate", 4, 1, 2], ["barrel", "fuel_tank", 10, 1, 1],
+		["shelf", "schnaps", 4, 1, 1],
 		["cabinet", "cash", 5, 20, 120], ["crate", "car_parts", 3, 1, 1]],
 	"schrott": [["crate", "scrap_metal", 8, 2, 4], ["crate", "copper", 6, 1, 3], ["crate", "car_parts", 6, 1, 2],
 		["pallet", "scrap_metal", 8, 2, 4], ["pallet", "car_parts", 6, 1, 2], ["barrel", "copper", 6, 1, 3],

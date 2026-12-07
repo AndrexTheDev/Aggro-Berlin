@@ -1,7 +1,8 @@
 # Loot-Icons — Provenienz & Lizenz
 
 Alle Icons in diesem Ordner stammen von **game-icons.net** und stehen unter
-**Creative Commons Attribution 3.0 (CC BY 3.0)** —
+**Creative Commons Attribution 3.0 (CC BY 3.0)** — Ausnahme: `schnaps.webp`
+ist eine eigene Zeichnung (CC0, siehe Tabelle). Die Herkunft ist:
 https://creativecommons.org/licenses/by/3.0/ .
 Namensnennung ist Pflicht; die Zuordnung pro Icon steht in der Tabelle unten.
 Veränderungen (Freistellen, Einfärben, Rasterung) sind laut Lizenz erlaubt.
@@ -65,6 +66,8 @@ Veränderungen (Freistellen, Einfärben, Rasterung) sind laut Lizenz erlaubt.
 | `weapon_mp.webp` | machine-gun | skoll | https://game-icons.net/1x1/skoll/machine-gun.html |
 | `weapon_pistol.webp` | pistol-gun | john-colburn | https://game-icons.net/1x1/john-colburn/pistol-gun.html |
 | `weapon_pump.webp` | shotgun | sbed | https://game-icons.net/1x1/sbed/shotgun.html |
+
+| `schnaps.webp` | eigene Zeichnung (Pillow, Phase 80) | — | CC0 |
 
 ## Hinweis zur Lizenzwahl
 Das Projekt bevorzugt CC0/MIT/OFL (siehe `assets/ASSETS.md`). Für Item-Icons gibt es

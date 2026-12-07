@@ -80,6 +80,9 @@ static func build_all() -> Dictionary:
 	# Phase 79: Pinkel-Strahl — leises, helles Rauschen (wird alle 0,28 s
 	# nachgelegt, solange die Taste gehalten wird).
 	out["pee_stream"] = _wav(_mix(_bandpass(0.30, 0.20, 1500.0, 61), _noise(0.30, 0.05, 6000.0, 62)))
+	# Phase 80: Zünden ("Whoomp") + Knistern einer brennenden Spur.
+	out["ignite"] = _wav(_mix(_noise(0.55, 0.42, 700.0, 71), _tone(95.0, 40.0, 0.5, 0.32)))
+	out["fire_crackle"] = _wav(_mix(_noise(0.9, 0.20, 1200.0, 72), _bandpass(0.9, 0.16, 2600.0, 73)))
 	return out
 
 

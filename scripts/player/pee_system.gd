@@ -213,8 +213,11 @@ func _on_hit(hit: Dictionary) -> void:
 	# Flammen haben keinen Collider -> Feuer in der Nähe des Einschlags löschen.
 	for f in get_tree().get_nodes_in_group("fire"):
 		var fn := f as Node3D
-		if fn != null and fn.has_method("take_water") \
-				and fn.global_position.distance_to(p) <= FIRE_RADIUS:
+		if fn == null or not fn.has_method("take_water"):
+			continue
+		if fn.has_method("take_water_at"):
+			fn.call("take_water_at", p, EXTINGUISH)   # Phase 80: Spuren
+		elif fn.global_position.distance_to(p) <= FIRE_RADIUS:
 			fn.call("take_water", EXTINGUISH)
 	var normal: Vector3 = hit.get("normal", Vector3.UP)
 	if normal.y > 0.6:

@@ -358,6 +358,9 @@ func _fire_hitscan() -> void:
 		Gore.flash_muzzle(_muzzle.global_position, weapon.get_stat("damage") >= 40.0)
 	if hit.is_empty():
 		return
+	# Phase 80: Schuss in eine Benzin-/Alkoholspur zündet sie.
+	for t in get_tree().get_nodes_in_group("trail_system"):
+		t.call("ignite_at", hit["position"], 0.9, true)
 	var collider: Object = hit.get("collider")
 	var dmg := weapon.get_stat("damage")
 	if collider is Node and collider.has_method("apply_damage"):

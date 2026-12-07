@@ -787,7 +787,7 @@ func _ready() -> void:
 	# Phase 73: muss ins Taschen-Raster passen (6 × 4 Zellen) — sperrige
 	# Teile (Rohr/Fass 2×2, Kanister, Kette) gibt es deshalb nur einzeln,
 	# den Rest muss man sich zusammensuchen (Loot).
-	components = {"scrap_metal": 12, "spring": 6, "gear": 4, "electronics": 5, "fuel_tank": 1, "chain": 1, "barrel_scrap": 2, "lens": 2, "cell": 4}
+	components = {"scrap_metal": 12, "spring": 6, "gear": 4, "electronics": 5, "fuel_tank": 1, "schnaps": 1, "chain": 1, "barrel_scrap": 2, "lens": 2, "cell": 4}
 
 
 ## Phase 7: Beim Schließen des Fensters den Spielstand sichern.

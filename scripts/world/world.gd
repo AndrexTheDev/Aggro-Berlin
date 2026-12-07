@@ -225,5 +225,9 @@ func _ready() -> void:
 	else:
 		Game.show_hint("Willkommen in Berlin — P: KiezFon (Murat anrufen) | N: Karte | F5 speichern", 4.5)
 
+	# Phase 80: Benzin-/Alkoholspuren (legen, anzünden, löschen).
+	var trails := TrailSystem.new()
+	trails.name = "TrailSystem"
+	add_child(trails)
 	# Phase 78: Grafik-Einstellungen anwenden, sobald die Welt steht.
 	Game.apply_graphics()

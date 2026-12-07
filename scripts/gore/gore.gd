@@ -1334,6 +1334,9 @@ func explode(pos: Vector3, radius: float = 5.0, force: float = 14.0, damage: flo
 		_explode_query.shape = _explode_shape
 		_explode_query.collision_mask = 4 | 8 | 16
 		_explode_query.collide_with_bodies = true
+	# Phase 80: Explosion zündet Benzin-/Alkoholspuren in der Nähe.
+	for t in get_tree().get_nodes_in_group("trail_system"):
+		t.call("ignite_at", pos, radius * 0.6, by_player)
 	_explode_shape.radius = radius
 	_explode_query.transform = Transform3D(Basis(), pos)
 	var hits := world.direct_space_state.intersect_shape(_explode_query, 32)
