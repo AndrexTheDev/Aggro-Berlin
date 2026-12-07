@@ -8,7 +8,7 @@ Stand: 2026-12-07 · Entwurf: `docs/RPG_CRIME_ARCHITECTURE.md` §3.2 (Beute & He
 | 70 | Klamotten | grün (Run 47828305677) |
 | 71 | Fraktionen & Kiez-Ruf | grün (Run 47844347815, `fbcc193`) |
 | 72 | Beute & Hehlerei | grün (Run 47852688186, `19d4283`) |
-| 73 | Loot-System | offen (Branch `arena/d40fa17d-aggro-berlin`, noch kein CI-Lauf) |
+| 73 | Loot-System | grün (Run 47879953014, `b8471b9`) |
 
 **Zur Nummerierung:** Die §9-AP-Tabelle des Architektur-Dokuments führt „73 — Fahndung & Abtauchen"
 (AP 6) und kennt kein Loot-System. Diese Phase ist die räumliche Erweiterung von Phase 72
@@ -232,9 +232,11 @@ Typen über dieselben generischen Prüfungen ab.
 
 ## 11. Grenzen / offen
 
-- **Kein lokaler Laufzeittest** — die Verdrahtung (Spawn, Menü, Zerstörung, Leiche, Save) ist
-  nur per `gdparse`, Querverweis-Check und Python-Vorprüfung der Spots geprüft; die Wahrheit
-  ist der CI-Lauf.
+- **Kein lokaler Laufzeittest** — die Verdrahtung (Spawn, Menü, Zerstörung, Leiche, Save) war
+  lokal nur per `gdparse`, Querverweis-Check und Python-Vorprüfung der Spots prüfbar; die
+  Wahrheit ist der CI-Lauf. Der erste Lauf (47871951647, `9294a41`) war rot und deckte zwei
+  echte Fehler auf (Loot-Menü verlor Beute, KayKit-Modelle luden ohne Mesh — siehe §5 und §9);
+  nach den Korrekturen ist Run 47879953014 (`b8471b9`) grün.
 - **Traglast im Menü** gilt für Waren (`GoodsLib`); Teile, Waffen, Medizin und Rucksäcke
   wiegen nichts. `add_component` (Belohnungen, Asservatenkammer) umgeht die Traglast wie bisher.
 - **Versteck/Stash** (Phase 74) gibt es noch nicht — „abgeben" heißt weiterhin Verkauf am
