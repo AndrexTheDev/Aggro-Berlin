@@ -868,7 +868,7 @@ func apply_damage(amount: float, _hit_pos: Vector3, dir: Vector3, _type: String 
 		if rig != null:
 			rig.flinch(dir, clampf(amount * 0.02 + 0.15, 0.2, 0.9))
 	if health <= 0.0:
-		_enter_death(dir, hit_pos)
+		_enter_death(dir, _hit_pos)
 		health = 0.0
 
 
