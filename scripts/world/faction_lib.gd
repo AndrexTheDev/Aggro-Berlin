@@ -162,7 +162,7 @@ static func tier(rep: float) -> int:
 	if rep <= TIER_UNERWUENSCHT:
 		return Tier.UNERWUENSCHT
 	if rep >= TIER_VERBUENDET:
-		return Tier.VERBUNDET
+		return Tier.VERBUENDET
 	if rep >= TIER_AKZEPTIERT:
 		return Tier.AKZEPTIERT
 	return Tier.NEUTRAL
@@ -219,7 +219,7 @@ static func reaction(rep: float, own_kiez: bool, night: bool, look_style: String
 		own_style: String, rival_style: String, provoked: bool) -> int:
 	var t := tier(rep)
 	if provoked:
-		return Reaction.ANGRIFF if t != Tier.VERBUNDET else Reaction.IGNORIEREN
+		return Reaction.ANGRIFF if t != Tier.VERBUENDET else Reaction.IGNORIEREN
 	match t:
 		Tier.FEIND:
 			if own_kiez and (night or look_style == rival_style):
@@ -229,7 +229,7 @@ static func reaction(rep: float, own_kiez: bool, night: bool, look_style: String
 			if own_kiez and look_style != own_style:
 				return Reaction.POEBELN
 			return Reaction.IGNORIEREN
-		Tier.VERBUNDET:
+		Tier.VERBUENDET:
 			return Reaction.HELFEN
 	return Reaction.IGNORIEREN
 

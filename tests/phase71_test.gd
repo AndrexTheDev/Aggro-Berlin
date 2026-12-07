@@ -19,6 +19,13 @@ var _dn: DayNight = null
 var _phone: KiezPhone = null
 var _failures: Array[String] = []
 var _events: Array = []
+var _done: Dictionary = {}
+## Jeder Check muss sich am Ende markieren — ein Laufzeitfehler bricht die
+## Funktion vorher ab und würde sonst unbemerkt als "grün" durchgehen.
+const CHECKS: Array[String] = [
+	"setup", "tiers", "spillover", "presence", "control", "reactions", "factors",
+	"system", "look", "npc", "provocation", "missions", "prices", "phone", "save", "pool",
+]
 
 const TRACK := Vector3(220, 1.0, 0)
 # Reaktionen (FactionLib.Reaction) als normale Vars: enum-Werte anderer
@@ -42,6 +49,10 @@ func _fail(msg: String) -> void:
 
 func _ok(msg: String) -> void:
 	print("[P71] ", msg)
+
+
+func _mark(id: String) -> void:
+	_done[id] = true
 
 
 func _process(_delta: float) -> void:
@@ -98,6 +109,7 @@ func _setup() -> void:
 	_dn.set_day(0)
 	_cs.equip_set("kiez")
 	_ok("Spieler + FactionSystem bereit (Pool-Verwaltung angehalten)")
+	_mark("setup")
 
 
 func _on_rep_changed(id: String, rep: float, delta: float, reason: String) -> void:
@@ -124,7 +136,7 @@ func _check_tiers() -> void:
 		[-59.9, FactionLib.Tier.UNERWUENSCHT], [-20.0, FactionLib.Tier.UNERWUENSCHT],
 		[-19.9, FactionLib.Tier.NEUTRAL], [0.0, FactionLib.Tier.NEUTRAL], [19.9, FactionLib.Tier.NEUTRAL],
 		[20.0, FactionLib.Tier.AKZEPTIERT], [59.9, FactionLib.Tier.AKZEPTIERT],
-		[60.0, FactionLib.Tier.VERBUNDET], [100.0, FactionLib.Tier.VERBUNDET],
+		[60.0, FactionLib.Tier.VERBUENDET], [100.0, FactionLib.Tier.VERBUENDET],
 	]
 	for c in cases:
 		if FactionLib.tier(float(c[0])) != int(c[1]):
@@ -144,6 +156,7 @@ func _check_tiers() -> void:
 		_fail("Stammdaten falsch (Namen/Kürzel/Stil/Erzrivale)")
 		return
 	_ok("Rufstufen OK (Feind ≤ −60, unerwünscht ≤ −20, akzeptiert ≥ 20, verbündet ≥ 60)")
+	_mark("tiers")
 
 
 func _check_spillover() -> void:
@@ -174,6 +187,7 @@ func _check_spillover() -> void:
 		_fail("Unbekannte Fraktion ändert Ruf")
 		return
 	_ok("Spillover OK (×RIVALRY×0,5, geklemmt, Cap 60, unbekannte Fraktion ohne Wirkung)")
+	_mark("spillover")
 
 
 func _check_presence() -> void:
@@ -193,6 +207,7 @@ func _check_presence() -> void:
 		_fail("dominant falsch (Kreuzberg links / Neukölln klan / Marzahn neo / Mitte neutral)")
 		return
 	_ok("Präsenz OK (13 Bezirke, ≥ 0,2 = eigener Kiez, dominant ab 0,3)")
+	_mark("presence")
 
 
 func _check_control() -> void:
@@ -222,6 +237,7 @@ func _check_control() -> void:
 		return
 	_fs.control = FactionLib.default_control()
 	_ok("Kontrolle OK (Start = Präsenz, ±0,03…0,05, geklemmt 0..1, dominant ab 0,3)")
+	_mark("control")
 
 
 func _check_reactions() -> void:
@@ -250,6 +266,7 @@ func _check_reactions() -> void:
 				% [float(c[0]), str(c[1]), str(c[2]), str(c[3]), str(c[4]), int(c[5]), got])
 			return
 	_ok("Reaktionen OK (Todfeind nachts/Rivalen-Stil → Angriff, unerwünscht → Pöbelei, verbündet → Hilfe)")
+	_mark("reactions")
 
 
 func _check_factors() -> void:
@@ -278,6 +295,7 @@ func _check_factors() -> void:
 				_fail("Sprechblasen-Text fehlt (%s/%s)" % [kind, id])
 				return
 	_ok("Faktoren OK (Laden 1,5/1,3/1,0/0,9/0,8 · Leistung gesperrt bei Feind · Hehler 30/25/18 %)")
+	_mark("factors")
 
 
 # ------------------------------------------------------------
@@ -339,6 +357,7 @@ func _check_system() -> void:
 	Game.money = money
 	_reset_factions()
 	_ok("System OK (change + Signal, Klemmung, kein Spillover bei Solo-Änderung, Wiedergutmachung € 1.500 bis Neutral)")
+	_mark("system")
 
 
 func _spawn_faction(fid: String, district: String, offset: Vector3) -> NpcAI:
@@ -398,6 +417,7 @@ func _check_look_resonance() -> void:
 	_cs.equip_set("kiez")
 	_reset_factions()
 	_ok("Look-Resonanz OK (eigener Stil +1, Rivalen-Stil −2, nur im eigenen Kiez, einmal je Begegnung)")
+	_mark("look")
 
 
 func _check_npc_reaction() -> void:
@@ -457,6 +477,7 @@ func _check_npc_reaction() -> void:
 	_cs.equip_set("kiez")
 	_reset_factions()
 	_ok("NPC-Reaktion OK (neutral ignoriert, unerwünscht pöbelt, Todfeind nachts Angriff, verbündet hilft)")
+	_mark("npc")
 
 
 func _check_provocation() -> void:
@@ -504,6 +525,7 @@ func _check_provocation() -> void:
 	_cs.equip_set("kiez")
 	_reset_factions()
 	_ok("Provokation OK (nur Spielerschaden zählt: −12 verletzt, −30 getötet, Angriff; NPC-Schaden neutral)")
+	_mark("provocation")
 
 
 # ------------------------------------------------------------
@@ -555,6 +577,7 @@ func _check_missions() -> void:
 		return
 	_reset_factions()
 	_ok("Fraktions-Aufträge OK (10 gesamt, 6 neutral, ab +20/+60 verfügbar, +18 erfüllt, −8 Abbruch)")
+	_mark("missions")
 
 
 func _poi_button(prefix: String) -> Button:
@@ -607,6 +630,7 @@ func _check_poi_prices() -> void:
 	_poi.close()
 	_reset_factions()
 	_ok("Preise OK (neutral Grundpreis, Todfeind ×1,5, Verbündet ×0,8, Business ×0,95, neutraler Bezirk ×1)")
+	_mark("prices")
 
 
 func _phone_texts() -> String:
@@ -668,6 +692,7 @@ func _check_phone() -> void:
 	_phone.call("_set_tab", 0)
 	_reset_factions()
 	_ok("KiezFon OK (Ruf + Stufe je Fraktion, Wiedergutmachung, Aufträge erst ab Ruf)")
+	_mark("phone")
 
 
 func _check_save() -> void:
@@ -702,6 +727,7 @@ func _check_save() -> void:
 		return
 	_reset_factions()
 	_ok("Persistenz OK (phase71-Roundtrip, alter Spielstand bleibt unberührt, SAVE_VERSION %d)" % Game.SAVE_VERSION)
+	_mark("save")
 
 
 func _check_pool() -> void:
@@ -752,9 +778,16 @@ func _check_pool() -> void:
 		return
 	_ok("Pool OK (Fraktions-Spawn nach Präsenz, Cap 4, Zivilisten bleiben Zivilisten, %d aktiv)"
 		% _pool.get_faction_count())
+	_mark("pool")
 
 
 func _finish() -> void:
+	var missing: Array[String] = []
+	for id in CHECKS:
+		if not _done.has(id):
+			missing.append(id)
+	if not missing.is_empty():
+		_fail("Checks nicht abgeschlossen (Laufzeitfehler?): %s" % ", ".join(missing))
 	if _failures.is_empty():
 		print("[P71] PASS — alle Checks grün (Ruf, Spillover, Präsenz, Reaktionen, Preise, Aufträge, KiezFon, Save)")
 		get_tree().quit(0)
