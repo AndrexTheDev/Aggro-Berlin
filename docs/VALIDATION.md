@@ -145,9 +145,10 @@ Severity-Regeln:
 
 ## Validierungs-Status (CI-Lauf 2026-12-07, Seed 20261204)
 
-Stand: CI-Lauf `47678480555` (Commit `20fa27b`) — **Validate `exit=0`,
-0 ERRORs, 5 WARNs** (zuvor 10 ERRORs). Job weiterhin **non-blocking**,
-Freigabe fürs blocking-Schalten ist beim User. Alle Test-Suites grün.
+Stand: CI-Lauf `47932443016` (Commit `5520e4a`) — **Validate `exit=0`,
+0 ERRORs, 0 WARNs**, keine Skript- oder Engine-Fehler. Job weiterhin
+**non-blocking**, Freigabe fürs blocking-Schalten ist beim User.
+Alle Test-Suites grün.
 
 ### Behobene Befunde (chronologisch, 2026-12-07)
 
@@ -190,12 +191,19 @@ Freigabe fürs blocking-Schalten ist beim User. Alle Test-Suites grün.
 
 ### Verbleibende Befunde (Stand 2026-12-07, `exit=0`)
 
-Nur noch 2 WARNs — beide gewollt (vereinfachte Collider vs. Visual-Meshes):
+**Keine** — Lauf `47932443016` (Commit `5520e4a`): 0 ERRORs, 0 WARNs.
 
-- `Safehouse/Player` — Player-Kapsel (r=0.35, h=1.8) vs. Visual-Volumen
-  (0.9 %) — Capsule statt Knochen-Mesh, Design.
-- `POIManager/@StaticBody3D@1061` (Bahnhof/Späti-POI bei 160,−160) —
-  vereinfachte POI-Collider (3.9 % Volumen) — Design.
+Die drei bis dahin offenen WARNs waren Fehlalarme des Validators (behoben
+2026-12-07 in `0905e4a`/`5520e4a`):
+
+- `ValidationNpcFixture` „Asset außerhalb Profil-Toleranz: x=1.28" — gemessen
+  wurde die Ruhepose des GLB-Modells (Arme abgespreizt). Jetzt wird die
+  aktuelle Pose gemessen (0,46–0,58 m breit, 22 Modelle nachgerechnet); die
+  Untergrenze der Tiefe wurde an echte Menschen angepasst (0,35 → 0,25 m).
+- `Safehouse/Player` „Collider winzig (0,9 %)" — der ausgeblendete Fallschirm
+  (5,2 × 4,7 m) wurde als sichtbare Hülle mitgezählt.
+- `POIManager/@StaticBody3D@…` „Collider winzig (3,9 %)" — dünne Wände rund
+  um ein Gebäude; „winzig" misst jetzt die Union-AABB der Collider.
 
 ### Nicht-determinismus
 
