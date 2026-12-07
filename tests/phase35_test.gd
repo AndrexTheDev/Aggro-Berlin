@@ -106,15 +106,23 @@ func _check_weapon_coexistence() -> void:
 	custom.is_customized = true
 	var v2: Node3D = ws._weapon_visual(custom)
 	var stock_is_skin := v1 != null and v1.get_node_or_null("Body") != null
-	var custom_is_assembler := v2 != null and v2.get_node_or_null("Body") == null and v2.get_node_or_null("Muzzle") != null
 	if v1 != null: v1.free()
-	if v2 != null: v2.free()
 	if not stock_is_skin:
 		_fail("Standard-Waffe nutzt nicht den Skin")
 		return
-	if not custom_is_assembler:
-		_fail("Werkbank-Custom-Waffe nutzt nicht den Modul-Assembler")
+	if v2 == null:
+		_fail("Werkbank-Custom: Assembler lieferte null (Receiver-Skin leer?)")
 		return
+	var body := v2.get_node_or_null("Body")
+	var muzzle := v2.get_node_or_null("Muzzle")
+	if body != null or muzzle == null:
+		var names: Array = []
+		for c in v2.get_children():
+			names.append(c.name)
+		v2.free()
+		_fail("Werkbank-Custom: body=%s muzzle=%s kinder=%s" % [str(body != null), str(muzzle != null), str(names)])
+		return
+	v2.free()
 	_ok("Waffen-Koexistenz OK (Standard=Skin, Werkbank-Custom=Assembler mit Muzzle)")
 
 
