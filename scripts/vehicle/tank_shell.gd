@@ -55,5 +55,5 @@ func _explode(pos: Vector3) -> void:
 	if _done:
 		return
 	_done = true
-	Gore.explode(pos, TankLib.SHELL_RADIUS, TankLib.SHELL_FORCE, TankLib.SHELL_DAMAGE)
+	Gore.explode(pos, TankLib.SHELL_RADIUS, TankLib.SHELL_FORCE, TankLib.SHELL_DAMAGE, true)   # Phase 71: Spieler-Panzer
 	queue_free()

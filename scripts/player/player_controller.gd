@@ -132,6 +132,10 @@ var _fov_target: float = FOV_NORMAL
 var _kick_query: PhysicsShapeQueryParameters3D = null
 var _kick_shape: SphereShape3D = null
 var _weapon_system: WeaponSystem = null
+# Phase 68: Körperzustand (Ausdauer, Verletzungen, Blutung) — 4-Hz-Tick.
+var _body: BodySystem = null
+var _clothing: ClothingSystem = null
+var _faction: FactionSystem = null
 # Phase 5: Spieler-Gesundheit (Polizei/NPC-Angriffe), Respawn bei Tod.
 var health: float = 100.0
 var _player_dead: bool = false
@@ -184,6 +188,18 @@ func _ready() -> void:
 	_parachute = Parachute.new()
 	add_child(_parachute)
 	_parachute.setup(self)
+	# Phase 68: Körperzustand (Ausdauer, Verletzungen, Blutung).
+	_body = BodySystem.new()
+	_body.name = "BodySystem"
+	add_child(_body)
+	# Phase 70: Klamotten (Slots, Look-Signatur, Kälteschutz, Menü).
+	_clothing = ClothingSystem.new()
+	_clothing.name = "ClothingSystem"
+	add_child(_clothing)
+	# Phase 71: Kiez-Ruf (3 Fraktionen) + Kontroll-Vektor je Bezirk.
+	_faction = FactionSystem.new()
+	_faction.name = "FactionSystem"
+	add_child(_faction)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -290,11 +306,19 @@ func _physics_process(delta: float) -> void:
 	wish_dir = wish_dir.normalized()
 
 	_sprinting = Input.is_action_pressed("sprint") and input_dir.y < -0.1 and not _crouching
+	# Phase 68: erschöpft (Ausdauer 0) → kein Sprint.
+	if _body != null and not _body.can_sprint():
+		_sprinting = false
 	var speed := WALK_SPEED
 	if _sprinting:
 		speed = SPRINT_SPEED
 	elif _crouching:
 		speed = CROUCH_SPEED
+	if _body != null:
+		# Phase 68: Verletzungen/Erschöpfung/Klamotten bremsen (min. 70 %).
+		speed *= _body.speed_factor()
+		if _sprinting:
+			_body.spend(BodyLib.COST_SPRINT * _body.sprint_cost_factor() * delta)
 
 	# --- Horizontale Beschleunigung / Reibung ---
 	var hv := Vector3(velocity.x, 0.0, velocity.z)
@@ -323,6 +347,8 @@ func _physics_process(delta: float) -> void:
 			velocity.y = JUMP_VELOCITY
 			_jump_buffer = 0.0
 			_coyote = 0.0
+			if _body != null:
+				_body.spend(BodyLib.COST_JUMP)   # Phase 68
 		elif _try_mantle():
 			_jump_buffer = 0.0
 
@@ -370,8 +396,10 @@ func _process(delta: float) -> void:
 	_bob_weight = lerpf(_bob_weight, 1.0 if moving else 0.0, delta * 8.0)
 	if moving:
 		_bob_phase += delta * h_speed * 1.6
-	var bob_y := sin(_bob_phase * 2.0) * 0.028 * _bob_weight
-	var bob_x := cos(_bob_phase) * 0.016 * _bob_weight
+	# Phase 68: Humpeln — stärkere, asymmetrische Schrittwippe bei Beinverletzung.
+	var limp := _body.limp_amount() if _body != null else 0.0
+	var bob_y := sin(_bob_phase * 2.0) * 0.028 * _bob_weight * (1.0 + limp * 0.9)
+	var bob_x := cos(_bob_phase) * 0.016 * _bob_weight * (1.0 + limp * 1.5)
 
 	# --- Sway abklingen lassen ---
 	_sway_offset = _sway_offset.lerp(Vector2.ZERO, delta * 8.0)
@@ -387,6 +415,12 @@ func _process(delta: float) -> void:
 	_pivot.position.x += shake.x
 	_pivot.position.y += shake.y
 	_pivot.rotation.z = shake.z * 0.5
+	# Phase 68: Verletzungs-/Erschöpfungs-Sway (Arm/Kopf) — billiger Sinus.
+	if _body != null:
+		var sway_amt := _body.aim_sway()
+		if sway_amt > 0.0:
+			_pivot.position.x += sin(_shake_time * 1.7) * sway_amt * 0.012
+			_pivot.rotation.z += sin(_shake_time * 1.1) * sway_amt * 0.02
 
 	# --- Kamera-Distanz weich umschalten ---
 	var dist_target := THIRD_PERSON_DIST if cam_mode == CamMode.THIRD_PERSON else 0.0
@@ -711,11 +745,15 @@ func _try_mantle() -> bool:
 	_mantle_t = 0.0
 	_move_state = MoveState.MANTLING
 	velocity = Vector3.ZERO
+	if _body != null:
+		_body.spend(BodyLib.COST_MANTLE)   # Phase 68
 	return true
 
 
 func _process_mantle(delta: float) -> void:
-	_mantle_t += delta / MANTLE_TIME
+	# Phase 70: unbewegliche Klamotten (Mantel, Daunenjacke) verlangsamen das Hochziehen.
+	var mob := _body.mobility if _body != null else 1.0
+	_mantle_t += delta / (MANTLE_TIME / clampf(mob, 0.9, 1.05))
 	var t := clampf(_mantle_t, 0.0, 1.0)
 	# Zweiphasige Kurve: erst hoch (0-0.55), dann vor (0.45-1.0), smoothstep.
 	var up_t := smoothstep(0.0, 0.6, t)
@@ -738,6 +776,8 @@ func _try_kick() -> void:
 		return
 	_kick_cooldown = KICK_COOLDOWN
 	_kick_anim = 1.0
+	if _body != null:
+		_body.spend(BodyLib.COST_KICK)   # Phase 68
 	if _kick_query == null:
 		_kick_shape = SphereShape3D.new()
 		_kick_shape.radius = KICK_RADIUS
@@ -784,6 +824,21 @@ func get_weapon_system() -> WeaponSystem:
 	return _weapon_system
 
 
+## Phase 68: Körperzustand (Ausdauer, Verletzungen, Blutung).
+func get_body_system() -> BodySystem:
+	return _body
+
+
+## Phase 70: Klamotten (Kleiderschrank, Look-Signatur, Kälteschutz).
+func get_clothing_system() -> ClothingSystem:
+	return _clothing
+
+
+## Phase 71: Kiez-Ruf.
+func get_faction_system() -> FactionSystem:
+	return _faction
+
+
 ## Phase 27: Körper-Rig-Zugriff (Kleiderschrank-Outfit).
 func get_body_mesh() -> PlayerBodyMesh:
 	return _body_mesh as PlayerBodyMesh
@@ -795,6 +850,8 @@ func arrest_respawn(station_pos: Vector3) -> void:
 	_player_dead = false
 	_respawn_timer = 0.0
 	health = 100.0
+	if _body != null:
+		_body.reset()   # Phase 68: Verletzungen/Ausdauer weg
 	global_position = station_pos
 	velocity = Vector3.ZERO
 	_air_peak_sink = 0.0
@@ -905,7 +962,13 @@ func apply_damage(amount: float, _hit_pos: Vector3, dir: Vector3, _type: String 
 		var absorb := amount * AmmuLib.armor_reduction(Game.armor)
 		Game.armor = maxf(0.0, Game.armor - absorb)
 		amount -= absorb
+	# Phase 70: Klamotten dämpfen nur Nahkampf/Tritt (max. 15 %), nie Kugeln.
+	if _clothing != null and (_type == "kick" or _type == "melee"):
+		amount *= 1.0 - _clothing.armor()
 	health -= amount
+	# Phase 68: Verletzung aus dem Treffer ableiten (Region/Art/Schwere).
+	if _body != null:
+		_body.on_hit(amount, _type, _hit_pos)
 	# Phase 37: Fahrzeug-Impakt katapultiert den Spieler (größerer Kick
 	# als eine Kugel) + kurzes Taumel-Fenster ohne Bewegungs-Input.
 	if _type == "ram":
@@ -949,6 +1012,8 @@ func _respawn() -> void:
 		cam_mode = _pre_death_cam_mode
 		_apply_cam_mode()
 	health = 100.0
+	if _body != null:
+		_body.reset()   # Phase 68
 	Game.armor = 0.0   # Phase 31: Schutzweste bei Wasted weg (GTA)
 	# Phase 15: gekauftes Safehouse wird zum Startpunkt (GTA5-Regel).
 	var target := _spawn_pos

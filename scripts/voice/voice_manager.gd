@@ -101,6 +101,10 @@ func say_npc(speaker_node: Node3D, archetype: String = "kiez_passant",
 	})
 	_bubbles.acquire(speaker_node, str(built.get("bubble_tag", "KIEZ")),
 		str(built.get("text", "")), built.get("accent", Color.WHITE), dur + BUBBLE_EXTRA_S)
+	# Phase 64: Lip-Sync (Visme-Engine im Rig; Timing = Stream-Dauer, Silben
+	# aus der BerlinDialogueBank). Nur wenn der Sprecher den Handshake kann.
+	if speaker_node.has_method("start_lipsync"):
+		speaker_node.call("start_lipsync", syl, dur, seed)
 	voice_started.emit(speaker_node, id, str(built.get("text", "")))
 	return id
 
@@ -185,6 +189,8 @@ func _end_utterance(id: int) -> void:
 			player.queue_free()
 		if speaker != null and is_instance_valid(speaker) and _bubbles != null:
 			_bubbles.release_speaker(speaker)
+		if speaker != null and is_instance_valid(speaker) and speaker.has_method("stop_lipsync"):
+			speaker.call("stop_lipsync")
 		_active.remove_at(i)
 		if speaker != null and is_instance_valid(speaker):
 			voice_finished.emit(speaker, id)

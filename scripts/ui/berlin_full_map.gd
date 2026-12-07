@@ -42,9 +42,29 @@ func _on_mouse_moved(pos: Vector2) -> void:
 		if d < best_d:
 			best_d = d
 			best = str(p["name"])
+	# Phase 72: Hehler-Abgabeorte (Hover-Name).
+	var resolved := _fence_positions()
+	for s in FenceLib.SPOTS:
+		var fp: Vector3 = resolved.get(str(s["id"]), s["pos"])
+		var c2 := center + Vector2(fp.x, fp.z) * scale
+		var d2 := c2.distance_to(pos)
+		if d2 < best_d:
+			best_d = d2
+			best = "Hehler: %s" % str(s["name"])
 	if best != _hover_name:
 		_hover_name = best
 		queue_redraw()
+
+
+## Phase 72: tatsächliche Standorte der Abgabeorte (aus dem FenceSystem),
+## sonst die Soll-Positionen aus FenceLib.
+func _fence_positions() -> Dictionary:
+	if not is_inside_tree():
+		return {}
+	var fs := get_tree().get_first_node_in_group("fence_system")
+	if fs != null and fs.has_method("resolved_positions"):
+		return fs.call("resolved_positions")
+	return {}
 
 
 func refresh() -> void:
@@ -86,6 +106,13 @@ func _draw() -> void:
 			draw_texture_rect(icon_health, Rect2(c - Vector2(7, 7), Vector2(14, 14)), false)
 		else:
 			draw_rect(Rect2(c - Vector2(3, 3), Vector2(6, 6)), BerlinPOI.color_for(int(p["type"])), true)
+	# Phase 72: Hehler-Abgabeorte (violette Rauten).
+	var resolved := _fence_positions()
+	for s in FenceLib.SPOTS:
+		var fp: Vector3 = resolved.get(str(s["id"]), s["pos"])
+		var c := center + Vector2(fp.x, fp.z) * scale
+		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -5), c + Vector2(5, 0),
+			c + Vector2(0, 5), c + Vector2(-5, 0)]), Color(0.75, 0.4, 0.95, 0.95))
 	# Auftragsziel (grüner Ring + Karten-Pin, Phase 42 CC0).
 	if has_node("/root/Missions"):
 		var ms := get_node("/root/Missions")
@@ -126,6 +153,11 @@ func _draw() -> void:
 			draw_rect(Rect2(Vector2(lx, ly - 8), Vector2(8, 8)), BerlinPOI.color_for(int(t[0])), true)
 		draw_string(font, Vector2(lx + 12, ly), str(t[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.8, 0.85, 0.9))
 		lx += 12.0 + float(str(t[1]).length()) * 6.0 + 14.0
+	# Phase 72: Legende Hehler (Raute).
+	var hc := Vector2(lx + 5, ly - 4)
+	draw_colored_polygon(PackedVector2Array([hc + Vector2(0, -5), hc + Vector2(5, 0),
+		hc + Vector2(0, 5), hc + Vector2(-5, 0)]), Color(0.75, 0.4, 0.95, 0.95))
+	draw_string(font, Vector2(lx + 14, ly), "Hehler", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.8, 0.85, 0.9))
 
 
 func _poly(line: PackedVector2Array, center: Vector2, scale: float) -> PackedVector2Array:

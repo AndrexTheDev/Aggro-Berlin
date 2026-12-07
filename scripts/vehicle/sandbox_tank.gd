@@ -263,7 +263,9 @@ func _on_crush_zone_body(body: Node) -> void:
 		return
 	if _last_speed >= TankLib.CRUSH_MIN_SPEED and body.has_method("apply_damage"):
 		var dir := (body as Node3D).global_position - global_position
+		NpcDummy.attacker_is_player = true   # Phase 71: Panzer wird vom Spieler gefahren
 		body.call("apply_damage", 90.0, global_position, dir.normalized(), "ram", true)
+		NpcDummy.attacker_is_player = false
 
 
 ## Opfer entzündet sich (Kind-Feuer wandert mit, Generation 1).

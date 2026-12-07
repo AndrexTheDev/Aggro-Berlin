@@ -159,6 +159,9 @@ func _busted(car: SandboxVehicle) -> void:
 	if cf != null and cf.has_method("confiscate"):
 		cf.call("confiscate", _player)
 		confiscated = cf.has_method("has_weapon") and bool(cf.call("has_weapon"))
+	# Phase 72: heiße Ware (ab "Beweismittel") wird konfisziert; der
+	# Stash im Versteck bleibt unangetastet.
+	var taken := Game.confiscate_hot_goods()
 	var station := ArrestLib.nearest_station(_player.global_position)
 	if car != null:
 		car._exit()
@@ -175,7 +178,10 @@ func _busted(car: SandboxVehicle) -> void:
 	_countdown = 0.0
 	_cop_hurt = false
 	_label.visible = false
-	if confiscated:
+	if not taken.is_empty():
+		Game.show_hint("VERHAFTET — Kaution €%d, heiße Ware beschlagnahmt (%s). Nächste Wache."
+			% [fine, GoodsLib.summary(taken)], 4.5)
+	elif confiscated:
 		Game.show_hint("VERHAFTET — Kaution €%d, Waffe beschlagnahmt (Asservatenkammer). Nächste Wache." % fine, 4.0)
 	else:
 		Game.show_hint("VERHAFTET — Kaution €%d, Munition konfisziert. Nächste Wache." % fine, 4.0)

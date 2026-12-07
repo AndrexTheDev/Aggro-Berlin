@@ -11,7 +11,8 @@ extends Node3D
 ## ------------------------------------------------------------
 ## PERFORMANCE:
 ##  * Update nur 4 Hz (nicht pro Frame), Distanzen quadratisch geprüft.
-##  * LOD1/LOD2 mergen ALLE Gebäude eines Chunks in EIN Mesh -> 1 Draw Call.
+##  * LOD1 merged ALLE Gebäude eines Chunks in EIN Mesh -> 1 Draw Call.
+##    LOD2-Silhouetten (250-600 m): EIN Welt-MultiMesh (Phase 67).
 ##  * Bäume als MultiMeshInstance3D (1 Draw Call für hunderte Kiefern).
 ##  * Globaler Boden (1 Draw Call) statt Boden-Quad pro Fern-Chunk.
 ##  * Innenräume nur bei Tür-Nähe (< 7 m), Pool max 6, beim Verlassen frei.
@@ -36,6 +37,13 @@ var _interiors: Dictionary = {}   # door_key -> Node3D
 var _player: Node3D = null
 var _timer: float = 0.0
 var _ground: MeshInstance3D = null
+## Phase 67 (Draw-Calls): LOD2-Gebäudesilhouetten als EIN Welt-MultiMesh
+## (Unit-Box + per-Instanz-Transform) statt 1 MeshInstance3D pro Chunk.
+## Visuell identisch (gleiches Material "facade_platte", gleiches Box-Mesh,
+## kein Schatten — LOD2 liegt jenseits der Schattenreichweite).
+var _lod2_mm: MultiMeshInstance3D = null
+var _lod2_dirty: bool = true
+const LOD2_MM_CAP := 16384
 
 static var _pine_mesh: Mesh = null
 static var _box_cache: Dictionary = {}
@@ -44,6 +52,7 @@ static var _box_cache: Dictionary = {}
 func _ready() -> void:
 	_build_global_ground()
 	_player = get_tree().get_first_node_in_group("player") as Node3D
+	_build_lod2_mm()
 	_update_streaming()
 
 
@@ -79,6 +88,9 @@ func _update_streaming() -> void:
 	for coord in _chunks.keys():
 		if not needed.has(coord):
 			_unload_chunk(coord)
+	# Phase 67: LOD2-Silhouetten-MM neu aufbauen, wenn Chunks wechselten.
+	if _lod2_dirty:
+		_rebuild_lod2_mm()
 
 
 func _lod_for_dist(d: float) -> int:
@@ -105,6 +117,7 @@ func _ensure_chunk(coord: Vector2i, lod: int) -> void:
 	var node := _build_chunk(data, lod)
 	add_child(node)
 	_chunks[coord] = {"lod": lod, "node": node, "data": data, "doors": _collect_doors(data, lod)}
+	_lod2_dirty = true
 
 
 func _unload_chunk(coord: Vector2i) -> void:
@@ -118,6 +131,7 @@ func _unload_chunk(coord: Vector2i) -> void:
 			_interiors.erase(key)
 	entry["node"].queue_free()
 	_chunks.erase(coord)
+	_lod2_dirty = true
 
 
 func _collect_doors(data: WorldChunk, lod: int) -> Array:
@@ -172,7 +186,9 @@ func _build_chunk(data: WorldChunk, lod: int) -> Node3D:
 			_build_buildings_merged(root, data, true)
 			_add_trees(root, data, 0.5)
 		2:
-			_build_buildings_merged(root, data, false)
+			# Phase 67: LOD2-Gebäudesilhouetten kommen aus dem Welt-MultiMesh
+			# (_rebuild_lod2_mm) — kein eigenes Mesh pro Chunk mehr.
+			pass
 	_add_landmarks(root, data, lod)
 	return root
 
@@ -353,21 +369,23 @@ func _add_road(root: Node3D, origin: Vector3, data: WorldChunk) -> void:
 	# Phase 48 (HL2-Stadtboden): BERLINER GEHWEG — je zwei 4-m-
 	# Betonsteinpflaster-Streifen (ambientCG PavingStones001, CC0) neben
 	# der Fahrbahn. y=0.012 (über Grund 0, unter der Straße 0.03), kein
-	# Schattenwurf. +2 Draw Calls pro Straßen-Chunk, Material geteilt.
+	# Schattenwurf. Phase 67 (Draw-Calls): beide Streifen in EIN Merge-Mesh
+	# (gleiches Material) -> 1 Draw Call statt 2 pro Straßen-Chunk.
+	var walk_st := SurfaceTool.new()
+	walk_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var walk_plane := PlaneMesh.new()
+	walk_plane.size = Vector2(4.0, WorldChunk.CHUNK_SIZE)
 	for side in [-1.0, 1.0]:
-		var walk := MeshInstance3D.new()
-		var wm := PlaneMesh.new()
 		if along_z:
-			wm.size = Vector2(4.0, WorldChunk.CHUNK_SIZE)
-			walk.position = origin + Vector3((4.3 + 2.0) * side, 0.012, 0)
+			walk_st.append_from(walk_plane, 0, Transform3D(Basis(), origin + Vector3((4.3 + 2.0) * side, 0.012, 0)))
 		else:
-			wm.size = Vector2(4.0, WorldChunk.CHUNK_SIZE)
-			walk.rotation.y = PI * 0.5
-			walk.position = origin + Vector3(0, 0.012, (4.3 + 2.0) * side)
-		walk.mesh = wm
-		walk.material_override = MatLib.get_mat("paving")
-		walk.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(walk)
+			var walk_basis := Basis(Vector3.UP, PI * 0.5)
+			walk_st.append_from(walk_plane, 0, Transform3D(walk_basis, origin + Vector3(0, 0.012, (4.3 + 2.0) * side)))
+	var walk_mi := MeshInstance3D.new()
+	walk_mi.mesh = walk_st.commit()
+	walk_mi.material_override = MatLib.get_mat("paving")
+	walk_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(walk_mi)
 	# Mittelstrich (weiße Dashes, 1 Merge-Mesh) + 2 Laternen (Mast + Glow-Kopf).
 	var dash_st := SurfaceTool.new()
 	dash_st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -468,7 +486,7 @@ func _build_buildings_lod0(root: Node3D, data: WorldChunk) -> void:
 			get_node("/root/Destruction").restore_state(body)
 
 
-## LOD1/LOD2: ALLE Gebäude in EIN Mesh mergen (1 Draw Call). collider nur LOD1.
+## LOD1: ALLE Gebäude in EIN Mesh mergen (1 Draw Call), mit Kollision. LOD2: Welt-MultiMesh (Phase 67).
 func _build_buildings_merged(root: Node3D, data: WorldChunk, with_collision: bool) -> void:
 	if data.building_count() == 0:
 		return
@@ -661,6 +679,57 @@ func _shell(wall_st: SurfaceTool, roof_st: SurfaceTool, size: Vector3, _module: 
 	_append_box(wall_st, Transform3D(Basis(), hc + Vector3((DOOR_W + seg) * 0.5, 0, -d * 0.5 + WALL_T * 0.5)), Vector3(seg, h, WALL_T))
 	_append_box(wall_st, Transform3D(Basis(), Vector3(0, DOOR_H + (h - DOOR_H) * 0.5, -d * 0.5 + WALL_T * 0.5)), Vector3(DOOR_W, h - DOOR_H, WALL_T))
 	_append_box(roof_st, Transform3D(Basis(), Vector3(0, h - WALL_T * 0.5, 0)), Vector3(w, WALL_T, d))
+
+
+# ------------------------------------------------------------
+# Phase 67: LOD2-Gebäudesilhouetten als EIN Welt-MultiMesh
+# ------------------------------------------------------------
+func _build_lod2_mm() -> void:
+	if _lod2_mm != null:
+		return
+	var box := BoxMesh.new()
+	box.size = Vector3(1.0, 1.0, 1.0)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = false
+	mm.mesh = box
+	mm.instance_count = 0
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = "LOD2Silhouettes"
+	mmi.multimesh = mm
+	mmi.material_override = MatLib.get_mat("facade_platte")
+	# Jenseits der Schattenreichweite (120 m) -> Schatten werfen sinnlos.
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mmi)
+	_lod2_mm = mmi
+
+
+func _rebuild_lod2_mm() -> void:
+	_lod2_dirty = false
+	if _lod2_mm == null:
+		return
+	var transforms: Array[Transform3D] = []
+	for coord in _chunks:
+		var entry: Dictionary = _chunks[coord]
+		if int(entry["lod"]) != 2:
+			continue
+		var data: WorldChunk = entry["data"]
+		for i in data.building_count():
+			if transforms.size() >= LOD2_MM_CAP:
+				break
+			var b := i * 8
+			var pos := Vector3(data.buildings[b], 0, data.buildings[b + 1])
+			var size := Vector3(data.buildings[b + 2], data.buildings[b + 3], data.buildings[b + 4])
+			var rot: float = data.buildings[b + 5]
+			var xform := Transform3D(Basis(Vector3.UP, rot).scaled(size), pos + Vector3(0, size.y * 0.5, 0))
+			transforms.append(xform)
+	var mm: MultiMesh = _lod2_mm.multimesh
+	mm.instance_count = 0
+	if transforms.is_empty():
+		return
+	mm.instance_count = transforms.size()
+	for i in transforms.size():
+		mm.set_instance_transform(i, transforms[i])
 
 
 # ------------------------------------------------------------

@@ -87,7 +87,7 @@ func explode() -> void:
 	_exploded = true
 	# Gore.explode kümmert sich um Schaden, Funken, Rauch UND
 	# Destruction.carve — eine Quelle für alle Explosionen.
-	Gore.explode(global_position, GrenadeLib.BLAST_RADIUS, GrenadeLib.BLAST_FORCE)
+	Gore.explode(global_position, GrenadeLib.BLAST_RADIUS, GrenadeLib.BLAST_FORCE, 80.0, true)   # Phase 71: Spieler-Granate
 	Game.emit_danger(global_position, true)
 	queue_free()
 

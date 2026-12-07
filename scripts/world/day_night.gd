@@ -85,8 +85,11 @@ func _setup_sky() -> void:
 	# Phase 35 (HL2-Look): leicht entsättigter, kontrastreicher Industrie-Ton
 	# (kühl/grau wie City 17), kein Post-Prozess-Overhead (nur Color-Adjustment).
 	_env.adjustment_enabled = true
-	_env.adjustment_saturation = 1.06
-	_env.adjustment_contrast = 1.08
+	# Phase 66 (HL2 City-17-Kühle): stärker als 1.06/1.08, aber unter der
+	# Test-Decke (phases 35/45: sat <= 1.1, kontrast <= 1.2). Sat 1.08,
+	# Kontrast 1.12 — keine Post-Prozesse, nur Color-Adjustment (iGPU-neutral).
+	_env.adjustment_saturation = 1.08
+	_env.adjustment_contrast = 1.12
 
 
 func _process(delta: float) -> void:

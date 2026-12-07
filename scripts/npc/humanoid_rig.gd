@@ -223,6 +223,19 @@ func get_wound_count() -> int:
 	return mini(_wounds.size(), MAX_WOUNDS)
 
 
+## Phase 65: prozedurales Rig — kein Mesh-Stub (Wunden laufen über Shader).
+func add_bone_stub(_local_pos: Vector3, _world_dir: Vector3) -> void:
+	pass
+
+
+func get_bone_stub_count() -> int:
+	return 0
+
+
+func get_bone_stubs_spawned() -> int:
+	return 0
+
+
 ## Wunden entfernen + zurück auf Basis-Material (Respawn).
 ## Phase 27: Outfit-Material (Kleiderschrank) bleibt erhalten.
 func clear_wounds() -> void:
@@ -232,8 +245,9 @@ func clear_wounds() -> void:
 		_wound_mat.set_shader_parameter("wound_count", 0)
 		_wound_mat = null
 	var base_mat: Material = outfit_mat if outfit_mat != null else MatLib.get_mat("humanoid")
-	for p in parts.values():
-		(p as MeshInstance3D).material_override = base_mat
+	for n in parts:
+		var mi: MeshInstance3D = parts[n]
+		mi.material_override = clothing_mats.get(n, base_mat)
 
 
 # ------------------------------------------------------------
@@ -249,8 +263,68 @@ func apply_outfit(mat: StandardMaterial3D) -> void:
 	outfit_mat = mat
 	var use: Material = mat if mat != null else MatLib.get_mat("humanoid")
 	_wound_mat = null
+	clothing_mats = {}
 	for p in parts.values():
 		(p as MeshInstance3D).material_override = use
+
+
+# ------------------------------------------------------------
+# Phase 70: Klamotten (Teil-Materialien + Aufsätze an den Knochen)
+# ------------------------------------------------------------
+var clothing_mats: Dictionary = {}      # Part-Name -> Material
+var _attachments: Array[MeshInstance3D] = []
+
+
+## Klamotten-Materialien je Körperteil (leere Einträge -> Basis-Material).
+func apply_clothing(mats: Dictionary) -> void:
+	clothing_mats = mats
+	_wound_mat = null
+	for n in parts:
+		var mi: MeshInstance3D = parts[n]
+		mi.material_override = mats.get(n, MatLib.get_mat("humanoid"))
+
+
+func clear_attachments() -> void:
+	for a in _attachments:
+		if is_instance_valid(a):
+			# Sofort aus dem Baum nehmen: sonst benennt Godot den nächsten
+			# Aufsatz am selben Knochen um (@MeshInstance3D@n).
+			var parent := a.get_parent()
+			if parent != null:
+				parent.remove_child(a)
+			a.queue_free()
+	_attachments.clear()
+
+
+## Aufsatz (Mütze, Brille, Rucksack …) an einen Knochen hängen.
+## rig_xf = Position im Rig-Raum (unabhängig von der Knochen-Rotation).
+func add_attachment(key: String, bone: String, mesh: Mesh, mat: Material, rig_xf: Transform3D) -> void:
+	var anchor: Node3D = bones.get(bone, null)
+	if anchor == null:
+		return
+	var mi := MeshInstance3D.new()
+	mi.name = "Cloth_" + key
+	mi.mesh = mesh
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	anchor.add_child(mi, true)   # force_readable_name: „Cloth_<key>" bleibt lesbar
+	if mi.is_inside_tree():
+		mi.global_transform = global_transform * rig_xf
+	else:
+		mi.transform = rig_xf
+	_attachments.append(mi)
+
+
+func get_attachment_count() -> int:
+	return _attachments.size()
+
+
+## Körper-Meshes des Rigs (ohne Aufsätze/Wunden/Waffen) — für Zonen-Shader + Tests.
+func get_body_meshes() -> Array[MeshInstance3D]:
+	var out: Array[MeshInstance3D] = []
+	for p in parts.values():
+		out.append(p as MeshInstance3D)
+	return out
 
 
 ## Glied abtrennen: Pivot ausblenden, Stumpf-Cap setzen, Chunk-Info liefern.
@@ -304,46 +378,56 @@ func get_death_style() -> String:
 
 
 func _update_death_fall(delta: float) -> void:
-	_death_t = minf(1.0, _death_t + delta * 2.3)
-	var t := smoothstep(0.0, 1.0, _death_t)
+	# Phase 65: Settle-Phase (1.35 statt 1.0) — Auskling-Wippe + Kopf-Loll.
+	_death_t = minf(1.35, _death_t + delta * 2.3)
+	var t := smoothstep(0.0, 1.0, minf(_death_t, 1.0))
+	var s := clampf((_death_t - 1.0) / 0.35, 0.0, 1.0)
+	var settle_dir := -1.0 if _death_style in ["back", "headshot"] else (1.0 if _death_style == "forward" else 0.18)
+	var settle := sin(s * PI) * 0.10 * (1.0 - s)
+	var loll := s * 0.22
 	var flail := sin(_death_t * 8.0) * (1.0 - t) * 0.5
+	var flail_r := sin(_death_t * 8.0 - 0.9) * (1.0 - t) * 0.5
 	match _death_style:
 		"forward":
 			# Gesicht-voran (HL2-Faceplant): Arme vorgestreckt, Kopf nach unten.
-			rotation.x = 1.42 * t
-			position.y = 0.30 * t
+			rotation.x = 1.42 * t + settle_dir * settle
+			position.y = 0.30 * t - 0.05 * s
 			position.z = -0.26 * t * _death_dir
 			bones["arm_l"].rotation.x = -1.15 * t - flail
-			bones["arm_r"].rotation.x = -1.15 * t + flail
-			bones["head"].rotation.x = -0.35 * t
+			bones["arm_r"].rotation.x = -1.15 * t + flail_r
+			bones["body"].rotation.x = 0.18 * t
+			bones["head"].rotation.x = -0.35 * t + loll
 		"slump":
 			# Knie knicken + Körper sinkt — Verbluten/Kollaps.
-			rotation.x = 0.18 * t
-			position.y = -0.62 * t
+			rotation.x = 0.18 * t + settle_dir * settle
+			position.y = -0.62 * t - 0.04 * s
 			bones["thigh_l"].rotation.x = -1.3 * t
 			bones["thigh_r"].rotation.x = -1.3 * t
 			bones["shin_l"].rotation.x = 1.7 * t
 			bones["shin_r"].rotation.x = 1.7 * t
-			bones["body"].rotation.x = 0.30 * t
-			bones["head"].rotation.x = 0.5 * t
+			bones["body"].rotation.x = 0.30 * t + settle * 0.6
+			bones["head"].rotation.x = 0.5 * t + loll * 0.7
 		"headshot":
-			# Wie Rückwärts-Sturz, aber Kopf schnappt zurück (Kinn hoch).
-			rotation.x = -1.5 * t * _death_dir
-			position.y = 0.25 * t
+			# Wie Rückwärts-Sturz + Torso-Twist + Kopf schnappt zurück (Kinn hoch).
+			rotation.x = -1.5 * t * _death_dir + settle_dir * settle
+			rotation.y = 0.38 * t * _death_dir
+			position.y = 0.25 * t - 0.04 * s
 			position.z = 0.30 * t * _death_dir
-			bones["arm_l"].rotation.z = 1.0 * t + flail
-			bones["arm_r"].rotation.z = -1.0 * t - flail
-			bones["head"].rotation.x = -0.95 * t
-		_: # back — Rückwärts-Sturz mit Arm-Flattern (Abkling-Sinus).
-			rotation.x = -1.45 * t * _death_dir
-			position.y = 0.22 * t
+			bones["arm_l"].rotation.z = 1.05 * t + flail
+			bones["arm_r"].rotation.z = -1.05 * t - flail_r
+			bones["body"].rotation.x = -0.15 * t
+			bones["body"].rotation.y = 0.25 * t
+			bones["head"].rotation.x = -0.95 * t + loll
+		_: # back — Rückwärts-Sturz mit Arm-Flattern (Abkling-Sinus, versetzt).
+			rotation.x = -1.45 * t * _death_dir + settle_dir * settle
+			position.y = 0.22 * t - 0.04 * s
 			position.z = 0.30 * t * _death_dir
-			bones["arm_l"].rotation.z = 0.75 * t + flail
-			bones["arm_r"].rotation.z = -0.75 * t - flail
+			bones["arm_l"].rotation.z = 0.78 * t + flail
+			bones["arm_r"].rotation.z = -0.78 * t - flail_r
 			bones["thigh_l"].rotation.x = 0.3 * t
 			bones["thigh_r"].rotation.x = -0.2 * t
-			bones["head"].rotation.x = 0.15 * t
-	if _death_t >= 1.0:
+			bones["head"].rotation.x = 0.15 * t + loll
+	if _death_t >= 1.35:
 		_dying = false   # Pose bleibt stehen, keine weiteren Updates.
 
 
@@ -385,6 +469,18 @@ func set_face_expression(_preset: String) -> void:
 
 func face_pulse(_kind: String, _amp: float = 1.0, _decay: float = 1.0) -> void:
 	pass
+
+
+func face_start_lipsync(_syllables: Array, _duration: float, _seed: int = 0) -> void:
+	set_face_talking(true)
+
+
+func face_stop_lipsync() -> void:
+	set_face_talking(false)
+
+
+func lipsync_active() -> bool:
+	return false
 
 
 func set_face_talking(_enabled: bool) -> void:

@@ -15,6 +15,8 @@ extends Node3D
 
 const MAX_CIV := 16
 const MAX_POL := 5
+## Phase 71: Fraktions-NPCs ersetzen Zivilisten (aus den 16 Zivil-Slots).
+const MAX_FACTION := 4
 const SPAWN_MIN := 25.0
 const SPAWN_MAX := 55.0
 const DESPAWN := 140.0
@@ -69,16 +71,22 @@ func _manage() -> void:
 			_active.remove_at(i)
 	var civ := 0
 	var pol := 0
+	var fac := 0
 	for npc in _active:
 		if npc.is_police:
 			pol += 1
 		else:
 			civ += 1
+			if npc.faction != "":
+				fac += 1
 	# Phase 31: Tagesplan — nachts weniger Passanten, Rush-Hour voll.
 	var target_civ := LifeLib.civ_target(MAX_CIV, _current_hour())
 	while civ < target_civ:
-		_spawn(false, ppos)
+		var fid := _roll_faction(ppos, fac)
+		_spawn(false, ppos, fid)
 		civ += 1
+		if fid != "":
+			fac += 1
 	if civ > target_civ:
 		for i in range(_active.size() - 1, -1, -1):
 			if civ <= target_civ:
@@ -169,7 +177,23 @@ func _inside_building(candidate: Vector3) -> bool:
 			return true
 	return false
 
-func _spawn(police: bool, ppos: Vector3) -> void:
+## Phase 71: Fraktions-Spawn — im Bezirk des Spielers mit Wahrscheinlichkeit
+## der Präsenz (≥ 0,2), hart gedeckelt auf MAX_FACTION.
+func _roll_faction(ppos: Vector3, active: int) -> String:
+	if active >= MAX_FACTION:
+		return ""
+	var fs := get_tree().get_first_node_in_group("faction_system") as FactionSystem
+	if fs == null:
+		return ""   # Standalone-Pool (Tests ohne Spieler): keine Fraktions-NPCs
+	var district := BerlinMap.district_name(ppos)
+	for id in FactionLib.IDS:
+		var p := fs.live_presence(district, id)
+		if p >= FactionLib.PRESENCE_MIN and _rng.randf() < p:
+			return id
+	return ""
+
+
+func _spawn(police: bool, ppos: Vector3, faction: String = "") -> void:
 	# Erst die Position auswürfeln: Nicht auf Startbahn/Helipad spawnen
 	# (Flugbetrieb) — sonst ggf. gar nicht spawnen (Target-Loop bricht ab).
 	var pos := Vector3.ZERO
@@ -195,6 +219,7 @@ func _spawn(police: bool, ppos: Vector3) -> void:
 	npc.global_position = pos
 	npc._spawn_pos = pos
 	npc.state = NpcAI.State.ALLTAG
+	npc.set_faction(faction if not police else "", BerlinMap.district_name(pos))
 	npc.set_meta("validation_category", "pedestrian")
 	_active.append(npc)
 
@@ -231,13 +256,15 @@ func _current_hour() -> float:
 
 
 ## Öffentlicher Spawn für Tests/gezielte Platzierung.
-func spawn_npc(pos: Vector3, police: bool = false) -> NpcAI:
+func spawn_npc(pos: Vector3, police: bool = false, faction: String = "") -> NpcAI:
 	var npc := _get_free(police)
 	npc.process_mode = Node.PROCESS_MODE_INHERIT
 	npc.visible = true
 	npc.respawn()
 	npc.global_position = pos
 	npc._spawn_pos = pos
+	npc.state = NpcAI.State.ALLTAG
+	npc.set_faction(faction if not police else "", BerlinMap.district_name(pos))
 	_active.append(npc)
 	return npc
 
@@ -258,6 +285,15 @@ func get_police_count() -> int:
 	var n := 0
 	for npc in _active:
 		if npc.is_police:
+			n += 1
+	return n
+
+
+## Phase 71: aktive Fraktions-NPCs (für Tests/Diagnose).
+func get_faction_count() -> int:
+	var n := 0
+	for npc in _active:
+		if npc.faction != "":
 			n += 1
 	return n
 

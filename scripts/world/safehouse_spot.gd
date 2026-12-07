@@ -48,16 +48,25 @@ func on_interact(player: Node) -> void:
 			Game.show_hint("Bei Fahndung kein Schlaf — erst die Polizei abschütteln!", 2.5)
 			return
 		p.health = 100.0
+		# Phase 68: Schlaf heilt auch Verletzungen und füllt die Ausdauer.
+		var body := p.get_body_system()
+		if body != null:
+			body.heal_all()
 		var dn := get_tree().get_first_node_in_group("day_night")
 		if dn != null and dn.has_method("advance_hours"):
 			dn.call("advance_hours", SafehouseLib.BED_SLEEP_HOURS)
 		Game.save_game()
 		Game.show_hint("Geschlafen — gespeichert, volle HP, %.0f h weiter" % SafehouseLib.BED_SLEEP_HOURS, 3.0)
 	elif kind == "wardrobe":
-		# Phase 27: Kleiderschrank — Kiez-Look wechseln (GTA Safehouse).
-		Game.set_outfit(OutfitLib.next_outfit_id(Game.outfit_id))
-		Game.save_game()
-		Game.show_hint("Kleiderschrank: %s angezogen" % OutfitLib.outfit_name(Game.outfit_id), 2.5)
+		# Phase 70: Kleiderschrank-Menü (Slots, Sets, Kauf). Ohne Klamottensystem
+		# bleibt der alte Look-Zyklus (Phase 27).
+		var cs := p.get_clothing_system()
+		if cs != null:
+			cs.open_wardrobe()
+		else:
+			Game.set_outfit(OutfitLib.next_outfit_id(Game.outfit_id))
+			Game.save_game()
+			Game.show_hint("Kleiderschrank: %s angezogen" % OutfitLib.outfit_name(Game.outfit_id), 2.5)
 	elif kind == "tv":
 		# Phase 27: TV — Zeitvertreib, 1 h vergeht (Miete/Wochen laufen mit).
 		var dn := get_tree().get_first_node_in_group("day_night")
@@ -77,7 +86,7 @@ func get_interact_hint() -> String:
 	if kind == "bed":
 		return "[E] Bett — schlafen (speichern + 6 h, nur ohne Fahndung)"
 	if kind == "wardrobe":
-		return "[E] Kleiderschrank — Look wechseln (%s)" % OutfitLib.outfit_name(Game.outfit_id)
+		return "[E] Kleiderschrank — Look: %s" % WardrobeLib.look_name(Game.outfit_id)
 	if kind == "tv":
 		return "[E] TV — einschalten (1 h Zeitvertreib)"
 	return "[E] Waffenschrank — Magazin auffüllen"

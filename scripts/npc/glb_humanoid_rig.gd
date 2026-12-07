@@ -54,6 +54,13 @@ var _meshes: Array[MeshInstance3D] = []
 var _model_id: String = ""
 var _current_anim: String = ""
 var _wound_discs: Array[MeshInstance3D] = []
+## Phase 65: sichtbare Knochen an schweren Treffern (prozeduraler Mesh,
+## Eltern = Knochen-Attachment wie die Wund-Discs; Respawn räumt auf).
+var _bone_stubs: Array[MeshInstance3D] = []
+var _bone_stubs_spawned := 0
+var _bone_stub_mesh: CylinderMesh = null
+## Phase 70: Zonen-Shader des ClothingSystem (1 Surface, 1 Material).
+var clothing_mat: Material = null
 
 # ---- Phase 53: Gesicht (4 Blendshapes der Scitizia-GLBs) + Death-Bones ----
 const FACE_SHAPES := ["boca", "sorriso", "sobrancelha", "franze"]
@@ -83,6 +90,24 @@ var _face_target := {"boca": 0.0, "sorriso": 0.0, "sobrancelha": 0.0, "franze": 
 var _face_pulses: Array = []       # [{boca, franze, ..., t, decay}]
 var _face_talking := false
 var _face_talk_t := 0.0
+## Phase 64: Visme-Engine (Lip-Sync auf Basis der Simlish-Silben).
+## syllables[] = IOUs des VoiceManagers; Zeitstempel gleichmäßig,
+## Hüllkurve sin(ort*PI) + Coartikulation (Folgesilbe wirkt 45 % vor).
+const VISEME_TABLE := {
+	"a": {"boca": 0.95, "sorriso": 0.05, "franze": 0.00, "sobrancelha": 0.10},
+	"e": {"boca": 0.70, "sorriso": 0.30, "franze": 0.00, "sobrancelha": 0.05},
+	"i": {"boca": 0.38, "sorriso": 0.85, "franze": 0.00, "sobrancelha": 0.15},
+	"o": {"boca": 0.60, "sorriso": 0.00, "franze": 0.18, "sobrancelha": 0.05},
+	"u": {"boca": 0.65, "sorriso": 0.00, "franze": 0.12, "sobrancelha": 0.05},
+	"ei": {"boca": 0.55, "sorriso": 0.55, "franze": 0.00, "sobrancelha": 0.10},
+	"au": {"boca": 0.80, "sorriso": 0.00, "franze": 0.20, "sobrancelha": 0.10},
+	"eu": {"boca": 0.75, "sorriso": 0.15, "franze": 0.15, "sobrancelha": 0.10},
+	"c": {"boca": 0.15, "sorriso": 0.00, "franze": 0.35, "sobrancelha": 0.05},
+}
+var _lipsync_active := false
+var _lipsync_t := 0.0
+var _lipsync_dur := 0.0
+var _lipsync_syllables: Array = []
 var _face_applied := {"boca": 0.0, "sorriso": 0.0, "sobrancelha": 0.0, "franze": 0.0}
 var _rest_rot: Dictionary = {}     # Death-Bone key -> Ruhe-Quaternion
 
@@ -92,6 +117,12 @@ static var _disc_mat: StandardMaterial3D = null
 
 static func is_available(id: String) -> bool:
 	return SkinLib.has_character(id)
+
+
+func _process(delta: float) -> void:
+	# Phase 64 (Bugfix): GLB-Rig hatte keinen Frame-Tick — Gesicht/Lipsync
+	# liefen sonst nie. (Death-Pose tickt weiterhin über update_locomotion.)
+	update_face(delta)
 
 
 func _ready() -> void:
@@ -139,6 +170,10 @@ func setup(id: String) -> bool:
 
 func is_glb() -> bool:
 	return true
+
+
+func get_body_meshes() -> Array[MeshInstance3D]:
+	return _meshes
 
 
 func get_skeleton() -> Skeleton3D:
@@ -277,11 +312,64 @@ func get_wound_count() -> int:
 	return mini(_wound_discs.size(), MAX_WOUNDS)
 
 
+## Persistenter Knochen-Stub an einer offenen Wunde (schwerer Treffer,
+## kein Abtrennen). local_pos = rig-lokal, world_dir = Treffer-Richtung.
+func add_bone_stub(local_pos: Vector3, world_dir: Vector3) -> void:
+	_ensure_bone_stub_assets()
+	var hit_global := to_global(local_pos)
+	var best: Node3D = null
+	var best_d := 0.45
+	for key in bones:
+		var att: Node3D = bones[key]
+		var d: float = att.global_position.distance_to(hit_global)
+		if d < best_d:
+			best_d = d
+			best = att
+	if best == null:
+		return
+	var stub := MeshInstance3D.new()
+	stub.name = "BoneStub"
+	stub.mesh = _bone_stub_mesh
+	stub.material_override = MatLib.get_mat("bone")
+	stub.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	best.add_child(stub)
+	stub.position = best.to_local(hit_global)
+	var in_dir := best.global_transform.basis.inverse() * world_dir.normalized()
+	var tilt := Vector3(randf_range(-0.35, 0.35), 0.0, randf_range(-0.35, 0.35))
+	stub.quaternion = Quaternion(Vector3.UP, (in_dir + tilt + Vector3.UP * 0.55).normalized())
+	stub.position += in_dir * 0.03
+	_bone_stubs.append(stub)
+	_bone_stubs_spawned += 1
+
+
+func _ensure_bone_stub_assets() -> void:
+	if _bone_stub_mesh != null:
+		return
+	var c := CylinderMesh.new()
+	c.top_radius = 0.009
+	c.bottom_radius = 0.017
+	c.height = 0.085
+	c.radial_segments = 7
+	_bone_stub_mesh = c
+
+
+func get_bone_stub_count() -> int:
+	return _bone_stubs.size()
+
+
+func get_bone_stubs_spawned() -> int:
+	return _bone_stubs_spawned
+
+
 func clear_wounds() -> void:
 	for disc in _wound_discs:
 		if is_instance_valid(disc):
 			disc.queue_free()
 	_wound_discs.clear()
+	for stub in _bone_stubs:
+		if is_instance_valid(stub):
+			stub.queue_free()
+	_bone_stubs.clear()
 
 
 
@@ -292,6 +380,17 @@ func clear_wounds() -> void:
 func apply_outfit(mat: StandardMaterial3D) -> void:
 	outfit_mat = mat
 	var use: Material = mat if mat != null else MatLib.get_mat("humanoid")
+	clothing_mat = null
+	for mi in _meshes:
+		mi.material_override = use
+
+
+## Phase 70: Klamotten. Das Modell ist EIN Skinned-Mesh mit EINER Surface,
+## darum ein gemeinsames Zonen-Material (Key "body") statt Teil-Materialien.
+func apply_clothing(mats: Dictionary) -> void:
+	var m: Variant = mats.get("body", null)
+	clothing_mat = m if m is Material else null
+	var use: Material = clothing_mat if clothing_mat != null else MatLib.get_mat("humanoid")
 	for mi in _meshes:
 		mi.material_override = use
 
@@ -516,46 +615,57 @@ func _set_pose_offset(key: String, offset: Quaternion) -> void:
 
 
 func _update_death_fall(delta: float) -> void:
-	_death_t = minf(1.0, _death_t + delta * 2.3)
-	var t := smoothstep(0.0, 1.0, _death_t)
+	# Phase 65: Sterbeanimation mit Post-Settle-Phase (1.35 statt 1.0):
+	# Auskling-Wippe + Kopf-Loll nach dem Fall — wirkt wie ein echtes
+	# Aufschlagen statt "eingefroren in der Luft".
+	_death_t = minf(1.35, _death_t + delta * 2.3)
+	var t := smoothstep(0.0, 1.0, minf(_death_t, 1.0))
+	var s := clampf((_death_t - 1.0) / 0.35, 0.0, 1.0)   # Settle 0..1
+	var settle_dir := -1.0 if _death_style in ["back", "headshot"] else (1.0 if _death_style == "forward" else 0.18)
+	var settle := sin(s * PI) * 0.10 * (1.0 - s)          # Wippe, gedämpft
+	var loll := s * 0.22                                  # Kopf sinkt nach vorn
 	var flail := sin(_death_t * 8.0) * (1.0 - t) * 0.55
+	var flail_r := sin(_death_t * 8.0 - 0.9) * (1.0 - t) * 0.55   # rechte Seite versetzt
 	var qx := Vector3.RIGHT
 	var qy := Vector3.UP
 	var qz := Vector3.BACK
 	match _death_style:
 		"forward": # Gesicht-voran: Arme vorausgestreckt, Kopf gesenkt.
-			rotation.x = 1.42 * t
-			position.y = 0.30 * t
+			rotation.x = 1.42 * t + settle_dir * settle
+			position.y = 0.30 * t - 0.05 * s
 			position.z = -0.26 * t * _death_dir
 			_set_pose_offset("arm_l", Quaternion(qx, -1.15 * t) * Quaternion(qz, -flail))
-			_set_pose_offset("arm_r", Quaternion(qx, -1.15 * t) * Quaternion(qz, flail))
-			_set_pose_offset("head", Quaternion(qx, -0.35 * t))
+			_set_pose_offset("arm_r", Quaternion(qx, -1.15 * t) * Quaternion(qz, flail_r))
+			_set_pose_offset("body", Quaternion(qx, 0.18 * t))
+			_set_pose_offset("head", Quaternion(qx, -0.35 * t + loll))
 		"slump":   # Knie knicken + absacken (Verbluten/Kollaps).
-			rotation.x = 0.18 * t
-			position.y = -0.62 * t
+			rotation.x = 0.18 * t + settle_dir * settle
+			position.y = -0.62 * t - 0.04 * s
 			_set_pose_offset("thigh_l", Quaternion(qx, -1.3 * t))
 			_set_pose_offset("thigh_r", Quaternion(qx, -1.3 * t))
 			_set_pose_offset("shin_l", Quaternion(qx, 1.7 * t))
 			_set_pose_offset("shin_r", Quaternion(qx, 1.7 * t))
-			_set_pose_offset("body", Quaternion(qx, 0.30 * t))
-			_set_pose_offset("head", Quaternion(qx, 0.5 * t))
-		"headshot": # Wie Sturz nach hinten + Kopf-Snap-Back.
-			rotation.x = -1.5 * t * _death_dir
-			position.y = 0.25 * t
+			_set_pose_offset("body", Quaternion(qx, 0.30 * t + settle * 0.6))
+			_set_pose_offset("head", Quaternion(qx, 0.5 * t + loll * 0.7))
+		"headshot": # Wie Rückwärts-Sturz + Torso-Twist + Kopf-Snap-Back.
+			rotation.x = -1.5 * t * _death_dir + settle_dir * settle
+			rotation.y = 0.38 * t * _death_dir   # heftiger Torso-Twist
+			position.y = 0.25 * t - 0.04 * s
 			position.z = 0.30 * t * _death_dir
-			_set_pose_offset("arm_l", Quaternion(qz, 1.0 * t + flail))
-			_set_pose_offset("arm_r", Quaternion(qz, -1.0 * t - flail))
-			_set_pose_offset("head", Quaternion(qx, -0.95 * t) * Quaternion(qy, 0.4 * t))
-		_: # back — Sturz nach hinten mit Arm-Flattern (abklingend).
-			rotation.x = -1.45 * t * _death_dir
-			position.y = 0.22 * t
+			_set_pose_offset("arm_l", Quaternion(qz, 1.05 * t + flail))
+			_set_pose_offset("arm_r", Quaternion(qz, -1.05 * t - flail_r))
+			_set_pose_offset("body", Quaternion(qx, -0.15 * t) * Quaternion(qy, 0.25 * t))
+			_set_pose_offset("head", Quaternion(qx, -0.95 * t + loll) * Quaternion(qy, 0.4 * t))
+		_: # back — Sturz nach hinten mit Arm-Flattern (abklingend, versetzt) + Knie-Knick.
+			rotation.x = -1.45 * t * _death_dir + settle_dir * settle
+			position.y = 0.22 * t - 0.04 * s
 			position.z = 0.30 * t * _death_dir
-			_set_pose_offset("arm_l", Quaternion(qz, 0.75 * t + flail))
-			_set_pose_offset("arm_r", Quaternion(qz, -0.75 * t - flail))
+			_set_pose_offset("arm_l", Quaternion(qz, 0.78 * t + flail))
+			_set_pose_offset("arm_r", Quaternion(qz, -0.78 * t - flail_r))
 			_set_pose_offset("thigh_l", Quaternion(qx, 0.3 * t))
 			_set_pose_offset("thigh_r", Quaternion(qx, -0.2 * t))
-			_set_pose_offset("head", Quaternion(qx, 0.15 * t))
-	if _death_t >= 1.0:
+			_set_pose_offset("head", Quaternion(qx, 0.15 * t + loll))
+	if _death_t >= 1.35:
 		_dying = false
 
 
@@ -666,12 +776,89 @@ func set_face_talking(enabled: bool) -> void:
 	_face_talking = enabled
 
 
+## Phase 64: Lip-Sync starten (syllables aus BerlinDialogueBank/VoiceManager,
+## duration = Stream-Dauer). Gilt für beide Rig-Typen via NpcDummy-Passthrough.
+func face_start_lipsync(syllables: Array, duration: float, _seed: int = 0) -> void:
+	if syllables.is_empty() or duration <= 0.0:
+		_lipsync_active = false
+		return
+	_lipsync_syllables = syllables.duplicate()
+	_lipsync_dur = duration
+	_lipsync_t = 0.0
+	_lipsync_active = true
+	_face_talk_t = 0.0   # sinusoidaler Talk-Pfad bleibt, wird aber überdeckt
+
+
+func face_stop_lipsync() -> void:
+	_lipsync_active = false
+	_lipsync_t = 0.0
+	_lipsync_syllables.clear()
+
+
+func lipsync_active() -> bool:
+	return _lipsync_active
+
+
+## Visme-Klasse aus einer Simlish-Silbe (2er-Diphthonge zuerst).
+func _viseme_class(syl: String) -> String:
+	var s := syl.to_lower()
+	if s.contains("ei"):
+		return "ei"
+	if s.contains("au"):
+		return "au"
+	if s.contains("eu"):
+		return "eu"
+	if s.ends_with("a") or s.contains("a"):
+		return "a"
+	if s.ends_with("i") or s.contains("i"):
+		return "i"
+	if s.ends_with("u") or s.contains("u"):
+		return "u"
+	if s.ends_with("o") or s.contains("o"):
+		return "o"
+	if s.ends_with("e") or s.contains("e"):
+		return "e"
+	return "c"
+
+
+## Hüllkurve der aktuellen Silbe + Coartikulation der Folgesilbe (45 % Vorwirkung).
+func _lipsync_sample() -> Dictionary:
+	var n := _lipsync_syllables.size()
+	var out := {"boca": 0.0, "sorriso": 0.0, "franze": 0.0, "sobrancelha": 0.0}
+	if n <= 0:
+		return out
+	var seg := _lipsync_dur / float(n)
+	var idx := clampi(int(_lipsync_t / seg), 0, n - 1)
+	var local := clampf((_lipsync_t - float(idx) * seg) / seg, 0.0, 1.0)
+	var cls: String = _viseme_class(str(_lipsync_syllables[idx]))
+	var cur: Dictionary = VISEME_TABLE[cls]
+	var env := sin(local * PI)
+	var nxt_cls: String = _viseme_class(str(_lipsync_syllables[mini(idx + 1, n - 1)]))
+	var nxt: Dictionary = VISEME_TABLE[nxt_cls]
+	# Antizipation: Folgesilbe wirkt erst in der zweiten Segment-Hälfte
+	# (smoothstep 0.55→1.0) — Coartikulation ohne negative Hülkurven.
+	var anticipation := smoothstep(0.55, 1.0, local)
+	for shape in ["boca", "sorriso", "franze", "sobrancelha"]:
+		var v := float(cur[shape]) * env + 0.30 * float(nxt[shape]) * anticipation
+		out[shape] = clampf(v, 0.0, 1.0)
+	# Betonte Silbe (jede 3.) — leichter Brauen-Akzent.
+	if idx % 3 == 0:
+		out["sobrancelha"] = clampf(float(out["sobrancelha"]) + 0.10 * env, 0.0, 1.0)
+	return out
+
+
 func update_face(delta: float) -> void:
 	if not _face_ready:
 		return
 	var step := 6.0 * delta
 	for shape in FACE_SHAPES:
 		_face_current[shape] = move_toward(float(_face_current[shape]), float(_face_target[shape]), step)
+	var lipsync := {"boca": 0.0, "sorriso": 0.0, "sobrancelha": 0.0, "franze": 0.0}
+	if _lipsync_active:
+		_lipsync_t += delta
+		lipsync = _lipsync_sample()
+		if _lipsync_t >= _lipsync_dur:
+			_lipsync_active = false
 	var pulse_sum := {"boca": 0.0, "sorriso": 0.0, "sobrancelha": 0.0, "franze": 0.0}
 	var alive: Array = []
 	for p in _face_pulses:
@@ -685,13 +872,13 @@ func update_face(delta: float) -> void:
 		alive.append(p)
 	_face_pulses = alive
 	var talk := 0.0
-	if _face_talking:
+	if _face_talking and not _lipsync_active:
 		_face_talk_t += delta
 		var w := 0.5 + 0.5 * sin(_face_talk_t * 11.0)
 		var w2 := 0.5 + 0.5 * sin(_face_talk_t * 17.3 + 1.3)
 		talk = 0.15 + 0.45 * w + 0.15 * w2
 	for shape in FACE_SHAPES:
-		var v: float = clampf(float(_face_current[shape]) + float(pulse_sum[shape]) + (talk if shape == "boca" else 0.0), 0.0, 1.0)
+		var v: float = clampf(float(_face_current[shape]) + float(pulse_sum[shape]) + float(lipsync[shape]) + (talk if shape == "boca" else 0.0), 0.0, 1.0)
 		_face_applied[shape] = v
 		if absf(v - float(_face_applied.get(shape + "_last", -1.0))) > 0.01:
 			_face_applied[shape + "_last"] = v

@@ -14,6 +14,14 @@ extends NpcDummy
 
 enum State { ALLTAG, PANIK, FLUCHT, ANGRIFF, FOLLOW }
 
+## Phase 64: kurze Berliner Plapper-Texte für das Ambiante-Stadtgespräch
+## (nur die Vokalform ist relevant — sie speist die Visme-Klassifikation).
+const AMBIENT_TALK := [
+	"na wie läuft's", "schönes wetter heute", "guten morgen",
+	"ey alter was geht", "haste mal 'ne marlboro", "ich sag nur s-bahn",
+	"dit wetter dit geht gar nicht", "schon wieder zugausfall",
+]
+
 ## Phase 39 (Panik-Kettenreaktion): Fliehende Nachbarn reißen weitere
 ## dabeistehende ALLTAG-NPCs mit (ein Hop, 8 m, 1×/s) — GTA-Mengenpanik.
 const PANIC_SPREAD_RADIUS := 8.0
@@ -37,6 +45,12 @@ func apply_damage(amount: float, hit_pos: Vector3, dir: Vector3, type: String = 
 	if is_police and not _dead and amount > 0.0:
 		Game.police_hurt.emit()
 		Game.add_profile(ProfileLib.COP_HURT)   # Phase 29: Cop verletzt → Profil
+	# Phase 71: Nur Spielerschaden zählt für den Kiez-Ruf (Polizei-/Gang-Kämpfe nicht).
+	if faction != "" and not _dead and amount > 0.0 and NpcDummy.attacker_is_player:
+		provoked = true
+		var fs := get_tree().get_first_node_in_group("faction_system") as FactionSystem
+		if fs != null:
+			fs.on_member_hit(faction, health - amount * damage_scale <= 0.0)
 	super.apply_damage(amount, hit_pos, dir, type, can_dismember)
 
 # Phase 10: Gang-Mitglied (rekrutiert) — folgt dem Spieler, kämpft für ihn.
@@ -47,6 +61,30 @@ var gang_offset_x: float = 0.0
 var in_vehicle: bool = false
 # Phase 25: SEK/NOOSE-Operator (Body Armor, Carbine, aggressiver).
 var is_noose: bool = false
+
+# ------------------------------------------------------------
+# Phase 71: Fraktions-NPC (Kiez-Ruf). faction = "" -> normaler Zivilist.
+# ------------------------------------------------------------
+const FACTION_RANGE := 25.0        # 1-Hz-Reaktion nur innerhalb dieser Distanz
+const FACTION_LOOK_RANGE := 8.0    # Look-Resonanz + Gruß
+const FACTION_JOIN_RANGE := 15.0   # Verbündete schließen sich hier an
+const FACTION_LEAVE_RANGE := 60.0  # Verbündete lösen sich hier
+const FACTION_HELP_TIME := 45.0    # Hilfe-Dauer in Sekunden
+const FACTION_COP_RANGE := 45.0
+const FACTION_TAUNT_CD := 8.0
+var faction: String = ""
+var home_district: String = ""
+var provoked: bool = false
+var _faction_ally: bool = false
+var _help_timer: float = 0.0
+var _faction_timer: float = 0.0
+var _look_judged: bool = false
+var _greeted: bool = false
+var _taunt_timer: float = 0.0
+var _band: MeshInstance3D = null
+var _bubble: Label3D = null
+var _bubble_timer: float = 0.0
+static var _band_mesh: BoxMesh = null
 
 var state: State = State.ALLTAG
 ## Phase 41: 1…3 (0–1 Opfer → 1, 2–3 → 2, ≥ 4 → 3); Reset auf 1 bei ALLTAG.
@@ -69,6 +107,11 @@ func _choose_model_id() -> String:
 
 
 func _ready() -> void:
+	# Phase 64: Archetyp-Trait fuer Lipsync-/Tod-Bias (Polizei/Gang).
+	if is_gang:
+		archetype = "gangster"
+	elif is_police or is_noose:
+		archetype = "polizei"
 	super._ready()
 	Game.danger_event.connect(_on_danger)
 	_shoot_ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1 | 2 | 8)
@@ -123,12 +166,16 @@ func mark_noose() -> void:
 				_rig.bones["head"].add_child(helm)
 
 
+func _ambient_talk_text() -> String:
+	return AMBIENT_TALK[_rng.randi() % AMBIENT_TALK.size()]
+
+
 func _on_danger(pos: Vector3, _loud: bool) -> void:
 	# Despawned (Pool-Free-List) oder tot: nicht reagieren (spart Signal-Arbeit).
 	if _dead or process_mode == Node.PROCESS_MODE_DISABLED:
 		return
-	if is_gang:
-		return   # Gang-Mitglieder geraten nicht in Panik (sie kämpfen mit).
+	if is_gang or faction != "":
+		return   # Gang-Mitglieder und Fraktions-NPCs geraten nicht in Panik.
 	var d := global_position.distance_to(pos)
 	if is_police:
 		if Game.wanted_level >= 1 and d < 90.0:
@@ -182,11 +229,19 @@ func _physics_process(delta: float) -> void:
 	if in_vehicle:
 		return   # Phase 16: sitzt im Fahrzeug — GangSystem koppelt die Position.
 	_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
+	# Phase 71: Fraktions-NPCs reagieren 1×/s auf den Spieler (Kiez-Ruf).
+	if faction != "":
+		_tick_bubble(delta)
+		_faction_timer -= delta
+		if _faction_timer <= 0.0:
+			_faction_timer = 1.0
+			_tick_faction()
 	# Phase 10: Rekrutierte Gang-Mitglieder (gang_system setzt state=FOLLOW)
 	# laufen die eigene FSM: FOLLOW = Formation hinter dem Spieler, gültiges
 	# gang_target → ANGRIFF, Ziel verloren → zurück zu FOLLOW. Unrekrutierte
 	# is_gang-NPCs (z. B. Panik-Tests) bleiben ALLTAG (Wander-FSM).
-	if is_gang:
+	# Phase 71: Verbündete Fraktions-NPCs nutzen dieselbe FOLLOW/ANGRIFF-FSM.
+	if is_gang or (_faction_ally and (state == State.FOLLOW or state == State.ANGRIFF)):
 		if state == State.FOLLOW or state == State.ANGRIFF:
 			var enemy := gang_target
 			if enemy != null and (not is_instance_valid(enemy)
@@ -212,16 +267,19 @@ func _physics_process(delta: float) -> void:
 			_provoke_panic_neighbors()
 	match state:
 		State.ALLTAG:
-			# Phase 53: plappernde Mundbewegung im Stadtgespräch (HL2-Lebendigkeit).
+			# Phase 64: Plapper-Mund via Visme-Engine (Silben aus der
+			# BerlinDialogueBank) statt sinusoidalem Fallback — echter Mundform-Lauf.
 			_talk_timer -= delta
 			if _talk_timer <= 0.0:
 				_talk_timer = _rng.randf_range(5.0, 9.0)
 				_talk_active = 2.6
-				_rig.set_face_talking(true)
+				var seed := int(_rng.randi())
+				var syl: Array = BerlinDialogueBank.simlish_syllables(_ambient_talk_text(), seed)
+				_rig.face_start_lipsync(syl, 2.4, seed)
 			if _talk_active > 0.0:
 				_talk_active -= delta
 				if _talk_active <= 0.0:
-					_rig.set_face_talking(false)
+					_rig.face_stop_lipsync()
 			super._physics_process(delta)   # Wander-Verhalten aus NpcDummy.
 		State.PANIK:
 			_tick_panik(delta)
@@ -337,6 +395,7 @@ func _shoot_at(target: Node3D) -> void:
 	if not hit.is_empty() and hit.get("collider") == target:
 		var dmg := NooseLib.DAMAGE if is_noose else 8.0
 		if target.has_method("apply_damage"):
+			NpcDummy.attacker_is_player = false   # Phase 71: NPC-Schaden ist kein Spielerschaden
 			target.call("apply_damage", dmg, hit["position"], (to - from).normalized(), "bullet", false)
 
 
@@ -437,4 +496,185 @@ func _shoot_target(target: Node3D) -> void:
 	if not hit.is_empty():
 		var col: Object = hit.get("collider")
 		if col is Node and col.has_method("apply_damage"):
+			NpcDummy.attacker_is_player = false   # Phase 71: NPC-Schaden ist kein Spielerschaden
 			col.call("apply_damage", 8.0, hit["position"], (to - from).normalized(), "bullet", false)
+
+
+# ------------------------------------------------------------
+# Phase 71: Fraktions-NPCs
+# ------------------------------------------------------------
+
+## Fraktions-Rolle setzen (Pool-Spawn). "" = Zivilist (räumt die Rolle ab).
+func set_faction(id: String, district: String) -> void:
+	faction = id
+	home_district = district
+	provoked = false
+	_faction_ally = false
+	_help_timer = 0.0
+	_look_judged = false
+	_greeted = false
+	_taunt_timer = 0.0
+	gang_target = null
+	if _bubble != null:
+		_bubble.visible = false
+	if id == "":
+		if _band != null:
+			_band.visible = false
+		# Pool-Reuse als Zivilist/Polizei: Persönlichkeit zurück auf den Archetyp.
+		if not is_gang:
+			archetype = "polizei" if is_police else "kiez_passant"
+		_personality = PERSONALITIES.get(archetype, PERSONALITIES["kiez_passant"])
+		return
+	archetype = "gangster"
+	_personality = PERSONALITIES["gangster"]
+	if _band == null:
+		if _band_mesh == null:
+			_band_mesh = BoxMesh.new()
+			_band_mesh.size = Vector3(0.115, 0.07, 0.115)
+		_band = MeshInstance3D.new()
+		_band.name = "FactionBand"
+		_band.mesh = _band_mesh
+		_band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var bone: Node3D = _rig.bones.get("arm_l", null)
+		if bone != null:
+			bone.add_child(_band)
+			_band.position = Vector3(0, 0.05, 0)
+	_band.visible = true
+	_band.material_override = WardrobeLib.material_for_color(FactionLib.color_of(id), "faction_%s" % id)
+
+
+func is_faction() -> bool:
+	return faction != ""
+
+
+func is_ally() -> bool:
+	return _faction_ally
+
+
+## 1-Hz-Reaktion auf den Spieler (nur Distanz < FACTION_RANGE).
+func _tick_faction() -> void:
+	if _dead or in_vehicle or faction == "":
+		return
+	if _player == null or not is_instance_valid(_player):
+		_player = get_tree().get_first_node_in_group("player") as Node3D
+		if _player == null:
+			return
+	var d := global_position.distance_to(_player.global_position)
+	if _faction_ally:
+		_tick_ally(d)
+		return
+	if d > FACTION_RANGE:
+		return
+	var fs := get_tree().get_first_node_in_group("faction_system") as FactionSystem
+	if fs == null:
+		return
+	var style := "zivil"
+	var cs := get_tree().get_first_node_in_group("clothing_system") as ClothingSystem
+	if cs != null:
+		style = cs.dominant_style()
+	var night := false
+	var dn := get_tree().get_first_node_in_group("day_night")
+	if dn != null and dn.has_method("is_night"):
+		night = bool(dn.call("is_night"))
+	if not _look_judged and d < FACTION_LOOK_RANGE:
+		_look_judged = true
+		fs.note_look(faction, home_district, style)
+	var r := fs.reaction_for(faction, home_district, night, style, provoked)
+	_taunt_timer = maxf(0.0, _taunt_timer - 1.0)
+	if r != FactionLib.Reaction.ANGRIFF and state == State.ANGRIFF:
+		# De-Eskalation (Morgengrauen, Spieler hat aufgehört zu provozieren).
+		state = State.ALLTAG
+		_pick_target()
+	match r:
+		FactionLib.Reaction.ANGRIFF:
+			if state != State.ANGRIFF:
+				state = State.ANGRIFF
+				_rig.set_face_talking(false)
+				_rig.set_face_expression("anger")
+				_say(FactionLib.line("taunt", faction, _rng.randi()))
+		FactionLib.Reaction.POEBELN:
+			if state == State.ALLTAG and _taunt_timer <= 0.0:
+				_taunt_timer = FACTION_TAUNT_CD
+				_say(FactionLib.line("taunt", faction, _rng.randi()))
+		FactionLib.Reaction.HELFEN:
+			if d < FACTION_JOIN_RANGE and state == State.ALLTAG:
+				_join_ally()
+		_:
+			if not _greeted and d < FACTION_LOOK_RANGE and state == State.ALLTAG:
+				_greeted = true
+				if fs.get_tier(faction) >= FactionLib.Tier.AKZEPTIERT:
+					_say(FactionLib.line("warn" if Game.wanted_level >= 1 else "greet", faction, _rng.randi()))
+
+
+## Verbündet: folgt dem Spieler, greift Polizei ab 2★ an (wie Gang-FOLLOW).
+func _join_ally() -> void:
+	_faction_ally = true
+	_help_timer = FACTION_HELP_TIME
+	gang_offset_x = _rng.randf_range(-1.4, 1.4)
+	gang_target = null
+	state = State.FOLLOW
+	_say(FactionLib.line("join", faction, _rng.randi()))
+
+
+func _leave_ally() -> void:
+	_faction_ally = false
+	_help_timer = 0.0
+	gang_target = null
+	if state == State.FOLLOW or state == State.ANGRIFF:
+		state = State.ALLTAG
+		_pick_target()
+
+
+func _tick_ally(d: float) -> void:
+	_help_timer -= 1.0
+	if _help_timer <= 0.0 or d > FACTION_LEAVE_RANGE or provoked:
+		_leave_ally()
+		return
+	if Game.wanted_level >= 2:
+		var cop := _nearest_police(FACTION_COP_RANGE)
+		gang_target = cop
+		state = State.ANGRIFF if cop != null else State.FOLLOW
+	else:
+		gang_target = null
+		state = State.FOLLOW
+
+
+func _nearest_police(radius: float) -> Node3D:
+	var best: Node3D = null
+	var best_d := radius
+	for n in get_tree().get_nodes_in_group("npc"):
+		var npc := n as NpcAI
+		if npc == null or npc == self or not npc.is_police or npc.is_dead():
+			continue
+		var d := npc.global_position.distance_to(global_position)
+		if d < best_d:
+			best_d = d
+			best = npc
+	return best
+
+
+## Sprechblase über dem Kopf (1 Label3D je Fraktions-NPC, wiederverwendet).
+func _say(text: String) -> void:
+	if text == "":
+		return
+	if _bubble == null:
+		_bubble = Label3D.new()
+		_bubble.name = "Bubble"
+		_bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_bubble.font_size = 28
+		_bubble.pixel_size = 0.0045
+		_bubble.outline_size = 8
+		_bubble.modulate = Color(1, 1, 1)
+		_bubble.outline_modulate = Color(0, 0, 0)
+		_bubble.position = Vector3(0, 2.15, 0)
+		add_child(_bubble)
+	_bubble.text = text
+	_bubble.visible = true
+	_bubble_timer = 3.5
+
+
+func _tick_bubble(delta: float) -> void:
+	if _bubble != null and _bubble.visible:
+		_bubble_timer -= delta
+		if _bubble_timer <= 0.0:
+			_bubble.visible = false

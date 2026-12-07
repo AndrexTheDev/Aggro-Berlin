@@ -21,6 +21,8 @@ var _menu: PanelContainer
 var _list: VBoxContainer
 var _current: Dictionary = {}
 var _robbed_at: Dictionary = {}   # poi_id ->_ticks_msec
+## Phase 72: Spieltag, an dem zuletzt Juwelen erbeutet wurden (Tageslimit).
+var _jewelry_day: int = -1
 
 
 func _ready() -> void:
@@ -95,6 +97,20 @@ func _rebuild() -> void:
 	sub.text = "%s · %s   |   Geld: € %d   [Esc] schließen" % [BerlinPOI.type_name(int(_current["type"])), str(_current["district"]), Game.money]
 	sub.add_theme_color_override("font_color", Color(0.5, 0.95, 0.6))
 	_list.add_child(sub)
+	# Phase 71: Kiez-Ruf schlägt auf die Preise durch (dominante Fraktion im
+	# Bezirk), Phase 70: Business-Look −5 %.
+	var pf := _price_factor()
+	if absf(pf - 1.0) > 0.001:
+		var why := "Kiez-Ruf"
+		var fs := get_tree().get_first_node_in_group("faction_system") as FactionSystem
+		if fs != null:
+			var dom := fs.dominant(str(_current["district"]))
+			if dom != "":
+				why = "Kiez-Ruf %s: %s" % [FactionLib.name_of(dom), FactionLib.tier_name(fs.get_rep(dom))]
+		var note := Label.new()
+		note.text = "Preise ×%.2f (%s)" % [pf, why]
+		note.add_theme_color_override("font_color", Color(1.0, 0.75, 0.4) if pf > 1.0 else Color(0.6, 0.9, 1.0))
+		_list.add_child(note)
 	var type := int(_current["type"])
 	match type:
 		BerlinPOI.Type.SPAETI:
@@ -103,17 +119,21 @@ func _rebuild() -> void:
 			_shop_item("Bockwurst vom Grill", 4, 20)
 			_action_button("Polenböller — Granate (€ %d)" % GrenadeLib.START_PRICE, _buy_grenade.bind(1, GrenadeLib.START_PRICE))
 			_action_button("Fallschirm — Sportecke, Einweg (€ %d)" % ParachuteLib.PRICE, _buy_chute)
-			_rob_button(80)
+			_supply_item("Verbandszeug", "bandage", 8)
+			_supply_item("Schmerzmittel", "painkiller", 12)
+			_rob_button()
 		BerlinPOI.Type.DOENER:
 			_shop_item("Döner mit allem und scharf", 7, 40)
 			_shop_item("Ayran", 2, 10)
 			_shop_item("Lahmacun", 5, 25)
-			_rob_button(120)
+			_rob_button()
 		BerlinPOI.Type.SUPERMARKT:
 			_shop_item("Wocheneinkauf (Hafermilch inklusive)", 25, 60)
 			_shop_item("Dosenravioli — Studentennahrung", 4, 20)
 			_shop_item("Tiefkühlpizza", 3, 15)
-			_rob_button(250)
+			_supply_item("Verbandszeug", "bandage", 8)
+			_supply_item("Schmerzmittel", "painkiller", 12)
+			_rob_button()
 		BerlinPOI.Type.POLIZEI:
 			_action_button("Bestechen — Akten verschwinden (€ 300)", _bribe)
 			_action_button("Sozialstunden — Criminal-Profile senken (€ %d)" % RehabLib.COST, _rehab)
@@ -124,11 +144,11 @@ func _rebuild() -> void:
 		BerlinPOI.Type.WAFFENLADEN:
 			for w in AmmuLib.WEAPONS:
 				_action_button("%s (€ %d)" % [str(w["name"]), int(w["price"])], _buy_weapon.bind(str(w["id"])))
-			_action_button("Munition — aktuelle Waffe voll (€ %d)" % AmmuLib.AMMO_PRICE, _buy_ammo)
-			_action_button("Schutzweste — Rüstung %d (€ %d)" % [int(AmmuLib.ARMOR_MAX), AmmuLib.ARMOR_PRICE], _buy_armor)
+			_action_button("Munition — aktuelle Waffe voll (€ %d)" % _price(AmmuLib.AMMO_PRICE), _buy_ammo)
+			_action_button("Schutzweste — Rüstung %d (€ %d)" % [int(AmmuLib.ARMOR_MAX), _price(AmmuLib.ARMOR_PRICE)], _buy_armor)
 		BerlinPOI.Type.KRANKENHAUS:
-			_action_button("Notaufnahme — +50 HP (€ 40)", _heal.bind(50, 40))
-			_action_button("Komplettbehandlung — volle HP (€ 120)", _heal.bind(100, 120))
+			_action_button("Notaufnahme — +50 HP (€ %d)" % _price(40), _heal.bind(50, 40))
+			_action_button("Komplettbehandlung — volle HP (€ %d)" % _price(120), _heal.bind(100, 120))
 		BerlinPOI.Type.BAHNHOF, BerlinPOI.Type.UBAHNHOF, BerlinPOI.Type.FLUGHAFEN:
 			_travel_buttons(type)
 		BerlinPOI.Type.REEDEREI:
@@ -207,7 +227,27 @@ func _deliver_boat() -> void:
 	close()
 
 
-func _shop_item(item_name: String, price: int, heal: int) -> void:
+## Phase 71: Preis mit Kiez-Ruf-Faktor (dominante Fraktion im Bezirk des
+## POIs) und Business-Look-Rabatt (Phase 70). Neutral = exakt der Grundpreis.
+func _price(base: int) -> int:
+	return maxi(1, int(round(float(base) * _price_factor())))
+
+
+func _price_factor() -> float:
+	var f := 1.0
+	if not is_inside_tree():
+		return f   # Standalone-Service (Tests ohne Baum): Grundpreis
+	var fs := get_tree().get_first_node_in_group("faction_system") as FactionSystem
+	if fs != null:
+		f *= fs.price_factor_for(str(_current.get("district", "")))
+	var cs := get_tree().get_first_node_in_group("clothing_system") as ClothingSystem
+	if cs != null:
+		f *= cs.price_factor()
+	return f
+
+
+func _shop_item(item_name: String, base_price: int, heal: int) -> void:
+	var price := _price(base_price)
 	var btn := Button.new()
 	btn.text = "%s — € %d  (+%d HP)" % [item_name, price, heal]
 	btn.pressed.connect(func() -> void:
@@ -220,23 +260,59 @@ func _shop_item(item_name: String, price: int, heal: int) -> void:
 	_list.add_child(btn)
 
 
-func _rob_button(cash: int) -> void:
+## Phase 72: Kasse knacken → teils Bargeld, teils Ware (GoodsLib.loot_for).
+## Die Beute zählt gegen die Traglast; was nicht passt, bleibt liegen.
+func _rob_button() -> void:
 	var btn := Button.new()
 	var id := str(_current["id"])
 	var last := int(_robbed_at.get(id, -ROB_COOLDOWN_MS))
 	var ready := Time.get_ticks_msec() - last >= ROB_COOLDOWN_MS
-	btn.text = "Kasse knacken — +€ %d (+Wanted!)" % cash
+	var loot := GoodsLib.loot_for(id, _jewelry_day == _day())
+	var goods: Dictionary = loot["goods"]
+	var n := 0
+	for gid in goods:
+		n += int(goods[gid])
+	btn.text = "Kasse knacken — +€ %d%s (+Wanted!)" % [int(loot["cash"]),
+		(" + %d Ware" % n) if n > 0 else ""]
 	btn.disabled = not ready
-	btn.pressed.connect(func() -> void:
-		_robbed_at[id] = Time.get_ticks_msec()
-		Game.add_money(cash)
-		Game.add_crime(30.0)
-		var player := get_tree().get_first_node_in_group("player") as Node3D
-		if player != null:
-			Game.emit_danger(player.global_position, true)
-		Game.show_hint("Kasse geknackt: +€ %d — die Bullen kommen!" % cash, 2.5)
-		close())
+	btn.pressed.connect(_rob)
 	_list.add_child(btn)
+
+
+func _day() -> int:
+	var dn := get_tree().get_first_node_in_group("day_night")
+	if dn != null and dn.has_method("get_day"):
+		return int(dn.call("get_day"))
+	return 0
+
+
+func _rob() -> void:
+	var id := str(_current["id"])
+	_robbed_at[id] = Time.get_ticks_msec()
+	var loot := GoodsLib.loot_for(id, _jewelry_day == _day())
+	var goods: Dictionary = loot["goods"]
+	var got := 0
+	var left := 0
+	for gid in goods:
+		var want := int(goods[gid])
+		var n := Game.add_good(str(gid), want)
+		got += n
+		left += want - n
+		if str(gid) == "jewelry" and n > 0:
+			_jewelry_day = _day()
+	var cash := int(loot["cash"])
+	Game.add_money(cash)
+	Game.add_crime(30.0)
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player != null:
+		Game.emit_danger(player.global_position, true)
+	var txt := "Kasse geknackt: +€ %d" % cash
+	if got > 0:
+		txt += ", +%d Ware" % got
+	if left > 0:
+		txt += " (%d zurückgelassen — Traglast voll)" % left
+	Game.show_hint(txt + " — die Bullen kommen!", 2.8)
+	close()
 
 
 func _action_button(text: String, cb: Callable) -> void:
@@ -341,21 +417,23 @@ func _buy_ammo() -> void:
 	if ws == null or ws.weapon == null:
 		Game.show_hint("Keine Waffe ausgerüstet — erst eine kaufen", 1.8)
 		return
-	if not Game.spend_money(AmmuLib.AMMO_PRICE):
-		Game.show_hint("Munition kostet € %d — zu wenig Geld" % AmmuLib.AMMO_PRICE, 1.8)
+	var price := _price(AmmuLib.AMMO_PRICE)
+	if not Game.spend_money(price):
+		Game.show_hint("Munition kostet € %d — zu wenig Geld" % price, 1.8)
 		return
 	ws.weapon.current_ammo = ws.weapon.get_magazine_size()
-	Game.show_hint("Munition aufgefüllt — Magazin voll (€ %d)" % AmmuLib.AMMO_PRICE, 2.0)
+	Game.show_hint("Munition aufgefüllt — Magazin voll (€ %d)" % price, 2.0)
 	_rebuild()
 
 
 ## Phase 31: Schutzweste — Rüstungspunkte (schlucken Schaden, GTA Armor).
 func _buy_armor() -> void:
-	if not Game.spend_money(AmmuLib.ARMOR_PRICE):
-		Game.show_hint("Schutzweste kostet € %d — zu wenig Geld" % AmmuLib.ARMOR_PRICE, 1.8)
+	var price := _price(AmmuLib.ARMOR_PRICE)
+	if not Game.spend_money(price):
+		Game.show_hint("Schutzweste kostet € %d — zu wenig Geld" % price, 1.8)
 		return
 	Game.armor = AmmuLib.ARMOR_MAX
-	Game.show_hint("Schutzweste angelegt — Rüstung %d (€ %d)" % [int(AmmuLib.ARMOR_MAX), AmmuLib.ARMOR_PRICE], 2.2)
+	Game.show_hint("Schutzweste angelegt — Rüstung %d (€ %d)" % [int(AmmuLib.ARMOR_MAX), price], 2.2)
 	_rebuild()
 
 
@@ -478,6 +556,9 @@ func _buy_grenade(amount: int, price: int) -> void:
 
 
 func _buy_scrap() -> void:
+	if Game.carry_free() < 4:
+		Game.show_hint("Traglast voll — erst Beute abgeben", 1.8)
+		return
 	if Game.spend_money(20):
 		Game.add_component("scrap_metal", 4)
 		Game.show_hint("4× Schrott aus der Asservatenkammer", 1.8)
@@ -487,6 +568,9 @@ func _buy_scrap() -> void:
 
 
 func _buy_electronics() -> void:
+	if Game.carry_free() < 2:
+		Game.show_hint("Traglast voll — erst Beute abgeben", 1.8)
+		return
 	if Game.spend_money(45):
 		Game.add_component("electronics", 2)
 		Game.show_hint("2× Elektronik aus der Asservatenkammer", 1.8)
@@ -501,7 +585,8 @@ func _refuse() -> void:
 	_rebuild()
 
 
-func _heal(amount: int, price: int) -> void:
+func _heal(amount: int, base_price: int) -> void:
+	var price := _price(base_price)
 	if Game.spend_money(price):
 		_heal_player(amount)
 		Game.show_hint("Behandelt: +%d HP (€ %d). Die Charité wartet nicht gern." % [amount, price], 2.2)
@@ -514,3 +599,22 @@ func _heal_player(amount: int) -> void:
 	var player := get_tree().get_first_node_in_group("player") as PlayerController
 	if player != null:
 		player.health = minf(100.0, player.health + float(amount))
+		# Phase 68: Komplettbehandlung versorgt auch Verletzungen.
+		var body := player.get_body_system()
+		if body != null and amount >= 100:
+			body.heal_all()
+
+
+## Phase 68: Verbandszeug/Schmerzmittel kaufen (landen im Komponenten-Inventar).
+func _supply_item(item_name: String, comp_id: String, base_price: int) -> void:
+	var price := _price(base_price)
+	var btn := Button.new()
+	btn.text = "%s — € %d" % [item_name, price]
+	btn.pressed.connect(func() -> void:
+		if Game.spend_money(price):
+			Game.add_component(comp_id, 1)
+			Game.show_hint("%s gekauft — [T] Verband / [Z] Schmerzmittel" % item_name, 1.8)
+			_rebuild()
+		else:
+			Game.show_hint("Zu wenig Geld (€ %d)" % price, 1.5))
+	_list.add_child(btn)
