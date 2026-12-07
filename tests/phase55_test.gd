@@ -88,14 +88,18 @@ func _spawn_npc(pos: Vector3) -> NpcDummy:
 func _kill_npcs() -> void:
 	var hit := Vector3.UP * 1.1
 	if _npc_near != null:
-		_rag_body_pos = _rig_body_pos(_npc_near)
 		_npc_near.apply_damage(500.0, _npc_near.global_position + hit, Vector3(0, 0, 1), "bullet", false)
+		_rag_body_pos = _rig_body_pos(_npc_near)   # nach Aktivierung aufzeichnen
 	if _npc_far != null:
 		_npc_far.apply_damage(500.0, _npc_far.global_position + hit, Vector3(0, 0, 1), "bullet", false)
 	if _npc_sever != null:
-		# Abtrennung linker Arm: Treffer nahe Braco_E-Bindpos.
-		var arm_guess := _npc_sever.global_position + Vector3(-0.28, 1.45, 0.0)
-		_npc_sever.apply_damage(60.0, arm_guess, Vector3(-1, 0.4, 0), "bullet", true)
+		# Abtrennung linker Arm: Treffer GENAU auf das Braco_E-Bone.
+		var sever_rig := _npc_sever.get_rig()
+		if sever_rig != null and sever_rig.bones.has("arm_l"):
+			var arm_guess: Vector3 = sever_rig.bones["arm_l"].global_position
+			_npc_sever.apply_damage(60.0, arm_guess, Vector3(-1, 0.4, 0), "bullet", true)
+		else:
+			_fail("Sever-NPC ohne arm_l-Bone")
 
 
 func _rig_body_pos(npc: NpcDummy) -> Vector3:
