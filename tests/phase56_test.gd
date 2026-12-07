@@ -102,7 +102,7 @@ func _check_physics() -> void:
 	if rag == null:
 		_fail("Spieler-Ragdoll verschwunden (sollte bis Respawn leben)")
 		return
-	var moved := rag.bones["body"].global_position.distance_to(_rag_body_pos)
+	var moved: float = rag.bones["body"].global_position.distance_to(_rag_body_pos)
 	if moved < 0.02:
 		_fail("Spieler-Ragdoll bewegte sich nicht (moved=%.3f m)" % moved)
 	else:
