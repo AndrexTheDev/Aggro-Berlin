@@ -356,6 +356,21 @@ func _rig() -> HumanoidRig:
 	return bm.get_rig() if bm != null else null
 
 
+func _body_meshes(rig: HumanoidRig) -> Array:
+	if rig.is_glb():
+		return rig._meshes
+	return rig.parts.values()
+
+
+func _mesh_report(rig: HumanoidRig) -> String:
+	var lines: Array[String] = []
+	for mi in rig.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		var mat := m.material_override
+		lines.append("%s<%s>" % [m.name, "null" if mat == null else mat.get_class()])
+	return ", ".join(lines)
+
+
 func _check_visuals() -> void:
 	var rig := _rig()
 	if rig == null:
@@ -365,21 +380,21 @@ func _check_visuals() -> void:
 	var want_top := WardrobeLib.color_for("top_hemd")
 	var want_bottom := WardrobeLib.color_for("bottom_anzug")
 	var want_outer := WardrobeLib.color_for("outer_mantel")
+	var meshes := _body_meshes(rig)
+	if meshes.is_empty():
+		_fail("Keine Körper-Meshes am Rig")
+		return
+	var first := meshes[0] as MeshInstance3D
 	if rig.is_glb():
-		var mats := {}
-		for mi in rig.find_children("*", "MeshInstance3D", true, false):
-			var m := mi as MeshInstance3D
-			if m.name.begins_with("Cloth_"):
-				continue
-			mats[m.material_override] = true
-		if mats.size() != 1:
-			_fail("GLB-Rig hat nicht genau ein Körper-Material (%d)" % mats.size())
-			return
-		var raw: Variant = mats.keys()[0]
+		var raw: Variant = first.material_override
 		if not (raw is ShaderMaterial) or (raw as ShaderMaterial).shader == null:
-			_fail("Zonen-Shader fehlt am GLB-Rig")
+			_fail("Zonen-Shader fehlt am GLB-Rig (%s)" % _mesh_report(rig))
 			return
 		var mat := raw as ShaderMaterial
+		for m in meshes:
+			if (m as MeshInstance3D).material_override != mat:
+				_fail("Körper-Meshes haben verschiedene Materialien (%s)" % _mesh_report(rig))
+				return
 		if mat.get_shader_parameter("col_top") != want_top or mat.get_shader_parameter("col_bottom") != want_bottom \
 				or mat.get_shader_parameter("col_outer") != want_outer \
 				or float(mat.get_shader_parameter("outer_on")) != 1.0 \
@@ -399,20 +414,15 @@ func _check_visuals() -> void:
 	# Zurück auf Kiez: Kapuzenpulli sichtbar, keine Jacke.
 	_cs.equip_set("kiez")
 	var kiez_top := WardrobeLib.color_for("top_hoodie")
+	var after := (_body_meshes(rig)[0] as MeshInstance3D).material_override
 	if rig.is_glb():
-		var first: MeshInstance3D = null
-		for mi in rig.find_children("*", "MeshInstance3D", true, false):
-			if not (mi as MeshInstance3D).name.begins_with("Cloth_"):
-				first = mi as MeshInstance3D
-				break
-		var km := first.material_override as ShaderMaterial
+		var km := after as ShaderMaterial
 		if km == null or km.get_shader_parameter("col_top") != kiez_top \
 				or float(km.get_shader_parameter("outer_on")) != 0.0:
 			_fail("Zonen-Shader nach Rückwechsel falsch")
 			return
 	else:
-		var body2: MeshInstance3D = rig.parts["body"]
-		if (body2.material_override as StandardMaterial3D).albedo_color != kiez_top:
+		if (after as StandardMaterial3D).albedo_color != kiez_top:
 			_fail("Teil-Material nach Rückwechsel falsch")
 			return
 	_ok("Visualisierung OK (%s: Zonen-Farben + Jacke/Mantel korrekt)" % ("GLB-Rig" if rig.is_glb() else "prozedurales Rig"))
@@ -424,12 +434,13 @@ func _check_attachments() -> void:
 		_fail("Player-Rig fehlt")
 		return
 	# Kiez: Kapuze (Oberteil) + Mütze + Rucksack = 3 Aufsätze.
+	_cs.equip_set("kiez")
 	var found := 0
 	for mi in rig.find_children("*", "MeshInstance3D", true, false):
 		if (mi as MeshInstance3D).name.begins_with("Cloth_"):
 			found += 1
 	if rig.get_attachment_count() != 3 or _cs.get_attachment_count() != 3 or found != 3:
-		_fail("Aufsätze falsch (erwartet 3, gefunden %d)" % found)
+		_fail("Aufsätze falsch (erwartet 3, gefunden %d — %s)" % [found, _mesh_report(rig)])
 		return
 	# Ohne Kopfbedeckung/Accessoire und mit T-Shirt: keine Aufsätze.
 	_cs.buy("top_tshirt")
