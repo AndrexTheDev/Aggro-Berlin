@@ -128,6 +128,8 @@ func _rebuild() -> void:
 			_action_button("Fallschirm — Sportecke, Einweg (€ %d)" % ParachuteLib.PRICE, _buy_chute)
 			_supply_item("Verbandszeug", "bandage", 8)
 			_supply_item("Schmerzmittel", "painkiller", 12)
+			for id in MeleeLib.SHOP_SPAETI:
+				_melee_button(id)
 			_rob_button()
 		BerlinPOI.Type.DOENER:
 			_shop_item("Döner mit allem und scharf", 7, 40)
@@ -155,6 +157,9 @@ func _rebuild() -> void:
 				_action_button("%s (€ %d)" % [str(w["name"]), int(w["price"])], _buy_weapon.bind(str(w["id"])))
 			_action_button("Munition — aktuelle Waffe voll (€ %d)" % _price(AmmuLib.AMMO_PRICE), _buy_ammo)
 			_action_button("Schutzweste — Rüstung %d (€ %d)" % [int(AmmuLib.ARMOR_MAX), _price(AmmuLib.ARMOR_PRICE)], _buy_armor)
+			# Phase 75: Nahkampf — Schlagstock/Baseballschläger ohne Waffenschein.
+			for id in MeleeLib.SHOP_AMMU:
+				_melee_button(id)
 		BerlinPOI.Type.KRANKENHAUS:
 			_action_button("Notaufnahme — +50 HP (€ %d)" % _price(40), _heal.bind(50, 40))
 			_action_button("Komplettbehandlung — volle HP (€ %d)" % _price(120), _heal.bind(100, 120))
@@ -183,6 +188,9 @@ func _rebuild() -> void:
 			info.custom_minimum_size = Vector2(420, 0)
 			info.add_theme_color_override("font_color", Color(0.75, 0.8, 0.85))
 			_list.add_child(info)
+			# Phase 75: Rohr liegt hier herum (kostenlos, einmalig).
+			for id in MeleeLib.PICKUP_SCHROTT:
+				_melee_button(id)
 	var close_btn := Button.new()
 	close_btn.text = "Schließen [Esc]"
 	close_btn.pressed.connect(close)
@@ -293,6 +301,35 @@ func _shop_item(item_name: String, base_price: int, heal: int, substance: String
 		else:
 			Game.show_hint("Zu wenig Geld — erst Aufträge machen (M)", 1.8))
 	_list.add_child(btn)
+
+
+## Phase 75: Nahkampfmittel kaufen/aufnehmen (Flasche im Späti, Schlagstock
+## und Schläger bei Ammu-Nation, Rohr am Schrottplatz).
+func _melee_button(id: String) -> void:
+	var m := MeleeLib.by_id(id)
+	if m.is_empty():
+		return
+	var uses := Game.melee_uses(id)
+	var price := _price(int(m["price"])) if int(m["price"]) > 0 else 0
+	if uses != 0:
+		_action_button("✓ %s — vorhanden" % MeleeLib.summary(id, uses), func() -> void: pass)
+	elif price > 0:
+		_action_button("%s — € %d (Nahkampf, %d Treffer)" % [str(m["name"]), price, int(m["durability"])],
+			_buy_melee.bind(id, price))
+	else:
+		_action_button("%s mitnehmen (kostenlos, %d Treffer)" % [str(m["name"]), int(m["durability"])],
+			_buy_melee.bind(id, 0))
+
+
+func _buy_melee(id: String, price: int) -> void:
+	if Game.melee_uses(id) != 0:
+		return
+	if price > 0 and not Game.spend_money(price):
+		Game.show_hint("Zu wenig Geld für %s" % str(MeleeLib.by_id(id)["name"]), 1.8)
+		return
+	Game.melee_add(id)
+	Game.show_hint("%s eingesteckt — im Waffenrad (Tab) wählen" % str(MeleeLib.by_id(id)["name"]), 2.2)
+	_rebuild()
 
 
 ## Phase 69: Substanz kaufen und sofort konsumieren (Preis aus dem Katalog).

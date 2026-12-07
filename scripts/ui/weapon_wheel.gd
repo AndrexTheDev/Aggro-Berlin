@@ -15,7 +15,7 @@ var _layer: CanvasLayer
 var _canvas: Control
 var _active: bool = false
 var _selection: int = -1
-var _items: Array[Dictionary] = []   # {name, ammo, is_fists}
+var _items: Array[Dictionary] = []   # {name, ammo, is_fists, melee}
 var _center_label: Label
 
 
@@ -60,7 +60,13 @@ func _open() -> void:
 	_items.clear()
 	_items.append({"name": "Fäuste", "ammo": -1, "is_fists": true})
 	for d in Game.weapon_locker:
-		_items.append({"name": str(d.get("name", "Waffe")), "ammo": int(d.get("ammo", 0)), "is_fists": false})
+		_items.append({"name": str(d.get("name", "Waffe")), "ammo": int(d.get("ammo", 0)), "is_fists": false, "melee": ""})
+	# Phase 75: Nahkampfmittel hinter den Schusswaffen (Indizes der Schusswaffen
+	# bleiben stabil — Slot 0 = Fäuste, danach der Locker).
+	for id in MeleeLib.ids():
+		if id != MeleeLib.FISTS and Game.melee_uses(id) != 0:
+			_items.append({"name": MeleeLib.summary(id, Game.melee_uses(id)), "ammo": -1,
+				"is_fists": false, "melee": id})
 	_active = true
 	_selection = -1
 	Game.weapon_wheel_active = true
@@ -77,6 +83,8 @@ func _close(equip_it: bool) -> void:
 		if ws != null:
 			if _items[_selection]["is_fists"]:
 				ws.unequip()
+			elif str(_items[_selection].get("melee", "")) != "":
+				ws.equip_melee(str(_items[_selection]["melee"]))
 			else:
 				ws.equip(Game.deserialize_weapon(Game.weapon_locker[_selection - 1]))
 	_active = false
@@ -99,7 +107,10 @@ func _update_selection() -> void:
 		_selection = int(ang / TAU * float(n)) % n
 	if _selection >= 0 and _selection < _items.size():
 		var it := _items[_selection]
-		_center_label.text = str(it["name"]) if it["is_fists"] else "%s  (%d)" % [str(it["name"]), int(it["ammo"])]
+		if it["is_fists"] or str(it.get("melee", "")) != "":
+			_center_label.text = str(it["name"])
+		else:
+			_center_label.text = "%s  (%d)" % [str(it["name"]), int(it["ammo"])]
 	else:
 		_center_label.text = "Waffe wählen"
 	_canvas.queue_redraw()

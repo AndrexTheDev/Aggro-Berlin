@@ -71,6 +71,16 @@ var heat_lkp_node: Node3D = null
 var heat_hidden: bool = false         # abgetaucht im eigenen Versteck
 var heat_hide_factor: float = 1.0
 var _heat_timer: float = 0.0
+# Phase 75: Nahkampf (Besitz + Auswahl) und Schusswaffen-Meldung.
+var melee_owned: Dictionary = {}       # id -> verbleibende Treffer (Fäuste implizit)
+var melee_equipped: String = "fists"
+var gun_alert_s: float = 0.0           # > 0: Schusswaffen gemeldet (Heat-Floor 2★)
+var _gun_alert_heat: float = 0.0       # Heat dieser Episode (max. GUN_ALERT_MAX)
+const GUN_ALERT_TIME := 90.0
+const GUN_ALERT_FIRST := 12.0
+const GUN_ALERT_NEXT := 2.0
+const GUN_ALERT_MAX := 20.0
+const GUN_ALERT_FLOOR := 40.0
 ## Phase 13: Charterbescheinigung (darf >15 PS fahren).
 var charter_license: bool = false
 # Phase 14: Ziel-Assist-Stärke (0 aus / 1 sanft / 2 stark), persistiert.
@@ -112,13 +122,13 @@ func add_shake(amount: float) -> void:
 ## Phase 74: mit pos + kind reicht der Aufrufer die Straftat an den
 ## HeatService weiter (Zeugen-Faktor + Täterbeschreibung). Ohne pos
 ## bleibt der Betrag unverändert (skriptete Ereignisse, Tests).
-func add_crime(amount: float, pos: Vector3 = Vector3.INF, kind: String = "") -> void:
+func add_crime(amount: float, pos: Vector3 = Vector3.INF, kind: String = "", skip: Object = null) -> void:
 	_last_crime_time = float(Time.get_ticks_msec()) / 1000.0
 	var heat := amount
 	if pos != Vector3.INF:
 		var hs := get_tree().get_first_node_in_group("heat_service")
 		if hs != null and hs.has_method("crime_heat"):
-			heat = float(hs.call("crime_heat", amount, pos, kind))
+			heat = float(hs.call("crime_heat", amount, pos, kind, skip))
 	# Phase 69: Aggression (Rausch) lässt Straftaten mehr Heat erzeugen.
 	_set_heat(wanted_heat + heat * (1.0 + crime_aggro))
 
@@ -166,6 +176,9 @@ func clear_wanted() -> void:
 	if wanted_level != 0:
 		wanted_level = 0
 		wanted_changed.emit(0)
+	# Phase 75: Bestechung/Verhaftung beendet auch die Schusswaffen-Meldung.
+	gun_alert_s = 0.0
+	_gun_alert_heat = 0.0
 	# Phase 74: Fahndung vorbei → Beschreibung, Verdacht und lkp löschen.
 	var hs := get_tree().get_first_node_in_group("heat_service")
 	if hs != null and hs.has_method("clear_all"):
@@ -799,6 +812,16 @@ func _process(delta: float) -> void:
 		if lvl != wanted_level:
 			wanted_level = lvl
 			wanted_changed.emit(lvl)
+	# Phase 75: Schusswaffen-Meldung — solange sie läuft, bleibt die Fahndung
+	# mindestens bei 2★ (nur wenn überhaupt Heat da ist).
+	if gun_alert_s > 0.0:
+		gun_alert_s = maxf(0.0, gun_alert_s - delta)
+		if wanted_heat > 0.0 and wanted_heat < GUN_ALERT_FLOOR:
+			wanted_heat = GUN_ALERT_FLOOR
+			var flvl := clampi(int(wanted_heat / 20.0), 0, 5)
+			if flvl != wanted_level:
+				wanted_level = flvl
+				wanted_changed.emit(flvl)
 	# Phase 29: Criminal-Profile driftet bei sauberer Zeit zurück.
 	_tick_profile_decay(delta)
 	# Phase 30: Bewährung herunterzählen / bei Rückfall widerrufen.
@@ -991,6 +1014,7 @@ func save_game() -> void:
 		"phase72": get_phase72_save_data(),
 		"phase73": get_phase73_save_data(),
 		"phase74": get_phase74_save_data(),
+		"phase75": get_phase75_save_data(),
 	}
 	var spb := StreamPeerBuffer.new()
 	spb.put_var(data)
@@ -1061,6 +1085,7 @@ func load_game() -> bool:
 	apply_phase72_save_data(data.get("phase72", {}))
 	apply_phase73_save_data(data.get("phase73", {}))
 	apply_phase74_save_data(data.get("phase74", {}))
+	apply_phase75_save_data(data.get("phase75", {}))
 	return true
 
 
@@ -2022,3 +2047,78 @@ func apply_phase74_save_data(data: Dictionary) -> void:
 	var hs := get_tree().get_first_node_in_group("heat_service")
 	if hs != null and hs.has_method("load_save_data"):
 		hs.call("load_save_data", data.get("heat", {}))
+
+
+# ------------------------------------------------------------
+# Phase 75: Nahkampf + Schusswaffen-Meldung
+# ------------------------------------------------------------
+
+## Verbleibende Treffer eines Nahkampfmittels (−1 = unendlich, 0 = nicht da).
+func melee_uses(id: String) -> int:
+	if id == MeleeLib.FISTS:
+		return -1
+	return int(melee_owned.get(id, 0))
+
+
+## Nahkampfmittel aufnehmen (volle Haltbarkeit, wenn uses < 0).
+func melee_add(id: String, uses: int = -1) -> bool:
+	var m := MeleeLib.by_id(id)
+	if m.is_empty() or id == MeleeLib.FISTS:
+		return false
+	melee_owned[id] = int(m["durability"]) if uses < 0 else uses
+	return true
+
+
+## Ein Hieb: true = noch brauchbar, false = zerbrochen (oder Fäuste).
+func melee_use(id: String) -> bool:
+	if id == MeleeLib.FISTS:
+		return true
+	var left := MeleeLib.uses_after(id, int(melee_owned.get(id, 0)))
+	if left <= 0:
+		melee_owned.erase(id)
+		if melee_equipped == id:
+			melee_equipped = MeleeLib.FISTS
+		return false
+	melee_owned[id] = left
+	return true
+
+
+## Schuss mit Zeugen: erster Schuss einer Episode +12 Heat, jeder weitere +2
+## (zusammen höchstens +20). Die Meldung läuft GUN_ALERT_TIME Sekunden und
+## hält die Fahndung in dieser Zeit mindestens auf 2★.
+func report_gunshot(pos: Vector3) -> void:
+	var first := gun_alert_s <= 0.0
+	if first:
+		_gun_alert_heat = 0.0
+	gun_alert_s = GUN_ALERT_TIME
+	var seen := false
+	var hs := get_tree().get_first_node_in_group("heat_service")
+	if hs != null and hs.has_method("witnesses"):
+		var w: Vector2i = hs.call("witnesses", pos)
+		seen = w.x >= 1 or w.y >= 1
+	if not seen:
+		return
+	var add := minf(GUN_ALERT_FIRST if first else GUN_ALERT_NEXT, GUN_ALERT_MAX - _gun_alert_heat)
+	if add <= 0.0:
+		return
+	_gun_alert_heat += add
+	add_crime(add)
+
+
+func get_phase75_save_data() -> Dictionary:
+	return {"melee_owned": melee_owned.duplicate(), "melee_equipped": melee_equipped}
+
+
+func apply_phase75_save_data(data: Dictionary) -> void:
+	if typeof(data) != TYPE_DICTIONARY:
+		return
+	melee_owned = {}
+	var raw: Variant = data.get("melee_owned", {})
+	if raw is Dictionary:
+		for id in (raw as Dictionary).keys():
+			if MeleeLib.is_melee(str(id)) and str(id) != MeleeLib.FISTS:
+				melee_owned[str(id)] = int(raw[id])
+	var eq := str(data.get("melee_equipped", MeleeLib.FISTS))
+	melee_equipped = eq if MeleeLib.is_melee(eq) and melee_uses(eq) != 0 else MeleeLib.FISTS
+	gun_alert_s = 0.0
+	_gun_alert_heat = 0.0

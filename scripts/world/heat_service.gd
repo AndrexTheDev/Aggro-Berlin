@@ -156,12 +156,12 @@ func _scan_cops(player: Node3D, ppos: Vector3) -> bool:
 
 
 ## Zeugen in Hör-/Sichtweite einer Straftat: [Cops, Zivilisten].
-func witnesses(pos: Vector3) -> Vector2i:
+func witnesses(pos: Vector3, skip: Object = null) -> Vector2i:
 	var cops := 0
 	var civs := 0
 	for n in get_tree().get_nodes_in_group("npc"):
 		var npc := n as NpcDummy
-		if npc == null or npc.is_dead():
+		if npc == null or npc == skip or npc.is_dead():
 			continue
 		if npc.global_position.distance_to(pos) > HeatLib.VISION_DAY:
 			continue
@@ -193,8 +193,8 @@ func on_dose(_id: String, legal: bool) -> void:
 ## Heat einer Straftat MIT Zeugen-Faktor (Game.add_crime reicht amount,
 ## pos und kind hierher). „kill" bleibt +25 (Leichenfund), legt aber wie
 ## jede Straftat mit Zeugen eine Beschreibung an.
-func crime_heat(amount: float, pos: Vector3, kind: String) -> float:
-	var w := witnesses(pos)
+func crime_heat(amount: float, pos: Vector3, kind: String, skip: Object = null) -> float:
+	var w := witnesses(pos, skip)
 	var out := amount if kind == "kill" else amount * HeatLib.witness_factor(w.x, w.y)
 	if w.x >= 1 or w.y >= 1:
 		_refresh_description(pos, HeatLib.witness_confidence(w.x, w.y) - 0.5)

@@ -17,6 +17,13 @@ extends Node3D
 signal weapon_changed(weapon: WeaponResource)
 
 var weapon: WeaponResource = null
+## Phase 75: aktives Nahkampfmittel, wenn keine Schusswaffe ausgerüstet ist
+## ("" = Schusswaffe/Manipulator). Fäuste sind der Standard.
+var melee_id: String = ""
+var _melee_shape: SphereShape3D
+var _melee_query: PhysicsShapeQueryParameters3D
+var _melee_fp: MeshInstance3D = null
+var _melee_tp: MeshInstance3D = null
 var _player: PlayerController
 var _camera: Camera3D
 var _viewmodel: Node3D
@@ -53,6 +60,8 @@ func setup(player: PlayerController, camera: Camera3D, viewmodel: Node3D, body_m
 ## Rüstet eine Waffe aus und baut FP-/TP-Instanz (identischer Assembler).
 func equip(w: WeaponResource) -> void:
 	weapon = w
+	melee_id = ""
+	_clear_melee_visual()
 	_release_manip(false)
 	if _fp_weapon != null:
 		_fp_weapon.queue_free()
@@ -96,7 +105,18 @@ func _weapon_visual(w: WeaponResource) -> Node3D:
 
 ## Phase 10: Fäuste — Waffe ablegen (Waffenrad-Slot 0). Tritt bleibt.
 func unequip() -> void:
-	weapon = null
+	equip_melee(MeleeLib.FISTS)
+
+
+# ------------------------------------------------------------
+# Phase 75: Nahkampf (Fäuste, Flasche, Rohr, Schlagstock, Schläger)
+# ------------------------------------------------------------
+
+## Nahkampfmittel ausrüsten (legt die Schusswaffe ab). Unbekanntes oder
+## zerbrochenes Mittel → Fäuste.
+func equip_melee(id: String) -> void:
+	if not MeleeLib.is_melee(id) or Game.melee_uses(id) == 0:
+		id = MeleeLib.FISTS
 	_release_manip(false)
 	if _fp_weapon != null:
 		_fp_weapon.queue_free()
@@ -104,8 +124,128 @@ func unequip() -> void:
 	if _tp_weapon != null:
 		_tp_weapon.queue_free()
 		_tp_weapon = null
+	_muzzle = null
+	weapon = null
+	melee_id = id
+	Game.melee_equipped = id
+	_build_melee_visual(id)
+	set_first_person(_player.is_first_person())
 	weapon_changed.emit(null)
-	Game.show_hint("Fäuste — [F] Tritt", 1.2)
+	Game.show_hint("%s — [LMB] zuschlagen, [F] Tritt" % MeleeLib.summary(id, Game.melee_uses(id)), 1.4)
+
+
+func get_melee_id() -> String:
+	return melee_id
+
+
+func _clear_melee_visual() -> void:
+	for mi in [_melee_fp, _melee_tp]:
+		if mi != null and is_instance_valid(mi):
+			mi.queue_free()
+	_melee_fp = null
+	_melee_tp = null
+
+
+## Schlichtes Box-Modell (1 Draw Call) für FP und TP — Fäuste bleiben leer.
+func _build_melee_visual(id: String) -> void:
+	_clear_melee_visual()
+	if id == MeleeLib.FISTS:
+		return
+	var m := MeleeLib.by_id(id)
+	var length := 0.55 if id != "flasche" else 0.26
+	var thick := 0.045 if id != "schlaeger" else 0.07
+	var mat := "wood" if id == "schlaeger" else ("poi_green" if id == "flasche" else "metal")
+	var bm := BoxMesh.new()
+	bm.size = Vector3(thick, thick, length)
+	if _hand_marker == null:
+		_hand_marker = Marker3D.new()
+		_hand_marker.position = Vector3(0, -0.28, 0)
+		_body_mesh.get_rig().bones["forearm_r"].add_child(_hand_marker)
+	_melee_tp = MeshInstance3D.new()
+	_melee_tp.mesh = bm
+	_melee_tp.material_override = MatLib.get_mat(mat)
+	_melee_tp.rotation_degrees = Vector3(-90, 0, 0)
+	_melee_tp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_hand_marker.add_child(_melee_tp)
+	_melee_fp = MeshInstance3D.new()
+	_melee_fp.mesh = bm
+	_melee_fp.material_override = MatLib.get_mat(mat)
+	_melee_fp.position = _fp_base_pos + Vector3(0.0, 0.05, 0.25)
+	_melee_fp.rotation_degrees = Vector3(55, 12, 0)
+	_melee_fp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_camera.add_child(_melee_fp)
+	# Schlag-Rückmeldung: Hieb-Animations-Kick über die Feder.
+	_recoil_spring.vel += 3.0
+	if m.is_empty():
+		return
+
+
+## Ein Hieb: Sphere-Query vor dem Spieler (nur im Hieb-Frame), Bogen-Prüfung,
+## Schaden × Körper-/Rausch-Faktor, Rückstoß, Ausdauer, Lärm, Heat, Haltbarkeit.
+func _melee_swing() -> void:
+	var m := MeleeLib.by_id(melee_id)
+	if m.is_empty():
+		return
+	var reach := float(m["range"])
+	_cooldown = float(m["cooldown"])
+	var body := _player.get_body_system() if _player != null else null
+	if body != null:
+		body.spend(float(m["stamina"]))
+	var factor := body.melee_factor() if body != null else 1.0
+	var dmg := MeleeLib.damage_for(melee_id, factor)
+	var knock := float(m["knock"]) * clampf(factor, 0.5, 1.5)
+	_recoil_spring.vel += 5.0
+	if _melee_shape == null:
+		_melee_shape = SphereShape3D.new()
+		_melee_query = PhysicsShapeQueryParameters3D.new()
+		_melee_query.shape = _melee_shape
+		_melee_query.collision_mask = 4 | 8 | 16   # Props, NPCs, Fahrzeuge
+		_melee_query.collide_with_bodies = true
+		_melee_query.exclude = [_player.get_rid()]
+	_melee_shape.radius = reach * 0.6
+	var fwd := -_player.global_transform.basis.z
+	var origin := _player.global_position
+	_melee_query.transform = Transform3D(Basis(), origin + fwd * reach * 0.6 + Vector3.UP * 0.9)
+	var hits := get_world_3d().direct_space_state.intersect_shape(_melee_query, 8)
+	var hit_any := false
+	for hit in hits:
+		var collider: Object = hit.get("collider")
+		if collider is RigidBody3D:
+			var rb := collider as RigidBody3D
+			var pdir := rb.global_position - origin
+			pdir.y = 0.0
+			pdir = (pdir.normalized() + Vector3.UP * 0.3).normalized()
+			rb.apply_central_impulse(pdir * knock * rb.mass)
+			hit_any = true
+		elif collider is Node and collider.has_method("apply_damage"):
+			var node := collider as Node3D
+			var to := node.global_position - origin
+			to.y = 0.0
+			if not MeleeLib.in_arc(fwd, to, reach + 0.6, float(m["arc"])):
+				continue
+			var dir := to.normalized() if to.length() > 0.01 else fwd
+			var at := node.global_position + Vector3.UP * 1.1
+			var is_npc := node.is_in_group("npc")
+			# Phase 71: Spielerschaden markieren (Kiez-Ruf), nur für NPCs.
+			NpcDummy.attacker_is_player = is_npc
+			node.call("apply_damage", dmg, at, dir, "melee", false)
+			NpcDummy.attacker_is_player = false
+			if not is_npc:
+				hit_any = true
+				continue
+			if node is CharacterBody3D:
+				(node as CharacterBody3D).velocity += dir * knock + Vector3.UP * 1.0
+			Sound.play_3d("flesh_hit", at)
+			Game.add_shake(0.35)
+			# Das Opfer ist kein Zeuge seiner eigenen Prügelei (skip).
+			Game.add_crime(float(m["heat"]), origin, "assault", node)
+			Game.notify_enemy(node)
+			hit_any = true
+	if float(m["noise"]) >= MeleeLib.NOISE_ALERT:
+		Game.emit_danger(origin, false)
+	if hit_any and not Game.melee_use(melee_id):
+		Game.show_hint("%s zerbrochen — wieder Fäuste" % str(m["name"]), 1.8)
+		equip_melee(MeleeLib.FISTS)
 
 
 func set_first_person(first: bool) -> void:
@@ -113,6 +253,10 @@ func set_first_person(first: bool) -> void:
 		_fp_weapon.visible = first
 	if _tp_weapon != null:
 		_tp_weapon.visible = not first
+	if _melee_fp != null:
+		_melee_fp.visible = first
+	if _melee_tp != null:
+		_melee_tp.visible = not first
 
 
 func get_weapon() -> WeaponResource:
@@ -137,7 +281,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if Game.workbench_active or Game.mission_menu_active or Game.travel_menu_active or Game.weapon_wheel_active or Game.transit_riding or weapon == null or _camera == null:
+	if Game.workbench_active or Game.mission_menu_active or Game.travel_menu_active or Game.weapon_wheel_active or Game.transit_riding or _camera == null:
 		return
 	_cooldown = maxf(0.0, _cooldown - delta)
 	# Rückstoß-Feder erholt sich; FP-Waffe kickt zurück.
@@ -145,6 +289,11 @@ func _physics_process(delta: float) -> void:
 	if _fp_weapon != null and _player.is_first_person():
 		_fp_weapon.position = _fp_base_pos + Vector3(0, kick * 0.02, kick * 0.06)
 		_fp_weapon.rotation.x = kick * 0.05
+	if weapon == null:
+		# Phase 75: Nahkampf — LMB schlägt zu (Fäuste, Flasche, Rohr …).
+		if melee_id != "" and Input.is_action_pressed("throw") and not _grabber.is_holding() and _cooldown <= 0.0:
+			_melee_swing()
+		return
 	if weapon.is_manipulator:
 		_process_manip(delta)
 		return
@@ -199,6 +348,7 @@ func _fire_hitscan() -> void:
 	_ray_query.to = from + dir * weapon.get_stat("range")
 	var hit := get_world_3d().direct_space_state.intersect_ray(_ray_query)
 	Game.emit_danger(from, true)   # Schuss: NPCs in der Nähe reagieren (Phase 5).
+	Game.report_gunshot(from)      # Phase 75: Schusswaffen-Meldung (Zeugen, 2★-Floor).
 	# Phase 38: Schuss-Sound je Waffentyp (HL2: Weapon-Firing-Event).
 	Sound.play_shot(SoundLib.shot_kind_for(str(weapon.display_name)), from)
 	if _muzzle != null:
