@@ -186,6 +186,10 @@ func _ready() -> void:
 	var profile_sys := ProfileSystem.new()
 	profile_sys.name = "ProfileSystem"
 	add_child(profile_sys)
+	# Phase 72: Beute & Hehlerei — 6 Abgabeorte, Kurs/Sättigung, Aufpasser.
+	var fence := FenceSystem.new()
+	fence.name = "FenceSystem"
+	add_child(fence)
 	# Phase 31: Metropole — Börse (LCN/BAWSAQ) + belebte Fern-Crowd.
 	var stocks := StockService.new()
 	stocks.name = "StockService"

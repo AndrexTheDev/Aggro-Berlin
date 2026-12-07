@@ -21,6 +21,8 @@ var _menu: PanelContainer
 var _list: VBoxContainer
 var _current: Dictionary = {}
 var _robbed_at: Dictionary = {}   # poi_id ->_ticks_msec
+## Phase 72: Spieltag, an dem zuletzt Juwelen erbeutet wurden (Tageslimit).
+var _jewelry_day: int = -1
 
 
 func _ready() -> void:
@@ -119,19 +121,19 @@ func _rebuild() -> void:
 			_action_button("Fallschirm — Sportecke, Einweg (€ %d)" % ParachuteLib.PRICE, _buy_chute)
 			_supply_item("Verbandszeug", "bandage", 8)
 			_supply_item("Schmerzmittel", "painkiller", 12)
-			_rob_button(80)
+			_rob_button()
 		BerlinPOI.Type.DOENER:
 			_shop_item("Döner mit allem und scharf", 7, 40)
 			_shop_item("Ayran", 2, 10)
 			_shop_item("Lahmacun", 5, 25)
-			_rob_button(120)
+			_rob_button()
 		BerlinPOI.Type.SUPERMARKT:
 			_shop_item("Wocheneinkauf (Hafermilch inklusive)", 25, 60)
 			_shop_item("Dosenravioli — Studentennahrung", 4, 20)
 			_shop_item("Tiefkühlpizza", 3, 15)
 			_supply_item("Verbandszeug", "bandage", 8)
 			_supply_item("Schmerzmittel", "painkiller", 12)
-			_rob_button(250)
+			_rob_button()
 		BerlinPOI.Type.POLIZEI:
 			_action_button("Bestechen — Akten verschwinden (€ 300)", _bribe)
 			_action_button("Sozialstunden — Criminal-Profile senken (€ %d)" % RehabLib.COST, _rehab)
@@ -258,23 +260,59 @@ func _shop_item(item_name: String, base_price: int, heal: int) -> void:
 	_list.add_child(btn)
 
 
-func _rob_button(cash: int) -> void:
+## Phase 72: Kasse knacken → teils Bargeld, teils Ware (GoodsLib.loot_for).
+## Die Beute zählt gegen die Traglast; was nicht passt, bleibt liegen.
+func _rob_button() -> void:
 	var btn := Button.new()
 	var id := str(_current["id"])
 	var last := int(_robbed_at.get(id, -ROB_COOLDOWN_MS))
 	var ready := Time.get_ticks_msec() - last >= ROB_COOLDOWN_MS
-	btn.text = "Kasse knacken — +€ %d (+Wanted!)" % cash
+	var loot := GoodsLib.loot_for(id, _jewelry_day == _day())
+	var goods: Dictionary = loot["goods"]
+	var n := 0
+	for gid in goods:
+		n += int(goods[gid])
+	btn.text = "Kasse knacken — +€ %d%s (+Wanted!)" % [int(loot["cash"]),
+		(" + %d Ware" % n) if n > 0 else ""]
 	btn.disabled = not ready
-	btn.pressed.connect(func() -> void:
-		_robbed_at[id] = Time.get_ticks_msec()
-		Game.add_money(cash)
-		Game.add_crime(30.0)
-		var player := get_tree().get_first_node_in_group("player") as Node3D
-		if player != null:
-			Game.emit_danger(player.global_position, true)
-		Game.show_hint("Kasse geknackt: +€ %d — die Bullen kommen!" % cash, 2.5)
-		close())
+	btn.pressed.connect(_rob)
 	_list.add_child(btn)
+
+
+func _day() -> int:
+	var dn := get_tree().get_first_node_in_group("day_night")
+	if dn != null and dn.has_method("get_day"):
+		return int(dn.call("get_day"))
+	return 0
+
+
+func _rob() -> void:
+	var id := str(_current["id"])
+	_robbed_at[id] = Time.get_ticks_msec()
+	var loot := GoodsLib.loot_for(id, _jewelry_day == _day())
+	var goods: Dictionary = loot["goods"]
+	var got := 0
+	var left := 0
+	for gid in goods:
+		var want := int(goods[gid])
+		var n := Game.add_good(str(gid), want)
+		got += n
+		left += want - n
+		if str(gid) == "jewelry" and n > 0:
+			_jewelry_day = _day()
+	var cash := int(loot["cash"])
+	Game.add_money(cash)
+	Game.add_crime(30.0)
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player != null:
+		Game.emit_danger(player.global_position, true)
+	var txt := "Kasse geknackt: +€ %d" % cash
+	if got > 0:
+		txt += ", +%d Ware" % got
+	if left > 0:
+		txt += " (%d zurückgelassen — Traglast voll)" % left
+	Game.show_hint(txt + " — die Bullen kommen!", 2.8)
+	close()
 
 
 func _action_button(text: String, cb: Callable) -> void:
@@ -518,6 +556,9 @@ func _buy_grenade(amount: int, price: int) -> void:
 
 
 func _buy_scrap() -> void:
+	if Game.carry_free() < 4:
+		Game.show_hint("Traglast voll — erst Beute abgeben", 1.8)
+		return
 	if Game.spend_money(20):
 		Game.add_component("scrap_metal", 4)
 		Game.show_hint("4× Schrott aus der Asservatenkammer", 1.8)
@@ -527,6 +568,9 @@ func _buy_scrap() -> void:
 
 
 func _buy_electronics() -> void:
+	if Game.carry_free() < 2:
+		Game.show_hint("Traglast voll — erst Beute abgeben", 1.8)
+		return
 	if Game.spend_money(45):
 		Game.add_component("electronics", 2)
 		Game.show_hint("2× Elektronik aus der Asservatenkammer", 1.8)

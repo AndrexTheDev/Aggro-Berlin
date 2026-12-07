@@ -309,6 +309,9 @@ func collapse() -> void:
 	if sys != null:
 		sys.request_rebuild(self)
 	emit_signal("structure_collapsed", structure_id)
+	# Phase 72: Einsturz legt Leitungen und Schrott frei (bis zur Traglast).
+	Game.add_good("copper", 2)
+	Game.add_good("scrap_metal", 2)
 	Game.show_hint("Einsturz! Die Bude kommt runter", 2.0)
 	Game.add_shake(0.7)
 

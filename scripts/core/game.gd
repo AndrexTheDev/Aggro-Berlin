@@ -295,6 +295,62 @@ func consume_components(recipe: Dictionary) -> bool:
 func component_name(id: String) -> String:
 	return ModuleLibrary.COMPONENT_NAMES.get(id, id)
 
+
+# ------------------------------------------------------------
+# Phase 72: Beute & Hehlerei — Waren liegen im Komponenten-Inventar
+# (neue IDs), zählen aber gegen die Traglast. Missionen/Asservaten-
+# kammer nutzen weiter add_component (Belohnung, kein Aufheben).
+# ------------------------------------------------------------
+
+## Stückzahl aller Waren (GoodsLib) im Inventar.
+func goods_count() -> int:
+	return GoodsLib.count(components)
+
+
+## Traglast: Grundwert + Kleidung (Phase 70: Rucksack +4, Cargohose +2 …).
+func carry_limit() -> int:
+	var bonus := 0
+	if is_inside_tree():
+		var cs := get_tree().get_first_node_in_group("clothing_system")
+		if cs != null and cs.has_method("carry_bonus"):
+			bonus = int(cs.call("carry_bonus"))
+	return GoodsLib.CARRY_BASE + bonus
+
+
+## Freie Plätze bis zur Traglast.
+func carry_free() -> int:
+	return GoodsLib.free_slots(components, carry_limit())
+
+
+## Ware aufnehmen (Aufheben/Raub/Bergung): begrenzt durch die Traglast.
+## Liefert die tatsächlich aufgenommene Stückzahl.
+func add_good(id: String, amount: int = 1) -> int:
+	if not GoodsLib.is_good(id) or amount <= 0:
+		return 0
+	var n := mini(amount, carry_free())
+	if n > 0:
+		add_component(id, n)
+	if n < amount:
+		show_hint("Traglast voll — abgeben oder ins Versteck", 2.2)
+	return n
+
+
+## Ware abgeben (Verkauf). Liefert die entnommene Stückzahl.
+func remove_good(id: String, amount: int) -> int:
+	var have := int(components.get(id, 0))
+	var n := mini(amount, have)
+	if n > 0:
+		components[id] = have - n
+	return n
+
+
+## Busted: heiße Ware (hot ≥ 2) konfiszieren. Liefert {id: Stückzahl}.
+func confiscate_hot_goods() -> Dictionary:
+	var taken := GoodsLib.confiscatable(components)
+	for id in taken:
+		components[str(id)] = 0
+	return taken
+
 var _hint_label: Label
 var _perf_label: RichTextLabel
 var _wanted_label: Label
@@ -594,6 +650,7 @@ func save_game() -> void:
 		"phase68": get_phase68_save_data(),
 		"phase70": get_phase70_save_data(),
 		"phase71": get_phase71_save_data(),
+		"phase72": get_phase72_save_data(),
 	}
 	var spb := StreamPeerBuffer.new()
 	spb.put_var(data)
@@ -660,6 +717,7 @@ func load_game() -> bool:
 	apply_phase68_save_data(data.get("phase68", {}))
 	apply_phase70_save_data(data.get("phase70", {}))
 	apply_phase71_save_data(data.get("phase71", {}))
+	apply_phase72_save_data(data.get("phase72", {}))
 	return true
 
 
@@ -716,6 +774,24 @@ func apply_phase71_save_data(data: Dictionary) -> void:
 	var fs := get_tree().get_first_node_in_group("faction_system")
 	if fs != null and fs.has_method("load_data"):
 		fs.call("load_data", data.get("factions", {}))
+
+
+# ------------------------------------------------------------
+# Phase 72: Hehler-Netz (Markt, Zuverlässigkeit, Sperren)
+# ------------------------------------------------------------
+
+func get_phase72_save_data() -> Dictionary:
+	var out := {"fence": {}}
+	var fz := get_tree().get_first_node_in_group("fence_system")
+	if fz != null and fz.has_method("get_save_data"):
+		out["fence"] = fz.call("get_save_data")
+	return out
+
+
+func apply_phase72_save_data(data: Dictionary) -> void:
+	var fz := get_tree().get_first_node_in_group("fence_system")
+	if fz != null and fz.has_method("load_save_data"):
+		fz.call("load_save_data", data.get("fence", {}))
 
 
 func get_events_save_data() -> Dictionary:
