@@ -36,8 +36,6 @@ func _on_mouse_moved(pos: Vector2) -> void:
 	var best := ""
 	var best_d := 14.0
 	for p in BerlinPOI.CATALOG:
-		if not Game.is_discovered(str(p["id"])):
-			continue   # Phase 76: unentdeckte Orte haben keinen Namen
 		var pp: Vector3 = p["pos"]
 		var c := center + Vector2(pp.x, pp.z) * scale
 		var d := c.distance_to(pos)

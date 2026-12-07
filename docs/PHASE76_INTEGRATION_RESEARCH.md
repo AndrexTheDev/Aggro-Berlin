@@ -37,7 +37,7 @@ externe Abhängigkeit, `SAVE_VERSION` bleibt 1, neue Systeme ticken ≤ 1 Hz.
 |---|---|
 | Abstand | alle 7 Spieltage (`INTERVAL_DAYS`), erstes Ereignis an Tag +2 |
 | Dauer | 3 Spieltage, danach gewinnt die stärkere Seite |
-| Ort | Bezirk, in dem zwei Fraktionen präsent sind (Spielerbezirk 3× gewichtet); Punkt im Bezirk, per Raycast auf Boden geprüft |
+| Ort | Bezirk, in dem zwei Fraktionen ≥ 10 % Präsenz haben (`RIVAL_MIN`; mit `PRESENCE_MIN` 0,2 gäbe es nur Neukölln); Spielerbezirk 3× gewichtet; Punkt im Bezirk, per Raycast auf Boden geprüft |
 | Besetzung | 2 + 2 Fraktions-NPCs aus dem Pool (aus der Pool-Verwaltung gelöst: kein Fern-Despawn) |
 | Kampf | Faustschlag 9 Schaden, 1 Schlag/s, nur wenn der Spieler ≤ 70 m entfernt ist |
 | Unterstützung | KiezFon ▸ Kiez oder vor Ort: wer eine Seite schlägt, steht auf der anderen; unterstützte Seite schlägt ×1,5 |
@@ -71,8 +71,9 @@ ID im Save-Block. Auslöser sind die Stellen, an denen das Ereignis ohnehin pass
 ## 5. Kartenmarker
 
 - **Entdeckung:** POIs im Umkreis von 45 m werden „entdeckt" (`Game._discover_nearby`, 1 Hz, 49
-  Distanzvergleiche). Unentdeckte Orte erscheinen auf der Vollkarte als kleines graues Quadrat und
-  haben keinen Hover-Namen.
+  Distanzvergleiche). Unentdeckte Orte erscheinen auf Vollkarte und Minimap als kleines graues
+  Quadrat, entdeckte in ihrer Typfarbe. Der Hover-Name bleibt immer sichtbar (Vertrag aus Phase 11:
+  die Karte erklärt sich auch ohne Entdeckung).
 - **Verstecke:** alle 12 Immobilien als Haus-Symbol — eigene grün, zu verkaufen grau, das aktive
   Safehouse mit gelbem Ring (Vollkarte + Minimap, Hover-Name mit Status).
 - **Kiez-Konflikt:** oranges Kreuz im Ring am Ort des Geschehens (Vollkarte + Minimap).

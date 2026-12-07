@@ -116,7 +116,7 @@ func _check_lib() -> void:
 		_fail("Zu wenige Bezirke mit zwei Fraktionen: %d" % ds.size())
 		return
 	for d in ds:
-		if FactionLib.factions_in(d, _fs.control).size() < 2:
+		if FactionLib.factions_in(d, _fs.control, KiezConflictLib.RIVAL_MIN).size() < 2:
 			_fail("Bezirk %s hat keine zwei Fraktionen" % d)
 			return
 	var rng := RandomNumberGenerator.new()
@@ -241,17 +241,18 @@ func _check_markers() -> void:
 	if named == "" or named.find(want) < 0:
 		_fail("Hover auf entdecktem POI zeigt nicht den Namen (%s)" % named)
 		return
+	# Unentdeckt = grau, der Name bleibt (Vertrag aus Phase 11: die Karte erklärt sich).
 	Game.discovered = {}
 	_map._on_mouse_moved(at)
-	if _map._hover_name != "":
-		_fail("Hover auf unentdecktem POI zeigt einen Namen: %s" % _map._hover_name)
+	if _map._hover_name.find(want) < 0:
+		_fail("Hover auf unentdecktem POI zeigt keinen Namen: %s" % _map._hover_name)
 		return
 	Game.discover(POI_ID)
 	# Draw-Pfad einmal anstoßen (Marker für Verstecke/Konflikt) — Fehler
 	# würden im Log als SCRIPT ERROR auftauchen.
 	_map.notification(CanvasItem.NOTIFICATION_DRAW)
 	_mini.notification(CanvasItem.NOTIFICATION_DRAW)
-	_ok("Kartenmarker gezeichnet (Vollkarte + Minimap, Hover nur bei entdeckten Orten)")
+	_ok("Kartenmarker gezeichnet (Vollkarte + Minimap, Hover-Name entdeckt wie unentdeckt)")
 	_mark("markers")
 	_frames(3)
 	_next()
@@ -351,9 +352,8 @@ func _check_support() -> void:
 		_fail("supported falsch")
 		return
 	# 1-Hz-Tick: unterstützte Seite schlägt härter zu.
-	_wait_ms = Time.get_ticks_msec() + 1300
 	_steps.insert(_step, _check_support_buff)
-	_next()
+	_next(1300)
 
 
 func _check_support_buff() -> void:

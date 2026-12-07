@@ -11,6 +11,10 @@ extends RefCounted
 ## (docs/RPG_CRIME_ARCHITECTURE.md §3.1, §9 AP 9).
 ## ============================================================
 
+## Ab dieser Präsenz kann eine Fraktion in einem Bezirk mitreden (zweite Seite).
+## Bewusst niedriger als FactionLib.PRESENCE_MIN (0,2 = „eigener Kiez"), sonst
+## gäbe es nur einen einzigen Bezirk mit zwei Fraktionen (Neukölln).
+const RIVAL_MIN := 0.1
 ## Abstand zwischen zwei Konflikten (Spieltage).
 const INTERVAL_DAYS := 7
 ## So lange dauert ein Konflikt, bevor er ohne Eingreifen entschieden wird.
@@ -41,7 +45,7 @@ const CONTROL_SHIFT := 0.05
 static func districts(control: Dictionary = {}) -> Array[String]:
 	var out: Array[String] = []
 	for district in FactionLib.PRESENCE.keys():
-		if FactionLib.factions_in(str(district), control).size() >= 2:
+		if FactionLib.factions_in(str(district), control, RIVAL_MIN).size() >= 2:
 			out.append(str(district))
 	return out
 
@@ -65,7 +69,7 @@ static func pick(control: Dictionary, rng: RandomNumberGenerator, player_distric
 		if roll <= 0.0:
 			district = pool[i]
 			break
-	var present := FactionLib.factions_in(district, control)
+	var present := FactionLib.factions_in(district, control, RIVAL_MIN)
 	# Reihenfolge nach Präsenz: a = stärkere Seite.
 	present.sort_custom(func(x: String, y: String) -> bool:
 		return FactionLib.live_presence(control, district, x) > FactionLib.live_presence(control, district, y))

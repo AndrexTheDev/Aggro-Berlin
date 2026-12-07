@@ -58,7 +58,9 @@ func _draw() -> void:
 	for p in BerlinPOI.CATALOG:
 		var pp: Vector3 = p["pos"]
 		var c := _to_map(Vector2(pp.x, pp.z), center, scale)
-		draw_rect(Rect2(c - Vector2(2, 2), Vector2(4, 4)), BerlinPOI.color_for(int(p["type"])), true)
+		# Phase 76: unentdeckte Orte grau, entdeckte in der Typfarbe.
+		var col := BerlinPOI.color_for(int(p["type"])) if Game.is_discovered(str(p["id"])) else MapMarkers.COL_UNKNOWN
+		draw_rect(Rect2(c - Vector2(2, 2), Vector2(4, 4)), col, true)
 	# Phase 72: Hehler-Abgabeorte als violette Rauten.
 	var fs := get_tree().get_first_node_in_group("fence_system") if is_inside_tree() else null
 	var resolved: Dictionary = fs.call("resolved_positions") if fs != null and fs.has_method("resolved_positions") else {}
