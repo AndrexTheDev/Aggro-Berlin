@@ -553,7 +553,7 @@ func _build_guts() -> void:
 		mesh.radial_segments = 8
 		mesh.rings = 5
 		mi.mesh = mesh
-		var squash := [1.0, 0.8, 1.25][i % 3]
+		var squash: float = [1.0, 0.8, 1.25][i % 3]
 		mi.scale = Vector3(squash, 0.72, 2.0 - squash)
 		mi.material_override = _org_material(i % 3)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
