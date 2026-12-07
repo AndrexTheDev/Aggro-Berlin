@@ -244,3 +244,10 @@ Shader-Normale) — die `_n`-ohne-`_c`-Warnung ist erwünscht, nicht falsch.
     property_system 601, vehicle_tuning 598, npc_dummy 545, destructible 507.
     Ein Aufteilen müsste Zustand über Dateigrenzen tragen — eigener Refactor-
     Schritt, kein Daten-Export.
+- **GLB-Struktur 2026-12-07:** `weapons/pistol.glb` und `weapons/smg.glb` trugen
+  Knoten 1 doppelt als Kind ein (Export-Rest `tmpParent`, UniGLTF). Godot meldete
+  beim Laden „node already has a parent" (gltf_document.cpp:639) und baute die
+  Waffe doppelt in die Szene ein; `shotgun.glb` hatte denselben verwaisten
+  Hilfsknoten. In allen drei Dateien ist `tmpParent` entfernt (Knoten neu
+  indiziert, Geometrie/BIN-Chunk unverändert). Der Audit prüft jetzt jede `.glb`
+  auf doppelte Kind-Einträge (ERROR) und verwaiste Knoten (WARN).
