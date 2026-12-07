@@ -22,9 +22,9 @@ Namensnennung erforderlich. Diese Datei dokumentiert die Herkunft.
 
 | Datei | Original-Pack | Quelle | Bytes | SHA-256 im Repo (Anfang) | SHA-256 Original (Anfang) |
 |---|---|---|---|---|---|
-| `dng_crates_stacked.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/dng_crates_stacked.glb` | 217716 | `8d0d51e3df915109…` | 4acfaac78087c0f9… |
-| `dng_shelf_large.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/furniture/dng_shelf_large.glb` | 135988 | `c84f01bdb2c4b8c4…` | 7dc7a9ca11f4be80… |
-| `dng_shelf_small.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/furniture/dng_shelf_small.glb` | 134864 | `02cf9c9eaa4e1909…` | c292b7f448826909… |
+| `dng_crates_stacked.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/dng_crates_stacked.glb` | 217248 | `12b794049ecdd309…` | 4acfaac78087c0f9… |
+| `dng_shelf_large.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/furniture/dng_shelf_large.glb` | 135540 | `f72fa4834c08eb62…` | 7dc7a9ca11f4be80… |
+| `dng_shelf_small.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/furniture/dng_shelf_small.glb` | 134420 | `1da3ff939c46c5af…` | c292b7f448826909… |
 | `fb_armchair.glb` | KayKit-Furniture-Bits-1.0 | `KayKit-Game-Assets/KayKit-Furniture-Bits-1.0:addons/kaykit_furniture_bits/Assets/gltf/armchair.gltf` | 34280 | `31c43b8cda90d9c6…` | — (gepackt) |
 | `fb_bed_double_A.glb` | KayKit-Furniture-Bits-1.0 | `KayKit-Game-Assets/KayKit-Furniture-Bits-1.0:addons/kaykit_furniture_bits/Assets/gltf/bed_double_A.gltf` | 41604 | `a974804b157c4219…` | — (gepackt) |
 | `fb_bed_single_A.glb` | KayKit-Furniture-Bits-1.0 | `KayKit-Game-Assets/KayKit-Furniture-Bits-1.0:addons/kaykit_furniture_bits/Assets/gltf/bed_single_A.gltf` | 39000 | `1a311543340296a4…` | — (gepackt) |
@@ -47,18 +47,18 @@ Namensnennung erforderlich. Diese Datei dokumentiert die Herkunft.
 | `fb_table_medium.glb` | KayKit-Furniture-Bits-1.0 | `KayKit-Game-Assets/KayKit-Furniture-Bits-1.0:addons/kaykit_furniture_bits/Assets/gltf/table_medium.gltf` | 26248 | `1d2b251f3d305a0e…` | — (gepackt) |
 | `fb_table_medium_long.glb` | KayKit-Furniture-Bits-1.0 | `KayKit-Game-Assets/KayKit-Furniture-Bits-1.0:addons/kaykit_furniture_bits/Assets/gltf/table_medium_long.gltf` | 26256 | `a5ead85eb4622726…` | — (gepackt) |
 | `fb_table_small.glb` | KayKit-Furniture-Bits-1.0 | `KayKit-Game-Assets/KayKit-Furniture-Bits-1.0:addons/kaykit_furniture_bits/Assets/gltf/table_small.gltf` | 26256 | `8906c2418e7dfdbe…` | — (gepackt) |
-| `food_crate_buns.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/food/food_crate_buns.glb` | 87976 | `c0cf76b458afd7ee…` | c0cf76b458afd7ee… |
-| `food_crate_carrots.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/food/food_crate_carrots.glb` | 65108 | `5ba19487a0a652d3…` | 5ba19487a0a652d3… |
-| `food_crate_cheese.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/food/food_crate_cheese.glb` | 52164 | `3c93d4d489c5bc85…` | 3c93d4d489c5bc85… |
-| `food_crate_empty.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/props/food_crate_empty.glb` | 10872 | `87ad452d2d334253…` | 87ad452d2d334253… |
-| `food_crate_lettuce.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/food/food_crate_lettuce.glb` | 71340 | `d4e5e1e64d5eba4b…` | d4e5e1e64d5eba4b… |
-| `food_crate_onions.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/food/food_crate_onions.glb` | 62588 | `af31ad805ddf78ac…` | af31ad805ddf78ac… |
-| `food_crate_potatoes.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/food/food_crate_potatoes.glb` | 31880 | `b7b2fca0218ef694…` | b7b2fca0218ef694… |
-| `food_crate_tomatoes.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/food/food_crate_tomatoes.glb` | 83832 | `002cf182d30484df…` | 002cf182d30484df… |
-| `furn_chair_a.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/furniture/furn_chair_a.glb` | 18816 | `b9496929cebb4311…` | b9496929cebb4311… |
-| `furn_chair_b.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/furniture/furn_chair_b.glb` | 18816 | `5bce960601bc5743…` | 5bce960601bc5743… |
-| `furn_stool.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/furniture/furn_stool.glb` | 12156 | `7ad1454dd972617c…` | 7ad1454dd972617c… |
-| `furn_table_round.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/furniture/furn_table_round.glb` | 14628 | `3ae4984cea1620f8…` | 3ae4984cea1620f8… |
+| `food_crate_buns.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/food/food_crate_buns.glb` | 87528 | `3571f8ab1dba5887…` | c0cf76b458afd7ee… |
+| `food_crate_carrots.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/food/food_crate_carrots.glb` | 64660 | `d14d4f0972ea211c…` | 5ba19487a0a652d3… |
+| `food_crate_cheese.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/food/food_crate_cheese.glb` | 51720 | `0637d95ab5eeb6a5…` | 3c93d4d489c5bc85… |
+| `food_crate_empty.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/props/food_crate_empty.glb` | 10428 | `abedfd6fb7cb5f62…` | 87ad452d2d334253… |
+| `food_crate_lettuce.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/food/food_crate_lettuce.glb` | 70892 | `acaa7bd890733892…` | d4e5e1e64d5eba4b… |
+| `food_crate_onions.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/food/food_crate_onions.glb` | 62140 | `d47745a5c3486d8f…` | af31ad805ddf78ac… |
+| `food_crate_potatoes.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/food/food_crate_potatoes.glb` | 31432 | `12f2a88173de02d7…` | b7b2fca0218ef694… |
+| `food_crate_tomatoes.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/food/food_crate_tomatoes.glb` | 83384 | `c69ce33b0f3479b2…` | 002cf182d30484df… |
+| `furn_chair_a.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/furniture/furn_chair_a.glb` | 18356 | `a9e89d4a07ac6ede…` | b9496929cebb4311… |
+| `furn_chair_b.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/furniture/furn_chair_b.glb` | 18356 | `31545ad7598febc4…` | 5bce960601bc5743… |
+| `furn_stool.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/furniture/furn_stool.glb` | 11704 | `22cb0d717f3a752f…` | 7ad1454dd972617c… |
+| `furn_table_round.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/furniture/furn_table_round.glb` | 14188 | `58105697d7dc4eb5…` | 3ae4984cea1620f8… |
 | `pb_Barrel_A.glb` | KayKit-Prototype-Bits-1.0 | `KayKit-Game-Assets/KayKit-Prototype-Bits-1.0:addons/kaykit_prototype_bits/Assets/gltf/Barrel_A.gltf` | 45672 | `b41cc34a39d0de89…` | — (gepackt) |
 | `pb_Barrel_B.glb` | KayKit-Prototype-Bits-1.0 | `KayKit-Game-Assets/KayKit-Prototype-Bits-1.0:addons/kaykit_prototype_bits/Assets/gltf/Barrel_B.gltf` | 45672 | `0eea2f9de24f06c0…` | — (gepackt) |
 | `pb_Barrel_C.glb` | KayKit-Prototype-Bits-1.0 | `KayKit-Game-Assets/KayKit-Prototype-Bits-1.0:addons/kaykit_prototype_bits/Assets/gltf/Barrel_C.gltf` | 45672 | `e45338e087921d04…` | — (gepackt) |
@@ -69,27 +69,27 @@ Namensnennung erforderlich. Diese Datei dokumentiert die Herkunft.
 | `pb_Can_B.glb` | KayKit-Prototype-Bits-1.0 | `KayKit-Game-Assets/KayKit-Prototype-Bits-1.0:addons/kaykit_prototype_bits/Assets/gltf/Can_B.gltf` | 39972 | `ccfa1bdd3c3f88ef…` | — (gepackt) |
 | `pb_Pallet_Large.glb` | KayKit-Prototype-Bits-1.0 | `KayKit-Game-Assets/KayKit-Prototype-Bits-1.0:addons/kaykit_prototype_bits/Assets/gltf/Pallet_Large.gltf` | 40280 | `044d05e88160d7e6…` | — (gepackt) |
 | `pb_Pallet_Small.glb` | KayKit-Prototype-Bits-1.0 | `KayKit-Game-Assets/KayKit-Prototype-Bits-1.0:addons/kaykit_prototype_bits/Assets/gltf/Pallet_Small.gltf` | 40280 | `d04c7ed6125957a4…` | — (gepackt) |
-| `prop_barrel_large.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/prop_barrel_large.glb` | 158268 | `6f882e051c0462db…` | b7453876ce5198ed… |
-| `prop_barrel_small.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/prop_barrel_small.glb` | 146068 | `1bf4983bafe7786d…` | eb8190d01a60e859… |
-| `prop_barrel_stack.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/prop_barrel_stack.glb` | 212096 | `14df5a1cd7c2429c…` | d22961a21235449a… |
-| `prop_bottle_brown.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/prop_bottle_brown.glb` | 140148 | `f62019f3fe0ac1ea…` | 59d35852ffef116e… |
-| `prop_bottle_green.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/prop_bottle_green.glb` | 140468 | `1fa162aab6dc5ef1…` | 97a9b76e9b498395… |
-| `prop_bowl_ceramic.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/food/prop_bowl_ceramic.glb` | 10432 | `f9fe4c2941eea5f7…` | f9fe4c2941eea5f7… |
-| `prop_city_box_a.glb` | KayKit City Builder Bits 1.0 (CC0-1.0) | `pantry:assets/props/prop_city_box_a.glb` | 4448 | `06990cc47ecf9563…` | 06990cc47ecf9563… |
-| `prop_city_box_b.glb` | KayKit City Builder Bits 1.0 (CC0-1.0) | `pantry:assets/props/prop_city_box_b.glb` | 3556 | `74723632a79d6407…` | 74723632a79d6407… |
-| `prop_coin_stack_small.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/prop_coin_stack_small.glb` | 152416 | `571493b6c0c84a2b…` | c9cf75c8bda04793… |
-| `prop_crate_small.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/prop_crate_small.glb` | 142656 | `700e3e5279cda132…` | f059a4e4645ed946… |
-| `prop_crate_stack.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/prop_crate_stack.glb` | 261008 | `da5cb2bd7cc40094…` | c89124fc3295727e… |
-| `prop_crate_wood.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/prop_crate_wood.glb` | 142728 | `bc7ee8689f2184ff…` | 40ee70a7843d9b9c… |
-| `prop_cuttingboard.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/food/prop_cuttingboard.glb` | 4316 | `3f60469331504080…` | 3f60469331504080… |
-| `prop_dishrack.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/food/prop_dishrack.glb` | 40568 | `fd8054c070863a70…` | fd8054c070863a70… |
-| `prop_hex_barrel.glb` | KayKit Medieval Hexagon Pack 1.0 (CC0-1.0) | `pantry:assets/props/prop_hex_barrel.glb` | 17768 | `2b5c9a44275a4fc3…` | 2b5c9a44275a4fc3… |
-| `prop_hex_crate_long_a.glb` | KayKit Medieval Hexagon Pack 1.0 (CC0-1.0) | `pantry:assets/props/prop_hex_crate_long_a.glb` | 16404 | `afb7e8fe6b8f68f5…` | afb7e8fe6b8f68f5… |
-| `prop_hex_pallet.glb` | KayKit Medieval Hexagon Pack 1.0 (CC0-1.0) | `pantry:assets/props/prop_hex_pallet.glb` | 7220 | `44253104bcc7eb5b…` | 44253104bcc7eb5b… |
-| `prop_hex_sack.glb` | KayKit Medieval Hexagon Pack 1.0 (CC0-1.0) | `pantry:assets/props/prop_hex_sack.glb` | 5444 | `f7a7cbc3d780570a…` | f7a7cbc3d780570a… |
-| `prop_keg_wood.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/prop_keg_wood.glb` | 173848 | `85fd2a6fa7d46213…` | bd4243f9373d9f92… |
-| `prop_stove_kitchen.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/furniture/prop_stove_kitchen.glb` | 56948 | `665ad62246176208…` | 665ad62246176208… |
-| `prop_trash_dumpster.glb` | KayKit City Builder Bits 1.0 (CC0-1.0) | `pantry:assets/props/prop_trash_dumpster.glb` | 10412 | `807386356fb6daa0…` | 807386356fb6daa0… |
+| `prop_barrel_large.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/prop_barrel_large.glb` | 157820 | `720873f595bb2d62…` | b7453876ce5198ed… |
+| `prop_barrel_small.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/prop_barrel_small.glb` | 145600 | `fe6bac64a2d2ddc8…` | eb8190d01a60e859… |
+| `prop_barrel_stack.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/prop_barrel_stack.glb` | 211640 | `449f935c35a59c42…` | d22961a21235449a… |
+| `prop_bottle_brown.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/prop_bottle_brown.glb` | 139680 | `38ff6929ea3b8215…` | 59d35852ffef116e… |
+| `prop_bottle_green.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/prop_bottle_green.glb` | 140000 | `4824e80153caf270…` | 97a9b76e9b498395… |
+| `prop_bowl_ceramic.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/food/prop_bowl_ceramic.glb` | 9976 | `f8b1178f3175239c…` | f9fe4c2941eea5f7… |
+| `prop_city_box_a.glb` | KayKit City Builder Bits 1.0 (CC0-1.0) | `pantry:assets/props/prop_city_box_a.glb` | 3988 | `3ff9291c39fdbe3d…` | 06990cc47ecf9563… |
+| `prop_city_box_b.glb` | KayKit City Builder Bits 1.0 (CC0-1.0) | `pantry:assets/props/prop_city_box_b.glb` | 3088 | `4bf2e9fa886f1bbc…` | 74723632a79d6407… |
+| `prop_coin_stack_small.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/prop_coin_stack_small.glb` | 151948 | `eb50f5f81d518bd6…` | c9cf75c8bda04793… |
+| `prop_crate_small.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/prop_crate_small.glb` | 142220 | `21c643bbb4bafb9d…` | f059a4e4645ed946… |
+| `prop_crate_stack.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/prop_crate_stack.glb` | 260540 | `514d7c7656ec1cc0…` | c89124fc3295727e… |
+| `prop_crate_wood.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/prop_crate_wood.glb` | 142276 | `264c8aa104725da6…` | 40ee70a7843d9b9c… |
+| `prop_cuttingboard.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/food/prop_cuttingboard.glb` | 3868 | `e35aed6be10cb05a…` | 3f60469331504080… |
+| `prop_dishrack.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/food/prop_dishrack.glb` | 40112 | `0084c415bdc84d9e…` | fd8054c070863a70… |
+| `prop_hex_barrel.glb` | KayKit Medieval Hexagon Pack 1.0 (CC0-1.0) | `pantry:assets/props/prop_hex_barrel.glb` | 17300 | `5f87210b8419a30d…` | 2b5c9a44275a4fc3… |
+| `prop_hex_crate_long_a.glb` | KayKit Medieval Hexagon Pack 1.0 (CC0-1.0) | `pantry:assets/props/prop_hex_crate_long_a.glb` | 15952 | `eaa3841cfa6ecf5e…` | afb7e8fe6b8f68f5… |
+| `prop_hex_pallet.glb` | KayKit Medieval Hexagon Pack 1.0 (CC0-1.0) | `pantry:assets/props/prop_hex_pallet.glb` | 6768 | `46149a373e710d86…` | 44253104bcc7eb5b… |
+| `prop_hex_sack.glb` | KayKit Medieval Hexagon Pack 1.0 (CC0-1.0) | `pantry:assets/props/prop_hex_sack.glb` | 4976 | `aa693bd09c2674be…` | f7a7cbc3d780570a… |
+| `prop_keg_wood.glb` | KayKit Dungeon Remastered 1.0 (CC0-1.0) | `pantry:assets/props/prop_keg_wood.glb` | 173396 | `507b2f0f05b894c0…` | bd4243f9373d9f92… |
+| `prop_stove_kitchen.glb` | KayKit Restaurant Bits 1.0 (CC0-1.0) | `pantry:assets/furniture/prop_stove_kitchen.glb` | 56496 | `d18298c566628558…` | 665ad62246176208… |
+| `prop_trash_dumpster.glb` | KayKit City Builder Bits 1.0 (CC0-1.0) | `pantry:assets/props/prop_trash_dumpster.glb` | 9944 | `fc6aa6142faa63fb…` | 807386356fb6daa0… |
 
 ## Anpassungen
 - `pb_*`/`fb_*`: GLB-Packing (siehe oben), sonst unverändert.
@@ -100,7 +100,16 @@ Namensnennung erforderlich. Diese Datei dokumentiert die Herkunft.
   UVs und Materialwerte unverändert. Betrifft `dng_crates_stacked`,
   `dng_shelf_large/small`, `prop_barrel_large/small/stack`, `prop_bottle_brown/green`,
   `prop_coin_stack_small`, `prop_crate_small/stack/wood`, `prop_keg_wood`.
-- `prop_*`, `dng_*`, `furn_*`, `food_*`: unverändert aus dem Pantry-Katalog.
+- `prop_*`, `dng_*`, `furn_*`, `food_*`: aus dem Pantry-Katalog, Geometrie und
+  Texturen unverändert (Anpassungen an der Datei siehe die beiden Punkte oben).
+- 36 Modelle mit Physik-Extensions am Mesh-Knoten (`OMI_physics_body`,
+  `OMI_physics_shape`, `KHR_physics_rigid_bodies`, `KHR_implicit_shapes`): aus
+  dem JSON-Chunk entfernt. Godots `GLTFDocument` erzeugt für Knoten mit
+  `OMI_physics_body` einen `StaticBody3D` **statt** der `MeshInstance3D` — das
+  Modell wäre beim Laufzeit-Laden unsichtbar geblieben. Der BIN-Chunk
+  (Geometrie, UVs, eingebettete PNGs) ist unverändert. Betrifft alle Dateien mit
+  Generator „Khronos glTF Blender I/O" (`dng_*`, `food_crate_*`, `furn_*`,
+  `prop_*` aus dem Pantry-Katalog).
 - Maßstab/Positionierung erfolgt zur Laufzeit in `LootContainer` (einheitliche
   Skalierung auf Zielbreite/-höhe, Unterkante auf Bodenhöhe).
 

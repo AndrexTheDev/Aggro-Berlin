@@ -139,6 +139,7 @@ func open_source(grid: GridInventory, title: String, source: Node) -> void:
 	_hover_view = null
 	_hover_index = -1
 	Game.travel_menu_active = true
+	Game.loot_begin_edit()   # Raster wird direkt bearbeitet — kein Neuaufbau
 	_refresh()
 	_sync()
 
@@ -148,8 +149,13 @@ func close() -> void:
 		return
 	_open = false
 	Game.travel_menu_active = false
+	Game.loot_end_edit()
 	_sync()
 	Game.save_game()
+
+
+func _exit_tree() -> void:
+	Game.loot_end_edit()
 
 
 func is_open() -> bool:
@@ -174,6 +180,7 @@ func _process(delta: float) -> void:
 func _sync() -> void:
 	if _open and (not Game.travel_menu_active or Game.paused):
 		_open = false   # von außen geschlossen (Esc, Pause)
+		Game.loot_end_edit()
 	if _root != null and _root.visible != _open:
 		_root.visible = _open
 		if _open:

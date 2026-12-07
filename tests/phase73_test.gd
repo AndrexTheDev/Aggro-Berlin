@@ -76,6 +76,13 @@ func _reset_inv() -> void:
 	Game.loot_sync(true)
 
 
+## Ein offenes Menü aus einem vorherigen Check würde den nächsten stören
+## (open_source öffnet dann nicht neu) — vor jedem Menü-Check schließen.
+func _close_menu() -> void:
+	if _loot != null and _loot.is_menu_open():
+		_loot._menu.close()
+
+
 # ------------------------------------------------------------
 # Setup
 # ------------------------------------------------------------
@@ -134,6 +141,10 @@ func _check_assets() -> void:
 	if not unknown.is_empty():
 		_fail("Tabellen enthalten unbekannte Items: %s" % ", ".join(unknown))
 		return
+	var bad_ctype := LootLib.unknown_loc_types()
+	if not bad_ctype.is_empty():
+		_fail("Orts-Zusätze enthalten unbekannte Containertypen: %s" % ", ".join(bad_ctype))
+		return
 	var icons := 0
 	for f in DirAccess.get_files_at(LootLib.ICON_DIR):
 		if str(f).ends_with(".webp"):
@@ -170,7 +181,23 @@ func _check_assets() -> void:
 	if LootLib.CONTAINERS.size() != 14 or solid != 4:
 		_fail("Container-Katalog falsch (%d Typen, %d fest)" % [LootLib.CONTAINERS.size(), solid])
 		return
-	_ok("Assets OK (39 Icons, %d Items, 14 Container, 3 Rucksäcke, alle Modelle vorhanden)" % LootLib.item_ids().size())
+	# Modelle müssen WIRKLICH laden (nicht nur als Datei da sein): Godots
+	# GLTFDocument erzeugt für Knoten mit OMI_physics_body keinen Mesh.
+	var sl := get_node_or_null("/root/SkinLib")
+	if sl == null or not sl.has_method("get_loot_skin"):
+		_fail("SkinLib-Autoload fehlt")
+		return
+	var models := 0
+	for ctype in LootLib.CONTAINERS:
+		var model := str(LootLib.CONTAINERS[ctype]["model"])
+		if model == "":
+			continue
+		var skin: Dictionary = sl.call("get_loot_skin", model, float(LootLib.CONTAINERS[ctype]["w"]))
+		if skin.is_empty() or not (skin.get("mesh") is Mesh):
+			_fail("Container-Modell lädt nicht: %s (%s)" % [model, ctype])
+			return
+		models += 1
+	_ok("Assets OK (39 Icons, %d Items, 14 Container, 3 Rucksäcke, %d Modelle geladen)" % [LootLib.item_ids().size(), models])
 	_mark("assets")
 
 
@@ -192,7 +219,10 @@ func _check_grid() -> void:
 	if g.add("chain", 1) != 1 or g.add("fuel_tank", 1) != 0 or g.free_cells() != 0:
 		_fail("Raster: Kette (1×2, gedreht) / Benzinkanister (2×1) falsch")
 		return
-	if g.add("weapon_ak", 1) != 0 or g.room_for("scrap_metal", 5) != 0:
+	# Volles Raster: nichts Neues passt mehr — nur vorhandene Stapel lassen
+	# sich noch füllen (der 5er-Schrottstapel hat noch 5 Plätze).
+	if g.add("weapon_ak", 1) != 0 or g.room_for("weapon_ak", 1) != 0 \
+			or g.room_for("spring", 1) != 0 or g.room_for("scrap_metal", 6) != 5:
 		_fail("Raster: nimmt im vollen Zustand auf")
 		return
 	if g.stack_at(0, 0) != 0 or g.stack_at(1, 1) != 0 or g.stack_at(2, 1) != 3 or g.stack_at(3, 1) != 3:
@@ -553,6 +583,7 @@ func _check_spawn() -> void:
 # ------------------------------------------------------------
 
 func _check_menu() -> void:
+	_close_menu()
 	_reset_inv()
 	if not _equip_test_pack():
 		_fail("Test-Rucksack lässt sich nicht anlegen")
@@ -624,6 +655,7 @@ func _check_menu() -> void:
 # ------------------------------------------------------------
 
 func _check_crate() -> void:
+	_close_menu()
 	_spawn_test("t_crate")
 	var crate := _parent.get_child(0) as LootCrate
 	var items := crate.grid.counts()
@@ -635,11 +667,16 @@ func _check_crate() -> void:
 	if killed < 1 or not crate.is_collapsed():
 		_fail("Kiste bricht nicht beim Beschuss")
 		return
-	if _loot.get_bag_count() != bags + 1 or not crate.is_queued_for_deletion():
+	if _loot.get_bag_count() < bags + 1 or not crate.is_queued_for_deletion():
 		_fail("Zerstörte Kiste hinterlässt keinen Beutel")
 		return
-	var bag := _loot._bags[_loot._bags.size() - 1]
-	var got := bag.grid.counts()
+	# Beute liegt vollständig in den neuen Beuteln (ein zweiter Beutel
+	# entsteht nur, wenn der erste (6 × 6) nicht alles fasst).
+	var got: Dictionary = {}
+	for i in range(bags, _loot._bags.size()):
+		var part := _loot._bags[i].grid.counts()
+		for id in part:
+			got[id] = int(got.get(id, 0)) + int(part[id])
 	for id in items:
 		if int(got.get(id, 0)) < int(items[id]):
 			_fail("Beutel enthält die Kisten-Beute nicht (%s)" % id)
@@ -648,13 +685,14 @@ func _check_crate() -> void:
 		_fail("Zerstörte Kiste ist im Zustand nicht als weg markiert")
 		return
 	# Abgebauter Innenraum: zerstörte Kiste kommt nicht wieder.
-	var spots := _spawn_test("t_crate")
+	_spawn_test("t_crate")
 	if _parent.get_child_count() != 1 or not (_parent.get_child(0) is LootContainer):
 		_fail("Zerstörte Kiste wird beim nächsten Spawn wieder gesetzt")
 		return
-	# Erneuerung: Kiste kommt zurück (neue Beute).
+	# Erneuerung: Kiste kommt zurück (neue Beute). populate() setzt nur dazu —
+	# der Innenraum wird vorher abgebaut (_spawn_test leert den Parent).
 	_loot.respawn_all()
-	_loot.populate(spots, _parent, "t_crate", "lager", 1)
+	_spawn_test("t_crate")
 	if _parent.get_child_count() != 2 or not (_parent.get_child(0) is LootCrate):
 		_fail("Kiste kehrt nach der Erneuerung nicht zurück")
 		return
@@ -667,6 +705,7 @@ func _check_crate() -> void:
 # ------------------------------------------------------------
 
 func _check_corpse() -> void:
+	_close_menu()
 	_reset_inv()
 	if not _equip_test_pack():
 		_fail("Test-Rucksack lässt sich nicht anlegen")

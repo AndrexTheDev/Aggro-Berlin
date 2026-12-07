@@ -366,6 +366,7 @@ var backpack_id: String = ""            # Rucksack im Slot (LootLib.BACKPACKS)
 var _pockets: GridInventory = null      # Taschen-Raster
 var _backpack: GridInventory = null     # Raster des Rucksacks im Slot
 var _loot_dirty: bool = true            # Raster passt nicht zu `components`
+var _loot_editing: bool = false         # Raster wird gerade direkt bearbeitet (Loot-Menü)
 var _loot_left: Dictionary = {}         # Stück, die (noch) nicht ins Raster passen
 var _loot_overflow: int = 0             # Summe von _loot_left
 
@@ -396,7 +397,15 @@ static func _same_counts(a: Dictionary, b: Dictionary) -> bool:
 ## Raster aus `components` (neu) aufbauen. force = auch wenn es schon passt.
 ## Ein manuell sortiertes Raster bleibt erhalten, solange die Stückzahlen
 ## stimmen. Liefert die Stückzahl, die NICHT ins Raster passt.
+##
+## WICHTIG: Während das Loot-Menü das Raster direkt bearbeitet (Drag & Drop,
+## "Alles nehmen"), darf ein ungezwungenes loot_sync() NICHT neu aufbauen —
+## es würde die halbfertige Verschiebung (Raster ≠ Stückzahlen) verwerfen.
+## Dafür gibt es loot_begin_edit()/loot_end_edit(); force und `_loot_dirty`
+## (externe Stückzahl-Änderung, z. B. Verband verbraucht) gewinnen immer.
 func loot_sync(force: bool = false) -> int:
+	if _loot_editing and not force and not _loot_dirty:
+		return _loot_overflow
 	var counts := _loot_counts()
 	if not force and _pockets != null and _backpack != null and not _loot_dirty:
 		var cur := _pockets.counts()
@@ -428,9 +437,26 @@ func loot_sync(force: bool = false) -> int:
 	return total
 
 
+## Loot-Menü: Raster wird jetzt direkt bearbeitet (Drag & Drop, Alles nehmen).
+## Solange aktiv, baut loot_sync() nicht ungefragt neu auf. Jede Änderung
+## endet mit loot_commit() (Raster -> Stückzahlen).
+func loot_begin_edit() -> void:
+	_loot_editing = true
+
+
+## Bearbeitung beendet (Menü zu). Danach darf loot_sync() wieder prüfen.
+func loot_end_edit() -> void:
+	_loot_editing = false
+
+
 ## Raster -> Stückzahlen (nach Drag & Drop / Ablegen im Loot-Menü).
 func loot_commit() -> void:
 	if _pockets == null or _backpack == null:
+		return
+	if _loot_dirty:
+		# Stückzahlen wurden von außen geändert (z. B. Belohnung, Konfiszierung)
+		# und es liegt KEINE frische Raster-Änderung vor -> Stückzahlen gewinnen.
+		loot_sync(true)
 		return
 	var out: Dictionary = {}
 	for id in components:

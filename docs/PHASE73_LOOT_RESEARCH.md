@@ -79,8 +79,10 @@ räumliche Schicht darüber.
 
 **Container (14):** `crate` 5×4 · `crate_small` 3×3 · `barrel` 3×3 · `pallet` 5×4 (diese vier
 `solid` = zerstörbar) · `shelf` 6×4 · `cabinet` 4×4 · `locker` 3×6 · `fridge` 4×6 ·
-`toolbox` 4×2 · `dumpster` 6×4 · `safe` 3×3 · `medbox` 3×2 · `bag` 4×4 · `corpse` 5×4.
+`toolbox` 4×2 · `dumpster` 6×4 · `safe` 3×3 · `medbox` 3×2 · `bag` 6×6 · `corpse` 5×4.
 Jeder Typ hat Modell (oder prozedurale Box), Zielbreite, Collider-Größe und Material.
+Der Beutel ist bewusst größer als die größte Kiste (5×4): er muss deren Inhalt **plus**
+Zerstörungs-Bonus fassen, sonst ginge Beute beim Aufreißen verloren.
 
 **Tabellen:** je Containertyp `rolls = [min, max]` unabhängige Würfe aus einem gewichteten Pool
 (`[id, Gewicht, min, max]`). `LOC_EXTRA` (15 Orte: polizei, klinik, apotheke, laden, gastro,
@@ -123,6 +125,12 @@ sind O(#Stapel), es gibt keine Frame-Arbeit.
   stimmen, bleibt eine manuelle Sortierung erhalten. **`loot_commit()`** schreibt das Raster
   zurück. **`loot_take(id, n)`** nimmt aus Rucksack, Taschen und Losen und lässt Lose in
   frei gewordene Zellen nachrücken (`_loot_settle`).
+- **Bearbeitungsmodus (`loot_begin_edit`/`loot_end_edit`):** Während das Menü offen ist, wird
+  das Raster direkt verändert (Drag & Drop, „Alles nehmen"). In dieser Zeit darf ein
+  ungezwungenes `loot_sync()` **nicht** neu aufbauen — der Vergleich „Raster = Stückzahlen"
+  wäre mitten in der Verschiebung falsch und würde die Beute verwerfen. Jede Menü-Aktion endet
+  mit `loot_commit()`; `close()`/Esc beenden den Modus. `loot_sync(true)` (force) gewinnt immer,
+  `loot_commit()` bei `_loot_dirty` ebenfalls (externe Stückzahl-Änderung schlägt Raster).
 - **`equip_backpack`/`unequip_backpack`** mit Rollback, wenn der Rucksack nicht ins Raster passt.
 - **`add_good`** (Phase 72) liefert weiterhin die traglastgedeckelte Stückzahl; der tote
   Hinweis-Zweig „Rucksack voll — Platz im Raster schaffen" entfiel, weil nichts mehr verloren geht.
@@ -137,6 +145,8 @@ sind O(#Stapel), es gibt keine Frame-Arbeit.
   `LootContainer` an die Spots `{type, pos, rot}` und überspringt als „weg" markierte Kisten.
 - **`crate_destroyed`** markiert die Kiste als weg und legt Inhalt + Zerstörungs-Bonus als
   Beutel aus (`spill`, max. 16 Beutel, der älteste fällt weg). Leere Beutel verschwinden.
+  Passt nicht alles in einen Beutel (6 × 6), legt `spill` den Rest in einen zweiten daneben —
+  Beute geht nie verloren.
 - **`open_container`/`open_corpse`** öffnen das Menü; `commit_container`/`commit_corpse`
   schreiben zurück.
 - **Erneuerung:** alle 4 s geprüft, Container älter als 3 Spieltage werden neu gewürfelt
@@ -185,6 +195,13 @@ Links der Behälter (Kiste, Regal, Leiche, Beutel), rechts Taschen und Rucksack.
 - **`assets/models/loot/`** — 68 GLBs (3,94 MB), **KayKit, CC0** (Bezug über
   `WishsmithAI/wishsmith-pantry` mit SHA-256-Prüfung sowie `KayKit-Furniture-Bits-1.0` /
   `KayKit-Prototype-Bits-1.0`, zu self-contained GLBs gepackt). Details: `CREDITS.md`.
+- **Normalisierung (36 Dateien):** Die Blender-exportierten KayKit-GLBs trugen an den
+  Mesh-Knoten `OMI_physics_body`/`OMI_physics_shape` (+ `KHR_physics_rigid_bodies`,
+  `KHR_implicit_shapes`). Godots `GLTFDocument` erzeugt für solche Knoten einen `StaticBody3D`
+  **statt** der `MeshInstance3D` — das Modell wäre unsichtbar geblieben (im ersten CI-Lauf
+  fiel das als „LootCrate: … Dekoration falsch" auf). Die Physik-Extensions wurden deshalb aus
+  dem JSON-Chunk entfernt; Geometrie, Materialien und eingebettete PNGs (BIN-Chunk) sind
+  unverändert. `tests/phase73_test.gd` prüft jetzt, dass jedes Containermodell wirklich lädt.
 - **`assets/ui/loot_icons/`** — 39 Icons (96 × 96 WebP), **game-icons.net, CC BY 3.0**;
   Namensnennung je Icon in `CREDITS.md` (Pflicht). Beide Quellen sind in
   `THIRD_PARTY_NOTICES.md` eingetragen.
@@ -192,7 +209,8 @@ Links der Behälter (Kiste, Regal, Leiche, Beutel), rechts Taschen und Rucksack.
 ## 10. Tests & Verträge
 
 `tests/phase73_test.gd` (13 Checks, Frames 20–150, lädt `world.tscn`): Assets/Katalog
-(39 Icons, 28 Items, 14 Container, 3 Rucksäcke), Raster-Logik (Stapel, Drehen, Transfer mit
+(39 Icons, 28 Items, 14 Container, 3 Rucksäcke, jedes Containermodell lädt wirklich),
+Raster-Logik (Stapel, Drehen, Transfer mit
 `max_count`, Suche, Layout, Persistenz), Tabellen (Determinismus, Stufe 2, Orts-Zusätze,
 Leiche, Zerstörung), Game-Verträge (Raster ↔ Stückzahlen, Rucksack, Überladung ohne Verlust,
 Bargeld, Save-Block), Loot-Spots aller 17 POI-Typen (keine Wand-/Tür-/Tresen-Konflikte),
@@ -203,7 +221,8 @@ Gebäude-Innenräume (1–2 Container), Save-Roundtrip über den Gesamt-Save.
 
 **Lauf-Schutz:** Jeder Check markiert sich am Ende selbst (`_mark(id)`); `_finish()` meldet
 jeden Check, der sich nicht markiert hat, als Fehler (Laufzeitfehler werden so nicht als
-„grün" verschluckt).
+„grün" verschluckt). Die Menü-Checks schließen zuerst ein noch offenes Menü (`_close_menu()`),
+damit ein früher Fehlschlag nicht alle folgenden Checks stört.
 
 **Bestehende Verträge:** unverändert. `phase72_test` (`add_good` liefert die traglastgedeckelte
 Stückzahl, volle Traglast nimmt nichts auf) und `phase3_test` (Langlauf braucht 2 `barrel_scrap`,

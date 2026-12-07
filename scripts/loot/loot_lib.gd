@@ -103,7 +103,9 @@ const CONTAINERS: Dictionary = {
 	"dumpster": {"name": "Müllcontainer", "cols": 6, "rows": 4, "model": "prop_trash_dumpster", "w": 1.8, "hit": Vector3(1.8, 1.01, 1.12), "mat": "rust", "solid": false, "search": 0.8},
 	"safe": {"name": "Tresor", "cols": 3, "rows": 3, "model": "", "w": 0.7, "hit": Vector3(0.7, 0.9, 0.7), "mat": "gunmetal", "solid": false, "search": 1.6},
 	"medbox": {"name": "Sanitätskasten", "cols": 3, "rows": 2, "model": "", "w": 0.6, "hit": Vector3(0.6, 0.5, 0.35), "mat": "poi_white", "solid": false, "search": 0.4},
-	"bag": {"name": "Beutel", "cols": 4, "rows": 4, "model": "prop_hex_sack", "w": 0.6, "hit": Vector3(0.6, 0.37, 0.9), "mat": "wood", "solid": false, "search": 0.2},
+	# Beutel: 6 × 6 — muss den Inhalt einer Kiste (5 × 4) plus Zerstörungs-
+	# Bonus fassen, sonst ginge Beute beim Aufreißen verloren.
+	"bag": {"name": "Beutel", "cols": 6, "rows": 6, "model": "prop_hex_sack", "w": 0.6, "hit": Vector3(0.6, 0.37, 0.9), "mat": "wood", "solid": false, "search": 0.2},
 	"corpse": {"name": "Leiche", "cols": 5, "rows": 4, "model": "", "w": 0.0, "hit": Vector3(1.4, 0.8, 1.4), "mat": "skin", "solid": false, "search": 0.5},
 }
 
@@ -473,18 +475,33 @@ static func missing_assets() -> Array[String]:
 
 
 ## Alle Tabellen-IDs sind bekannte Items (Validator für den Test).
+## Pool-Eintrag = [id, Gewicht, min, max]; LOC_EXTRA = [Container-Typ, id,
+## Gewicht, min, max] — dort liegt die Item-ID also an Index 1.
 static func unknown_table_ids() -> Array[String]:
 	var out: Array[String] = []
-	var check := func(pool: Array) -> void:
+	var check := func(pool: Array, id_at: int) -> void:
 		for e in pool:
-			if not is_item(str(e[0])) and not out.has(str(e[0])):
-				out.append(str(e[0]))
+			var id := str(e[id_at])
+			if not is_item(id) and not out.has(id):
+				out.append(id)
 	for ctype in TABLES:
-		check.call(TABLES[ctype]["pool"])
+		check.call(TABLES[ctype]["pool"], 0)
 	for loc in LOC_EXTRA:
-		check.call(LOC_EXTRA[loc])
+		check.call(LOC_EXTRA[loc], 1)
 	for kind in CORPSE:
-		check.call(CORPSE[kind]["pool"])
+		check.call(CORPSE[kind]["pool"], 0)
 	for kind in DESTRUCTION:
-		check.call(DESTRUCTION[kind]["pool"])
+		check.call(DESTRUCTION[kind]["pool"], 0)
+	return out
+
+
+## Container-Typen in den Orts-Zusätzen, die es nicht gibt (Validator).
+## "" = gilt für alle Containertypen.
+static func unknown_loc_types() -> Array[String]:
+	var out: Array[String] = []
+	for loc in LOC_EXTRA:
+		for e in LOC_EXTRA[loc]:
+			var ctype := str(e[0])
+			if ctype != "" and not CONTAINERS.has(ctype) and not out.has(ctype):
+				out.append(ctype)
 	return out

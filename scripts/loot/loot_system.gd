@@ -176,20 +176,30 @@ func crate_destroyed(crate: Node, pos: Vector3, items: Dictionary) -> void:
 
 
 ## Beutel mit Inhalt an einer Weltposition auslegen (bleibt liegen).
+## Passt nicht alles in einen Beutel (6 × 6), gibt es einen zweiten daneben —
+## Beute geht nie verloren.
 func spill(pos: Vector3, items: Dictionary) -> LootContainer:
 	if items.is_empty():
 		return null
 	_bag_seq += 1
 	var id := "bag:%d" % _bag_seq
-	_states[id] = {"items": items.duplicate(), "seen": true, "day": _day(), "gone": false,
-		"ctype": "bag", "pos": pos}
 	var bag := LootContainer.new()
 	bag.setup(id, "bag", items, true)
+	var fitted := bag.grid.counts()
+	var rest: Dictionary = {}
+	for k in items:
+		var left := int(items[k]) - int(fitted.get(k, 0))
+		if left > 0:
+			rest[str(k)] = left
+	_states[id] = {"items": fitted, "seen": true, "day": _day(), "gone": false,
+		"ctype": "bag", "pos": pos}
 	add_child(bag)
 	bag.global_position = pos
 	bag.rotation.y = float(_bag_seq % 7) * 0.9
 	_bags.append(bag)
 	_trim_bags()
+	if not rest.is_empty():
+		spill(pos + Vector3(0.6, 0.0, 0.4), rest)
 	return bag
 
 
