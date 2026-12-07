@@ -146,7 +146,7 @@ Code-Fehler: nach dem Abgeben bleiben 8 Plätze frei (nicht 2), und nach drei Ü
 - **Start-Inventar über der Traglast:** 12 Schrott + 5 Elektronik = 17 Waren, mit Rucksack sind
   16 Plätze frei. Doc-konform umgesetzt (keine Aufnahme, bis abgegeben/verbaut ist); das Menü zeigt
   „Traglast 17/16 — übervoll, erst abgeben". Ein Anheben von `CARRY_BASE` wäre eine Balance-Entscheidung.
-- **Versteck/Stash** (Phase 74) gibt es noch nicht — der Hinweis „abgeben oder ins Versteck" meint
+- **Versteck/Stash** gibt es seit Phase 74 — der Hinweis „abgeben oder ins Versteck" meint
   aktuell den Verkauf am Abgabeort.
 - **Aufpasser-Parkwagen** ist ein `SandboxVehicle` (Layer 16, eigene Physik) und wird wie der
   Aufpasser-NPC nur in der Nähe des Spielers eingeblendet.

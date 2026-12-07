@@ -94,6 +94,8 @@ const ACTIVE_EPS := 0.1
 
 ## Speed bei HP < 25: einmalig −5 HP (nie tödlich).
 const SPEED_HP_BELOW := 25.0
+## Phase 74: HP-kritischer Herzschlag (Architektur §3.4) — unabhängig vom Rausch.
+const CRIT_HP := 20.0
 const SPEED_HP_COST := 5.0
 
 ## Soziale Wirkung → Preis-Faktor in POI-Menüs (Sympathie drückt Preise).

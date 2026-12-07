@@ -154,6 +154,12 @@ func _rebuild_kiez() -> void:
 	for slot in WardrobeLib.SLOTS:
 		_info("%s: %s" % [str(WardrobeLib.SLOT_NAMES[slot]), WardrobeLib.piece_name(str(cs.equipped.get(slot, "")))], Color(0.85, 0.88, 0.9))
 	_info(cs.status_line(), Color(0.6, 0.75, 0.85))
+	# Phase 74: Rausch/Kater/Vorrat auch im KiezFon (HUD zeigt es über BodySystem).
+	var ix := get_tree().get_first_node_in_group("intox_system")
+	if ix != null and ix.has_method("status"):
+		var ist := str(ix.call("status"))
+		if ist != "":
+			_info(ist, Color(0.95, 0.75, 0.5))
 	var cold := int(round(cs.cold_stress * 100.0))
 	_info("Kältestress: %d %%" % cold, Color(0.6, 0.9, 0.7) if cold == 0 else Color(1.0, 0.6, 0.4))
 	_info("Kleiderschrank im Versteck: wechseln, Sets, kaufen.", Color(0.5, 0.55, 0.6))

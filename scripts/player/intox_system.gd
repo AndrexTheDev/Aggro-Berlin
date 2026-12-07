@@ -307,11 +307,20 @@ func _feedback(delta: float) -> void:
 		Game.show_hint("Mischrausch — Kopf schwirrt", 2.5)
 	_mixed_hinted = mixed
 	var stim := clampf(IntoxLib.class_level(doses, ["stimulans", "party"]), 0.0, 1.0)
-	if stim > 0.15:
+	# Phase 74: HP-kritischer Herzschlag (Architektur §3.4) — HP ≤ 20 pulsiert
+	# auch ohne Rausch; je näher an 0, desto schneller und lauter.
+	var crit := 0.0
+	if _player != null and is_instance_valid(_player) and _player.health > 0.0 \
+			and _player.health <= IntoxLib.CRIT_HP:
+		crit = clampf(1.0 - _player.health / IntoxLib.CRIT_HP, 0.0, 1.0)
+	var beat := stim if stim > 0.15 else 0.0
+	if crit > 0.0:
+		beat = maxf(beat, 0.45 + 0.55 * crit)
+	if beat > 0.0:
 		_heartbeat_s -= delta
 		if _heartbeat_s <= 0.0:
-			_heartbeat_s = lerpf(1.1, 0.55, stim)
-			Sound.play_heartbeat(lerpf(-16.0, -8.0, stim))
+			_heartbeat_s = lerpf(1.1, 0.55, beat)
+			Sound.play_heartbeat(lerpf(-16.0, -8.0, beat))
 	else:
 		_heartbeat_s = 0.0
 	if mixed or float(fx.get("vignette", 0.0)) >= 0.2:

@@ -10,10 +10,10 @@ Stand: 2026-12-07 · Entwurf: `docs/RPG_CRIME_ARCHITECTURE.md` §3.2 (Beute & He
 | 72 | Beute & Hehlerei | grün (Run 47852688186, `19d4283`) |
 | 73 | Loot-System | grün (Run 47879953014, `b8471b9`) |
 
-**Zur Nummerierung:** Die §9-AP-Tabelle des Architektur-Dokuments führt „73 — Fahndung & Abtauchen"
-(AP 6) und kennt kein Loot-System. Diese Phase ist die räumliche Erweiterung von Phase 72
-(§3.2) und trägt im Code die Nummer 73 (`phase73_test`, Save-Block `phase73`); „Fahndung"
-bleibt inhaltlich offen.
+**Zur Nummerierung:** Die §9-AP-Tabelle des Architektur-Dokuments führte „73 — Fahndung & Abtauchen"
+(AP 6) und kannte kein Loot-System. Diese Phase ist die räumliche Erweiterung von Phase 72
+(§3.2) und trägt im Code die Nummer 73 (`phase73_test`, Save-Block `phase73`); „Fahndung &
+Abtauchen" ist zusammen mit den Verstecken als **Phase 74** umgesetzt.
 
 ## 1. Ziel
 
@@ -239,8 +239,8 @@ Typen über dieselben generischen Prüfungen ab.
   nach den Korrekturen ist Run 47879953014 (`b8471b9`) grün.
 - **Traglast im Menü** gilt für Waren (`GoodsLib`); Teile, Waffen, Medizin und Rucksäcke
   wiegen nichts. `add_component` (Belohnungen, Asservatenkammer) umgeht die Traglast wie bisher.
-- **Versteck/Stash** (Phase 74) gibt es noch nicht — „abgeben" heißt weiterhin Verkauf am
-  Abgabeort oder Ablegen als Beutel.
+- **Versteck/Stash** gibt es seit Phase 74 (`PropertySystem.open_stash`) — „abgeben" heißt
+  weiterhin Verkauf am Abgabeort, Ablegen als Beutel oder Einlagern im eigenen Versteck.
 - **Leichen-Beute** ist einmalig pro Tod und wird nicht gespeichert (der Pool-NPC leert sie
   beim Respawn).
 - **Gebäude-Innenräume:** die zweite Kiste (solid) steht an der Rückwand auf derselben

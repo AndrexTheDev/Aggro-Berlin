@@ -17,6 +17,7 @@ var _player: PlayerController = null
 var _props: PropertySystem = null
 var _heat: HeatService = null
 var _loot: LootSystem = null
+var _ix: IntoxSystem = null
 var _cop: NpcAI = null
 var _civ: NpcAI = null
 var _civ2: NpcAI = null
@@ -27,7 +28,7 @@ var _done: Dictionary = {}
 const CHECKS: Array[String] = [
 	"setup", "lib", "catalog", "sites", "furniture", "interior", "streaming",
 	"stash", "wardrobe", "hideout", "sell", "sight", "decay", "witness",
-	"suspicion", "save",
+	"suspicion", "dose", "pulse", "save",
 ]
 
 const TRACK := Vector3(220, 1.0, 0)
@@ -80,8 +81,12 @@ func _process(_delta: float) -> void:
 		190: _check_witness()
 		200: _suspicion_setup()
 		210: _check_suspicion()
-		220: _check_save()
-		230: _finish()
+		220: _dose_setup()
+		230: _check_dose()
+		240: _pulse_setup()
+		250: _check_pulse()
+		260: _check_save()
+		270: _finish()
 
 
 func _setup() -> void:
@@ -89,7 +94,8 @@ func _setup() -> void:
 	_props = get_tree().get_first_node_in_group("property_system") as PropertySystem
 	_heat = get_tree().get_first_node_in_group("heat_service") as HeatService
 	_loot = get_tree().get_first_node_in_group("loot_system") as LootSystem
-	if _player == null or _props == null or _heat == null or _loot == null:
+	_ix = get_tree().get_first_node_in_group("intox_system") as IntoxSystem
+	if _player == null or _props == null or _heat == null or _loot == null or _ix == null:
 		_fail("Spieler/PropertySystem/HeatService/LootSystem fehlen")
 		return
 	# Polizei-Pool stilllegen — die Sicht-Tests brauchen deterministische Cops.
@@ -646,6 +652,66 @@ func _check_save() -> void:
 	_mark("save")
 
 
+# ------------------------------------------------------------
+# Rausch: Verdachts-Modell (dose_taken) + HP-kritischer Herzschlag
+# ------------------------------------------------------------
+
+func _dose_setup() -> void:
+	Game.clear_wanted()
+	_clear_npcs()
+	_player.global_position = TRACK
+	_player.health = 100.0
+	_ix.reset()
+	_civ = _spawn_npc(false, TRACK + Vector3(8, 0.1, 0))
+
+
+func _check_dose() -> void:
+	_ix.buy_and_take("alk_bier")
+	if _heat.has_description() or _heat.suspicion != 0.0:
+		_fail("Legale Dosis macht auffällig")
+		return
+	_ix.reset()
+	_ix.add_stock("speed", 1)
+	if _ix.take_next() != "speed" or not _heat.has_description() or _heat.suspicion < 0.2:
+		_fail("Illegale Dosis vor Zeugen erzeugt keine Beschreibung/Verdacht")
+		return
+	_cop = _spawn_npc(true, TRACK + Vector3(-8, 0.1, 0))
+	var before := Game.wanted_heat
+	_ix.add_stock("speed", 1)
+	_ix.take_next()
+	if Game.wanted_heat < before + 5.0:
+		_fail("Illegale Dosis vor einem Cop ist keine Straftat (%.1f → %.1f)" % [before, Game.wanted_heat])
+		return
+	_ix.reset()
+	Game.clear_wanted()
+	_ok("Rausch-Verdacht OK (legal still, Zeugen → Beschreibung + Verdacht, Cop → Straftat)")
+	_mark("dose")
+
+
+func _pulse_setup() -> void:
+	_ix.reset()
+	_player.health = 15.0
+
+
+func _check_pulse() -> void:
+	var snd := get_node_or_null("/root/Sound")
+	if snd == null:
+		_fail("Sound-Autoload fehlt")
+		return
+	var hb := int((snd.call("get_play_counts") as Dictionary).get("heartbeat", 0))
+	_ix.force_tick(1.0)
+	if int((snd.call("get_play_counts") as Dictionary).get("heartbeat", 0)) != hb + 1:
+		_fail("Kein Herzschlag bei HP 15")
+		return
+	_player.health = 100.0
+	_ix.force_tick(1.0)
+	if int((snd.call("get_play_counts") as Dictionary).get("heartbeat", 0)) != hb + 1:
+		_fail("Herzschlag bei voller HP")
+		return
+	_ok("HP-kritischer Herzschlag OK (HP 15 pulsiert, HP 100 still)")
+	_mark("pulse")
+
+
 func _finish() -> void:
 	var missing: Array[String] = []
 	for id in CHECKS:
@@ -655,7 +721,7 @@ func _finish() -> void:
 		_fail("Checks nicht abgeschlossen (Laufzeitfehler?): %s" % ", ".join(missing))
 	_clear_npcs()
 	if _failures.is_empty():
-		print("[P74] PASS — alle Checks grün (Regeln, Katalog, Lagen, Möbel, Interior, Streaming, Stash, Kleiderschrank, Abtauchen, Verkauf, Sicht, Decay, Zeugen, Wiedererkennung, Save)")
+		print("[P74] PASS — alle Checks grün (Regeln, Katalog, Lagen, Möbel, Interior, Streaming, Stash, Kleiderschrank, Abtauchen, Verkauf, Sicht, Decay, Zeugen, Wiedererkennung, Rausch-Verdacht, Herzschlag, Save)")
 		get_tree().quit(0)
 	else:
 		print("[P74] FAIL — %d Fehler" % _failures.size())

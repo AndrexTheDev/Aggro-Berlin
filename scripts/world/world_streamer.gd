@@ -773,7 +773,9 @@ func _spawn_interior(key: String, door: Dictionary, zone: int = -1) -> void:
 	floor_mi.material_override = MatLib.get_mat("concrete")
 	floor_mi.position = Vector3(0, 0.05, 0)
 	room.add_child(floor_mi)
-	PropFactory.spawn_crate(room, Vector3(size.x * 0.25, 0.3, size.z * 0.2))
+	# Phase 74: Deko-Kiste nach vorne rechts — nicht mehr auf der X-Achse der
+	# zweiten Loot-Kiste (Rückwand), sonst berühren sie sich in flachen Räumen.
+	PropFactory.spawn_crate(room, Vector3(size.x * 0.3, 0.3, -size.z * 0.15))
 	PropFactory.spawn_barrel(room, Vector3(-size.x * 0.25, 0.5, -size.z * 0.1))
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color(1.0, 0.85, 0.6)

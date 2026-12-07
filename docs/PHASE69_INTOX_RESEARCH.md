@@ -112,7 +112,8 @@ viertes ×0,4.
   der Hinweis nennt die Mengen.
 - **Tod/Respawn** (`_respawn`): Rausch und Kater weg, Vorrat bleibt.
 - **Bett**: `sleep_off()` — Rausch weg; die 6 Spielstunden bauen die Toleranz von selbst ab.
-- Signal `dose_taken(id, legal)` für spätere Verdachtslogik (HeatService, Phase 74).
+- Signal `dose_taken(id, legal)` für spätere Verdachtslogik (der HeatService aus Phase 74
+  wertet es noch nicht aus).
 
 ## 6. Präsentation innerhalb des iGPU-Gesetzes
 

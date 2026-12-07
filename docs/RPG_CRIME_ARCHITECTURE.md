@@ -830,19 +830,24 @@ werden müssen.
 | 3 | **70 — Klamotten** | 5 Slots, Katalog, Werte, Sets, Look-Signatur, Visualisierung, Kleiderschrank-Menü | `scripts/world/wardrobe_lib.gd`, `scripts/player/clothing_system.gd` | `humanoid_rig.gd`/`glb_humanoid_rig.gd` (pro-Slot-Material), `safehouse_spot.gd` (Kleiderschrank-Menü), `game.gd` (Migration `outfit_id`), `kiez_phone.gd` (Kiez-Tab) | `phase70_test` | Mittel: GLB-Rig-Teilzuordnung unbekannt → Fallback einplanen; `phase27_test` prüft `Game.outfit_id` + `OutfitLib.next_outfit_id/material_for` → entweder als dünnen Adapter behalten oder Test im selben Commit anpassen |
 | 4 | **71 — Fraktionen & Kiez-Ruf** | Ruf, Stufen, Spillover, Kiez-Präsenz/-Kontrolle, Fraktions-NPCs, Preise, Fraktions-Aufträge | `scripts/world/faction_lib.gd`, `faction_system.gd` | `npc_ai.gd` (`faction`, Reaktion), `npc_pool.gd` (Fraktions-Spawn, Cap 4), `mission_system.gd` (`faction`, `min_rep`), `poi_service.gd` (Preis-Faktor), `kiez_phone.gd` | `phase71_test` | Mittel: NPC-Pool-Caps; `GangSystem`-Namenskonflikt; Preisänderungen in POI-Tests prüfen |
 | 5 | **72 — Beute & Hehlerei** | Waren, Traglast, 6 Abgabeorte, Kurs/Sättigung, Aufpasser, Zuverlässigkeit; Verkauf gegen **Bargeld** (kein Schwarzgeld, keine Wäsche) | `scripts/world/goods_lib.gd`, `fence_lib.gd`, `fence_system.gd`, `fence_spot.gd` | `game.gd` (Traglast-Helfer, Save-Block), `poi_service.gd` (Raub → Ware + Bargeld), `arrest_service.gd` (heiße Ware konfiszieren), Karten-Marker | `phase72_test` | Mittel: Heist bleibt unverändert (`phase24_test` unberührt); Spot-Positionen gegen `BerlinPOI.blocks()`/Wasser validieren |
-| 6 | **73 — Fahndung & Abtauchen** | Sichtlinie, `lkp`, Beschreibung, Verdacht, Zeugen-Faktor, Fahrzeug-Signatur, HUD „GESUCHT" | `scripts/world/heat_lib.gd`, `heat_service.gd` | `game.gd` (`add_crime(pos, kind)`, Decay-Gate), `npc_ai.gd` (Ziel `lkp`), `npc_pool.gd` (Spawn um `lkp`), `weapon_system.gd` (Schuss-Meldung) | `phase73_test` | **Hoch:** Verhaltensänderung beim Decay; `phase23_test._check_wanted_decay` muss ohne Cops weiter abbauen |
-| 7 | **74 — Immobilien als Verstecke** | jede Immobilie = Versteck (entschieden), 3 Tier + 4 neue Objekte, Stash, Abtauchen | — (Erweiterung) | `property_lib.gd` (Katalog, `Kind`, Tier), `property_system.gd` (Interior-Streaming, Stash), `safehouse_lib.gd`, `safehouse_interior.gd` (Stash-Spot), `berlin_poi.gd` (4 POIs), `poi_builder.gd` | `phase74_test` | Mittel: **`phase22_test` erwartet genau 8 Objekte**; 4 neue POIs brauchen Interiors; Surface-Budget |
+| 6 | **74 — Fahndung & Abtauchen** ✅ | Sichtlinie, `lkp`, Beschreibung, Verdacht, Zeugen-Faktor, Fahrzeug-Signatur, HUD „GESUCHT" | `scripts/world/heat_lib.gd`, `heat_service.gd` | `game.gd` (`add_crime(pos, kind)`, Decay-Gate), `npc_ai.gd` (Ziel `lkp`), `npc_pool.gd` (Spawn um `lkp`) | `phase74_test` | **Hoch:** Verhaltensänderung beim Decay; `phase23_test._check_wanted_decay` muss ohne Cops weiter abbauen |
+| 7 | **74 — Immobilien als Verstecke** ✅ | jede Immobilie = Versteck (entschieden), 3 Tier + 4 neue Objekte, Stash, Abtauchen | — (Erweiterung) | `property_lib.gd` (Katalog, `Kind`, Tier), `property_system.gd` (Interior-Streaming, Stash), `safehouse_lib.gd`, `safehouse_interior.gd` (Stash-Spot), `berlin_poi.gd` (4 POIs), `poi_builder.gd` | `phase74_test` | Mittel: **`phase22_test` erwartet genau 8 Objekte** (→ 12 angepasst); 4 neue POIs brauchen Interiors; Surface-Budget |
 | 8 | **75 — Nahkampf & Gewalt-Balance** | Fäuste/Flasche/Rohr/Schlagstock/Schläger, Haltbarkeit, Ausdauer-Kosten, Schusswaffen-Heat-Floor | `scripts/weapons/melee_lib.gd` | `weapon_system.gd` (Melee-Hieb), `weapon_wheel.gd` (Melee-Einträge), `game.gd` (`gun_alert_s`), `module_library.gd` | `phase75_test` | Mittel: Waffenrad/Equip-Logik; Balance gegen Schusswaffen |
 | 9 | **76 — Integration & Politur** | Kiez-Tab, Kartenmarker, Hinweise, Kiez-Konflikt-Ereignis, Klamottenläden (optional), Balance-Pass, Perf-Audit | — | `kiez_phone.gd`, `berlin_full_map.gd`/`berlin_minimap.gd`, `random_event_system.gd`, `perf_probe.gd` | `phase76_test` | Niedrig–Mittel: nur Querverdrahtung |
 
-**Abhängigkeiten:** 69 → 68 · 72 → 71 (+70 optional) · 73 → 70 (74 optional) · 74 → 72, 73, 70 ·
-75 → 68 · 76 → alle. 68, 70 und 71 sind unabhängig voneinander startbar.
+**Abhängigkeiten:** 69 → 68 · 72 → 71 (+70 optional) · 74 → 72, 73 (Loot), 70 · 75 → 68, 74 ·
+76 → alle. 68, 70 und 71 sind unabhängig voneinander startbar.
+
+**Nummerierung im Code (Stand 2026-12-07):** Code-73 ist das Loot-System (räumliche Erweiterung
+von Phase 72). Die AP 6 und 7 wurden gemeinsam als **Phase 74** umgesetzt
+(`docs/PHASE74_HIDEOUT_RESEARCH.md`, `phase74_test`, Save-Block `phase74`), weil das Versteck der
+Ort ist, an dem die Fahndung abklingt. Offen: **75 — Nahkampf & Gewalt-Balance**,
+**76 — Integration & Politur**.
 
 **Entschieden (2026-12-07): MVP zuerst** — Umsetzung in der Reihenfolge AP 1 → 3 → 4 → 5
 (Phasen 68, 70, 71, 72): Körper/Ausdauer, Klamotten, Fraktionen, Hehlerei. Damit steht der
-Kern-Loop „Tat → Beute → Hehler → Ruf → Klamotten". Fahndung (6), Verstecke (7), Nahkampf (8) und
-Politur (9) folgen nach dem MVP; die Entscheidungen zu Fahndung (Decay-Stopp ab 2★) und Immobilien
-(vier neue Objekte) sind in diesem Entwurf bereits festgehalten.
+Kern-Loop „Tat → Beute → Hehler → Ruf → Klamotten". Fahndung (6) und Verstecke (7) sind als
+Phase 74 umgesetzt; Nahkampf (8) und Politur (9) folgen.
 
 ---
 

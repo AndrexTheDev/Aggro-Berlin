@@ -35,6 +35,10 @@ var _seen_dist: float = 0.0
 
 func _ready() -> void:
 	add_to_group("heat_service")
+	# Phase 69/74: illegale Dosis in der Öffentlichkeit macht auffällig.
+	var ix := get_tree().get_first_node_in_group("intox_system")
+	if ix != null and ix.has_signal("dose_taken") and not ix.is_connected("dose_taken", on_dose):
+		ix.connect("dose_taken", on_dose)
 	_lkp_node = Node3D.new()
 	_lkp_node.name = "LKP"
 	add_child(_lkp_node)
@@ -166,6 +170,24 @@ func witnesses(pos: Vector3) -> Vector2i:
 		else:
 			civs += 1
 	return Vector2i(cops, civs)
+
+
+## Phase 69/74: Einnahme einer illegalen Substanz. Cops sehen sie als Straftat
+## (+10 Heat), Zivilisten machen den Spieler auffällig (Beschreibung + Verdacht).
+## Bei laufender Fahndung ändert die Dosis nichts.
+func on_dose(_id: String, legal: bool) -> void:
+	if legal or Game.wanted_level > 0:
+		return
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null:
+		return
+	var pos := player.global_position
+	var w := witnesses(pos)
+	if w.x >= 1:
+		Game.add_crime(10.0, pos, "drugs")
+	elif w.y >= 1:
+		_refresh_description(pos, 0.0)
+		suspicion = clampf(suspicion + 0.25, 0.0, 0.99)
 
 
 ## Heat einer Straftat MIT Zeugen-Faktor (Game.add_crime reicht amount,
