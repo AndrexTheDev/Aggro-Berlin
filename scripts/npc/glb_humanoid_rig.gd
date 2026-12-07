@@ -55,6 +55,37 @@ var _model_id: String = ""
 var _current_anim: String = ""
 var _wound_discs: Array[MeshInstance3D] = []
 
+# ---- Phase 53: Gesicht (4 Blendshapes der Scitizia-GLBs) + Death-Bones ----
+const FACE_SHAPES := ["boca", "sorriso", "sobrancelha", "franze"]
+const FACE_PRESETS := {
+	"neutral": {},
+	"smile": {"sorriso": 1.0},
+	"yell": {"boca": 1.0, "sobrancelha": 0.75},
+	"pain": {"franze": 1.0, "boca": 0.6},
+	"wince": {"franze": 0.8, "sobrancelha": 0.6, "boca": 0.2},
+	"fear": {"sobrancelha": 1.0, "boca": 0.7, "franze": 0.35},
+	"anger": {"franze": 0.9, "sobrancelha": 0.2},
+	"dead": {"boca": 0.75, "franze": 0.4},
+}
+const DEATH_BONES := {
+	"head": "Cabeca",
+	"body": "Coluna",
+	"arm_l": "Braco_E", "arm_r": "Braco_D",
+	"forearm_l": "Antebraco_E", "forearm_r": "Antebraco_D",
+	"thigh_l": "Coxa_E", "thigh_r": "Coxa_D",
+	"shin_l": "Canela_E", "shin_r": "Canela_D",
+}
+
+var _face_ready := false
+var _face_mesh_map: Array = []     # [{mi: MeshInstance3D, idx: {shape -> int}}]
+var _face_current := {"boca": 0.0, "sorriso": 0.0, "sobrancelha": 0.0, "franze": 0.0}
+var _face_target := {"boca": 0.0, "sorriso": 0.0, "sobrancelha": 0.0, "franze": 0.0}
+var _face_pulses: Array = []       # [{boca, franze, ..., t, decay}]
+var _face_talking := false
+var _face_talk_t := 0.0
+var _face_applied := {"boca": 0.0, "sorriso": 0.0, "sobrancelha": 0.0, "franze": 0.0}
+var _rest_rot: Dictionary = {}     # Death-Bone key -> Ruhe-Quaternion
+
 static var _disc_mesh: SphereMesh = null
 static var _disc_mat: StandardMaterial3D = null
 
@@ -81,6 +112,8 @@ func setup(id: String) -> bool:
 	_skeleton = _find_child_type(_inst, "Skeleton3D") as Skeleton3D
 	_meshes.clear()
 	_collect_meshes(_inst)
+	_scan_face()
+	_cache_rest_poses()
 	var sh := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	for mi in _meshes:
 		mi.cast_shadow = sh
@@ -94,6 +127,10 @@ func setup(id: String) -> bool:
 			ba.bone_idx = idx
 			_skeleton.add_child(ba)
 			bones[key] = ba
+	_face_target = {"boca": 0.0, "sorriso": 0.0, "sobrancelha": 0.0, "franze": 0.0}
+	_face_current = {"boca": 0.0, "sorriso": 0.0, "sobrancelha": 0.0, "franze": 0.0}
+	_face_pulses.clear()
+	_face_talking = false
 	if _anim != null:
 		_current_anim = ANIM_IDLE
 		_anim.play(ANIM_IDLE)
@@ -102,6 +139,17 @@ func setup(id: String) -> bool:
 
 func is_glb() -> bool:
 	return true
+
+
+func get_skeleton() -> Skeleton3D:
+	return _skeleton
+
+
+## Beim Tod einmal pausieren — Ragdoll-Drive (Pose-Override) ersetzt die Pose;
+## der Clip laeuft nicht sichtbar weiter.
+func pause_anim() -> void:
+	if _anim != null:
+		_anim.pause()
 
 
 func get_model_id() -> String:
@@ -277,6 +325,158 @@ func is_severed(bone_name: String) -> bool:
 	return _severed.get(bone_name, false)
 
 
+
+## ------------------------------------------------------------
+## Phase 55: Abgetrennte Teile mit dem ECHTEN GLB-Mesh (Skinned->starr
+## eingefroren). Vertex-Split nach Summen-Einfluss der Nachfahren des
+## Knochens (>= 0,5), bakt die AKTUELLE Pose (weltkonsistent zum
+## Zeitpunkt des Treffers) und liefert ein eigenständiges Mesh.
+## Rückgabe {} bei Fehler, sonst {mesh, materials, xf, aabb_c, aabb_s, kind}.
+## ------------------------------------------------------------
+
+## Nachfahren-Indizes (inkl. Self) eines Knochens als Bitmap-Dictionary.
+func _bone_descendants(root_idx: int) -> Dictionary:
+	var desc := {root_idx: true}
+	var n := _skeleton.get_bone_count()
+	for i in n:
+		var p := _skeleton.get_bone_parent(i)
+		if p >= 0 and desc.get(p, false):
+			desc[i] = true
+	return desc
+
+
+func extract_part(limb: String) -> Dictionary:
+	if _skeleton == null or _inst == null:
+		return {}
+	var bone_name: String = BONE_MAP.get(limb, "")
+	if bone_name == "":
+		return {}
+	var bone_idx := _skeleton.find_bone(bone_name)
+	if bone_idx < 0:
+		return {}
+	var desc := _bone_descendants(bone_idx)
+	var bone_count := _skeleton.get_bone_count()
+	var cur: Array[Transform3D] = []
+	var rest: Array[Transform3D] = []
+	for i in bone_count:
+		cur.append(_skeleton.get_bone_global_pose(i))
+	for i in bone_count:
+		rest.append(_skeleton.get_bone_global_rest(i))
+	var skel_world := _skeleton.global_transform
+	var skel_inv := skel_world.affine_inverse()
+	var bone_world := skel_world * cur[bone_idx]
+	var part_xf := bone_world
+	var inv_part := part_xf.affine_inverse()
+	# world_v = mi_world * Summe_i w_i * (pose_i * rest_i^-1) * v
+	var out_mesh := ArrayMesh.new()
+	var out_materials: Array = []
+	var global_min := Vector3(INF, INF, INF)
+	var global_max := Vector3(-INF, -INF, -INF)
+	for mi in _meshes:
+		var src: Mesh = mi.mesh
+		if src == null:
+			continue
+		for s in src.get_surface_count():
+			var arr: Array = src.surface_get_arrays(s)
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var norms: PackedVector3Array = arr[Mesh.ARRAY_NORMAL] if arr[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
+			var uvs: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV] if arr[Mesh.ARRAY_TEX_UV] != null else PackedVector2Array()
+			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+			var bones_arr: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+			var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+			if bones_arr == null or weights == null or verts.is_empty():
+				continue
+			var influence: int = bones_arr.size() / max(1, verts.size())
+			if influence <= 0:
+				continue
+			var order: PackedInt32Array = idx if idx.size() > 0 else _seq_range(verts.size())
+			# Knochen-Chain-Gewichte (Summe der Einflüsse auf Nachfahren) je Vertex.
+			var chain_w := PackedFloat32Array()
+			chain_w.resize(verts.size())
+			for vi in verts.size():
+				var sum := 0.0
+				for k in influence:
+					var bi := bones_arr[vi * influence + k]
+					if desc.get(bi, false):
+						sum += weights[vi * influence + k]
+				chain_w[vi] = sum
+			# Vertex-Mapping alt->neu (nur Nachfahren-dominierte Vertices).
+			var remap: Dictionary = {}
+			var nv_pos := PackedVector3Array()
+			var nv_norm := PackedVector3Array()
+			var nv_uv := PackedVector2Array()
+			var keep_idx := PackedInt32Array()
+			for vi in verts.size():
+				if chain_w[vi] < 0.5:
+					continue
+				var p := verts[vi]
+				var n := norms[vi] if norms.size() == verts.size() else Vector3.UP
+				var skin_p := Vector3.ZERO
+				var skin_n := Vector3.ZERO
+				for k in influence:
+					var bi := bones_arr[vi * influence + k]
+					var w := weights[vi * influence + k]
+					if w <= 0.0:
+						continue
+					var m := cur[bi] * rest[bi].affine_inverse()
+					skin_p += w * (m * p)
+					var mb := m.basis.orthonormalized()
+					skin_n += w * (mb * n)
+				var world_p := skel_world * skin_p
+				var world_n := (skel_world.basis.orthonormalized() * skin_n).normalized()
+				var lp := inv_part * world_p
+				var ln := (part_xf.basis.orthonormalized().inverse() * world_n).normalized()
+				remap[vi] = nv_pos.size()
+				nv_pos.append(lp)
+				nv_norm.append(ln)
+				nv_uv.append(uvs[vi] if uvs.size() == verts.size() else Vector2.ZERO)
+				global_min = global_min.min(lp)
+				global_max = global_max.max(lp)
+			for t in range(0, order.size(), 3):
+				var a := order[t]
+				var b := order[t + 1]
+				var c := order[t + 2]
+				if remap.has(a) and remap.has(b) and remap.has(c):
+					keep_idx.append(remap[a]); keep_idx.append(remap[b]); keep_idx.append(remap[c])
+			if nv_pos.is_empty() or keep_idx.is_empty():
+				continue
+			var surf := []
+			surf.resize(Mesh.ARRAY_MAX)
+			surf[Mesh.ARRAY_VERTEX] = nv_pos
+			surf[Mesh.ARRAY_NORMAL] = nv_norm
+			surf[Mesh.ARRAY_TEX_UV] = nv_uv
+			surf[Mesh.ARRAY_INDEX] = keep_idx
+			out_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surf)
+			# Material übernehmen, aber beidseitig rendern (offene Schnittkante).
+			var sm := src.surface_get_material(s)
+			var mat := _part_material(sm)
+			out_materials.append(mat)
+	if out_mesh.get_surface_count() == 0:
+		return {}
+	for i in out_materials.size():
+		out_mesh.surface_set_material(i, out_materials[i])
+	var c := (global_min + global_max) * 0.5
+	var sz := (global_max - global_min).max(Vector3(0.08, 0.08, 0.08))
+	return {"mesh": out_mesh, "materials": out_materials, "xf": part_xf, "aabb_c": c, "aabb_s": sz, "kind": limb}
+
+
+## Material fürs Abtrenn-Teil: Original, aber beidseitig (offene Kante).
+func _part_material(sm: Material) -> Material:
+	if sm is StandardMaterial3D:
+		var m: StandardMaterial3D = (sm as StandardMaterial3D).duplicate()
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		return m
+	return sm
+
+
+func _seq_range(n: int) -> PackedInt32Array:
+	var a := PackedInt32Array()
+	a.resize(n)
+	for i in n:
+		a[i] = i
+	return a
+
+
 func _add_stump_cap(parent_att: Node3D, local_pos: Vector3) -> void:
 	var dir := local_pos.normalized()
 	if dir.length() < 0.01:
@@ -296,26 +496,73 @@ func _add_stump_cap(parent_att: Node3D, local_pos: Vector3) -> void:
 # Tod: gewurzelte Pose-Animation (kein Physik-Ragdoll mehr).
 # ------------------------------------------------------------
 
-func start_death_fall(dir_sign: float) -> void:
+func start_death_fall(dir_sign: float, style: String = "back") -> void:
 	_dying = true
 	_death_t = 0.0
 	_death_dir = dir_sign
+	_death_style = style if style in ["back", "forward", "slump", "headshot"] else "back"
+	set_face_expression("dead")
 	if _anim != null:
 		_anim.pause()
 
 
+func _set_pose_offset(key: String, offset: Quaternion) -> void:
+	if _skeleton == null or not _rest_rot.has(key):
+		return
+	var idx := _skeleton.find_bone(DEATH_BONES[key])
+	if idx < 0:
+		return
+	_skeleton.set_bone_pose_rotation(idx, _rest_rot[key] * offset)
+
+
 func _update_death_fall(delta: float) -> void:
-	_death_t = minf(1.0, _death_t + delta * 2.2)
+	_death_t = minf(1.0, _death_t + delta * 2.3)
 	var t := smoothstep(0.0, 1.0, _death_t)
-	rotation.x = -1.45 * t * _death_dir
-	position.y = 0.22 * t
-	position.z = 0.30 * t * _death_dir
+	var flail := sin(_death_t * 8.0) * (1.0 - t) * 0.55
+	var qx := Vector3.RIGHT
+	var qy := Vector3.UP
+	var qz := Vector3.BACK
+	match _death_style:
+		"forward": # Gesicht-voran: Arme vorausgestreckt, Kopf gesenkt.
+			rotation.x = 1.42 * t
+			position.y = 0.30 * t
+			position.z = -0.26 * t * _death_dir
+			_set_pose_offset("arm_l", Quaternion(qx, -1.15 * t) * Quaternion(qz, -flail))
+			_set_pose_offset("arm_r", Quaternion(qx, -1.15 * t) * Quaternion(qz, flail))
+			_set_pose_offset("head", Quaternion(qx, -0.35 * t))
+		"slump":   # Knie knicken + absacken (Verbluten/Kollaps).
+			rotation.x = 0.18 * t
+			position.y = -0.62 * t
+			_set_pose_offset("thigh_l", Quaternion(qx, -1.3 * t))
+			_set_pose_offset("thigh_r", Quaternion(qx, -1.3 * t))
+			_set_pose_offset("shin_l", Quaternion(qx, 1.7 * t))
+			_set_pose_offset("shin_r", Quaternion(qx, 1.7 * t))
+			_set_pose_offset("body", Quaternion(qx, 0.30 * t))
+			_set_pose_offset("head", Quaternion(qx, 0.5 * t))
+		"headshot": # Wie Sturz nach hinten + Kopf-Snap-Back.
+			rotation.x = -1.5 * t * _death_dir
+			position.y = 0.25 * t
+			position.z = 0.30 * t * _death_dir
+			_set_pose_offset("arm_l", Quaternion(qz, 1.0 * t + flail))
+			_set_pose_offset("arm_r", Quaternion(qz, -1.0 * t - flail))
+			_set_pose_offset("head", Quaternion(qx, -0.95 * t) * Quaternion(qy, 0.4 * t))
+		_: # back — Sturz nach hinten mit Arm-Flattern (abklingend).
+			rotation.x = -1.45 * t * _death_dir
+			position.y = 0.22 * t
+			position.z = 0.30 * t * _death_dir
+			_set_pose_offset("arm_l", Quaternion(qz, 0.75 * t + flail))
+			_set_pose_offset("arm_r", Quaternion(qz, -0.75 * t - flail))
+			_set_pose_offset("thigh_l", Quaternion(qx, 0.3 * t))
+			_set_pose_offset("thigh_r", Quaternion(qx, -0.2 * t))
+			_set_pose_offset("head", Quaternion(qx, 0.15 * t))
 	if _death_t >= 1.0:
 		_dying = false
 
 
 ## Bind-Pose wiederherstellen (Respawn/Pool-Reuse).
 func reset_bind_pose() -> void:
+	if _skeleton != null:
+		_skeleton.clear_bones_global_pose_override()
 	if _skeleton != null:
 		for key in BONE_MAP:
 			var idx := _skeleton.find_bone(BONE_MAP[key])
@@ -328,6 +575,15 @@ func reset_bind_pose() -> void:
 	_caps.clear()
 	_dying = false
 	_death_t = 0.0
+	_death_style = "back"
+	if _skeleton != null:
+		for key in _rest_rot:
+			var idx := _skeleton.find_bone(DEATH_BONES[key])
+			if idx >= 0:
+				_skeleton.set_bone_pose_rotation(idx, _rest_rot[key])
+	set_face_expression("neutral")
+	_face_pulses.clear()
+	_face_talking = false
 	rotation = Vector3.ZERO
 	position = Vector3.ZERO
 	if _inst != null:
@@ -340,6 +596,118 @@ func reset_bind_pose() -> void:
 	clear_wounds()
 
 
+
+
+# ------------------------------------------------------------
+# Phase 53: Gesicht (Blendshapes) + Ruheposen-Cache
+# ------------------------------------------------------------
+
+func _cache_rest_poses() -> void:
+	_rest_rot.clear()
+	if _skeleton == null:
+		return
+	for key in DEATH_BONES:
+		var idx := _skeleton.find_bone(DEATH_BONES[key])
+		if idx < 0:
+			continue
+		_rest_rot[key] = _skeleton.get_bone_rest(idx).basis.get_rotation_quaternion()
+
+
+func _scan_face() -> void:
+	_face_mesh_map.clear()
+	_face_ready = false
+	for mi in _meshes:
+		var mesh: Mesh = mi.mesh
+		if mesh == null or not (mesh is ArrayMesh):
+			continue
+		var amesh: ArrayMesh = mesh as ArrayMesh
+		var count := amesh.get_blend_shape_count()
+		if count <= 0:
+			continue
+		var idx := {}
+		for i in count:
+			var shape := String(amesh.get_blend_shape_name(i))
+			if shape in FACE_SHAPES:
+				idx[shape] = i
+		if not idx.is_empty():
+			_face_mesh_map.append({"mi": mi, "idx": idx})
+	_face_ready = not _face_mesh_map.is_empty()
+
+
+func face_available() -> bool:
+	return _face_ready
+
+
+func set_face_expression(preset: String) -> void:
+	var p: Dictionary = FACE_PRESETS.get(preset, FACE_PRESETS["neutral"])
+	for shape in FACE_SHAPES:
+		_face_target[shape] = float(p.get(shape, 0.0))
+
+
+func face_pulse(kind: String, amp: float = 1.0, decay: float = 1.0) -> void:
+	var p := {"t": 0.0, "decay": maxf(decay, 0.05)}
+	match kind:
+		"pain":
+			p["boca"] = 0.6 * amp
+			p["franze"] = 1.0 * amp
+		"wince":
+			p["boca"] = 0.25 * amp
+			p["franze"] = 0.7 * amp
+			p["sobrancelha"] = 0.5 * amp
+		"yell":
+			p["boca"] = 1.0 * amp
+			p["sobrancelha"] = 0.75 * amp
+		_:
+			p["boca"] = 0.5 * amp
+	_face_pulses.append(p)
+
+
+func set_face_talking(enabled: bool) -> void:
+	_face_talking = enabled
+
+
+func update_face(delta: float) -> void:
+	if not _face_ready:
+		return
+	var step := 6.0 * delta
+	for shape in FACE_SHAPES:
+		_face_current[shape] = move_toward(float(_face_current[shape]), float(_face_target[shape]), step)
+	var pulse_sum := {"boca": 0.0, "sorriso": 0.0, "sobrancelha": 0.0, "franze": 0.0}
+	var alive: Array = []
+	for p in _face_pulses:
+		p["t"] = float(p["t"]) + delta
+		var e := maxf(0.0, 1.0 - float(p["t"]) / float(p["decay"]))
+		if e <= 0.0:
+			continue
+		for shape in FACE_SHAPES:
+			if p.has(shape):
+				pulse_sum[shape] += float(p[shape]) * e
+		alive.append(p)
+	_face_pulses = alive
+	var talk := 0.0
+	if _face_talking:
+		_face_talk_t += delta
+		var w := 0.5 + 0.5 * sin(_face_talk_t * 11.0)
+		var w2 := 0.5 + 0.5 * sin(_face_talk_t * 17.3 + 1.3)
+		talk = 0.15 + 0.45 * w + 0.15 * w2
+	for shape in FACE_SHAPES:
+		var v: float = clampf(float(_face_current[shape]) + float(pulse_sum[shape]) + (talk if shape == "boca" else 0.0), 0.0, 1.0)
+		_face_applied[shape] = v
+		if absf(v - float(_face_applied.get(shape + "_last", -1.0))) > 0.01:
+			_face_applied[shape + "_last"] = v
+			for entry in _face_mesh_map:
+				var mi: MeshInstance3D = entry["mi"]
+				var idx: Dictionary = entry["idx"]
+				if idx.has(shape):
+					mi.set_blend_shape_value(int(idx[shape]), v)
+
+
+func get_face_weight(shape: String) -> float:
+	return float(_face_applied.get(shape, 0.0))
+
+
+func get_face_blend_count() -> int:
+	return _face_mesh_map.size()
 
 
 # ------------------------------------------------------------

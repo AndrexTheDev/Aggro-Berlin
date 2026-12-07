@@ -122,6 +122,7 @@ func _throw() -> void:
 	_player.get_parent().add_child(g)
 	g.launch(get_throw_origin(), get_throw_direction(), _player)
 	_live.append(g)
+	Sound.play_grenade_throw(get_throw_origin())   # Phase 61: Wurf-Whoosh
 	Game.emit_danger(_player.global_position, false)
 
 

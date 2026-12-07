@@ -198,6 +198,8 @@ func _fire_hitscan() -> void:
 	Sound.play_shot(SoundLib.shot_kind_for(str(weapon.display_name)), from)
 	if _muzzle != null:
 		Gore.burst_spark(_muzzle.global_position, dir)
+		# Phase 53 (HL2): kurzer Warmlicht-Blitz am Rohr + Mündungsfeuer-Glow.
+		Gore.flash_muzzle(_muzzle.global_position, weapon.get_stat("damage") >= 40.0)
 	if hit.is_empty():
 		return
 	var collider: Object = hit.get("collider")
@@ -212,6 +214,11 @@ func _fire_hitscan() -> void:
 	# Phase 12: Treffer in Wände/Mauern/Zäune schneiden Zellen heraus.
 	if has_node("/root/Destruction"):
 		get_node("/root/Destruction").bullet_hit(collider, hit["position"], dmg)
+	# Phase 53 (HL2): Einschlagloch + Wand-Splat wo keine Figur/Prop getroffen wurde.
+	var hits_figure := collider is Node and (collider as Node).has_method("apply_damage")
+	if not hits_figure and not collider is RigidBody3D:
+		var hit_normal: Vector3 = hit.get("normal", Vector3.UP)
+		Gore.spawn_bullet_decal(hit["position"], hit_normal, 0.16 if dmg < 35.0 else 0.24)
 
 
 # ------------------------------------------------------------

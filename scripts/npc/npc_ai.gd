@@ -55,6 +55,8 @@ var _threat_pos: Vector3 = Vector3.ZERO
 var _state_timer: float = 0.0
 var _attack_cooldown: float = 0.0
 var _panic_pulse_timer: float = 0.0
+var _talk_timer: float = 2.0
+var _talk_active: float = 0.0
 var _shoot_ray: PhysicsRayQueryParameters3D
 
 
@@ -69,7 +71,7 @@ func _choose_model_id() -> String:
 func _ready() -> void:
 	super._ready()
 	Game.danger_event.connect(_on_danger)
-	_shoot_ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1 | 2)
+	_shoot_ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1 | 2 | 8)
 	_shoot_ray.exclude = [get_rid()]
 	if is_police:
 		# Kenney-Kappe (echtes Modell, CC0) als Polizei-Marker.
@@ -131,12 +133,16 @@ func _on_danger(pos: Vector3, _loud: bool) -> void:
 	if is_police:
 		if Game.wanted_level >= 1 and d < 90.0:
 			state = State.ANGRIFF
+			_rig.set_face_talking(false)
+			_rig.set_face_expression("anger")
 	elif d < 45.0:
 		_threat_pos = pos
 		# Phase 41: Intensität ∝ gesichteten Opfern (0–1 → 1, 2–3 → 2, ≥ 4 → 3).
 		var seen := _witnessed_victims()
 		_panic_intensity = 3 if seen >= 4 else (2 if seen >= 2 else 1)
 		state = State.PANIK
+		_rig.set_face_talking(false)
+		_rig.set_face_expression("fear")
 		_state_timer = 0.8
 		_panic_pulse_timer = PANIC_PULSE_INTERVAL   # erster Impuls nach 1 s
 		# Phase 40: Panik-Schrei (ein globaler Cooldown im Sound-Autoload
@@ -206,6 +212,16 @@ func _physics_process(delta: float) -> void:
 			_provoke_panic_neighbors()
 	match state:
 		State.ALLTAG:
+			# Phase 53: plappernde Mundbewegung im Stadtgespräch (HL2-Lebendigkeit).
+			_talk_timer -= delta
+			if _talk_timer <= 0.0:
+				_talk_timer = _rng.randf_range(5.0, 9.0)
+				_talk_active = 2.6
+				_rig.set_face_talking(true)
+			if _talk_active > 0.0:
+				_talk_active -= delta
+				if _talk_active <= 0.0:
+					_rig.set_face_talking(false)
 			super._physics_process(delta)   # Wander-Verhalten aus NpcDummy.
 		State.PANIK:
 			_tick_panik(delta)
@@ -253,13 +269,36 @@ func _tick_flucht(delta: float) -> void:
 		_pick_target()
 
 
-func _tick_angriff(delta: float) -> void:
+## Phase 60: GTA-gerechte Zielwahl — am Feuergefecht beteiligte Bewaffnete
+## (Gang-Mitglieder im ANGRIFF-State, max 45 m) sind gefährlichere Ziele als
+## der Spieler und werden bevorzugt. Ohne bewaffnete Alternative zielen Polizei
+## wie zuvor auf den Spieler.
+func _pick_police_target() -> Node3D:
 	if _player == null or not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player") as Node3D
-	if _player == null:
+	var armed_best: Node3D = null
+	var armed_d := 45.0
+	for n in get_tree().get_nodes_in_group("npc"):
+		var npc := n as NpcAI
+		if npc == null or npc == self or not npc.is_gang or npc.is_dead():
+			continue
+		if npc.state != State.ANGRIFF:
+			continue
+		var d := npc.global_position.distance_to(global_position)
+		if d < armed_d:
+			armed_d = d
+			armed_best = npc
+	if armed_best != null:
+		return armed_best
+	return _player if (_player != null and is_instance_valid(_player)) else null
+
+
+func _tick_angriff(delta: float) -> void:
+	var target := _pick_police_target()
+	if target == null:
 		state = State.ALLTAG
 		return
-	var to := _player.global_position - global_position
+	var to := target.global_position - global_position
 	to.y = 0.0
 	var d := to.length()
 	var move_speed := NooseLib.SPEED if is_noose else 3.2
@@ -274,7 +313,7 @@ func _tick_angriff(delta: float) -> void:
 		velocity.z = move_toward(velocity.z, 0.0, 8.0 * delta)
 		_rig.update_locomotion(delta, 0.0)
 	_gravity_move(delta)
-	_rig.aim_head(_player.global_position + Vector3.UP * 1.5, delta * 8.0)
+	_rig.aim_head(target.global_position + Vector3.UP * 1.5, delta * 8.0)
 	var engage := NooseLib.ENGAGE_DIST if is_noose else 25.0
 	# Phase 27/29: Cops halten an unterhalb der Tödlichkeits-Schwelle —
 	# Professional/Hardened ab 2★, Violent/Psycho schon ab 1★ (Profil).
@@ -282,19 +321,23 @@ func _tick_angriff(delta: float) -> void:
 	var hold_only := is_police and not is_noose and Game.wanted_level < ProfileLib.lethal_star(Game.profile_tier())
 	if d < engage and _attack_cooldown <= 0.0 and not hold_only:
 		_attack_cooldown = NooseLib.FIRE_INTERVAL if is_noose else 0.8
-		_shoot_player()
+		_shoot_at(target)
 
 
-func _shoot_player() -> void:
+## Polizei-Schuss auf Ziel (Spieler oder Bewaffneter). Nur der angegriffene
+## Collider nimmt Schaden — Fremd-NPCs in der Sichtlinie blockieren
+## (keine friendly fire, kein Phantom-Schuss durch Zivilisten).
+func _shoot_at(target: Node3D) -> void:
 	var from := global_position + Vector3.UP * 1.5
-	var to := _player.global_position + Vector3.UP * 1.2
+	var to := target.global_position + Vector3.UP * 1.2
 	_shoot_ray.from = from
 	_shoot_ray.to = to
 	var hit := get_world_3d().direct_space_state.intersect_ray(_shoot_ray)
 	Gore.burst_spark(from, (to - from).normalized())
-	if not hit.is_empty() and hit.get("collider") == _player:
+	if not hit.is_empty() and hit.get("collider") == target:
 		var dmg := NooseLib.DAMAGE if is_noose else 8.0
-		_player.apply_damage(dmg, hit["position"], (to - from).normalized(), "bullet", false)
+		if target.has_method("apply_damage"):
+			target.call("apply_damage", dmg, hit["position"], (to - from).normalized(), "bullet", false)
 
 
 func _gravity_move(delta: float) -> void:

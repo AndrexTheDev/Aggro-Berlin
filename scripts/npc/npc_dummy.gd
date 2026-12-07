@@ -50,6 +50,8 @@ static var force_procedural: bool = false
 var _collision: CollisionShape3D
 ## Phase 38: Distanz-Akkumulator für NPC-Fußschritt-Cadenz.
 var _step_acc: float = 0.0
+## Phase 53: gespeicherter Death-Style (aus letztem Treffer abgeleitet).
+var _death_style_pref: String = "back"
 
 
 func _ready() -> void:
@@ -154,6 +156,29 @@ func apply_damage(amount: float, hit_pos: Vector3, dir: Vector3, type: String = 
 	_rig.add_wound(_rig.to_local(hit_pos), 0.10)
 	# Phase 36: prozedurale Hit-Reaktion (Treffer-Rückstoß).
 	_rig.flinch(dir, clampf(amount * 0.025 + 0.15, 0.2, 1.0))
+	# Phase 53: Gesicht (Schmerz/Grimasse), Blutnebel/Arterienstrahl, Tropfen-Spur.
+	if amount >= 45.0:
+		_rig.face_pulse("pain", 1.0, 1.1)
+		if can_dismember:
+			Gore.burst_arterial(hit_pos, dir)
+			Gore.burst_mist(hit_pos, dir)
+	elif amount >= 10.0:
+		_rig.face_pulse("wince", 0.8, 0.9)
+	if health > 0.0 and health <= 35.0:
+		_rig.set_face_expression("fear")
+	if can_dismember or amount >= 25.0:
+		Gore.register_bleeder(self, 3.0)
+	# Death-Style aus dem Treffer ableiten (Kopfschuss hat Vorrang,
+	# wird in _sever_limb überschrieben). Ram/Explosion = weggeworfen
+	# (Sturz nach hinten), große Treffer = Faceplant, kleine = Kollaps.
+	if type == "ram" or type == "explosion":
+		_death_style_pref = "back"
+	elif can_dismember and amount >= 35.0:
+		_death_style_pref = "forward"
+	elif amount < 20.0:
+		_death_style_pref = "slump"
+	else:
+		_death_style_pref = "back"
 	Gore.burst_blood(hit_pos, dir)
 	_spawn_ground_decal(hit_pos)
 	velocity += dir * amount * 0.04
@@ -186,10 +211,32 @@ func _sever_limb(limb: String, hit_pos: Vector3, dir: Vector3) -> void:
 		return
 	var chunk_xf: Transform3D = _rig.bones[limb].global_transform
 	var impulse := dir * 5.0 + Vector3.UP * 3.0
-	Gore.spawn_chunk(limb, chunk_xf, impulse * _chunk_mass_hint(limb))
-	Gore.burst_blood(info["pos"], dir)
+	# Phase 55: GLB-Teile tragen das ECHTE Modell-Mesh (eingefroren).
+	var part_done := false
+	if _rig.is_glb():
+		var glb := _rig as GLBHumanoidRig
+		if glb != null:
+			var part := glb.extract_part(limb)
+			if not part.is_empty():
+				var pbody := Gore.spawn_part(part, impulse * _chunk_mass_hint(limb), _chunk_mass_hint(limb))
+				if pbody != null:
+					var sz: Vector3 = part.get("aabb_s", Vector3(0.2, 0.2, 0.2))
+					Gore.add_cut_cap(pbody, clampf(minf(sz.x, sz.z) * 0.42, 0.02, 0.12))
+				part_done = true
+	if not part_done:
+		Gore.spawn_chunk(limb, chunk_xf, impulse * _chunk_mass_hint(limb))
+	Gore.burst_arterial(info["pos"], dir)
 	Gore.burst_blood(info["pos"], Vector3.UP)
+	Gore.burst_mist(info["pos"], dir)
 	_rig.add_wound(_rig.to_local(info["pos"]), 0.14)
+	if limb == "head":
+		# Kopfschuss: Springbrunnen + Knochen-Splitter + Kopf-Snap-Death.
+		_death_style_pref = "headshot"
+		Gore.burst_arterial(info["pos"], Vector3.UP)
+		Gore.spawn_bone_shards(info["pos"], 6, dir * 4.0 + Vector3.UP * 2.5)
+	else:
+		# Sichtbare Knochen/Gefäße am Stumpf + Organchunks.
+		Gore.expose_guts(_rig, _rig.to_local(info["pos"]), dir, 3)
 
 
 func _chunk_mass_hint(limb: String) -> float:
@@ -231,10 +278,13 @@ func on_kicked(from_pos: Vector3) -> void:
 
 ## impulse_scale: Phase 37 — Fahrzeug-Impakte ("ram") werfen den Ragdoll
 ## weiter als eine Schusswunde. Rückwärtskompatibel (Default 1.0).
-func die(dir: Vector3, hit_pos: Vector3, impulse_scale: float = 1.0) -> void:
+func die(dir: Vector3, hit_pos: Vector3, impulse_scale: float = 1.0, style: String = "") -> void:
 	if _dead:
 		return
+	Gore.unregister_bleeder(self)
+	_rig.set_face_talking(false)
 	_dead = true
+	_death_style_pref = style if style != "" else _death_style_pref
 	corpse_age = 0.0
 	_impulse_applied = false
 	collision_layer = 0
@@ -253,10 +303,13 @@ func die(dir: Vector3, hit_pos: Vector3, impulse_scale: float = 1.0) -> void:
 	var d := 1e9
 	if _player != null and is_instance_valid(_player):
 		d = global_position.distance_to(_player.global_position)
+	var glb := _rig as GLBHumanoidRig
+	if glb != null:
+		glb.pause_anim()
 	set_corpse_lod(d)
 	if _ragdoll == null:
 		# Ferne (oder GLB-Rig): reine Pose-Animation statt Physik.
-		_rig.start_death_fall(1.0 if dir.z >= 0.0 else -1.0)
+		_rig.start_death_fall(1.0 if dir.z >= 0.0 else -1.0, _death_style_pref)
 	Game.show_hint("NPC ausgeschaltet", 1.0)
 
 
@@ -265,8 +318,34 @@ func set_corpse_lod(dist: float) -> void:
 	if not _dead:
 		return
 	if _rig.is_glb():
-		# GLB-Leiche: Pose-Animation statt Boxen-Ragdoll (echtes Modell behalten).
-		_rig.visible = dist <= Gore.CORPSE_HIDE_DIST
+		# Phase 55: GLB-Leiche — das ECHTE Modell bleibt sichtbar; die 10
+		# Ragdoll-Bodies treiben das Skeleton3D (Pose-Override), physikalisch.
+		# > LOD: Bodies einfrieren, Overrides bleiben (Pose frohe) — kein Pop.
+		if dist <= Gore.RAGDOLL_LOD_DIST:
+			if _ragdoll == null:
+				_ragdoll = Gore.acquire_ragdoll()
+				if _ragdoll != null:
+					_ragdoll.sync_from_rig(_rig)
+					_ragdoll.activate()
+					_rig.visible = true
+					if not _impulse_applied:
+						_ragdoll.apply_impulse_at(_death_hit, _death_impulse)
+						_impulse_applied = true
+			elif not _ragdoll.active:
+				_ragdoll.sync_from_rig(_rig)   # Re-Sync aus der frohen Pose
+				_ragdoll.activate()
+		elif dist <= Gore.CORPSE_HIDE_DIST:
+			_rig.visible = true
+			if _ragdoll != null:
+				_ragdoll.deactivate()   # einfrieren, Overrides bleiben gueltig
+				Gore.release_ragdoll(_ragdoll)
+				_ragdoll = null
+		else:
+			_rig.visible = false
+			if _ragdoll != null:
+				_ragdoll.deactivate()
+				Gore.release_ragdoll(_ragdoll)
+				_ragdoll = null
 		return
 	if dist <= Gore.RAGDOLL_LOD_DIST:
 		if _ragdoll == null:
@@ -301,6 +380,8 @@ func respawn() -> void:
 		Gore.release_ragdoll(_ragdoll)
 		_ragdoll = null
 	Gore.unregister_corpse(self)
+	Gore.unregister_bleeder(self)
+	_death_style_pref = "back"
 	_rig.reset_bind_pose()
 	_rig.visible = true
 	health = MAX_HEALTH

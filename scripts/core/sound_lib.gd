@@ -31,6 +31,9 @@ const IDS := [
 	"coin_in",    # Phase 42 (Audio): Geld eingegangen (Auftragsbelohnung/Verkauf)
 	"register",   # Phase 42 (Audio): Kauf (POI/Ammu-Nation/Börse) — Registrierkassen-Chunk
 	"mission_pass", # Phase 42 (Audio): Auftrag erledigt — Erfolgs-Dreiklang (GTA-artig)
+	"splash",            # Phase 61 (Komfort-Audio): Wassereintritts-Geräusch (Schwimmen P13)
+	"explosion_underwater", # Phase 61 (Komfort-Audio): gedämpfte Detonation unter Wasser
+	"grenade_throw",     # Phase 61 (Komfort-Audio): Wurf-Whoosh (Granatensystem P14)
 ]
 
 
@@ -60,6 +63,12 @@ static func build_all() -> Dictionary:
 	out["register"]     = _wav(_mix(_tone(190.0, 95.0, 0.09, 0.40), _noise(0.045, 0.26, 2500.0, 44)))
 	# Erfolgs-Dreiklang: C5 → E5 → G5, je 0,30 s + 0,06 s Luft, weicher Ausklang.
 	out["mission_pass"] = _wav(_mix(_mission_pass(1.3, 0.58), _bandpass(1.3, 0.06, 4200.0, 45)))
+	# Phase 61 (Komfort-Audio): Wassereintritt — kurzes Aufklatschen (2.2 kHz) + tief abfallender Nachschwörmer-Ton (420→150 Hz).
+	out["splash"] = _wav(_mix(_mix(_bandpass(0.08, 0.62, 2200.0, 51), _bandpass(0.28, 0.38, 850.0, 52)), _tone(420.0, 150.0, 0.32, 0.30)))
+	# Explosion unter Wasser: alles Tiefpass (<250 Hz), längerer Ausklang, fast ohne Obertöne.
+	out["explosion_underwater"] = _wav(_mix(_noise(1.35, 0.50, 230.0, 53), _tone(46.0, 21.0, 1.45, 0.60)))
+	# Granatenwurf: Whoosh — kurzes Bandpassrauschen (1.8 kHz) + ansteigender Ton (180→420 Hz).
+	out["grenade_throw"] = _wav(_mix(_bandpass(0.22, 0.30, 1800.0, 54), _tone(180.0, 420.0, 0.18, 0.18)))
 	return out
 
 

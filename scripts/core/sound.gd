@@ -21,6 +21,9 @@ const UI_DB := -14.0   # Phase 42: Button-Tick (dezent, nicht mit Schüssen verw
 const COIN_DB := -8.0        # Phase 42 (Audio): Geld eingegangen
 const REGISTER_DB := -10.0   # Phase 42 (Audio): Kauf quittiert
 const MISSION_PASS_DB := -3.0  # Phase 42 (Audio): Auftrag erledigt (voll hörbar)
+const SPLASH_DB := -5.0        # Phase 61 (Komfort-Audio): Wassereintritt
+const UW_EXPLOSION_DB := 0.0   # Phase 61 (Komfort-Audio): Unterwasser-Detonation
+const THROW_DB := -8.0         # Phase 61 (Komfort-Audio): Granatenwurf-Whoosh
 ## Phase 40: globaler Mindestabstand zwischen zwei Panik-Schreien.
 ## Bei einer Massenpanik füllen 200 NPCs sonst den Clip-Pool; der
 ## HL2/GTA-Stil ist "Einzel-Schrei trägt die Szene".
@@ -61,6 +64,21 @@ func play_purchase() -> void:
 ## Phase 42 (Audio): Auftrag erledigt — Erfolgs-Dreiklang (GTA-artig).
 func play_mission_pass() -> void:
 	play_2d("mission_pass", MISSION_PASS_DB)
+
+
+## Phase 61 (Komfort-Audio): Wassereintritt (Schwimmen P13).
+func play_splash(pos: Vector3) -> void:
+	play_3d("splash", pos, SPLASH_DB)
+
+
+## Phase 61 (Komfort-Audio): gedämpfte Unterwasser-Detonation.
+func play_explosion_underwater(pos: Vector3) -> void:
+	play_3d("explosion_underwater", pos, UW_EXPLOSION_DB)
+
+
+## Phase 61 (Komfort-Audio): Granatenwurf (P14-Granatensystem).
+func play_grenade_throw(pos: Vector3) -> void:
+	play_3d("grenade_throw", pos, THROW_DB)
 
 
 ## Boden-Collider eines CharacterBody3D via Slide-Kollisionen (Godot 4.7
