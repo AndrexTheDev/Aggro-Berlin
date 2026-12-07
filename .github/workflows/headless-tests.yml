@@ -278,6 +278,18 @@ jobs:
           echo "::notice::perf_probe exit=$CODE metrics=$KEY"
           exit 0
 
+      - name: perf_probe-Baseline (-- p11, als Annotation)
+        run: |
+          set +e
+          chmod +x "$GODOT_BIN" || true
+          OUT=$(timeout 300 "$GODOT_BIN" --headless --path . res://tests/perf_probe.tscn -- p11 2>&1); CODE=$?
+          echo "$OUT" | tail -4
+          # P58: P11-Baseline wurde laut P39/P40/P41 nie im CI gefahren — der
+          # echte P11↔Voll-Delta blieb ungemessen. Gleiche Key-Grep wie oben.
+          KEY=$(printf '%s' "$OUT" | grep -E '^\[PERF\] (BASELINE|PHASE |---|Mesh-Instanzen|Surfaces|Dreiecke|CollisionShapes|MultiMesh-Inst|RAM|Nodes|DONE)' | tail -c 4000 | sed -e 's/%/%25/g' -e 's/\r//g' | tr '\n' '|')
+          echo "::notice::perf_probe_p11 exit=$CODE metrics=$KEY"
+          exit 0
+
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 15
