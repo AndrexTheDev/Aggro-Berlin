@@ -54,7 +54,7 @@ func _run_checks() -> void:
 	staged = staged and contact.is_talking() and story.get_camera() != null
 	staged = staged and story.get_camera().is_current() and Game.input_blocked()
 	var vm := get_node_or_null("/root/VoiceManager")
-	var spatial_voice := vm != null and (vm as Node).get("_ui_voice").is_empty()
+	var spatial_voice: bool = vm != null and (vm as Node).get("_ui_voice").is_empty()
 	if spatial_voice and vm != null:
 		spatial_voice = false
 		for entry in (vm as Node).get("_active"):
@@ -86,7 +86,7 @@ func _run_checks() -> void:
 				world_cleanup = false
 	_check("world_cleanup", world_cleanup,
 		"Cutscene-Ende muss Kamera, Sprecherpose, Stimmen und Eingabesemantik zurücksetzen")
-	var mission_accepted := has_node("/root/Missions") \
+	var mission_accepted: bool = has_node("/root/Missions") \
 		and get_node("/root/Missions").get_active_id() == "delivery_oberbaum"
 	_check("mission_handoff", mission_accepted, "Kontakt-Cutscene muss den passenden Auftrag annehmen")
 	if has_node("/root/Missions"):
