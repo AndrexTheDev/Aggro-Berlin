@@ -38,7 +38,7 @@ Chunks erhalten seltene, deterministische Ruinen und Wracks im Industriegebiet s
 
 Idle/Walk/Run wechseln jetzt mit getrennten Eintritts- und Austrittsschwellen. Das reduziert Clip-Flattern bei schwankender Bewegung und unbeabsichtigtes Aufstehen bei geringer Restbewegung. `phase91_test` prüft die Übergänge in Slice `v`; der vollständige Godot-4.7.2-Workflow [Run 48118455946](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48118455946) ist grün. Godot-Render-Screenshots waren in dieser Sandbox nicht möglich (kein lokaler Godot-Runner/Display); Renderwege und Grenzen: [`docs/SCREENSHOT_RENDERING.md`](docs/SCREENSHOT_RENDERING.md). Dies ist ein erster Locomotion-Polish, kein vollständiger Animationsausbau oder GTA-V-Paritätsanspruch. Details: [`docs/PHASE91_NPC_LOCOMOTION.md`](docs/PHASE91_NPC_LOCOMOTION.md).
 
-## Phase 92: Bullet Time (erste Implementierung; CI-Prüfung ausstehend)
+## Phase 92: Bullet Time (erste Implementierung; Godot-4.7.2-CI grün)
 
 Q aktiviert für drei Echtzeit-Sekunden Zeitlupe mit 0,35× Simulationstempo, sanften Übergängen und 10 Sekunden Cooldown. Menü, Pause, Cutscene oder Tod stellen Normalzeit wieder her. `phase92_test` prüft die Zustandsfolge; vollständiges Audio-/UI-/Physik-Tuning und Multiplayer-Regeln bleiben offen. Details: [`docs/PHASE92_SLOW_MOTION.md`](docs/PHASE92_SLOW_MOTION.md). Wetter und Online-Koop sind weiterhin nicht implementiert.
 
