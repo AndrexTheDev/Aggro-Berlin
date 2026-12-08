@@ -231,7 +231,10 @@ func _check_full_map() -> void:
 		and absf(clamped_corner.y - (map.size.y - 20.0)) < 0.1
 	map.set_zoom_level(99.0)
 	var clamp_ok := is_equal_approx(map._zoom, BerlinFullMap.ZOOM_MAX)
-	map.set_zoom_level(1.0)
+	# Bei Mindestzoom ist das Kartenbild schmaler als das Viewport-Fenster,
+	# deshalb clampen die Ränder jede Verschiebung auf null. Für LS-Panning
+	# zuerst in den navigierbaren Zoom gehen.
+	map.set_zoom_level(2.0)
 	map.grab_focus()
 	var map_center_before := map.world_to_screen(Vector2.ZERO).x
 	var ls_motion := InputEventJoypadMotion.new()
@@ -256,8 +259,10 @@ func _check_full_map() -> void:
 		print("[P11] Vollkarte Maus-/Controller-Zoom/Pan + Marker-Hit-Test/Clamp OK")
 	else:
 		_fail("Vollkarten-Hit-Test, Cursoranker, Rand-Clamp oder Gamepad-Pan/Zoom fehlerhaft " \
-			+ "(hover=%s anchor=%s pan_clamp=%s zoom_clamp=%s pad_pan=%s pad_zoom=%s)" % [
-			zoom_hover_ok, anchor_ok, pan_clamp_ok, clamp_ok, controller_pan_ok, controller_zoom_ok])
+			+ "(hover=%s anchor=%s pan_clamp=%s zoom_clamp=%s pad_pan=%s pad_zoom=%s " \
+			+ "corner=%s size=%s zoom=%.2f center=%s)" % [
+			zoom_hover_ok, anchor_ok, pan_clamp_ok, clamp_ok, controller_pan_ok, controller_zoom_ok,
+			clamped_corner, map.size, map._zoom, map._map_center_world])
 	# Alle 20 Bezirke + 9 Landmarken + 18 POIs sind zeichenbar.
 	# Phase 12 erweitert Landmarken/POIs -> Mindestmengen prüfen.
 	if BerlinMap.DISTRICTS.size() >= 20 and BerlinMap.LANDMARKS.size() >= 9 and BerlinPOI.CATALOG.size() >= 18:
