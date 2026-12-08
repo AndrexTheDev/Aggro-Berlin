@@ -5,8 +5,8 @@ extends Node
 ## Prüft: Wurf auf eine Figur (Raycast), Nachziehen bis zur Seillänge,
 ## Lösen, Abschleppseil am Fahrzeug, Seilriss bei zu großem Abstand,
 ## automatisches Lösen bei toter Figur, Eingabetaste.
-## Der Testbereich wird vorher von Verkehr und Passanten geräumt und der
-## Blick zeigt entlang der Straße — sonst könnte ein fahrendes Auto den
+## Der Test läuft auf der Startbahn (freie Fläche) und der Bereich wird vorher
+## von Verkehr und Passanten geräumt — sonst könnte ein fahrendes Auto den
 ## Seilwurf verdecken oder den Testwagen wegschieben.
 ## Start: godot --headless --path . res://tests/phase84_test.tscn
 ## ============================================================
@@ -25,8 +25,9 @@ var _done: Dictionary = {}
 ## Jeder Check muss sich am Ende markieren — ein Laufzeitfehler bricht die
 ## Funktion vorher ab und würde sonst unbemerkt als "grün" durchgehen.
 const CHECKS: Array[String] = ["setup", "throw", "drag", "release", "vehicle", "break", "dead", "key"]
-## Straßenmitte (z = 0); Blick entlang +X (Straßenrichtung).
-const SPOT := Vector3(220, 1.0, 0)
+## Testfläche: Startbahn am Tempelhofer Feld (260 × 22 m, von Gebäuden, Bäumen
+## und Props freigehalten; das Flugzeug steht am -X-Ende). Blick entlang +X.
+var _spot := Vector3(220, 1.0, 0)
 const YAW_EAST := -PI * 0.5
 
 
@@ -115,11 +116,16 @@ func _setup() -> void:
 	if _lasso == null:
 		_fail("LassoSystem fehlt am Spieler")
 		return
+	var af := get_tree().get_first_node_in_group("airfield")
+	if af == null or not af.has_method("get_runway_center"):
+		_fail("Startbahn (Airfield) nicht gefunden")
+		return
+	_spot = (af.call("get_runway_center") as Vector3) + Vector3(20.0, 1.0, 0.0)
 	Game.clear_wanted()
-	_clear_area(SPOT, 45.0)
+	_clear_area(_spot, 45.0)
 	_pool = NpcPool.new()
 	_world.add_child(_pool)
-	_player.global_position = SPOT
+	_player.global_position = _spot
 	_player.rotation.y = YAW_EAST
 	_player.velocity = Vector3.ZERO
 	_ok("Setup OK (Spieler, LassoSystem, NPC-Pool, Bereich geräumt)")
@@ -158,7 +164,7 @@ func _throw_npc() -> void:
 
 func _drag_a() -> void:
 	# 10 m Abstand: Seil (6 m) ist gespannt, die Reißgrenze (15 m) ist weit weg.
-	_player.global_position = SPOT + Vector3(11, 0, 0)
+	_player.global_position = _spot + Vector3(11, 0, 0)
 	_player.velocity = Vector3.ZERO
 
 
@@ -196,7 +202,7 @@ func _release_npc() -> void:
 # ------------------------------------------------------------
 
 func _spawn_car() -> void:
-	_player.global_position = SPOT
+	_player.global_position = _spot
 	_player.velocity = Vector3.ZERO
 	_car = SandboxVehicle.new()
 	_car.rotation.y = YAW_EAST   # steht in Fahrtrichtung auf der Straße
@@ -220,7 +226,7 @@ func _throw_car() -> void:
 
 func _car_a() -> void:
 	# 16 m Abstand: Seil (10 m) ist gespannt, die Reißgrenze (25 m) ist weit weg.
-	_player.global_position = SPOT + Vector3(20, 0, 0)
+	_player.global_position = _spot + Vector3(20, 0, 0)
 	_player.velocity = Vector3.ZERO
 
 
@@ -241,7 +247,7 @@ func _car_b() -> void:
 
 
 func _break_a() -> void:
-	_player.global_position = SPOT + Vector3(60, 0, 0)
+	_player.global_position = _spot + Vector3(60, 0, 0)
 	_player.velocity = Vector3.ZERO
 
 
@@ -261,9 +267,9 @@ func _break_b() -> void:
 # ------------------------------------------------------------
 
 func _dead_a() -> void:
-	_player.global_position = SPOT
+	_player.global_position = _spot
 	_player.velocity = Vector3.ZERO
-	_npc = _pool.spawn_npc(SPOT + Vector3(3, 0, 0), false, "")
+	_npc = _pool.spawn_npc(_spot + Vector3(3, 0, 0), false, "")
 	if _npc == null or not _lasso.attach(_npc, "npc") or not _lasso.is_active():
 		_fail("Figur lässt sich nicht ans Seil nehmen")
 		_npc = null
