@@ -67,16 +67,17 @@ func _physics_process(delta: float) -> void:
 		_carry(delta)
 	# 2) Steht der Spieler (noch) auf einem surfbaren Dach?
 	var body := _roof_under()
+	if body == null:
+		_drop(true)
+		_update_hud()
+		return
 	if body != _body:
-		if body == null:
-			_drop(true)
-		else:
-			# Neues Dach: ab jetzt mitnehmen (dieser Tick noch ohne Differenz).
-			_body = body
-			_prev = body.global_transform
-			_vel = Vector3.ZERO
-			_time = 0.0
-			Game.show_hint("Dach-Surfen — [C] ducken gegen den Fahrtwind", 2.5)
+		# Neues Dach: ab jetzt mitnehmen (dieser Tick noch ohne Differenz).
+		_body = body
+		_prev = body.global_transform
+		_vel = Vector3.ZERO
+		_time = 0.0
+		Game.show_hint("Dach-Surfen — [C] ducken gegen den Fahrtwind", 2.5)
 		_update_hud()
 		return
 	# 3) Auf der Dachfläche halten (die Physik sieht den Körper evtl. später).
