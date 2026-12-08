@@ -427,6 +427,8 @@ func _tick_angriff(delta: float) -> void:
 	var to := target.global_position - global_position
 	to.y = 0.0
 	var d := to.length()
+	# Police hold fire below the profile's lethal threshold; NOOSE always engages.
+	var hold_only := is_police and not is_noose and Game.wanted_level < ProfileLib.lethal_star(Game.profile_tier())
 	# Phase 74: an der letzten bekannten Position angekommen → Suchmodus
 	# (kein Schuss ins Leere); sobald wieder Sicht besteht, greifen sie an.
 	if target == Game.heat_lkp_node and d <= 10.0:
@@ -448,10 +450,6 @@ func _tick_angriff(delta: float) -> void:
 	_gravity_move(delta)
 	_rig.aim_head(target.global_position + Vector3.UP * 1.5, delta * 8.0)
 	var engage := NooseLib.ENGAGE_DIST if is_noose else 25.0
-	# Phase 27/29: Cops halten an unterhalb der Tödlichkeits-Schwelle —
-	# Professional/Hardened ab 2★, Violent/Psycho schon ab 1★ (Profil).
-	# NOOSE schießt immer. Verhaftung: ArrestService.
-	var hold_only := is_police and not is_noose and Game.wanted_level < ProfileLib.lethal_star(Game.profile_tier())
 	if d < engage and _attack_cooldown <= 0.0 and not hold_only:
 		_attack_cooldown = NooseLib.FIRE_INTERVAL if is_noose else 0.8
 		_shoot_at(target)

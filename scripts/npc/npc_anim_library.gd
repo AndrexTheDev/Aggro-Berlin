@@ -342,12 +342,13 @@ func _sample_pose_key(name: String) -> Dictionary:
 					var swing := _arc(_rest_dir[key], target_dir)
 					var target_global: Quaternion = swing * _rest_global[key]
 					if parent_i >= 0:
-					var parent_global: Quaternion = desired_global[parent_key]
-					local_rot = parent_global.inverse() * target_global
+						var parent_global: Quaternion = desired_global[parent_key]
+						local_rot = parent_global.inverse() * target_global
+					else:
+						local_rot = target_global
 				else:
-					local_rot = target_global
-			if value is Array:
-				# Convert target from actual local to rest-relative delta.
+					pass
+				# Convert the target from its actual local rotation to a rest-relative delta.
 				deltas[key] = rest_local.inverse() * local_rot
 			else:
 				deltas[key] = Quaternion.IDENTITY

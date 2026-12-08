@@ -273,7 +273,7 @@ func update_locomotion(delta: float, speed: float) -> void:
 	if _anim_library != null:
 		# Walking/running clears idle-only upper-body gestures; explicit AI/action
 		# clips remain active until their state changes.
-		var current_category := _anim_library.get_clip_category(_anim_library.get_clip_name())
+		var current_category: String = _anim_library.get_clip_category(_anim_library.get_clip_name())
 		if _sitting and current_category != "sit":
 			_anim_library.play(_sit_pose_clip, 0.25, 1.0, 0.8)
 		elif not _sitting and speed >= 0.4 and current_category == "idle":

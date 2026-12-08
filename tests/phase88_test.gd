@@ -236,7 +236,7 @@ func _check_head_look() -> void:
 	if lib == null:
 		_check("head_look", false, "NpcAnimLibrary fehlt")
 		return
-	_rig.aim_head(global_position + Vector3(5.0, 1.5, 4.0), 0.15)
+	_rig.aim_head(_rig.global_position + Vector3(5.0, 1.5, 4.0), 0.15)
 	await get_tree().process_frame
 	var ok := lib._look_target_weight > 0.5
 	_rig.aim_head(Vector3.ZERO, 0.0)

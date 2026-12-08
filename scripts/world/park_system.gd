@@ -240,7 +240,7 @@ func _add_benches(c: Vector3, half: float) -> void:
 		WorldStreamer._append_box(st, seat_xf, Vector3(1.8, 0.1, 0.5))
 		WorldStreamer._append_box(st, back_xf, Vector3(1.8, 0.6, 0.1))
 		for side in [-1.0, 1.0]:
-			var leg_pos := bp + bench_basis.x * side * 0.65 + Vector3.UP * 0.23
+			var leg_pos: Vector3 = bp + bench_basis.x * side * 0.65 + Vector3.UP * 0.23
 			WorldStreamer._append_box(st, Transform3D(bench_basis, leg_pos), Vector3(0.12, 0.46, 0.40))
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
