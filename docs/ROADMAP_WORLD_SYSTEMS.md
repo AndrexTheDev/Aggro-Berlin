@@ -17,13 +17,18 @@ cache-versioned chunk data and streamed low-cost static geometry. See
 
 ### Phase 91 — NPC animation quality and coverage
 
-Audit the current rig, animation catalog and transitions by archetype. Prioritize
-natural locomotion (start/stop, turns, strafing, slopes), upper-body action overlays,
-combat/reactions, interaction and seated/vehicle states, plus transition blending,
-foot planting and look-at. Expand captured/procedural clips only where the rig supports
-them; do not claim GTA V parity. Acceptance should include catalog/clip integrity tests,
-state-transition tests, representative rig playback checks and a measured animation
-CPU/frame budget at the target NPC population.
+**First increment implemented:** locomotion state hysteresis for the GLB rig, so variable
+speed samples around Idle/Walk/Run boundaries do not repeatedly restart/blend the wrong
+base clip. The thresholds are explicit and the sitting-exit check uses the walk-entry
+threshold. Focused checks are in `tests/phase91_test.gd`; see
+[`PHASE91_NPC_LOCOMOTION.md`](PHASE91_NPC_LOCOMOTION.md). Godot CI verification is pending.
+
+**Remaining audit scope:** prioritize natural locomotion (start/stop, turns, strafing,
+slopes), upper-body action overlays, combat/reactions, interaction and seated/vehicle
+states, transition blending, foot planting and look-at. Expand captured/procedural clips
+only where the rig supports them; do not claim GTA V parity. Acceptance should include
+catalog/clip integrity tests, state-transition tests, representative rig playback checks
+and a measured animation CPU/frame budget at the target NPC population.
 
 ### Phase 92 — slow-motion special ability
 

@@ -40,6 +40,11 @@ const PARENT_OF := {
 const ANIM_IDLE := "parado"
 const ANIM_WALK := "andar"
 const ANIM_RUN := "correr"
+enum LocomotionMode { IDLE, WALK, RUN }
+const WALK_ENTER_SPEED := 0.55
+const WALK_EXIT_SPEED := 0.35
+const RUN_ENTER_SPEED := 3.55
+const RUN_EXIT_SPEED := 3.15
 const ANIM_JUMP := "pular"
 const ANIM_AIM := "apontar"
 const ANIM_PUSH := "empurrar"
@@ -58,6 +63,7 @@ var _anim_library: NpcAnimLibrary = null
 var _meshes: Array[MeshInstance3D] = []
 var _model_id: String = ""
 var _current_anim: String = ""
+var _locomotion_mode: int = LocomotionMode.IDLE
 var _idle_pose_clip := "idle_stand"
 var _sitting := false
 var _sit_native := false
@@ -149,6 +155,8 @@ func setup(id: String) -> bool:
 	_teardown()
 	_sitting = false
 	_sit_native = false
+	_locomotion_mode = LocomotionMode.IDLE
+	_current_anim = ""
 	_sit_pose_clip = "sit_relaxed"
 	_idle_pose_clip = "idle_stand"
 	var inst: Node3D = SkinLib.instantiate_character(id)
@@ -253,13 +261,19 @@ func update_locomotion(delta: float, speed: float) -> void:
 	if _dying:
 		_update_death_fall(delta)
 		return
-	if _sitting and speed >= 0.4:
+	if _sitting and speed >= WALK_ENTER_SPEED:
 		set_sitting(false)
+	if _sitting:
+		_locomotion_mode = LocomotionMode.IDLE
+	else:
+		_update_locomotion_mode(maxf(speed, 0.0))
 	var target := "sentar" if _sitting and _sit_native else ANIM_IDLE
-	if not _sitting and speed >= 3.4:
-		target = ANIM_RUN
-	elif not _sitting and speed >= 0.4:
-		target = ANIM_WALK
+	if not _sitting:
+		match _locomotion_mode:
+			LocomotionMode.WALK:
+				target = ANIM_WALK
+			LocomotionMode.RUN:
+				target = ANIM_RUN
 	if _anim != null and _anim.has_animation(target):
 		if _current_anim != target:
 			_anim.play(target, 0.25)
@@ -276,9 +290,9 @@ func update_locomotion(delta: float, speed: float) -> void:
 		var current_category: String = _anim_library.get_clip_category(_anim_library.get_clip_name())
 		if _sitting and current_category != "sit":
 			_anim_library.play(_sit_pose_clip, 0.25, 1.0, 0.8)
-		elif not _sitting and speed >= 0.4 and current_category == "idle":
+		elif _locomotion_mode != LocomotionMode.IDLE and current_category == "idle":
 			_anim_library.stop(0.18)
-		elif not _sitting and speed < 0.4 and not _anim_library.is_active():
+		elif _locomotion_mode == LocomotionMode.IDLE and not _anim_library.is_active():
 			_anim_library.play(_idle_pose_clip, 0.35, 1.0, 0.35)
 	# Treffer-Rückstoß (HL2-artige Wurzel-Neigung, Feder-gedämpft).
 	if _inst != null:
@@ -291,6 +305,29 @@ func update_locomotion(delta: float, speed: float) -> void:
 			_inst.rotation.z = 0.0
 		var dip := _land.update(0.0, delta)
 		_inst.position.y = (dip * 0.10) if absf(dip) > 0.001 else 0.0
+
+
+func _update_locomotion_mode(speed: float) -> void:
+	match _locomotion_mode:
+		LocomotionMode.IDLE:
+			if speed >= RUN_ENTER_SPEED:
+				_locomotion_mode = LocomotionMode.RUN
+			elif speed >= WALK_ENTER_SPEED:
+				_locomotion_mode = LocomotionMode.WALK
+		LocomotionMode.WALK:
+			if speed >= RUN_ENTER_SPEED:
+				_locomotion_mode = LocomotionMode.RUN
+			elif speed <= WALK_EXIT_SPEED:
+				_locomotion_mode = LocomotionMode.IDLE
+		LocomotionMode.RUN:
+			if speed <= WALK_EXIT_SPEED:
+				_locomotion_mode = LocomotionMode.IDLE
+			elif speed <= RUN_EXIT_SPEED:
+				_locomotion_mode = LocomotionMode.WALK
+
+
+func get_locomotion_mode() -> int:
+	return _locomotion_mode
 
 
 ## Oneshot abspielen (pular/apontar/...). Liefert false, wenn Clip fehlt.
@@ -333,6 +370,7 @@ func set_sitting(enabled: bool, pose_clip: String = "sit_relaxed") -> bool:
 		if has_native_sit and _anim_library.get_clip_category(pose_clip) != "sit":
 			return false
 		_sitting = true
+		_locomotion_mode = LocomotionMode.IDLE
 		_sit_native = has_native_sit
 		if not _sit_native:
 			# Die acht GLBs ohne importierte Clips nutzen eine eigene Vollpose.
@@ -347,7 +385,10 @@ func set_sitting(enabled: bool, pose_clip: String = "sit_relaxed") -> bool:
 		return true
 	_sitting = false
 	_sit_native = false
-	if _anim_library != null and _anim_library.get_clip_category(_anim_library.get_clip_name()) == "sit":
+	_locomotion_mode = LocomotionMode.IDLE
+	if _anim_library != null and _anim_library.get_clip_category(
+		_anim_library.get_clip_name()
+	) == "sit":
 		_anim_library.stop(0.25)
 	if _anim != null and _anim.has_animation(ANIM_IDLE):
 		_anim.play(ANIM_IDLE, 0.30)
@@ -360,7 +401,9 @@ func is_sitting() -> bool:
 
 
 func get_pose_event(clip_name: String, event_name: String, fallback: float = -1.0) -> float:
-	return _anim_library.get_clip_event(clip_name, event_name, fallback) if _anim_library != null else fallback
+	if _anim_library == null:
+		return fallback
+	return _anim_library.get_clip_event(clip_name, event_name, fallback)
 
 
 func _on_pose_clip_event(clip_name: String, event_name: String) -> void:
