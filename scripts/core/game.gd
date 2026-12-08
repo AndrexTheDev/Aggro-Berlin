@@ -211,6 +211,9 @@ func apply_graphics() -> void:
 	for dn in get_tree().get_nodes_in_group("day_night"):
 		if dn.has_method("refresh_look"):
 			dn.call("refresh_look")
+	for weather in get_tree().get_nodes_in_group("weather_system"):
+		if weather.has_method("set_quality_preset"):
+			weather.call("set_quality_preset", int(gfx.get("preset", 1)))
 
 
 ## Einzelnen Grafik-Wert setzen (Menü) — sofort wirksam.
@@ -1124,6 +1127,7 @@ func save_game() -> void:
 		"destruction": get_node("/root/Destruction").get_save_data() if has_node("/root/Destruction") else {},
 		"water": get_water_save_data(),
 		"air": get_air_save_data(),
+		"weather": get_weather_save_data(),
 		"story": get_node("/root/Story").get_save_data() if has_node("/root/Story") else {"progress": story_progress},
 		"missions": get_node("/root/Missions").get_save_data() if has_node("/root/Missions") else {},
 		"events": get_events_save_data(),
@@ -1207,6 +1211,7 @@ func load_game() -> bool:
 	apply_phase19_save_data(data.get("phase19", {}))
 	apply_phase20_save_data(data.get("phase20", {}))
 	apply_phase21_save_data(data.get("phase21", {}))
+	apply_weather_save_data(data.get("weather", {}))
 	apply_phase22_save_data(data.get("phase22", {}))
 	apply_phase23_save_data(data.get("phase23", {}))
 	apply_phase24_save_data(data.get("phase24", {}))
@@ -1703,6 +1708,19 @@ func apply_water_save_data(data: Dictionary) -> void:
 	var bs := get_tree().get_first_node_in_group("boat_service")
 	if bs != null and bs.has_method("load_save_data"):
 		bs.call("load_save_data", data.get("boat", {}))
+
+
+func get_weather_save_data() -> Dictionary:
+	var weather := get_tree().get_first_node_in_group("weather_system")
+	if weather != null and weather.has_method("get_save_data"):
+		return weather.call("get_save_data")
+	return {"weather": WeatherLib.CLEAR, "segment": 0}
+
+
+func apply_weather_save_data(data: Dictionary) -> void:
+	var weather := get_tree().get_first_node_in_group("weather_system")
+	if weather != null and weather.has_method("load_save_data"):
+		weather.call("load_save_data", data)
 
 
 ## Phase 14: Granaten + Ziel-Assist-Einstellung im Spielstand.

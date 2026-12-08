@@ -34,6 +34,10 @@ var _env: Environment = null
 var _sky: ProceduralSkyMaterial = null
 var _timer: float = 0.0
 var _night: bool = false
+## Phase 93: weather manager supplies bounded atmospheric blends.
+var weather_overcast: float = 0.0
+var weather_fog: float = 0.0
+var _base_fog_density: float = 0.0
 ## Phase 21: Spieltag-Offset (Save) + Jahreszeiten-Wechsel.
 var day_offset: int = 0
 var _last_day: int = -1
@@ -77,6 +81,7 @@ func _find_refs() -> void:
 		var wenv := we as WorldEnvironment
 		_env = wenv.environment
 		if _env != null:
+			_base_fog_density = _env.fog_density
 			wenv.add_to_group(GraphicsSettings.GROUP_ENV)   # Phase 78
 			# Phase 78: diese Umgebung pflegt den Look selbst (2 Hz, mit
 			# Rausch-Offset) — GraphicsSettings fasst dort nur Nebel/Glow an.
@@ -147,16 +152,24 @@ func _apply() -> void:
 			break
 	var span := float(k1[0]) - float(k0[0])
 	var t := 0.0 if span <= 0.0 else (hour - float(k0[0])) / span
+	var overcast := clampf(weather_overcast, 0.0, 1.0)
+	var fog_blend := clampf(weather_fog, 0.0, 1.0)
+	var sun_color: Color = (k0[2] as Color).lerp(k1[2] as Color, t)
+	var sky_top: Color = (k0[3] as Color).lerp(k1[3] as Color, t)
+	var sky_horizon: Color = (k0[4] as Color).lerp(k1[4] as Color, t)
+	var ambient_color: Color = (k0[5] as Color).lerp(k1[5] as Color, t)
 	if _sun != null:
-		_sun.light_energy = lerpf(float(k0[1]), float(k1[1]), t)
-		_sun.light_color = (k0[2] as Color).lerp(k1[2] as Color, t)
+		_sun.light_energy = lerpf(float(k0[1]), float(k1[1]), t) * lerpf(1.0, 0.78, overcast)
+		_sun.light_color = sun_color.lerp(Color(0.72, 0.77, 0.84), overcast * 0.35)
 	if _sky != null:
-		_sky.sky_top_color = (k0[3] as Color).lerp(k1[3] as Color, t)
-		_sky.sky_horizon_color = (k0[4] as Color).lerp(k1[4] as Color, t)
+		_sky.sky_top_color = sky_top.lerp(Color(0.29, 0.34, 0.42), overcast * 0.78)
+		_sky.sky_horizon_color = sky_horizon.lerp(Color(0.48, 0.52, 0.58), overcast * 0.7)
 	if _env != null:
-		_env.ambient_light_color = (k0[5] as Color).lerp(k1[5] as Color, t)
-		_env.ambient_light_energy = lerpf(float(k0[6]), float(k1[6]), t)
-		_env.fog_light_color = (k0[7] as Color).lerp(k1[7] as Color, t)
+		_env.ambient_light_color = ambient_color.lerp(Color(0.42, 0.45, 0.5), overcast * 0.42)
+		_env.ambient_light_energy = lerpf(float(k0[6]), float(k1[6]), t) * lerpf(1.0, 0.88, overcast)
+		var base_fog_color: Color = (k0[7] as Color).lerp(k1[7] as Color, t)
+		_env.fog_light_color = base_fog_color.lerp(Color(0.48, 0.52, 0.59), maxf(overcast * 0.35, fog_blend * 0.65))
+		_env.fog_density = _base_fog_density + fog_blend * 0.012
 		# Phase 69: Rausch-Offset auf das vorhandene Adjustment (kein Post-Prozess).
 		# Phase 78: Der einheitliche Farbfilter (LookFilter) überlagert die
 		# Basiswerte; das Standard-Preset "Kiez" lässt sie unverändert.

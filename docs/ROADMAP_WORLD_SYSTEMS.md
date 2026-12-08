@@ -47,12 +47,16 @@ multiplayer policy before calling the ability complete.
 
 ### Phase 93 — complete weather system
 
-Design weather state and transitions (clear, cloud, rain, fog, storm; snow only if the
-visual/material/region design supports it), with time-of-day hooks if applicable. Separate
-visual precipitation from gameplay modifiers; integrate sky/fog, wet surfaces, wind,
-lightning/audio, visibility and vehicle/pedestrian handling behind explicit quality
-budgets. Tests should cover deterministic state transitions, save/load, effect cleanup,
-zone compatibility, low-quality settings and no-weather baseline performance.
+**First playable increment implemented:** deterministic six-game-hour weather profiles
+(clear, cloud, rain, fog, storm), 12-second transitions, day/night sky/light/fog blends,
+quality-budgeted rain particles and save/load state. Focused checks are in
+`tests/phase93_test.gd` (CI slice `x`); see [`PHASE93_WEATHER.md`](PHASE93_WEATHER.md).
+
+**Remaining:** render/profile on the target GL Compatibility low-spec setup; ensure roof /
+interior and streamed-zone compatibility; add wet surfaces, wind, lightning/audio and
+weather-aware vehicle/pedestrian behavior as separate budgeted increments. Snow is not
+included in the current Berlin visual/material design. Keep the clear-weather baseline
+free of weather overhead.
 
 ### Phase 94 — online co-op foundation and playable slice
 

@@ -77,6 +77,10 @@ func _ready() -> void:
 	var day_night := DayNight.new()
 	day_night.name = "DayNight"
 	add_child(day_night)
+	# Phase 93: deterministic weather state and bounded, quality-scaled precipitation.
+	var weather := WeatherSystem.new()
+	weather.name = "WeatherSystem"
+	add_child(weather)
 	# Phase 69: Rausch & Kater — Kurven (1 Hz), Toleranz, Kamera-/Farb-FX.
 	var intox := IntoxSystem.new()
 	intox.name = "IntoxSystem"
