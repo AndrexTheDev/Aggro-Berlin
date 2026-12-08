@@ -24,6 +24,12 @@ signal cutscene_finished(contact_id: String)
 const LINE_TIME := 4.0
 const CAM_LERP := 2.6
 const LETTERBOX := 0.11
+## Phase 87: Alle Dialogzeilen sind prozedurales Simlish. Die Kamera-Einstellung
+## (wide/close/low) bestimmt Stimmung und Länge, der Sprecher den Stimm-Archetyp.
+const LINE_MOOD := {"wide": "neutral", "close": "genervt", "low": "empört"}
+const LINE_WORDS := {"wide": [6, 9], "close": [6, 9], "low": [3, 5]}
+const VOICE := {"murat": "spaeti_besitzer", "ronny": "kiez_passant",
+	"jenny": "clubgaenger", "du": "kurier_radler"}
 
 ## Kontakte: Bosse haben Kapitel (Auftragskette), Services eine Aktion.
 static var CONTACTS: Array[Dictionary] = [
@@ -33,19 +39,19 @@ static var CONTACTS: Array[Dictionary] = [
 			{
 				"mission": "delivery_oberbaum",
 				"lines": [
-					["Murat", "Hör zu, Kleiner. Die Ware muss über die Oberbaumbrücke. Heute Nacht.", "wide"],
-					["Murat", "Nimm einen Wagen. Und wenn die Grünen fragen: Du lieferst Döner.", "close"],
-					["Du", "Döner. Klar. Und wenn jemand schießt?", "low"],
-					["Murat", "Dann lieferst du schneller.", "wide"],
+					["Murat", "wide"],
+					["Murat", "close"],
+					["Du", "low"],
+					["Murat", "wide"],
 				],
 			},
 			{
 				"mission": "target_rathaus",
 				"lines": [
-					["Murat", "Sauber geliefert. Aber da ist einer am Roten Rathaus, der redet zu viel.", "wide"],
-					["Murat", "Er kennt meine Lager. Und meine Preise. Beides bleibt in der Familie.", "close"],
-					["Du", "Ich rede mit ihm.", "low"],
-					["Murat", "Reden. Genau. Nimm was mit, das überzeugt.", "wide"],
+					["Murat", "wide"],
+					["Murat", "close"],
+					["Du", "low"],
+					["Murat", "wide"],
 				],
 			},
 		],
@@ -56,16 +62,16 @@ static var CONTACTS: Array[Dictionary] = [
 			{
 				"mission": "sabotage_schoeneweide",
 				"lines": [
-					["Ronny", "Oberschöneweide. Die haben meine Halle dichtgemacht. Drei Akten, drei Öfen.", "wide"],
-					["Ronny", "Mach sie kaputt. Aber laut, ja? Die sollen wissen, wer es war.", "close"],
-					["Du", "Laut kann ich.", "low"],
+					["Ronny", "wide"],
+					["Ronny", "close"],
+					["Du", "low"],
 				],
 			},
 			{
 				"mission": "delivery_turm",
 				"lines": [
-					["Ronny", "Die Halle brennt noch. Gut. Jetzt die Lieferung zum Fernsehturm.", "wide"],
-					["Ronny", "Touristen gucken weg, das ist der Trick. Fahr zügig, der Lift wartet nicht.", "close"],
+					["Ronny", "wide"],
+					["Ronny", "close"],
 				],
 			},
 		],
@@ -76,18 +82,18 @@ static var CONTACTS: Array[Dictionary] = [
 			{
 				"mission": "escape_safehouse",
 				"lines": [
-					["Jenny", "Sie haben dein Safehouse. Abschnitt 53, zwei Streifen, ein sehr schlechter Tag.", "wide"],
-					["Jenny", "Fahr raus aus dem Kiez und schüttel sie ab. Dann bist du wieder ein Geist.", "close"],
-					["Du", "Und wenn sie dranbleiben?", "low"],
-					["Jenny", "Dann fahr schneller als dein Ruf.", "wide"],
+					["Jenny", "wide"],
+					["Jenny", "close"],
+					["Du", "low"],
+					["Jenny", "wide"],
 				],
 			},
 			{
 				"mission": "target_checkpoint",
 				"lines": [
-					["Jenny", "Letzter Job. Am Checkpoint steht der, der dich verkauft hat.", "wide"],
-					["Jenny", "Danach gehört der Kiez uns. Und du bekommst deinen Anteil.", "close"],
-					["Du", "Dann machen wir es ordentlich.", "low"],
+					["Jenny", "wide"],
+					["Jenny", "close"],
+					["Du", "low"],
 				],
 			},
 		],
@@ -124,6 +130,8 @@ var _pending_mission: String = ""
 var _cam_target: Vector3 = Vector3.ZERO
 var _look_target: Vector3 = Vector3.ZERO
 var _focus: Vector3 = Vector3.ZERO
+var _chapter: int = 0
+var _line_time: float = LINE_TIME
 
 
 func _ready() -> void:
@@ -293,7 +301,7 @@ func call_contact(id: String) -> void:
 	var idx := get_chapter(id)
 	var chapters: Array = c["chapters"]
 	if idx >= chapters.size():
-		Game.show_hint("%s: Der Kiez gehört dir. Ruf mich, wenn es brennt." % str(c["name"]), 3.5)
+		_say_aloud(str(c["id"]), "%s: " % str(c["name"]), "entspannt", 4, 7)
 		return
 	start_cutscene(id, idx)
 
@@ -309,6 +317,7 @@ func start_cutscene(contact_id: String, chapter: int) -> void:
 	var ch: Dictionary = chapters[chapter]
 	_contact_id = contact_id
 	_lines = ch["lines"]
+	_chapter = chapter
 	_pending_mission = str(ch["mission"])
 	_index = 0
 	_timer = 0.0
@@ -326,7 +335,7 @@ func start_cutscene(contact_id: String, chapter: int) -> void:
 		if host == null:
 			host = get_parent()
 		host.add_child(_cam)
-	_apply_shot(str(_lines[0][2]), true)
+	_apply_shot(str(_lines[0][1]), true)
 	_cam.make_current()
 	_show_line()
 
@@ -340,7 +349,7 @@ func advance() -> void:
 	if _index >= _lines.size():
 		end_cutscene()
 		return
-	_apply_shot(str(_lines[_index][2]), false)
+	_apply_shot(str(_lines[_index][1]), false)
 	_show_line()
 
 
@@ -350,6 +359,9 @@ func end_cutscene() -> void:
 		return
 	Game.cutscene_active = false
 	_layer.visible = false
+	var vm := get_node_or_null("/root/VoiceManager")
+	if vm != null and vm.has_method("stop_ui"):
+		vm.call("stop_ui")
 	if _prev_cam != null and is_instance_valid(_prev_cam):
 		_prev_cam.make_current()
 	_prev_cam = null
@@ -384,9 +396,39 @@ func get_camera() -> Camera3D:
 
 func _show_line() -> void:
 	var line: Array = _lines[_index]
-	_speaker.text = str(line[0]).to_upper()
-	_text.text = str(line[1])
+	var who := str(line[0])
+	var shot := str(line[1])
+	_speaker.text = who.to_upper()
+	var arch := _voice_for(who)
+	var mood := str(LINE_MOOD.get(shot, "neutral"))
+	var bounds: Array = LINE_WORDS.get(shot, [4, 7])
+	var seed := hash("story:%s:%d:%d" % [_contact_id, _chapter, _index])
+	var text := str(SimlishPhrase.phrase(arch, "idle", mood, seed, "",
+		int(bounds[0]), int(bounds[1]))["text"])
+	_text.text = text
+	_line_time = LINE_TIME
+	var vm := get_node_or_null("/root/VoiceManager")
+	if vm != null and vm.has_method("say_ui"):
+		var said: Dictionary = vm.call("say_ui", arch, "idle", mood, seed,
+			int(bounds[0]), int(bounds[1]))
+		_line_time = maxf(LINE_TIME, float(said.get("duration", 0.0)) + 0.8)
 	_progress_label.text = "[E] weiter   %d/%d" % [_index + 1, _lines.size()]
+
+
+## Stimm-Archetyp zum Sprechernamen.
+func _voice_for(who: String) -> String:
+	return str(VOICE.get(who.to_lower(), "kiez_passant"))
+
+
+## Spricht eine einzelne Simlish-Zeile (nicht-räumlich) und zeigt sie im HUD.
+func _say_aloud(contact_id: String, prefix: String, mood: String, min_words: int, max_words: int) -> void:
+	var arch := _voice_for(contact_id)
+	var seed := hash("story-aloud:%s:%d" % [contact_id, get_chapter(contact_id)])
+	var text := str(SimlishPhrase.phrase(arch, "idle", mood, seed, "", min_words, max_words)["text"])
+	var vm := get_node_or_null("/root/VoiceManager")
+	if vm != null and vm.has_method("say_ui"):
+		vm.call("say_ui", arch, "idle", mood, seed, min_words, max_words)
+	Game.show_hint("%s%s" % [prefix, text], 3.5)
 
 
 ## Kamerafahrt relativ zum Spieler (GTA5: wide / close / low).
@@ -433,7 +475,7 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("ui_accept"):
 		advance()
 		return
-	if _timer >= LINE_TIME:
+	if _timer >= _line_time:
 		advance()
 
 

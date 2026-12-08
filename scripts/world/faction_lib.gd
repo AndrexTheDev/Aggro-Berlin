@@ -82,29 +82,15 @@ const SERVICE_FACTORS: Array[float] = [0.0, 0.0, 1.0, 0.9, 0.8]
 ## Hehler-Schnitt je Rufstufe (Phase 72): gesperrt, gesperrt, 30 %, 25 %, 18 %.
 const FENCE_CUTS: Array[float] = [1.0, 1.0, 0.30, 0.25, 0.18]
 
-## Sprechblasen-Texte (neutral formuliert, keine Symbole/Personen).
-const LINES := {
-	"taunt": {
-		"neo": ["Was willst du hier?", "Verpiss dich, Freundchen.", "Das ist nicht dein Kiez."],
-		"links": ["Kein Platz für dich hier.", "Zieh Leine, Spießer.", "Wir kennen dein Gesicht."],
-		"klan": ["Du hast hier nichts verloren.", "Geh, bevor es teuer wird.", "Falsche Straße, Freund."],
-	},
-	"greet": {
-		"neo": ["Willkommen im Kiez.", "Respekt."],
-		"links": ["Solidarität!", "Schön, dass du da bist."],
-		"klan": ["Willkommen, mein Freund.", "Du bist hier zu Hause."],
-	},
-	"warn": {
-		"neo": ["Die Bullen suchen dich — weg hier."],
-		"links": ["Cops im Anmarsch — tauch ab."],
-		"klan": ["Die Polizei ist hinter dir her — verschwinde."],
-	},
-	"join": {
-		"neo": ["Ich halte dir den Rücken frei."],
-		"links": ["Ich bin bei dir."],
-		"klan": ["Wir regeln das."],
-	},
+## Sprechblasen-Anlässe (Phase 87): alles Simlish, keine echte Sprache.
+const LINE_KINDS := {
+	"taunt": {"context": "bump", "mood": "genervt"},
+	"greet": {"context": "idle", "mood": "entspannt"},
+	"warn": {"context": "police", "mood": "genervt"},
+	"join": {"context": "idle", "mood": "empört"},
 }
+## Klangbild je Fraktion (Archetyp der Simlish-Stimme).
+const VOICE := {"neo": "clubgaenger", "links": "kurier_radler", "klan": "kiez_passant"}
 
 
 # ------------------------------------------------------------
@@ -301,12 +287,22 @@ static func shift_control(control: Dictionary, district: String, id: String, del
 # ------------------------------------------------------------
 
 ## Sprechblasen-Text (kind = taunt/greet/warn/join), deterministisch je seed.
+## Der Text ist immer Simlish (SimlishPhrase), nie echte Sprache.
 static func line(kind: String, id: String, seed: int) -> String:
-	var group: Variant = LINES.get(kind, {})
-	if not (group is Dictionary):
+	var spec := voice_spec(kind, id)
+	if spec.is_empty():
 		return ""
-	var list: Variant = (group as Dictionary).get(id, [])
-	if not (list is Array) or (list as Array).is_empty():
-		return ""
-	var arr: Array = list
-	return str(arr[posmod(seed, arr.size())])
+	return str(SimlishPhrase.phrase(str(spec["archetype"]), str(spec["context"]),
+		str(spec["mood"]), seed)["text"])
+
+
+## Stimme + Anlass für NpcAI: {archetype, context, mood} oder {} (unbekannt).
+static func voice_spec(kind: String, id: String) -> Dictionary:
+	if not LINE_KINDS.has(kind):
+		return {}
+	var spec: Dictionary = LINE_KINDS[kind]
+	return {
+		"archetype": str(VOICE.get(id, "kiez_passant")),
+		"context": str(spec["context"]),
+		"mood": str(spec["mood"]),
+	}

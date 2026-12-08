@@ -29,7 +29,7 @@ const PRIO_TRANSIT := 2
 const PRIO_POLICE := 3
 const MAX_QUEUE := 6
 const MAX_VOICE_CACHE := 24
-## Durchsage-Texte liegen in RadioLines, die Klang-Erzeugung (Beep, Gong,
+## Durchsage-Längen liegen in RadioLines, die Klang-Erzeugung (Beep, Gong,
 ## Statik, Effekte, WAV-Zusammenbau) in RadioAudio — beides reine Funktionen
 ## ohne Systemzustand, ausgelagert 2026-12-07 (Audit „Monolith“).
 
@@ -72,53 +72,32 @@ func _ready() -> void:
 ## Polizei-Einsatzfunk: kurzer Roger-Beep, gedrängtes Sprachtempo.
 func play_police_dispatch(text: String = "", seed: int = 0,
 		priority: int = 0) -> int:
-	var line := text.strip_edges()
-	if line.is_empty():
-		line = RadioLines.POLICE_LINES[_pick(RadioLines.POLICE_LINES)]
 	var effective := _effective_prio(priority, PRIO_POLICE)
-	return _enqueue("PoliceDispatch", "POLIZEI", line, effective, true, false, seed)
+	return _enqueue("PoliceDispatch", "POLIZEI", text.strip_edges(), effective,
+		true, false, seed, "police")
 
 
 ## BVG/S-Bahn: Gong-Vorlauf, halliger Bahnsteig-Charakter.
 ## station: String oder Object (Node → Name/meta "station_name").
 func announce_transit(station_or_node: Variant, line_name: String = "S7",
 		custom_text: String = "", seed: int = 0, priority: int = 0) -> int:
-	var station := _station_name(station_or_node)
 	var line := line_name.strip_edges()
 	if line.is_empty():
 		line = "S7"
 	var line_label := line.to_upper()
-	var text := custom_text.strip_edges()
-	if text.is_empty():
-		var idx := _pick(RadioLines.TRANSIT_TEMPLATES)
-		match idx:
-			2:
-				text = RadioLines.TRANSIT_TEMPLATES[idx] % line_label
-			3:
-				text = RadioLines.TRANSIT_TEMPLATES[idx] % [line_label, station]
-			4:
-				text = RadioLines.TRANSIT_TEMPLATES[idx]
-			_:
-				text = RadioLines.TRANSIT_TEMPLATES[idx] % station
 	var effective := _effective_prio(priority, PRIO_TRANSIT)
-	return _enqueue("TransitPA", line_label, text, effective, false, true, seed)
+	return _enqueue("TransitPA", line_label, custom_text.strip_edges(), effective,
+		false, true, seed, "transit")
 
 
 ## Autoradio (KiezFunk 98,2): warmer Moderatoren-Einwurf. context:
 ## "traffic" | "weather" | "kiez" (unbekannt → traffic).
 func play_car_radio(context: String = "traffic", custom_text: String = "",
 		seed: int = 0, priority: int = 0) -> int:
-	var text := custom_text.strip_edges()
-	if text.is_empty():
-		match context:
-			"weather":
-				text = RadioLines.CAR_RADIO_WEATHER[_pick(RadioLines.CAR_RADIO_WEATHER)]
-			"kiez":
-				text = RadioLines.CAR_RADIO_KIEZ[_pick(RadioLines.CAR_RADIO_KIEZ)]
-			_:
-				text = RadioLines.CAR_RADIO_TRAFFIC[_pick(RadioLines.CAR_RADIO_TRAFFIC)]
+	var kind := context if RadioLines.WORDS.has(context) else "traffic"
 	var effective := _effective_prio(priority, PRIO_RADIO)
-	return _enqueue("CarRadio", "RADIO", text, effective, false, false, seed)
+	return _enqueue("CarRadio", "RADIO", custom_text.strip_edges(), effective,
+		false, false, seed, kind)
 
 
 ## Priorität der Queue (Tests/Diagnose).
@@ -182,8 +161,10 @@ func stop_all() -> void:
 ## ------------------------------------------------------------
 
 func _enqueue(channel: String, tag: String, text: String, prio: int, beep: bool,
-		gong: bool, seed: int) -> int:
-	var stream := _render_line(channel, text, seed)
+		gong: bool, seed: int, kind: String = "traffic") -> int:
+	var rendered: Array = _render_line(channel, text, seed, kind)
+	var stream: AudioStreamWAV = rendered[0] as AudioStreamWAV
+	var simlish_text := str(rendered[1])
 	if stream == null:
 		return -1
 	var parts: Array = []
@@ -202,7 +183,7 @@ func _enqueue(channel: String, tag: String, text: String, prio: int, beep: bool,
 		"id": _next_id,
 		"channel": channel,
 		"tag": tag,
-		"text": text,
+		"text": simlish_text,
 		"prio": prio,
 		"stream": full,
 		"total": SimVoiceEngine.stream_duration_seconds(full),
@@ -293,11 +274,13 @@ func _end_current(_reason: String) -> void:
 # Audio-Rendering & Bus-Setup
 # ------------------------------------------------------------
 
-func _render_line(channel: String, text: String, seed: int) -> AudioStreamWAV:
+## Liefert [AudioStreamWAV, Simlish-Text]. Der Anlass-Text steuert nur die
+## Wortzahl; gesprochen und im HUD gezeigt wird ausschließlich Simlish.
+func _render_line(channel: String, text: String, seed: int, kind: String = "traffic") -> Array:
 	var effective_seed := seed if seed != 0 else _next_seed()
 	var cache_key := "%s:%d:%s" % [channel, effective_seed, text]
 	if _voice_cache.has(cache_key):
-		return _voice_cache[cache_key] as AudioStreamWAV
+		return _voice_cache[cache_key] as Array
 	var archetype := "polizei_berlin"
 	var overrides: Dictionary = {}
 	match channel:
@@ -310,15 +293,26 @@ func _render_line(channel: String, text: String, seed: int) -> AudioStreamWAV:
 		_:
 			archetype = "spaeti_besitzer"
 			overrides = {"tempo": 5.8, "base_hz": 124.0, "span_hz": 14.0}
-	var built := BerlinDialogueBank.build_utterance(archetype, "idle", "ansage", effective_seed, text)
+	var ctx := "idle"
+	match kind:
+		"police":
+			ctx = "police"
+		"traffic":
+			ctx = "traffic"
+		"weather":
+			ctx = "weather"
+	var bounds: Array = RadioLines.range_for(kind)
+	var built := BerlinDialogueBank.build_utterance(archetype, ctx, "ansage",
+		effective_seed, text, int(bounds[0]), int(bounds[1]))
 	var engine := SimVoiceEngine.new(effective_seed, archetype, overrides)
 	var syl: Array = built.get("syllables", [])
 	var stream := engine.render_utterance(syl, "ansage")
 	if _voice_cache.size() >= MAX_VOICE_CACHE:
 		var keys := _voice_cache.keys()
 		_voice_cache.erase(keys[0])
-	_voice_cache[cache_key] = stream
-	return stream
+	var entry := [stream, str(built.get("text", ""))]
+	_voice_cache[cache_key] = entry
+	return entry
 
 
 func _station_name(station_or_node: Variant) -> String:

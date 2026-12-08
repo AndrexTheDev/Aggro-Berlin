@@ -2173,3 +2173,30 @@ Die drei Musiksender werden vollständig im Code erzeugt (`scripts/audio/`), es 
 Audiodateien im Repo. Tracks entstehen im Hintergrund-Thread, damit das Spiel nicht ruckelt.
 Eigene Dateien: Ordner `radio` im Benutzerverzeichnis anlegen (Windows:
 `%APPDATA%\Godot\app_userdata\<Projekt>\radio`) und MP3s hineinkopieren.
+
+# Phase 87: Simlish-Dialoge — keine echte Sprache
+
+Sämtliche Dialoge sind jetzt prozedurales Simlish: NPC-Stimmen, Fraktions-Sprechblasen,
+Funk-Durchsagen (Polizei, BVG/S-Bahn, Autoradio), die Untertitel der Story-Cutscenes und
+das Telefon. Gesprochen wird über die Sim-Stimmen-Engine, in den Sprechblasen steht
+dasselbe Simlish — kein deutscher oder englischer Klartext mehr.
+
+* **Satzbau** (`scripts/voice/simlish_phrase.gd`): Jedes Wort besteht aus 1–3 Silben
+  (Anfang + Vokal + Endung) mit demselben Vokal; dazu kommt je nach Stimmung ein Ausruf
+  („genervt“, „panisch“, „empört“ …). Jeder Archetyp hat ein eigenes Klangbild
+  (Polizei hart, Rentner weich, Kurier schnell).
+* **Keine echten Wörter** (`scripts/voice/simlish_avoid.gd`): Der Generator würfelt ein
+  Wort so lange neu, bis es nicht auf der Sperrliste steht. Die Liste enthält alle
+  Wörter aus Häufigkeitslisten von 100+ Sprachen, die das Silbenmuster erfüllen
+  (Deutsch 400.000, Englisch 200.000, Türkisch/Arabisch/Russisch/Polnisch/Französisch/
+  Spanisch/Italienisch/Niederländisch/Kurdisch je 30.000 …), plus eine Hand-Ergänzung.
+  Erzeugt wird sie mit `python3 tools/simlish_avoid_build.py` (braucht `wordfreq`).
+* **Anlass-Texte** (z. B. eine lange Durchsage) steuern nur noch die Wortzahl, nie den
+  Inhalt. Die früheren deutschen Phrasen-Tabellen wurden entfernt.
+* **Sprechblasen** zeigen Simlish mit Stimmungs-Symbol und -Farbe; Fraktions-NPCs
+  sprechen jetzt auch hörbar (vorher nur Textblase).
+* **Cutscenes** (`StorySystem`): Untertitel und Stimme sind Simlish, die Zeilendauer
+  richtet sich nach der Sprachlänge.
+
+Test: `tests/phase87_test.gd` (20.000 erzeugte Wörter gegen die Sperrliste, 294
+Äußerungen der Bank-Matrix, Fraktions-Blasen, Cutscene, Funk, UI-Stimme, NPC-Blase).

@@ -16,11 +16,6 @@ enum State { ALLTAG, PANIK, FLUCHT, ANGRIFF, FOLLOW, KAMPF }
 
 ## Phase 64: kurze Berliner Plapper-Texte für das Ambiante-Stadtgespräch
 ## (nur die Vokalform ist relevant — sie speist die Visme-Klassifikation).
-const AMBIENT_TALK := [
-	"na wie läuft's", "schönes wetter heute", "guten morgen",
-	"ey alter was geht", "haste mal 'ne marlboro", "ich sag nur s-bahn",
-	"dit wetter dit geht gar nicht", "schon wieder zugausfall",
-]
 
 ## Phase 39 (Panik-Kettenreaktion): Fliehende Nachbarn reißen weitere
 ## dabeistehende ALLTAG-NPCs mit (ein Hop, 8 m, 1×/s) — GTA-Mengenpanik.
@@ -180,10 +175,6 @@ func mark_noose() -> void:
 				_rig.bones["head"].add_child(helm)
 
 
-func _ambient_talk_text() -> String:
-	return AMBIENT_TALK[_rng.randi() % AMBIENT_TALK.size()]
-
-
 func _on_danger(pos: Vector3, _loud: bool) -> void:
 	# Despawned (Pool-Free-List) oder tot: nicht reagieren (spart Signal-Arbeit).
 	if _dead or process_mode == Node.PROCESS_MODE_DISABLED:
@@ -247,7 +238,7 @@ func on_peed(player: Node3D) -> void:
 	_threat_pos = player.global_position if player != null else global_position
 	_rig.set_face_talking(false)
 	if is_police:
-		_say("Ordnungswidrigkeit!")
+		_say("ordnungsamt")
 		if Game.wanted_level >= 1:
 			state = State.ANGRIFF
 			_rig.set_face_expression("anger")
@@ -256,11 +247,11 @@ func on_peed(player: Node3D) -> void:
 		provoked = true
 		state = State.ANGRIFF
 		_rig.set_face_expression("anger")
-		_say("Ey! Geht's noch?!")
+		_say("bump")
 		return
 	if _rng.randf() < 0.55:
 		_rig.set_face_expression("anger")
-		_say("Ey! Geht's noch?!")
+		_say("bump")
 		start_brawl(player)   # Faustkampf gegen den Spieler
 	else:
 		_panic_intensity = 1
@@ -268,7 +259,7 @@ func on_peed(player: Node3D) -> void:
 		_panic_pulse_timer = PANIC_PULSE_INTERVAL
 		state = State.PANIK
 		_rig.set_face_expression("fear")
-		_say("Igitt!")
+		_say("disgust")
 
 
 func _physics_process(delta: float) -> void:
@@ -321,14 +312,14 @@ func _physics_process(delta: float) -> void:
 			_provoke_panic_neighbors()
 	match state:
 		State.ALLTAG:
-			# Phase 64: Plapper-Mund via Visme-Engine (Silben aus der
-			# BerlinDialogueBank) statt sinusoidalem Fallback — echter Mundform-Lauf.
+			# Phase 64: Plapper-Mund via Visme-Engine (Silben aus
+			# SimlishPhrase) statt sinusoidalem Fallback — echter Mundform-Lauf.
 			_talk_timer -= delta
 			if _talk_timer <= 0.0:
 				_talk_timer = _rng.randf_range(5.0, 9.0)
 				_talk_active = 2.6
 				var seed := int(_rng.randi())
-				var syl: Array = BerlinDialogueBank.simlish_syllables(_ambient_talk_text(), seed)
+				var syl: Array = SimlishPhrase.phrase("kiez_passant", "idle", "neutral", seed)["syllables"]
 				_rig.face_start_lipsync(syl, 2.4, seed)
 			if _talk_active > 0.0:
 				_talk_active -= delta
@@ -667,11 +658,11 @@ func _tick_faction() -> void:
 				state = State.ANGRIFF
 				_rig.set_face_talking(false)
 				_rig.set_face_expression("anger")
-				_say(FactionLib.line("taunt", faction, _rng.randi()))
+				_say("taunt")
 		FactionLib.Reaction.POEBELN:
 			if state == State.ALLTAG and _taunt_timer <= 0.0:
 				_taunt_timer = FACTION_TAUNT_CD
-				_say(FactionLib.line("taunt", faction, _rng.randi()))
+				_say("taunt")
 		FactionLib.Reaction.HELFEN:
 			if d < FACTION_JOIN_RANGE and state == State.ALLTAG:
 				_join_ally()
@@ -679,7 +670,7 @@ func _tick_faction() -> void:
 			if not _greeted and d < FACTION_LOOK_RANGE and state == State.ALLTAG:
 				_greeted = true
 				if fs.get_tier(faction) >= FactionLib.Tier.AKZEPTIERT:
-					_say(FactionLib.line("warn" if Game.wanted_level >= 1 else "greet", faction, _rng.randi()))
+					_say("warn" if Game.wanted_level >= 1 else "greet")
 
 
 ## Verbündet: folgt dem Spieler, greift Polizei ab 2★ an (wie Gang-FOLLOW).
@@ -689,7 +680,7 @@ func _join_ally() -> void:
 	gang_offset_x = _rng.randf_range(-1.4, 1.4)
 	gang_target = null
 	state = State.FOLLOW
-	_say(FactionLib.line("join", faction, _rng.randi()))
+	_say("join")
 
 
 func _leave_ally() -> void:
@@ -729,8 +720,44 @@ func _nearest_police(radius: float) -> Node3D:
 	return best
 
 
-## Sprechblase über dem Kopf (1 Label3D je Fraktions-NPC, wiederverwendet).
-func _say(text: String) -> void:
+## Simlish-Äußerung (Phase 87): Ton + Sprechblase kommen aus dem VoiceManager.
+## kind = Anlass (bump, disgust, ordnungsamt, taunt, greet, warn, join).
+## Ohne VoiceManager (oder außerhalb der Hörweite) bleibt die Label3D-Blase.
+func _say(kind: String) -> void:
+	var arch := "kiez_passant"
+	var ctx := "idle"
+	var mood := "neutral"
+	match kind:
+		"ordnungsamt":
+			arch = "ordnungsamt"
+			ctx = "police"
+			mood = "ansage"
+		"bump":
+			ctx = "bump"
+			mood = "genervt"
+		"disgust":
+			ctx = "bump"
+			mood = "empört"
+		"taunt", "greet", "warn", "join":
+			var spec := FactionLib.voice_spec(kind, faction)
+			if spec.is_empty():
+				return
+			arch = str(spec["archetype"])
+			ctx = str(spec["context"])
+			mood = str(spec["mood"])
+		_:
+			return
+	var seed := int(_rng.randi())
+	var voice := get_node_or_null("/root/VoiceManager")
+	if voice != null:
+		var id: Variant = voice.call("say_npc", self, arch, ctx, mood, seed)
+		if int(id) >= 0:
+			return
+	_show_bubble(str(SimlishPhrase.phrase(arch, ctx, mood, seed)["text"]))
+
+
+## Sprechblase über dem Kopf (1 Label3D je NPC, wiederverwendet) — Rückfall.
+func _show_bubble(text: String) -> void:
 	if text == "":
 		return
 	if _bubble == null:
