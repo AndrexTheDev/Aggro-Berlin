@@ -23,7 +23,7 @@ iGPU-Budget unverändert (Hieb = eine Sphere-Query im Hieb-Frame, Nahkampf-Visua
 | Datei | Rolle |
 |---|---|
 | `scripts/weapons/melee_lib.gd` (neu) | Reine Daten/Mathe: 5 Mittel, Bogen, Schaden, Haltbarkeit, Texte, Verkaufsorte |
-| `scripts/player/weapon_system.gd`, `scripts/player/melee_system.gd` | `_melee_swing` startet Clip/Kosten; Third-Person löst die Sphere-Query am `hit`-Event aus, FP nutzt direkten Fallback; Bogen, Schaden, Rückstoß, Lärm, Heat, Haltbarkeit |
+| `scripts/player/weapon_system.gd`, `scripts/player/melee_system.gd`, `scripts/player/player_controller.gd` | Punch und Tritt starten ihre Clips/Kosten; Third-Person löst Sphere-Queries am `hit`-Event aus, FP nutzt direkten Fallback; Bogen, Schaden/Impuls, Rückstoß, Lärm, Heat, Haltbarkeit |
 | `scripts/core/game.gd` | `melee_owned`/`melee_equipped`, `melee_add`/`melee_use`/`melee_uses`, `report_gunshot`, `gun_alert_s` + 2★-Floor, Save-Block `phase75` |
 | `scripts/ui/weapon_wheel.gd` | Nahkampfmittel als Sektoren hinter den Schusswaffen (Indizes bleiben stabil) |
 | `scripts/world/poi_service.gd` | Flasche im Späti, Schlagstock/Schläger bei Ammu-Nation, Rohr am Schrottplatz |
@@ -77,11 +77,11 @@ besessenen Nahkampfmittel. Fahren (Fahrzeug) deaktiviert das Waffensystem ohnehi
 
 ## 6. Tests & Verträge
 
-`tests/phase75_test.gd` (10 Checks, lädt `world.tscn`): MeleeLib-Regeln, Game-Besitz
-(Haltbarkeit, Auswahl, Roundtrip), Hieb im Spiel (Schaden erst am Clip-Event, Bogen, Ausdauer,
-Cooldown, Opfer kein Zeuge), Flasche zerbricht nach dem 3. Treffer, Schusswaffen-Meldung
-(ohne Zeugen still, +12/+2 bis +20, 2★-Floor, Ende, `clear_wanted`), Waffenrad, Läden,
-Save-Block. `phase88_test` sichert den Punch-Eventzeitpunkt bei 0,20 s.
+`tests/phase75_test.gd` (12 Checks, lädt `world.tscn`): MeleeLib-Regeln, Game-Besitz
+(Haltbarkeit, Auswahl, Roundtrip), Punch- und Kick-Trefferfenster am Clip-Event, Bogen,
+Ausdauer, Cooldown, Opfer kein Zeuge, Flasche zerbricht nach dem 3. Treffer,
+Schusswaffen-Meldung (ohne Zeugen still, +12/+2 bis +20, 2★-Floor, Ende, `clear_wanted`),
+Waffenrad, Läden und Save-Block. `phase88_test` sichert Punch-/Kick-Eventzeiten bei 0,20/0,28 s.
 
 **Bestehende Verträge:** `phase10_test` (Slot 0 = Fäuste, `unequip()` legt die Waffe ab) und
 `phase29_test` (Ergeben mit Fäusten) bleiben gültig — `unequip()` wählt jetzt die Fäuste.
@@ -92,10 +92,10 @@ Save-Block. `phase88_test` sichert den Punch-Eventzeitpunkt bei 0,20 s.
 
 - **Godot-4.7.2-Headless-CI grün:** Run [48142373406](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48142373406), vollständige Matrix; Slice `g` (inkl. Phase 69/74/75), Slice `s` (Phase 88) und Script-Load-Check bestanden.
 - **Nahkampf-Visual** ist eine Box je Mittel (kein eigenes Modell). Third-Person-Faust- und
-  stumpfe Waffenhiebe spielen abwechselnd `punch_r`/`punch_l` aus der vorhandenen
-  Animationsbibliothek; die Sphere-Query wird am jeweiligen `hit`-Clip-Event aufgelöst.
-  First-Person und nicht verfügbare Clips nutzen den direkten Fallback; ausbleibende Events
-  werden nach 0,65 s abgefangen. First-Person behält Viewmodel und Rückstoß.
+  stumpfe Waffenhiebe spielen abwechselnd `punch_r`/`punch_l`; Tritte wechseln `kick_r/l`.
+  Die Sphere-Queries werden am jeweiligen `hit`-Clip-Event aufgelöst. First-Person und
+  nicht verfügbare Clips nutzen den direkten Fallback; ausbleibende Punch-/Kick-Events
+  werden nach 0,65/0,75 s abgefangen. First-Person behält Viewmodel und Rückstoß.
 - **NPC-Gegenwehr** im Nahkampf (Blocken, Zurückschlagen) gibt es nicht — NPCs reagieren wie
   bisher (Panik/Flucht/Angriff je nach Typ).
 - **Waffenschein/Bürokratie** für Schlagstock/Schläger: bewusst keine (Architektur §3.6).

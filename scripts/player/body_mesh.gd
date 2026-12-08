@@ -96,6 +96,10 @@ static func melee_clip_for(id: String, combo_index: int) -> String:
 	return "punch_r"
 
 
+static func kick_clip_for(combo_index: int) -> String:
+	return "kick_l" if posmod(combo_index, 2) == 1 else "kick_r"
+
+
 func _play_player_action(clip: String, duration: float) -> bool:
 	if _player == null or not is_instance_valid(_player) or _player.is_dead() or _player.is_first_person():
 		return false
@@ -116,6 +120,10 @@ func play_substance_animation(id: String) -> bool:
 
 func play_melee_animation(id: String, combo_index: int) -> bool:
 	return _play_player_action(melee_clip_for(id, combo_index), MELEE_ANIM_DURATION)
+
+
+func play_kick_animation(combo_index: int) -> bool:
+	return _play_player_action(kick_clip_for(combo_index), 0.70)
 
 
 ## Für Phase-2-Spieler-Tod (später): Zugriff auf das Rig.

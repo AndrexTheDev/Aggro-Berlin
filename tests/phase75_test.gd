@@ -26,10 +26,13 @@ var _swing_heat_before: float = 0.0
 var _swing_event_health: float = 0.0
 var _swing_event_heat: float = 0.0
 var _swing_event_seen: bool = false
+var _kick_health_before: float = 0.0
+var _kick_event_health: float = 0.0
+var _kick_event_seen: bool = false
 var _failures: Array[String] = []
 var _done: Dictionary = {}
 const CHECKS: Array[String] = [
-	"setup", "lib", "game", "swing_event", "swing", "durability", "gun", "wheel", "shop", "save",
+	"setup", "lib", "game", "swing_event", "swing", "kick_event", "kick", "durability", "gun", "wheel", "shop", "save",
 ]
 
 const TRACK := Vector3(220, 1.0, 0)
@@ -49,8 +52,9 @@ func _ready() -> void:
 	_wipe_save()
 	_world = load("res://scenes/world/world.tscn").instantiate()
 	add_child(_world)
-	_steps = [_setup, _check_lib, _check_game, _swing_setup, _check_swing, _check_swing_hit, _check_durability,
-		_gun_setup, _check_gun, _check_wheel, _check_shop, _check_save, _finish]
+	_steps = [_setup, _check_lib, _check_game, _swing_setup, _check_swing, _check_swing_hit,
+		_kick_setup, _check_kick_start, _check_kick_hit, _check_durability, _gun_setup, _check_gun,
+		_check_wheel, _check_shop, _check_save, _finish]
 	_wait_ms = Time.get_ticks_msec() + 500
 
 
@@ -282,6 +286,57 @@ func _check_swing_hit() -> void:
 	_player.cam_mode = PlayerController.CamMode.FIRST_PERSON
 	_player._apply_cam_mode()
 	_mark("swing")
+
+
+func _kick_setup() -> void:
+	_clear_npcs()
+	_player.global_position = TRACK
+	_player.rotation.y = 0.0
+	_player.cam_mode = PlayerController.CamMode.THIRD_PERSON
+	_player._apply_cam_mode()
+	_victim = _spawn_npc(TRACK + Vector3(0, 0, -1.2))
+	_victim.health = 1000.0
+	_kick_health_before = _victim.health
+	_kick_event_seen = false
+	_player.get_body_mesh().action_event.connect(_record_kick_action_event)
+	_wait_ms = Time.get_ticks_msec() + 600
+
+
+func _record_kick_action_event(clip_name: String, event_name: String) -> void:
+	if clip_name.begins_with("kick_") and event_name == "hit":
+		_kick_event_seen = true
+		_kick_event_health = _victim.health
+
+
+func _check_kick_start() -> void:
+	var stamina_before := _body.stamina
+	_player._try_kick()
+	var player_rig := _player.get_body_mesh().get_rig() as GLBHumanoidRig
+	if player_rig == null or player_rig.get_pose_clip() != "kick_r":
+		_fail("Third-Person-Tritt startet nicht den rechten Kick-Clip")
+		return
+	if not is_equal_approx(_victim.health, _kick_health_before):
+		_fail("Tritt trifft vor dem Kick-Clip-Event")
+		return
+	if _body.stamina >= stamina_before:
+		_fail("Tritt kostet vor dem Treffer keine Ausdauer")
+		return
+	_ok("Trittfenster OK (Clip startet, Ausdauer sofort, Treffer am Event)")
+	_mark("kick_event")
+
+
+func _check_kick_hit() -> void:
+	await get_tree().create_timer(0.1).timeout
+	if not _kick_event_seen:
+		_fail("Kick-Hit-Event wurde nicht weitergereicht")
+		return
+	if _kick_event_health >= _kick_health_before - 0.1:
+		_fail("Tritt-Clip-Event löst keinen Kick-Treffer aus")
+		return
+	_ok("Tritt OK (NPC-Reaktion am animierten Hit-Event)")
+	_player.cam_mode = PlayerController.CamMode.FIRST_PERSON
+	_player._apply_cam_mode()
+	_mark("kick")
 
 
 func _check_durability() -> void:

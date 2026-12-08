@@ -75,6 +75,10 @@ var gravity: float = 9.8
 var _coyote: float = 0.0
 var _jump_buffer: float = 0.0
 var _kick_cooldown: float = 0.0
+var _kick_combo_index: int = 0
+var _pending_kick: Dictionary = {}
+var _kick_token: int = 0
+const KICK_EVENT_TIMEOUT := 0.75
 ## Phase 37 (HL2/GTA-Kern): Fahr-Impakt-Betäubung. Während _hit_stun > 0
 ## ignoriert der Spieler Bewegungs-Input (Sturz-/Taumeln-Gefühl),
 ## Schwerkraft und Kamera-Shake laufen normal weiter.
@@ -179,6 +183,9 @@ func _ready() -> void:
 	_weapon_system = WeaponSystem.new()
 	add_child(_weapon_system)
 	_weapon_system.setup(self, _camera, _viewmodel, _body_mesh, _grabber)
+	var player_mesh := _body_mesh as PlayerBodyMesh
+	if player_mesh != null and not player_mesh.action_event.is_connected(_on_body_action_event):
+		player_mesh.action_event.connect(_on_body_action_event)
 	# Phase 14: Kampf-Feel — Deckung, Ziel-Assist, Granaten.
 	_cover = CoverSystem.new()
 	add_child(_cover)
@@ -826,17 +833,55 @@ func is_mantling() -> bool:
 	return _move_state == MoveState.MANTLING
 
 
-## Nahkampf-Tritt: Sphere-Query NUR im Tritt-Frame, Impuls auf alle Props.
-## Shape + Query werden gecacht (keine Allokation, auch nicht pro Tritt).
+## Nahkampf-Tritt: FP sofort, TP am `hit`-Event des Kick-Clips; ein gecachter
+## Sphere-Query prüft das Trefferfenster einmalig, nie im Dauer-Polling.
 func _try_kick() -> void:
-	if _kick_cooldown > 0.0 or _move_state == MoveState.MANTLING:
+	if _kick_cooldown > 0.0 or _move_state == MoveState.MANTLING or _player_dead \
+			or not _pending_kick.is_empty():
 		return
 	_kick_cooldown = KICK_COOLDOWN
 	_kick_anim = 1.0
 	if _body != null:
-		_body.spend(BodyLib.COST_KICK)   # Phase 68
-	# Phase 69: Rausch verändert den Nahkampf-Schaden (Faktor aus dem BodySystem).
+		_body.spend(BodyLib.COST_KICK)
 	var melee := _body.intox_melee if _body != null else 1.0
+	_kick_combo_index += 1
+	var clip := PlayerBodyMesh.kick_clip_for(_kick_combo_index - 1)
+	_kick_token += 1
+	var token := _kick_token
+	var animated := false
+	var player_mesh := _body_mesh as PlayerBodyMesh
+	if player_mesh != null:
+		_pending_kick = {"clip": clip, "melee": melee, "token": token}
+		animated = player_mesh.play_kick_animation(_kick_combo_index - 1)
+	if animated:
+		_fallback_pending_kick(token)
+	else:
+		_pending_kick.clear()
+		_resolve_kick(melee)
+
+
+func _on_body_action_event(clip_name: String, event_name: String) -> void:
+	if _pending_kick.is_empty() or event_name != "hit":
+		return
+	if str(_pending_kick.get("clip", "")) == clip_name:
+		_complete_pending_kick()
+
+
+func _fallback_pending_kick(token: int) -> void:
+	await get_tree().create_timer(KICK_EVENT_TIMEOUT).timeout
+	if int(_pending_kick.get("token", -1)) == token:
+		_complete_pending_kick()
+
+
+func _complete_pending_kick() -> void:
+	var melee := float(_pending_kick.get("melee", 1.0))
+	_pending_kick.clear()
+	_resolve_kick(melee)
+
+
+func _resolve_kick(melee: float) -> void:
+	if _player_dead:
+		return
 	if _kick_query == null:
 		_kick_shape = SphereShape3D.new()
 		_kick_shape.radius = KICK_RADIUS
@@ -852,11 +897,11 @@ func _try_kick() -> void:
 	for hit in hits:
 		var collider: Object = hit.get("collider")
 		if collider is RigidBody3D:
-			var body := collider as RigidBody3D
-			var dir := (body.global_position - global_position)
+			var rb := collider as RigidBody3D
+			var dir := rb.global_position - global_position
 			dir.y = 0.0
 			dir = dir.normalized() + Vector3.UP * 0.35
-			body.apply_central_impulse(dir.normalized() * KICK_IMPULSE * body.mass * melee)
+			rb.apply_central_impulse(dir.normalized() * KICK_IMPULSE * rb.mass * melee)
 			Game.show_hint("Tritt!", 0.4)
 		elif collider is Node and collider.has_method("on_kicked"):
 			collider.call("on_kicked", global_position, melee)
