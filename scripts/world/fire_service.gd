@@ -343,10 +343,6 @@ func get_truck() -> SandboxVehicle:
 	return _truck
 
 
-func is_active() -> bool:
-	return _state != State.IDLE
-
-
 ## Phase 22: Test-/Status-Getter für die Ausbreitung.
 func get_spread_count() -> int:
 	return _spreads
