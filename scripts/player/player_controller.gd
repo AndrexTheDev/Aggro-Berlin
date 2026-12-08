@@ -36,6 +36,7 @@ const FOV_NORMAL := 75.0
 const FOV_SPRINT := 84.0
 const THIRD_PERSON_DIST := 3.2
 const CAM_SWITCH_SPEED := 10.0
+const CONTROLLER_LOOK_SPEED := 2.2  # radians/second at full stick deflection.
 
 # --- Tritt ---
 const KICK_RANGE := 1.9
@@ -270,14 +271,28 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_crouch()
 
 
+func _apply_controller_look(delta: float) -> void:
+	var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+	if look.length_squared() < 0.0001:
+		return
+	var look_speed := CONTROLLER_LOOK_SPEED * Game.controller_sensitivity
+	rotate_y(-look.x * look_speed * delta)
+	var dy := look.y
+	if Game.invert_y:
+		dy = -dy
+	_pitch = clampf(_pitch - dy * look_speed * delta, -1.45, 1.45)
+	_pivot.rotation.x = _pitch
+
+
 func _physics_process(delta: float) -> void:
-	if Game.workbench_active or Game.mission_menu_active or Game.travel_menu_active or Game.weapon_wheel_active or Game.transit_riding:
-		return   # Werkbank-/Auftragsmenü: Spieler eingefroren.
+	if Game.input_blocked():
+		return   # Menüs/Overlay/Cutscene/Fahrt: keine Bewegung hinter der UI.
 	if _player_dead:
 		_respawn_timer -= delta
 		if _respawn_timer <= 0.0:
 			_respawn()
 		return
+	_apply_controller_look(delta)
 	if _move_state == MoveState.MANTLING:
 		_process_mantle(delta)
 		return

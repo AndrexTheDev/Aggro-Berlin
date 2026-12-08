@@ -14,6 +14,7 @@ extends Node
 signal hint_changed(text: String)
 
 var mouse_sensitivity: float = 0.0022
+var controller_sensitivity: float = 1.0
 var invert_y: bool = false
 var paused: bool = false
 var perf_visible: bool = false
@@ -40,6 +41,7 @@ var travel_menu_active: bool = false
 # Phase 10: Bahn-Fahrt (Spieler im Zug) + Waffenrad blockieren wie Menüs.
 var transit_riding: bool = false
 var weapon_wheel_active: bool = false
+var utility_radial_active: bool = false
 # Phase 11: Telefon/Karte/Tuning/Cutscene blockieren den Spieler wie Menüs.
 var phone_active: bool = false
 var map_active: bool = false
@@ -174,24 +176,30 @@ func _set_heat(value: float) -> void:
 		wanted_changed.emit(lvl)
 
 
-## Phase 11: Zentraler Block-Check — Spieler/Waffe/Fahrzeug eingefroren,
-## sobald irgendein Menü/Telefon/Karte/Tuning/Cutscene/Fahrt aktiv ist.
+## Zentraler Block-Check — Spieler/Waffe/Fahrzeug eingefroren,
+## sobald irgendein Menü/Radial/Telefon/Karte/Tuning/Cutscene/Fahrt aktiv ist.
 ## ignore_own: ein Menü darf sich selbst schließen (M-Toggle im Missionsmenü),
 ## ohne dass die eigene Sperre den Toggle verschluckt.
 func input_blocked(ignore_mission_menu: bool = false) -> bool:
 	var mission_block := mission_menu_active and not ignore_mission_menu
 	return paused or workbench_active or mission_block or travel_menu_active \
-		or weapon_wheel_active or transit_riding or phone_active or map_active \
+		or weapon_wheel_active or utility_radial_active or transit_riding or phone_active or map_active \
 		or tuning_active or cutscene_active
 
 
 ## Phase 11: Einstellungen (Maus) — werden im Spielstand persistiert.
 func get_settings() -> Dictionary:
-	return {"mouse_sensitivity": mouse_sensitivity, "invert_y": invert_y, "graphics": gfx.duplicate()}
+	return {
+		"mouse_sensitivity": mouse_sensitivity,
+		"controller_sensitivity": controller_sensitivity,
+		"invert_y": invert_y,
+		"graphics": gfx.duplicate(),
+	}
 
 
 func apply_settings(d: Dictionary) -> void:
 	mouse_sensitivity = clampf(float(d.get("mouse_sensitivity", 0.0022)), 0.0005, 0.006)
+	controller_sensitivity = clampf(float(d.get("controller_sensitivity", 1.0)), 0.25, 3.0)
 	invert_y = bool(d.get("invert_y", false))
 	# Phase 78: Grafik-Block (fehlt in alten Spielständen -> Standardwerte).
 	gfx = GraphicsSettings.sanitize(d.get("graphics", {}))
@@ -767,6 +775,7 @@ var _pause_stats: Label
 var _pause_tabs: TabContainer
 var _full_map: BerlinFullMap
 var _sens_slider: HSlider
+var _controller_sens_slider: HSlider
 var _invert_check: CheckBox
 var _crosshair: Control
 var _save_timer: float = 0.0
@@ -780,6 +789,7 @@ var _gfx_menu: GraphicsMenu = null
 var _fx_tint: ColorRect = null
 var _water_tint: ColorRect = null
 var _pause_layer: CanvasLayer
+var _pause_resume: Button
 var _perf_timer: float = 0.0
 var _hint_timer: float = 0.0
 var _current_hint: String = ""
@@ -811,8 +821,27 @@ func _notification(what: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("pause"):
-		if mission_menu_active:
+	if paused and _pause_tabs != null and event is InputEventJoypadButton:
+		if event.is_action_pressed("weapon_wheel"):
+			_pause_tabs.current_tab = (_pause_tabs.current_tab + 1) % _pause_tabs.get_tab_count()
+			_focus_pause_tab()
+			get_viewport().set_input_as_handled()
+			return
+		elif event.is_action_pressed("cover"):
+			_pause_tabs.current_tab = posmod(_pause_tabs.current_tab - 1, _pause_tabs.get_tab_count())
+			_focus_pause_tab()
+			get_viewport().set_input_as_handled()
+			return
+	var cancel_top_layer := event.is_action_pressed("ui_cancel") \
+		and (paused or workbench_active or travel_menu_active or cutscene_active)
+	if event.is_action_pressed("pause") or cancel_top_layer:
+		if workbench_active:
+			var wb := get_tree().get_first_node_in_group("workbench")
+			if wb != null and wb.has_method("deactivate"):
+				wb.call("deactivate")
+			else:
+				workbench_active = false
+		elif mission_menu_active:
 			mission_menu_active = false   # Esc schließt erst das Auftragsmenü.
 		elif travel_menu_active:
 			travel_menu_active = false    # Phase 9: dann das Schnellreise-Menü.
@@ -840,6 +869,27 @@ func _unhandled_input(event: InputEvent) -> void:
 				show_hint("Spielstand geladen (F9)", 1.2)
 			else:
 				show_hint("Kein Spielstand vorhanden", 1.2)
+
+
+func _focus_pause_tab() -> void:
+	if _pause_tabs == null:
+		return
+	var page := _pause_tabs.get_current_tab_control()
+	var target: Control = _find_focusable_control(page) if page != null else null
+	if target != null:
+		target.grab_focus()
+	elif _pause_resume != null:
+		_pause_resume.grab_focus()
+
+
+func _find_focusable_control(node: Node) -> Control:
+	if node is Control and (node as Control).get_focus_mode_with_override() != Control.FOCUS_NONE:
+		return node as Control
+	for child in node.get_children():
+		var found := _find_focusable_control(child)
+		if found != null:
+			return found
+	return null
 
 
 func _process(delta: float) -> void:
@@ -1031,6 +1081,8 @@ func set_paused(value: bool) -> void:
 			_full_map.refresh()
 		if _sens_slider != null:
 			_sens_slider.value = mouse_sensitivity
+		if _controller_sens_slider != null:
+			_controller_sens_slider.value = controller_sensitivity
 		if _invert_check != null:
 			_invert_check.button_pressed = invert_y
 		if _gfx_menu != null:
@@ -1038,6 +1090,8 @@ func set_paused(value: bool) -> void:
 	paused = value
 	get_tree().paused = value
 	_pause_layer.visible = value
+	if value and _pause_resume != null:
+		_pause_resume.grab_focus()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if value else Input.MOUSE_MODE_CAPTURED
 	Sound.play_ui()   # Phase 42: Pause auf/zu tickt
 
@@ -2095,6 +2149,12 @@ func _build_pause_menu() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 20)
 	box.add_child(title)
+	var navigation_hint := Label.new()
+	navigation_hint.text = "LB/RB: Tabs wechseln  •  D-Pad/Stick: Fokus  •  A: auswählen  •  B: zurück"
+	navigation_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	navigation_hint.add_theme_font_size_override("font_size", 12)
+	navigation_hint.add_theme_color_override("font_color", Color(0.65, 0.72, 0.82))
+	box.add_child(navigation_hint)
 
 	_pause_tabs = TabContainer.new()
 	_pause_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -2132,8 +2192,19 @@ func _build_pause_menu() -> void:
 	_sens_slider.value = mouse_sensitivity
 	_sens_slider.value_changed.connect(func(v: float) -> void: mouse_sensitivity = v)
 	set_tab.add_child(_sens_slider)
+	var controller_sens_label := Label.new()
+	controller_sens_label.text = "Controller-Kameraempfindlichkeit"
+	set_tab.add_child(controller_sens_label)
+	_controller_sens_slider = HSlider.new()
+	_controller_sens_slider.min_value = 0.25
+	_controller_sens_slider.max_value = 3.0
+	_controller_sens_slider.step = 0.05
+	_controller_sens_slider.value = controller_sensitivity
+	_controller_sens_slider.focus_mode = Control.FOCUS_ALL
+	_controller_sens_slider.value_changed.connect(func(v: float) -> void: controller_sensitivity = v)
+	set_tab.add_child(_controller_sens_slider)
 	_invert_check = CheckBox.new()
-	_invert_check.text = "Maus Y invertieren"
+	_invert_check.text = "Kamera-Y invertieren (Maus + Controller)"
 	_invert_check.button_pressed = invert_y
 	_invert_check.toggled.connect(func(on: bool) -> void: invert_y = on)
 	set_tab.add_child(_invert_check)
@@ -2175,11 +2246,11 @@ func _build_pause_menu() -> void:
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 12)
 	box.add_child(buttons)
-	var resume := Button.new()
-	resume.text = "Weiter"
-	resume.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	resume.pressed.connect(func() -> void: set_paused(false))
-	buttons.add_child(resume)
+	_pause_resume = Button.new()
+	_pause_resume.text = "Weiter"
+	_pause_resume.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_pause_resume.pressed.connect(func() -> void: set_paused(false))
+	buttons.add_child(_pause_resume)
 	var quit := Button.new()
 	quit.text = "Beenden"
 	quit.size_flags_horizontal = Control.SIZE_EXPAND_FILL

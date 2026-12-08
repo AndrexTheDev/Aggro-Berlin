@@ -67,6 +67,7 @@ var _pontoons: Array[Vector3] = []
 var _mesh_root: Node3D = null
 var _camera: Camera3D = null
 var _helm: Node3D = null
+var _camera_look: VehicleCameraLook = null
 var _submerged: int = 0
 var _last_speed: float = 0.0
 var _warned_channel: bool = false
@@ -158,6 +159,8 @@ func _build_model() -> void:
 	_camera.near = 0.08
 	_camera.far = 700.0
 	_helm.add_child(_camera)
+	_camera_look = VehicleCameraLook.new()
+	_camera_look.setup(_helm, _camera)
 	if armed:
 		_build_gun()
 
@@ -325,7 +328,7 @@ func on_interact(player: Node) -> void:
 	p.process_mode = Node.PROCESS_MODE_DISABLED
 	p.visible = false
 	_camera.make_current()
-	Game.show_hint("Boot: W/S Gas | A/D Ruder | E ablegen — Limit beachten!", 3.5)
+	Game.show_hint("Boot: W/S Gas | A/D Ruder | RS Blick | E ablegen — Limit beachten!", 3.5)
 
 
 func _exit() -> void:
@@ -345,6 +348,8 @@ func _exit() -> void:
 
 
 func _process(delta: float) -> void:
+	if _camera_look != null:
+		_camera_look.update(delta, _driver != null and not Game.input_blocked())
 	# Phase 87 (Audio): Motor läuft, solange Gas gegeben wird. Fähren haben
 	# im Loop-Budget keinen Vorrang und klingen nur in Kameranähe.
 	if _audio != null:
@@ -356,7 +361,7 @@ func _process(delta: float) -> void:
 		_audio.priority = _driver != null
 		_audio.tick(delta, absf(_throttle) > 0.02 and (_driver != null or _audio_near),
 			clampf(_last_speed / MAX_SPEED, 0.0, 1.0), 0.4 + 0.6 * absf(_throttle))
-	if _driver != null and Input.is_action_just_pressed("interact"):
+	if _driver != null and not Game.input_blocked() and Input.is_action_just_pressed("interact"):
 		_exit()
 		return
 	if armed:
@@ -429,6 +434,10 @@ func has_driver() -> bool:
 func _exit_tree() -> void:
 	if _audio != null:
 		_audio.stop_all()
+
+
+func is_driven() -> bool:
+	return _driver != null
 
 
 func get_speed_kmh() -> float:

@@ -12,6 +12,8 @@ var _story: StorySystem = null
 var _phone: KiezPhone = null
 var _tuning: VehicleTuning = null
 var _overlay: BerlinMapOverlay = null
+var _utility_wheel: UtilityWheel = null
+var _utility_cam_before: int = 0
 var _car: SandboxVehicle = null
 var _failures: Array[String] = []
 
@@ -32,6 +34,10 @@ func _process(_delta: float) -> void:
 	match _frames:
 		20: _setup()
 		30: _check_full_map()
+		35: _check_vehicle_camera_look()
+		36: _check_gamepad_service()
+		37: _check_utility_wheel()
+		39: _check_utility_wheel_dispatch()
 		40: _check_pause_menu()
 		50: _check_phone()
 		60: _check_story()
@@ -50,8 +56,9 @@ func _setup() -> void:
 	_phone = get_node("/root/Phone")
 	_tuning = get_node("/root/Tuning")
 	_overlay = get_node("/root/FullMap")
-	if _story == null or _phone == null or _tuning == null or _overlay == null:
-		_fail("Phase-11-Autoloads fehlen")
+	_utility_wheel = get_tree().get_first_node_in_group("utility_wheel") as UtilityWheel
+	if _story == null or _phone == null or _tuning == null or _overlay == null or _utility_wheel == null:
+		_fail("Phase-11-Autoloads oder Utility-Radial fehlen")
 		return
 	# Eingabesperren müssen alle neuen Zustände abdecken.
 	Game.map_active = true
@@ -69,7 +76,106 @@ func _setup() -> void:
 		print("[P11] Missionsmenü-Toggle OK (M schließt sich selbst)")
 	else:
 		_fail("Missionsmenü-Toggle durch eigene Sperre blockiert")
+	var mission_ui := get_node("/root/Missions")
+	Game.mission_menu_active = true
+	mission_ui.call("_sync_menu")
+	var mission_focus := get_viewport().gui_get_focus_owner()
+	var mission_list := mission_ui.get("_menu_list") as VBoxContainer
+	var mission_focus_ok := mission_list != null and mission_list.get_children().has(mission_focus)
+	Game.mission_menu_active = false
+	mission_ui.call("_sync_menu")
+	if mission_focus_ok:
+		print("[P11] Missionsmenü setzt Startfokus")
+	else:
+		_fail("Missionsmenü setzt keinen Fokus auf die Auftragsliste")
 	print("[P11] Autoloads OK (Story/Phone/Tuning/FullMap)")
+	_check_controller_input_map()
+
+
+func _check_controller_input_map() -> void:
+	var axis_specs := [
+		{"action": "move_forward", "axis": JOY_AXIS_LEFT_Y, "value": -1.0},
+		{"action": "move_back", "axis": JOY_AXIS_LEFT_Y, "value": 1.0},
+		{"action": "move_left", "axis": JOY_AXIS_LEFT_X, "value": -1.0},
+		{"action": "move_right", "axis": JOY_AXIS_LEFT_X, "value": 1.0},
+		{"action": "look_left", "axis": JOY_AXIS_RIGHT_X, "value": -1.0},
+		{"action": "look_right", "axis": JOY_AXIS_RIGHT_X, "value": 1.0},
+		{"action": "look_up", "axis": JOY_AXIS_RIGHT_Y, "value": -1.0},
+		{"action": "look_down", "axis": JOY_AXIS_RIGHT_Y, "value": 1.0},
+		{"action": "aim", "axis": JOY_AXIS_TRIGGER_LEFT, "value": 1.0},
+		{"action": "throw", "axis": JOY_AXIS_TRIGGER_RIGHT, "value": 1.0},
+	]
+	var button_specs := {
+		"jump": JOY_BUTTON_A, "crouch": JOY_BUTTON_B, "reload": JOY_BUTTON_X,
+		"interact": JOY_BUTTON_Y, "full_map": JOY_BUTTON_BACK,
+		"pause": JOY_BUTTON_START, "sprint": JOY_BUTTON_LEFT_STICK,
+		"target_switch": JOY_BUTTON_RIGHT_STICK, "weapon_wheel": JOY_BUTTON_LEFT_SHOULDER,
+		"cover": JOY_BUTTON_RIGHT_SHOULDER, "phone": JOY_BUTTON_DPAD_UP,
+		"radio_next": JOY_BUTTON_DPAD_LEFT, "mission_menu": JOY_BUTTON_DPAD_RIGHT,
+		"ui_accept": JOY_BUTTON_A, "ui_cancel": JOY_BUTTON_B,
+	}
+	var all_bound := true
+	var keyboard_preserved := true
+	var mouse_preserved := true
+	for spec in axis_specs:
+		var action := str(spec["action"])
+		var found_axis := false
+		var found_keyboard := false
+		var found_mouse := false
+		for event in InputMap.action_get_events(action):
+			if event is InputEventKey:
+				found_keyboard = true
+			elif event is InputEventMouseButton:
+				found_mouse = true
+			elif event is InputEventJoypadMotion:
+				var motion := event as InputEventJoypadMotion
+				if motion.device == -1 and motion.axis == int(spec["axis"]) \
+				and is_equal_approx(motion.axis_value, float(spec["value"])):
+					found_axis = true
+		all_bound = all_bound and found_axis
+		if action.begins_with("move_"):
+			keyboard_preserved = keyboard_preserved and found_keyboard
+		if action in ["aim", "throw"]:
+			mouse_preserved = mouse_preserved and found_mouse
+	for action in button_specs:
+		var found_button := false
+		var found_keyboard := false
+		for event in InputMap.action_get_events(action):
+			if event is InputEventKey:
+				found_keyboard = true
+			elif event is InputEventJoypadButton:
+				var button := event as InputEventJoypadButton
+				if button.device == -1 and button.button_index == int(button_specs[action]):
+					found_button = true
+		all_bound = all_bound and found_button
+		keyboard_preserved = keyboard_preserved and found_keyboard
+	var radial_bound := false
+	for event in InputMap.action_get_events("utility_radial"):
+		if event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == JOY_BUTTON_DPAD_DOWN:
+			radial_bound = true
+	all_bound = all_bound and radial_bound
+	if all_bound and keyboard_preserved and mouse_preserved:
+		print("[P11] Xbox-Kernbelegung OK (Sticks, Trigger, Buttons; Tastatur/Maus erhalten)")
+	else:
+		_fail("Xbox-Kernbelegung unvollständig oder Tastatur-/Mausbindung überschrieben")
+	var previous_yaw := _player.rotation.y
+	var previous_pitch := _player._pitch
+	var previous_pivot_pitch := _player._pivot.rotation.x
+	Input.action_press("look_right")
+	_player._apply_controller_look(0.1)
+	var camera_yaw_moved := not is_equal_approx(_player.rotation.y, previous_yaw)
+	Input.action_release("look_right")
+	Input.action_press("look_down")
+	_player._apply_controller_look(0.1)
+	var camera_pitch_moved := not is_equal_approx(_player._pitch, previous_pitch)
+	Input.action_release("look_down")
+	_player.rotation.y = previous_yaw
+	_player._pitch = previous_pitch
+	_player._pivot.rotation.x = previous_pivot_pitch
+	if camera_yaw_moved and camera_pitch_moved:
+		print("[P11] Rechter Stick steuert Yaw/Pitch der Spieler-Kamera")
+	else:
+		_fail("Rechter Stick bewegt Yaw oder Pitch der Spieler-Kamera nicht")
 
 
 # ------------------------------------------------------------
@@ -77,20 +183,74 @@ func _setup() -> void:
 # ------------------------------------------------------------
 
 func _check_full_map() -> void:
+	# Viewport-Fit muss sowohl Standard- als auch Kleinstauflösung respektieren.
+	var fit_ok := true
+	for viewport_size in [Vector2(1280, 720), Vector2(640, 360)]:
+		var fit := BerlinMapOverlay.map_rect_for_viewport(viewport_size)
+		fit_ok = fit_ok and fit.position.x >= 0.0 and fit.position.y >= 0.0 \
+			and fit.end.x <= viewport_size.x and fit.end.y <= viewport_size.y - 56.0 \
+			and absf(fit.size.x / fit.size.y - BerlinMapOverlay.MAP_ASPECT) < 0.001
+	if fit_ok:
+		print("[P11] Schnellkarte-Viewport-Fit OK (1280×720 und 640×360)")
+	else:
+		_fail("Schnellkarte ragt aus dem Viewport oder verzerrt das Kartenformat")
 	var map := BerlinFullMap.new()
 	add_child(map)
 	map.size = Vector2(720, 560)
 	map.refresh()
-	# Hover über dem Späti Kotti muss dessen Namen liefern.
-	var scale := minf(map.size.x, map.size.y - 40.0) / (2.0 * BerlinFullMap.EXTENT)
-	var center := Vector2(map.size.x * 0.5, (map.size.y - 40.0) * 0.5 + 20.0)
+	# Hover muss auch nach Zoom und Verschieben auf denselben Marker zeigen.
 	var p := BerlinPOI.by_id("spaeti_kotti")
 	var pp: Vector3 = p["pos"]
-	map._on_mouse_moved(center + Vector2(pp.x, pp.z) * scale)
+	var world_pos := Vector2(pp.x, pp.z)
+	map._on_mouse_moved(map.world_to_screen(world_pos))
 	if map._hover_name == str(p["name"]):
 		print("[P11] Vollkarte-Hover OK (%s)" % map._hover_name)
 	else:
 		_fail("Vollkarte-Hover falsch: '%s'" % map._hover_name)
+	map.set_zoom_level(2.0)
+	map.pan_by_screen(Vector2(40.0, -20.0))
+	var projected := map.world_to_screen(world_pos)
+	var restored := map.screen_to_world(projected)
+	map._on_mouse_moved(projected)
+	var zoom_hover_ok := map._hover_name == str(p["name"]) \
+		and restored.distance_to(world_pos) < 0.01
+	# Cursor-anchored zoom must keep the same world coordinate under the cursor.
+	var anchor_screen := map.world_to_screen(world_pos + Vector2(120.0, -90.0))
+	var anchor_before := map.screen_to_world(anchor_screen)
+	map.zoom_at(2.5, anchor_screen)
+	var anchor_after := map.screen_to_world(anchor_screen)
+	var anchor_ok := anchor_before.distance_to(anchor_after) < 0.01
+	map.pan_by_screen(Vector2(100000.0, 100000.0))
+	var clamped_corner := map.world_to_screen(Vector2(BerlinFullMap.EXTENT, BerlinFullMap.EXTENT))
+	var pan_clamp_ok := absf(clamped_corner.x - map.size.x) < 0.1 \
+		and absf(clamped_corner.y - (map.size.y - 20.0)) < 0.1
+	map.set_zoom_level(99.0)
+	var clamp_ok := is_equal_approx(map._zoom, BerlinFullMap.ZOOM_MAX)
+	map.set_zoom_level(1.0)
+	map.grab_focus()
+	var map_center_before := map.world_to_screen(Vector2.ZERO).x
+	var ls_motion := InputEventJoypadMotion.new()
+	ls_motion.axis = JOY_AXIS_LEFT_X
+	ls_motion.axis_value = 1.0
+	map._handle_controller_input(ls_motion)
+	map._process(0.1)
+	var controller_pan_ok := map.world_to_screen(Vector2.ZERO).x < map_center_before
+	ls_motion.axis_value = 0.0
+	map._handle_controller_input(ls_motion)
+	var zoom_before_pad := map._zoom
+	var rt_motion := InputEventJoypadMotion.new()
+	rt_motion.axis = JOY_AXIS_TRIGGER_RIGHT
+	rt_motion.axis_value = 1.0
+	map._handle_controller_input(rt_motion)
+	map._process(0.1)
+	var controller_zoom_ok := map._zoom > zoom_before_pad
+	rt_motion.axis_value = 0.0
+	map._handle_controller_input(rt_motion)
+	if zoom_hover_ok and anchor_ok and pan_clamp_ok and clamp_ok \
+	and controller_pan_ok and controller_zoom_ok:
+		print("[P11] Vollkarte Maus-/Controller-Zoom/Pan + Marker-Hit-Test/Clamp OK")
+	else:
+		_fail("Vollkarten-Hit-Test, Cursoranker, Rand-Clamp oder Gamepad-Pan/Zoom fehlerhaft")
 	# Alle 20 Bezirke + 9 Landmarken + 18 POIs sind zeichenbar.
 	# Phase 12 erweitert Landmarken/POIs -> Mindestmengen prüfen.
 	if BerlinMap.DISTRICTS.size() >= 20 and BerlinMap.LANDMARKS.size() >= 9 and BerlinPOI.CATALOG.size() >= 18:
@@ -100,7 +260,12 @@ func _check_full_map() -> void:
 	map.queue_free()
 	# Schnellkarte-Overlay (N).
 	_overlay.open()
-	var open_ok := _overlay.is_open() and _overlay.visible and Game.input_blocked()
+	var expected_layout := BerlinMapOverlay.map_rect_for_viewport(
+		get_viewport().get_visible_rect().size)
+	var actual_size := _overlay.get_map().size
+	var open_ok := _overlay.is_open() and _overlay.visible and Game.input_blocked() \
+		and absf(actual_size.x - expected_layout.size.x) < 1.0 \
+		and absf(actual_size.y - expected_layout.size.y) < 1.0
 	# Esc muss die Karte schließen, OHNE zusätzlich zu pausieren.
 	var esc := InputEventAction.new()
 	esc.action = "pause"
@@ -114,6 +279,107 @@ func _check_full_map() -> void:
 		_fail("Karten-Overlay/Esc-Priorität falsch")
 
 
+func _check_vehicle_camera_look() -> void:
+	var rig := Node3D.new()
+	var camera := Camera3D.new()
+	add_child(rig)
+	rig.add_child(camera)
+	var look := VehicleCameraLook.new()
+	look.setup(rig, camera)
+	var old_invert := Game.invert_y
+	var old_controller_sensitivity := Game.controller_sensitivity
+	Game.invert_y = false
+	Game.controller_sensitivity = 2.0
+	Input.action_press("look_right")
+	look.update(0.1, true)
+	Input.action_release("look_right")
+	Input.action_press("look_down")
+	look.update(0.1, true)
+	Input.action_release("look_down")
+	var yaw_ok := is_equal_approx(look.yaw(), -0.44) and is_equal_approx(rig.rotation.y, look.yaw())
+	var pitch_ok := is_equal_approx(look.pitch(), -0.44) and is_equal_approx(camera.rotation.x, look.pitch())
+	var yaw_before_block := look.yaw()
+	Input.action_press("look_right")
+	look.update(0.1, false)
+	Input.action_release("look_right")
+	var blocked_ok := is_equal_approx(look.yaw(), yaw_before_block)
+	Game.invert_y = old_invert
+	Game.controller_sensitivity = old_controller_sensitivity
+	rig.queue_free()
+	if yaw_ok and pitch_ok and blocked_ok:
+		print("[P11] Gemeinsamer Fahrzeug-Kamerapfad: rechter Stick, Pitch und UI-Inputblock OK")
+	else:
+		_fail("Fahrzeug-Kamerapfad dreht nicht korrekt oder verarbeitet Input trotz UI-Block")
+
+
+func _check_gamepad_service() -> void:
+	var button := InputEventJoypadButton.new()
+	button.device = 2
+	button.pressed = true
+	Gamepad._input(button)
+	var button_ok := Gamepad.last_input_source == Gamepad.SOURCE_JOYPAD \
+		and Gamepad.last_device_id == 2
+	var drift := InputEventJoypadMotion.new()
+	drift.device = 4
+	drift.axis_value = 0.2
+	Gamepad._input(drift)
+	var drift_ignored := Gamepad.last_device_id == 2
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.echo = false
+	Gamepad._input(key)
+	var keyboard_ok := Gamepad.last_input_source == Gamepad.SOURCE_KEYBOARD_MOUSE \
+		and Gamepad.last_device_id == -1
+	var active_motion := InputEventJoypadMotion.new()
+	active_motion.device = 7
+	active_motion.axis_value = 0.5
+	Gamepad._input(active_motion)
+	var motion_ok := Gamepad.last_input_source == Gamepad.SOURCE_JOYPAD \
+		and Gamepad.last_device_id == 7
+	if button_ok and drift_ignored and keyboard_ok and motion_ok:
+		print("[P11] Eingabequellen-Erkennung: Button, Stick-Driftfilter, Gerät und Wechsel OK")
+	else:
+		_fail("Gamepad-Service erkennt Eingabequelle/Gerätewechsel oder Driftfilter nicht korrekt")
+
+
+func _check_utility_wheel() -> void:
+	var available := _utility_wheel._available_actions()
+	var actions := _utility_wheel.get_available_actions()
+	_utility_cam_before = _player.cam_mode
+	_utility_wheel._open()
+	var modal_ok := _utility_wheel.is_active() and Game.input_blocked()
+	var selection_ok := _utility_wheel.force_select_action("camera_toggle")
+	_utility_wheel._confirm_selection()
+	var close_ok := not _utility_wheel.is_active() and not Game.input_blocked()
+	_utility_wheel._open()
+	var cancel_event := InputEventAction.new()
+	cancel_event.action = "ui_cancel"
+	cancel_event.pressed = true
+	_utility_wheel._unhandled_input(cancel_event)
+	var cancel_ok := not _utility_wheel.is_active() and not Game.input_blocked()
+	_utility_wheel._open()
+	_utility_wheel._on_joypad_status_changed(2, false, false, "")
+	var disconnect_ok := not _utility_wheel.is_active() and not Game.input_blocked()
+	var has_camera_action := false
+	for item in available:
+		has_camera_action = has_camera_action or str(item["action"]) == "camera_toggle"
+	var list_ok := not available.is_empty() and actions.is_empty() and has_camera_action
+	if list_ok and modal_ok and selection_ok and close_ok and cancel_ok and disconnect_ok:
+		print("[P11] Utility-Radial: Kontext, Confirm, B-Abbruch und Disconnect-Recovery OK")
+	else:
+		_fail("Utility-Radial-Kontext, Modal-Blocker, Confirm, Abbruch oder Disconnect-Reset fehlerhaft")
+
+
+func _check_utility_wheel_dispatch() -> void:
+	var dispatched := _player.cam_mode != _utility_cam_before
+	if dispatched:
+		_player.cam_mode = _utility_cam_before
+		_player._apply_cam_mode()
+		print("[P11] Utility-Radial dispatcht bestätigte Aktion nach Modal-Schluss")
+	else:
+		_fail("Utility-Radial dispatcht die bestätigte Kameraaktion nicht")
+
+
 func _check_pause_menu() -> void:
 	Game.set_paused(true)
 	var tabs := Game._pause_tabs
@@ -121,6 +387,16 @@ func _check_pause_menu() -> void:
 		_fail("Pause-Tabs fehlen")
 		Game.set_paused(false)
 		return
+	var focus_ok := get_viewport().gui_get_focus_owner() == Game._pause_resume
+	var bumper := InputEventJoypadButton.new()
+	bumper.button_index = JOY_BUTTON_RIGHT_SHOULDER
+	bumper.pressed = true
+	Game._unhandled_input(bumper)
+	var tab_bumper_ok := tabs.current_tab == 3
+	var tab_focus_ok := get_viewport().gui_get_focus_owner() is Button
+	tabs.current_tab = 0
+	if not focus_ok or not tab_bumper_ok or not tab_focus_ok:
+		_fail("Pause-Menü-Startfokus, RB-Tabnavigation oder Tab-Fokus funktioniert nicht")
 	# Phase 78 hat den Tab "Grafik" ergänzt.
 	var names := "%s/%s/%s/%s" % [
 		tabs.get_tab_title(0), tabs.get_tab_title(1), tabs.get_tab_title(2), tabs.get_tab_title(3)]
@@ -134,16 +410,27 @@ func _check_pause_menu() -> void:
 		_fail("Pause-Karte/Statistik fehlt")
 	# Einstellungen: Slider + Checkbox wirken und werden persistiert.
 	Game._sens_slider.value = 0.004
+	Game._controller_sens_slider.value = 1.7
 	Game._invert_check.button_pressed = true
 	var s := Game.get_settings()
 	Game.mouse_sensitivity = 0.0022
+	Game.controller_sensitivity = 0.8
 	Game.invert_y = false
 	Game.apply_settings(s)
-	if absf(Game.mouse_sensitivity - 0.004) < 0.0001 and Game.invert_y:
-		print("[P11] Einstellungen OK (Sensitivität + Invert-Y)")
+	if absf(Game.mouse_sensitivity - 0.004) < 0.0001 \
+	and is_equal_approx(Game.controller_sensitivity, 1.7) and Game.invert_y:
+		print("[P11] Einstellungen OK (Maus-/Controller-Empfindlichkeit + Kamera-Y)")
 	else:
-		_fail("Einstellungen-Roundtrip falsch")
-	Game.apply_settings({"mouse_sensitivity": 0.0022, "invert_y": false})
+		_fail("Einstellungen-Roundtrip für Maus/Controller/Kamera-Y falsch")
+	Game.apply_settings({"mouse_sensitivity": 0.0022, "controller_sensitivity": 1.0, "invert_y": false})
+	var cancel := InputEventAction.new()
+	cancel.action = "ui_cancel"
+	cancel.pressed = true
+	Game._unhandled_input(cancel)
+	if not Game.paused:
+		print("[P11] ui_cancel schließt das Pause-Menü")
+	else:
+		_fail("ui_cancel schließt das Pause-Menü nicht")
 	Game.set_paused(false)
 
 
@@ -156,6 +443,33 @@ func _check_phone() -> void:
 	if not (_phone.is_open() and _phone.visible and Game.input_blocked()):
 		_fail("KiezFon öffnet nicht")
 		return
+	var phone_focus := get_viewport().gui_get_focus_owner()
+	var phone_focus_ok := phone_focus != null and _phone._list.get_children().has(phone_focus)
+	var bumper := InputEventJoypadButton.new()
+	bumper.button_index = JOY_BUTTON_LEFT_SHOULDER
+	bumper.pressed = true
+	_phone._unhandled_input(bumper)
+	var phone_tab_ok := _phone._tab == 1
+	_phone._set_tab(0)
+	if phone_focus_ok and phone_tab_ok:
+		print("[P11] KiezFon-Startfokus + LB-Tabnavigation OK")
+	else:
+		_fail("KiezFon-Fokus oder LB-Tabnavigation funktioniert nicht")
+	# Game.input_blocked muss auch kontinuierliche Bewegungs-Inputs einfrieren.
+	var old_position := _player.global_position
+	var old_velocity := _player.velocity
+	_player.velocity = Vector3.ZERO
+	Input.action_press("move_forward")
+	_player._physics_process(1.0 / 60.0)
+	Input.action_release("move_forward")
+	var player_frozen := _player.velocity == Vector3.ZERO \
+		and _player.global_position.is_equal_approx(old_position)
+	_player.global_position = old_position
+	_player.velocity = old_velocity
+	if player_frozen:
+		print("[P11] KiezFon blockiert kontinuierliche Spielerbewegung")
+	else:
+		_fail("Spieler bewegt sich hinter dem KiezFon weiter")
 	var buttons := _count_buttons(_phone._list)
 	if buttons == StorySystem.CONTACTS.size():
 		print("[P11] KiezFon-Kontakte OK (%d)" % buttons)

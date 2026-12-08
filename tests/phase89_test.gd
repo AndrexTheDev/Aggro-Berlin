@@ -55,6 +55,16 @@ func _run_checks() -> void:
 	staged = staged and contact.is_talking() and story.get_camera() != null
 	staged = staged and story.get_camera().is_current() and Game.input_blocked()
 	var vm := get_node_or_null("/root/VoiceManager")
+	var first_dialogue: String = str(StorySystem.contact_by_id("murat")["chapters"][0]["lines"][0][2])
+	var subtitle_ok := story._text.text == first_dialogue \
+		and story._simlish_text.text.begins_with("SIMLISH · ")
+	_check("german_subtitle", subtitle_ok,
+		"Story-Cutscene muss deutsche Zeile klar zeigen und Simlinerisch sekundär führen")
+	if vm != null:
+		var bubble_controller: Variant = vm.call("get_bubble_controller")
+		var bubble_meaning: String = bubble_controller.bubble_meaning_for(contact)
+		_check("world_bubble_meaning", bubble_meaning == first_dialogue,
+			"Weltsprecher-Blase muss den authored Dialogtext als Bedeutung anzeigen")
 	var spatial_voice: bool = vm != null and (vm as Node).get("_ui_voice").is_empty()
 	if spatial_voice and vm != null:
 		spatial_voice = false

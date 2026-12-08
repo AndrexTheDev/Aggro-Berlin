@@ -4,8 +4,8 @@ extends Node
 ## ------------------------------------------------------------
 ## Prüft: Sperrliste (SimlishAvoid), Wort-Generator (SimlishPhrase:
 ## Mindestlänge, keine echten Wörter, Determinismus, Wortzahl-Vorgaben),
-## Bank-Matrix (7 Archetypen × 7 Kontexte × 6 Stimmungen), Anlass-Text
-## bleibt draußen, Fraktions-Sprechblasen, Story-Cutscene (Untertitel +
+## Bank-Matrix (7 Archetypen × 7 Kontexte × 6 Stimmungen), Anlass-Klartext
+## bleibt aus der Simlish-Zeile und erscheint separat als Bedeutung, Fraktions-Sprechblasen, Story-Cutscene (Untertitel +
 ## Stimme), Funk-Durchsagen, nicht-räumliche Stimme, NPC-Sprechblase,
 ## Aufräumen nach Sprecher-Despawn — und die fehlenden Sounds (Phase 87
 ## Audio): 43 Clips, 7 nahtlose Schleifen, Loop-Budget/Vorrang, VehicleAudio,
@@ -299,6 +299,7 @@ func _check_matrix() -> void:
 				var dur := float(u.get("duration", 0.0))
 				var syl: Array = u.get("syllables", [])
 				if not _looks_simlish(text) or text != str(u.get("simlish", "")) \
+						or str(u.get("meaning", "")).strip_edges().is_empty() \
 						or not is_finite(dur) or dur <= 0.0 or syl.is_empty() \
 						or not symbols.has(str(u.get("bubble_tag", "x"))):
 					bad += 1
@@ -310,7 +311,7 @@ func _check_matrix() -> void:
 	_mark("matrix")
 
 
-## (7) Anlass-Text bleibt draußen: nur die Wortzahl zählt.
+## (7) Anlass-Text bleibt aus Simlish heraus, erscheint aber separat als Bedeutung.
 func _check_custom() -> void:
 	var c := BerlinDialogueBank.build_utterance("kiez_passant", "bump", "genervt", 5,
 		"Ey, kiek uff de Straße, wa!")
@@ -322,7 +323,10 @@ func _check_custom() -> void:
 	if n < 4 or n > 6:
 		_fail("Wortzahl des Anlasses nicht übernommen (4–6 erwartet, %d)" % n)
 		return
-	_ok("Anlass-Text OK (5 Wörter Anlass, Rempler-Kontext → '%s')" % text)
+	if str(c.get("meaning", "")) != "Ey, kiek uff de Straße, wa!":
+		_fail("Authored Klartext fehlt in der Bedeutungszeile: '%s'" % str(c.get("meaning", "")))
+		return
+	_ok("Anlass-Text OK (Simlish '%s' + separate deutsche Bedeutung)" % text)
 	_mark("custom")
 
 
@@ -349,7 +353,7 @@ func _check_faction() -> void:
 	_mark("faction")
 
 
-## (9a) Story-Daten: jede Zeile ist [Sprecher, Einstellung] — kein Text.
+## (9a) Story-Daten: jede Zeile enthält Sprecher, Einstellung und deutschen Dialog.
 func _check_story_data() -> void:
 	var lines := 0
 	var bad := 0
@@ -361,13 +365,13 @@ func _check_story_data() -> void:
 			var arr: Array = ch["lines"]
 			for line in arr:
 				lines += 1
-				if (line as Array).size() != 2 or not StorySystem.LINE_MOOD.has(str(line[1])) \
-						or str(line[0]) == "":
+				if (line as Array).size() != 3 or not StorySystem.LINE_MOOD.has(str(line[1])) \
+						or str(line[0]) == "" or str(line[2]).strip_edges().is_empty():
 					bad += 1
 	if bad > 0 or lines < 20:
 		_fail("Story-Daten fehlerhaft (%d Zeilen, %d fehlerhaft)" % [lines, bad])
 		return
-	_ok("Story-Daten OK (%d Zeilen, nur Sprecher + Einstellung)" % lines)
+	_ok("Story-Daten OK (%d Zeilen mit verständlichem Dialog)" % lines)
 	_mark("story_data")
 
 
@@ -378,7 +382,7 @@ func _setup_story() -> void:
 	_story.start_cutscene("murat", 0)
 
 
-## (9b) Cutscene: Untertitel sind Simlish, Stimme läuft, Ende räumt auf.
+## (9b) Cutscene: Klartext-Untertitel + Simlish-Anzeige, Stimme läuft, Ende räumt auf.
 func _check_story() -> void:
 	var vm: Variant = _vm()
 	if _story == null or vm == null:
@@ -390,7 +394,10 @@ func _check_story() -> void:
 		return
 	var bad := 0
 	var first := _story._text.text
-	if not _looks_simlish(first) or _story._speaker.text != "MURAT":
+	var expected_first := str(StorySystem.contact_by_id("murat")["chapters"][0]["lines"][0][2])
+	var simlish_first := _story._simlish_text.text.replace("SIMLISH · ", "")
+	if first != expected_first or not _looks_simlish(simlish_first) \
+			or _story._speaker.text != "MURAT":
 		bad += 1
 	if vm._ui_voice.is_empty():
 		bad += 1
@@ -398,8 +405,11 @@ func _check_story() -> void:
 	for i in 4:
 		speakers.append(_story._speaker.text)
 		_story.advance()
-		if i < 3 and not _looks_simlish(_story._text.text):
-			bad += 1
+		if i < 3:
+			var next_expected: Array = StorySystem.contact_by_id("murat")["chapters"][0]["lines"][i + 1]
+			var next_simlish := _story._simlish_text.text.replace("SIMLISH · ", "")
+			if _story._text.text != str(next_expected[2]) or not _looks_simlish(next_simlish):
+				bad += 1
 	if Game.cutscene_active or not vm._ui_voice.is_empty():
 		bad += 1
 	if speakers != ["MURAT", "MURAT", "DU", "MURAT"]:
@@ -407,15 +417,15 @@ func _check_story() -> void:
 	if bad > 0:
 		_fail("Cutscene fehlerhaft (Untertitel/Stimme/Reihenfolge/Ende)")
 		return
-	_ok("Cutscene OK (4 Zeilen Simlish, Stimme lief, Ende räumte auf; erste Zeile '%s')" % first)
+	_ok("Cutscene OK (4 deutsche Untertitel + Simlish-Anzeige, Stimme lief, Ende räumte auf)")
 	_mark("story")
 
 
-func _on_started(channel: String, tag: String, text: String) -> void:
-	_radio_events.append({"channel": channel, "tag": tag, "text": text})
+func _on_started(channel: String, tag: String, text: String, meaning: String) -> void:
+	_radio_events.append({"channel": channel, "tag": tag, "text": text, "meaning": meaning})
 
 
-## (10) Funk-Durchsagen: Polizei, ÖPNV und Autoradio senden nur Simlish.
+## (10) Funk-Durchsagen: Simlish-Audio/-Zeile plus separate Klartext-Bedeutung.
 func _check_radio() -> void:
 	var vm: Variant = _vm()
 	if vm == null:
@@ -434,6 +444,11 @@ func _check_radio() -> void:
 	]
 	var bad := 0
 	var shown := ""
+	for kind in RadioLines.WORDS.keys():
+		if RadioLines.meaning_for(str(kind)).strip_edges().is_empty():
+			bad += 1
+	if not RadioLines.meaning_for("transit", "", "M10").contains("M10"):
+		bad += 1
 	for c in cases:
 		var id: Variant = vm.broadcast_radio(str(c[0]), str(c[1]), str(c[2]), 0)
 		if int(id) < 0 or radio.current_channel() != str(c[3]) or _radio_events.is_empty():
@@ -443,7 +458,8 @@ func _check_radio() -> void:
 		var text := str(ev.get("text", ""))
 		var n := (text.split(" ", false) as PackedStringArray).size()
 		if not _looks_simlish(text) or text.contains("Leitstelle") or text.contains("Halt") \
-				or text.contains("AVUS") or n < int(c[4]) or n > int(c[5]):
+				or text.contains("AVUS") or n < int(c[4]) or n > int(c[5]) \
+				or str(ev.get("meaning", "")) != str(c[2]):
 			bad += 1
 		shown = text
 		radio.stop_all()
@@ -451,7 +467,7 @@ func _check_radio() -> void:
 	if bad > 0:
 		_fail("Funk-Durchsagen fehlerhaft (%d von 3)" % bad)
 		return
-	_ok("Funk-Durchsagen OK (Polizei, ÖPNV, Autoradio nur Simlish; z. B. '%s')" % shown)
+	_ok("Funk-Durchsagen OK (Simlish-Audio + separate deutsche Bedeutung; z. B. '%s')" % shown)
 	_mark("radio")
 
 
@@ -486,7 +502,7 @@ func _setup_npcs() -> void:
 	_npc_police.set_physics_process(false)
 
 
-## (12) NPC-Sprechblase: _say() erzeugt Simlish-Text über dem Kopf.
+## (12) NPC-Sprechblase: _say() erzeugt Simlish + verständliche Einordnung.
 func _check_npc() -> void:
 	var vm: Variant = _vm()
 	if vm == null or _npc == null or _npc_police == null:
@@ -497,10 +513,12 @@ func _check_npc() -> void:
 	var t1 := str(ctrl.bubble_text_for(_npc))
 	_npc_police._say("ordnungsamt")
 	var t2 := str(ctrl.bubble_text_for(_npc_police))
-	if not _looks_simlish(t1) or not _looks_simlish(t2):
-		_fail("NPC-Sprechblase zeigt keinen Simlish-Text ('%s' / '%s')" % [t1, t2])
+	var m1 := str(ctrl.bubble_meaning_for(_npc))
+	var m2 := str(ctrl.bubble_meaning_for(_npc_police))
+	if not _looks_simlish(t1) or not _looks_simlish(t2) or m1.is_empty() or m2.is_empty():
+		_fail("NPC-Sprechblasen brauchen Simlish + Bedeutung ('%s'/'%s' · '%s'/'%s')" % [t1, t2, m1, m2])
 		return
-	_ok("NPC-Sprechblasen OK (Passant '%s' · Polizei '%s')" % [t1, t2])
+	_ok("NPC-Sprechblasen OK (Simlish + verständliche Einordnung)")
 	_mark("npc")
 	_npc.queue_free()
 	_npc_police.queue_free()

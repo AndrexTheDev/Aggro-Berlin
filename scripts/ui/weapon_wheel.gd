@@ -14,6 +14,7 @@ extends Node
 var _layer: CanvasLayer
 var _canvas: Control
 var _active: bool = false
+var _controller_mode: bool = false
 var _selection: int = -1
 var _items: Array[Dictionary] = []   # {name, ammo, is_fists, melee}
 var _center_label: Label
@@ -47,16 +48,25 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("weapon_wheel"):
 		if Game.paused or Game.workbench_active or Game.mission_menu_active or Game.travel_menu_active or Game.transit_riding or Game.phone_active or Game.map_active or Game.tuning_active or Game.cutscene_active:
 			return
-		_open()
+		_open(event is InputEventJoypadButton)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_released("weapon_wheel") and _active:
 		_close(true)
 		get_viewport().set_input_as_handled()
 	elif _active and event is InputEventMouseMotion:
+		_controller_mode = false
 		_update_selection()
+	elif _active and event is InputEventJoypadMotion:
+		_controller_mode = true
+		_update_controller_selection()
 
 
-func _open() -> void:
+func _process(_delta: float) -> void:
+	if _active and _controller_mode:
+		_update_controller_selection()
+
+
+func _open(controller_mode: bool = false) -> void:
 	_items.clear()
 	_items.append({"name": "Fäuste", "ammo": -1, "is_fists": true})
 	for d in Game.weapon_locker:
@@ -68,11 +78,15 @@ func _open() -> void:
 			_items.append({"name": MeleeLib.summary(id, Game.melee_uses(id)), "ammo": -1,
 				"is_fists": false, "melee": id})
 	_active = true
+	_controller_mode = controller_mode
 	_selection = -1
 	Game.weapon_wheel_active = true
 	_layer.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_update_selection()
+	if _controller_mode:
+		_center_label.text = "Waffe wählen"
+	else:
+		_update_selection()
 	_canvas.queue_redraw()
 
 
@@ -88,6 +102,7 @@ func _close(equip_it: bool) -> void:
 			else:
 				ws.equip(Game.deserialize_weapon(Game.weapon_locker[_selection - 1]))
 	_active = false
+	_controller_mode = false
 	Game.weapon_wheel_active = false
 	_layer.visible = false
 	if not Game.paused:
@@ -99,12 +114,30 @@ func _update_selection() -> void:
 	var vp := get_viewport().get_visible_rect().size
 	var mouse := get_viewport().get_mouse_position()
 	var delta := mouse - vp * 0.5
-	if delta.length() < 30.0:
-		_selection = -1
-	else:
-		var ang := atan2(delta.y, delta.x) + PI   # 0..TAU
-		var n := _items.size()
-		_selection = int(ang / TAU * float(n)) % n
+	var next := _selection_for_direction(delta) if delta.length() >= 30.0 else -1
+	if next != _selection:
+		_selection = next
+		_update_selection_label()
+
+
+func _update_controller_selection() -> void:
+	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+	if stick.length() < 0.22:
+		return
+	var next := _selection_for_direction(stick)
+	if next != _selection:
+		_selection = next
+		_update_selection_label()
+
+
+func _selection_for_direction(direction: Vector2) -> int:
+	if _items.is_empty():
+		return -1
+	var ang := atan2(direction.y, direction.x) + PI   # 0..TAU
+	return int(ang / TAU * float(_items.size())) % _items.size()
+
+
+func _update_selection_label() -> void:
 	if _selection >= 0 and _selection < _items.size():
 		var it := _items[_selection]
 		if it["is_fists"] or str(it.get("melee", "")) != "":

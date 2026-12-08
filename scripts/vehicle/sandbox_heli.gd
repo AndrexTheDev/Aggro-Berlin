@@ -35,6 +35,8 @@ var drive_mode: DriveMode = DriveMode.PARKED
 var heli_id: String = ""
 var _driver: PlayerController = null
 var _camera: Camera3D
+var _camera_rig: Node3D
+var _camera_look: VehicleCameraLook
 var _collective: float = 0.0
 var _pitch_in: float = 0.0
 var _roll_in: float = 0.0
@@ -171,11 +173,15 @@ func _sphere_col(at: Vector3, radius: float) -> void:
 
 
 func _build_camera() -> void:
+	_camera_rig = Node3D.new()
+	add_child(_camera_rig)
 	_camera = Camera3D.new()
 	_camera.position = Vector3(0, 4.5, 14.0)
 	_camera.rotation.x = deg_to_rad(-10.0)
 	_camera.far = 4000.0
-	add_child(_camera)
+	_camera_rig.add_child(_camera)
+	_camera_look = VehicleCameraLook.new()
+	_camera_look.setup(_camera_rig, _camera)
 
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
@@ -238,6 +244,11 @@ func _physics_process(_delta: float) -> void:
 
 
 func _read_input() -> void:
+	if Game.input_blocked():
+		_pitch_in = 0.0
+		_roll_in = 0.0
+		_yaw_in = 0.0
+		return
 	# Kollektiv: Shift hoch, Strg runter (wie Flugzeug-Gas).
 	if Input.is_action_pressed("sprint"):
 		_collective = clampf(_collective + HeliLib.COLLECTIVE_RATE * get_physics_process_delta_time(), 0.0, 1.0)
@@ -303,7 +314,7 @@ func on_interact(player: Node) -> void:
 	if p.get_parachute() != null and not p.get_parachute().has_chute:
 		p.get_parachute().has_chute = true
 		_chute_given = true
-	Game.show_hint("Heli: Shift/Strg steigen/sinken | W/S vor/zurück | A/D seitlich | Q/X drehen | E raus", 5.0)
+	Game.show_hint("Heli: Shift/Strg steigen/sinken | W/S vor/zurück | A/D seitlich | Q/X drehen | RS Blick | E raus", 5.0)
 
 
 func _exit() -> void:
@@ -361,6 +372,10 @@ func _process(delta: float) -> void:
 	if _tail_rotor != null:
 		_tail_rotor.rotation.x += spin * 2.5 * delta
 	if _driver == null:
+		return
+	if _camera_look != null:
+		_camera_look.update(delta, drive_mode == DriveMode.PLAYER and not Game.input_blocked())
+	if Game.input_blocked():
 		return
 	if Input.is_action_just_pressed("interact"):
 		_exit()

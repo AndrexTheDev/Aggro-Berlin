@@ -25,6 +25,8 @@ const PITCH_INERTIA := 90.0
 
 var _driver: PlayerController = null
 var _camera: Camera3D
+var _camera_rig: Node3D
+var _camera_look: VehicleCameraLook
 var _front_wheel: VehicleWheel3D
 var _rear_wheel: VehicleWheel3D
 var _last_speed: float = 0.0
@@ -139,17 +141,24 @@ func _build_rider() -> void:
 
 
 func _build_camera() -> void:
+	_camera_rig = Node3D.new()
+	_camera_rig.position = Vector3(0, 0.7, 0)
+	add_child(_camera_rig)
 	_camera = Camera3D.new()
-	_camera.position = Vector3(0, 2.6, -5.5)
+	_camera.position = Vector3(0, 1.9, -5.5)
 	_camera.fov = 72.0
 	_camera.far = 700.0
-	add_child(_camera)
-	_camera.look_at_from_position(_camera.position, Vector3(0, 0.7, 0), Vector3.UP)
+	_camera_rig.add_child(_camera)
+	_camera.look_at(_camera_rig.global_position, Vector3.UP)
+	_camera_look = VehicleCameraLook.new()
+	_camera_look.setup(_camera_rig, _camera)
 
 
 func _physics_process(delta: float) -> void:
 	_panel_cooldown = maxf(0.0, _panel_cooldown - delta)
 	_last_speed = linear_velocity.length()
+	if _camera_look != null:
+		_camera_look.update(delta, _driver != null and not Game.input_blocked())
 	if _driver != null and not Game.input_blocked():
 		_drive_player(delta)
 	else:
@@ -217,7 +226,7 @@ func on_interact(player: Node) -> void:
 	p.visible = false
 	_rider.visible = true
 	_camera.make_current()
-	Game.show_hint("Motorrad: WASD fahren | Gas = Wheelie | Space Bremse | E absteigen", 3.0)
+	Game.show_hint("Motorrad: WASD/LS fahren | RS Blick | Gas = Wheelie | Space Bremse | E absteigen", 3.5)
 
 
 func _exit() -> void:

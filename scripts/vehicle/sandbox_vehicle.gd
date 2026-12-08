@@ -40,6 +40,8 @@ const AI_SIREN_RANGE := 140.0
 
 var _driver: PlayerController = null
 var _camera: Camera3D
+var _camera_rig: Node3D
+var _camera_look: VehicleCameraLook
 var _wheels: Array[VehicleWheel3D] = []
 var _rear_wheels: Array[VehicleWheel3D] = []
 var _last_speed: float = 0.0
@@ -269,13 +271,18 @@ func _build_wheels() -> void:
 
 
 func _build_camera() -> void:
+	# Yaw-Mount am bisherigen Look-Ziel: Stick-Orbit erhält denselben Startblick.
+	_camera_rig = Node3D.new()
+	_camera_rig.position = Vector3(0, 0.5, 0)
+	add_child(_camera_rig)
 	_camera = Camera3D.new()
-	# Verfolgerkamera HINTER dem Wagen (Vorwärts = +Z).
-	_camera.position = Vector3(0, 3.2, -7.0)
+	_camera.position = Vector3(0, 2.7, -7.0)
 	_camera.fov = 70.0
 	_camera.far = 700.0
-	add_child(_camera)
-	_camera.look_at_from_position(_camera.position, Vector3(0, 0.5, 0), Vector3.UP)
+	_camera_rig.add_child(_camera)
+	_camera.look_at(_camera_rig.global_position, Vector3.UP)
+	_camera_look = VehicleCameraLook.new()
+	_camera_look.setup(_camera_rig, _camera)
 
 
 func _physics_process(delta: float) -> void:
@@ -283,6 +290,8 @@ func _physics_process(delta: float) -> void:
 	_flesh_clock += delta
 	_last_speed = linear_velocity.length()
 	_tick_audio(delta)
+	if _camera_look != null:
+		_camera_look.update(delta, _driver != null and not Game.input_blocked())
 	# Phase 25: Reifenrauch nur unter Spieler-Kontrolle (KI raucht nicht).
 	if drive_mode != DriveMode.PLAYER and _smoke_mi != null:
 		_smoke_mi.visible = false
@@ -692,7 +701,7 @@ func on_interact(player: Node) -> void:
 	p.process_mode = Node.PROCESS_MODE_DISABLED
 	p.visible = false
 	_camera.make_current()
-	Game.show_hint("Fahrzeug: WASD fahren | Space Handbremse (Drift) | H Hupe | E aussteigen | U Radio", 3.0)
+	Game.show_hint("Fahrzeug: WASD/LS fahren | RS Blick | Space Handbremse | H Hupe | E aussteigen | U Radio", 3.5)
 	# Phase 87 (Audio): Tür auf, Motor läuft los.
 	if _audio != null:
 		_audio.base_pitch = _engine_pitch_for(vehicle_id)

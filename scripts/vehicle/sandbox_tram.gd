@@ -25,6 +25,8 @@ var _state: int = 0                # 0 = Fahrt, 1 = Halt (Dwell)
 var _dwell: float = 0.0
 var _driver: PlayerController = null
 var _camera: Camera3D = null
+var _camera_rig: Node3D = null
+var _camera_look: VehicleCameraLook = null
 var _ai_ray: PhysicsRayQueryParameters3D = null
 var _last_station: String = ""
 # Phase 87 (Audio): Motor, Hupe, Türen.
@@ -127,16 +129,23 @@ func _build_model() -> void:
 		ladder.position = Vector3(0.0, 1.5, float(end) * 9.4)
 		ladder.roof_local = Vector3(0.0, 3.06, float(end) * 7.8)
 		add_child(ladder)
-	# Verfolgerkamera (hinter dem Wagen, Vorwärts = +Z).
+	# Yaw-Mount am bisherigen Look-Ziel; Startansicht bleibt unverändert.
+	_camera_rig = Node3D.new()
+	_camera_rig.position = Vector3(0, 1.0, 2.0)
+	add_child(_camera_rig)
 	_camera = Camera3D.new()
-	_camera.position = Vector3(0, 5.0, -16.0)
+	_camera.position = Vector3(0, 4.0, -18.0)
 	_camera.fov = 72.0
 	_camera.far = 700.0
-	add_child(_camera)
-	_camera.look_at_from_position(_camera.position, Vector3(0, 1.0, 2.0), Vector3.UP)
+	_camera_rig.add_child(_camera)
+	_camera.look_at(_camera_rig.global_position, Vector3.UP)
+	_camera_look = VehicleCameraLook.new()
+	_camera_look.setup(_camera_rig, _camera)
 
 
 func _physics_process(delta: float) -> void:
+	if _camera_look != null:
+		_camera_look.update(delta, mode == Mode.PLAYER and _driver != null and not Game.input_blocked())
 	if mode == Mode.PLAYER and _driver != null:
 		_drive_player(delta)
 	else:
@@ -234,7 +243,7 @@ func on_interact(player: Node) -> void:
 	p.process_mode = Node.PROCESS_MODE_DISABLED
 	p.visible = false
 	_camera.make_current()
-	Game.show_hint("Tram M10: W/S Gas/Bremse entlang der Schiene | E aussteigen", 3.5)
+	Game.show_hint("Tram M10: W/S Gas/Bremse | RS Blick | E aussteigen", 3.5)
 
 
 func _exit() -> void:

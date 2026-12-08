@@ -3,14 +3,16 @@
 **Status: implementiert (Phase 42/Audio), CI-verifizierend.**
 Ein GTA-artiges Berlin-Sprachsystem ohne eine einzige Aufnahme: alle Stimmen,
 Funkansagen und Staumeldungen werden **mathematisch synthetisiert**
-(22050 Hz mono, 16-bit) — keine Assets, keine Lizenzen, deterministisch.
+(22050 Hz mono, 16-bit) — keine Audio-Assets oder Lizenzabhängigkeiten, deterministisch.
+Sprechblasen zeigen Simlinerisch plus eine klar als sinngemäß markierte deutsche
+Einordnung; authored Anlass-Texte erscheinen separat und verändern nicht das Audio.
 
 ## Ordner- & Szenenstruktur
 
 ```
 scripts/voice/
-├── berlin_dialogue_bank.gd     # Datenbank: 7 Archetypen × 7 Kontexte × 6 Stimmungen,
-│                               # Klartext + Simlinerisch-Lautschrift, Anker-Silben,
+├── berlin_dialogue_bank.gd     # 7 Archetypen × 7 Kontexte × 6 Stimmungen,
+│                               # Simlish + deutsche Bedeutungs-Einordnung, Anker-Silben,
 │                               # Dauer-Schätzung (estimate_duration), Determinismus via hash()
 ├── sim_voice_engine.gd         # Synthese-Engine (RefCounted): Stimme aus voice_seed/Archetyp,
 │                               # Obertöne 1–6 + Formant-Tilt, Vibrato/Flutter, Atem-Grain,
@@ -88,11 +90,22 @@ VoiceManager.announce_transit(station_node, "S7", "Wegen einer Störung …")
 
 ## Sprechblase (Standard-Layout)
 
-Oben: kleines Tag (`VERKEHR · PANISCH · na-di-icke-wa`) mit Stimmungs-Farbe
-(`panisch` → rot, `genervt` → orange, `entspannt` → grün, `ansage` → hellblau …;
-Rahmen der Blase erbt die Akzentfarbe). Darunter: der Berliner **Klartext**.
-Konfigurierbar: Simlinerisch-Lautschrift ist immer mit dabei (s. Tag), der
-Klartext steht immer allein lesbar da.
+Oben: kleines Tag mit Stimmungs-Farbe (`panisch` → rot, `genervt` → orange,
+`entspannt` → grün, `ansage` → hellblau; der Rahmen erbt die Akzentfarbe).
+Darunter stehen die prozedurale Simlish-Zeile und eine zweite Zeile
+**„SINNGEMÄSS“**. Für generische Barks nennt sie transparent Anlass und Tonfall
+(z. B. „Die Person reagiert auf einen Zusammenstoß. Klingt genervt.“); wenn ein
+Aufrufer einen authored Anlass-Text übergibt, wird dieser als deutsche Bedeutung
+angezeigt. Das ist keine wörtliche Transkription der synthetischen Fantasiesilben.
+Die Legacy-Label3D-Rückfallblase zeigt dieselbe Doppelzeile.
+
+## Status der Verständlichkeits-Überarbeitung
+
+Umgebungssprechblasen zeigen Simlinerisch plus eine als sinngemäß markierte
+deutsche Einordnung; Story-Cutscenes haben authored deutsche Haupt-Untertitel und
+eine kleinere Simlinerisch-Stilzeile. Das Radio-/Funk-HUD zeigt Simlinerisch und
+eine zweite deutsche Zeile: übergebener Klartext wird übernommen, andernfalls
+erscheint eine ausdrücklich sinngemäße Kontextbeschreibung.
 
 ## Budget & Pooling (Anti-Audio-Brei)
 
@@ -125,6 +138,6 @@ Stations-Knoten, 6-Stimmen-Budget, Radio-HUD-Zeile. CI: Slice **f**.
 
 * `NpcAI._on_danger` (Panik) → `say_npc(..., "panisch")` — 40 m-Budget filtert
   das Y=400-Arena-Setup automatisch heraus (keine Seiteneffekte in Tests).
-* Funk-Zeile im HUD: VoiceManager-eigene CanvasLayer (Layer 11) mit Kanal-Tag
-  `[POLIZEI]` / `[BVG S7]` / `[RADIO KiezFunk 98,2]` während + 1,4 s nach der
-  Durchsage; blendet danach automatisch aus.
+* Funkanzeige im HUD: VoiceManager-eigene CanvasLayer (Layer 11) mit Kanal-Tag,
+  Simlish-Zeile und deutscher Bedeutungszeile; während der Durchsage plus 1,4 s,
+  danach automatisch ausgeblendet.

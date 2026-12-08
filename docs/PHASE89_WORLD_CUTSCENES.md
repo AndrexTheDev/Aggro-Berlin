@@ -4,9 +4,10 @@
 
 Die bisherigen Story-Cutscenes starten weiterhin über das KiezFon. Zusätzlich können
 Spieler die drei Kampagnenkontakte an ihren Treffpunkten in Berlin aufsuchen und dort
-persönlich ansprechen. Die Interaktion startet dieselbe Kapitel-, Simlish-, Voice- und
-Missionslogik wie der Telefonanruf; es entsteht kein zweiter Fortschritts- oder
-Missionspfad.
+persönlich ansprechen. Die Interaktion startet dieselbe Kapitel-, Voice- und
+Missionslogik wie der Telefonanruf; authored deutsche Untertitel ergänzen das
+prozedurale Simlinerisch als sekundäre Stilzeile. Es entsteht kein zweiter
+Fortschritts- oder Missionspfad.
 
 ## Weltkontakte und Streaming
 
@@ -20,8 +21,8 @@ aufgebaut; außerhalb der Hysterese gibt es keinen aktiven NPC- oder Animations-
 
 ## Inszenierung und Ablauf
 
-`StorySystem.start_world_cutscene()` nutzt die bestehende Untertitel-, Simlish-Voice-,
-Skip-, Kapitel- und Missionsübergabe. In der Welt kommt `VoiceManager.say_npc()` für
+`StorySystem.start_world_cutscene()` nutzt die bestehende deutsche Untertitel-,
+Simlish-Voice-, Skip-, Kapitel- und Missionsübergabe. In der Welt kommt `VoiceManager.say_npc()` für
 räumliche Sprecherstimmen zum Einsatz; der bisherige KiezFon-Ablauf bleibt bei seiner
 nicht-räumlichen Telefonstimme. Die Cutscene-Kamera verwendet für `wide`, `close`
 und `low` die Weltpositionen von Spieler und Kontakt; sie bleibt also am tatsächlichen
@@ -39,7 +40,8 @@ godot --headless --path . res://tests/phase89_test.tscn
 Der Test prüft distanzbasiertes Spawnen/Entfernen, Kontakt-Hinweis und E-Start, aktive
 Weltkamera und Sprecherpose, Close-Shot-Ziel, Sprechwechsel bei Spielerzeilen,
 Streaming-Schutz während einer Cutscene, Aufräumen/Missionsübergabe sowie den
-unveränderten Telefon-Fallback. Der Test ist im Workflow `Headless-Tests` als Slice `t`
+unveränderten Telefon-Fallback sowie deutsche Untertitel und die passende Bedeutung in
+der Welt-Sprechblase. Der Test ist im Workflow `Headless-Tests` als Slice `t`
 eingetragen.
 
 ## Status

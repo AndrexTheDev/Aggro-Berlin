@@ -1,11 +1,11 @@
 class_name BerlinDialogueBank
 extends RefCounted
 ## ============================================================
-## BerlinDialogueBank — Simlish-Äußerungen (Stimmprofile + Satzbau)
+## BerlinDialogueBank — Simlish-Äußerungen + deutsche Bedeutungszeilen
 ## ------------------------------------------------------------
-## Jede Äußerung ist prozedurales Simlish (SimlishPhrase): keine echte
-## Sprache, weder gesprochen noch in der Sprechblase. Ein übergebener
-## Anlass-Text (custom_text) bestimmt nur die Wortzahl, nie den Inhalt.
+## Gesprochene Äußerungen und die Simlish-Zeile bleiben prozedural.
+## meaning_for() liefert separat eine sinngemäße Kontext-/Stimmungseinordnung;
+## custom_text wird nicht gesprochen, sondern als authored Bedeutung angezeigt.
 ## ------------------------------------------------------------
 ## Determinismus: Gleiche voice_seed + Archetyp + Kontext + Stimmung
 ## erzeugt IMMER denselben Text, dieselbe Silbenfolge und dieselbe
@@ -84,6 +84,34 @@ static func mood_color(mood: String) -> Color:
 	return MOOD_COLOR.get(mood, MOOD_COLOR["neutral"])
 
 
+## Verständliche Einordnung für prozedurale Umgebungs-Barks.
+## Das Simlinerisch enthält keine wörtliche Aussage; ohne authored Klartext
+## beschreibt diese Zeile deshalb transparent nur Anlass und Tonfall.
+static func meaning_for(context: String, mood: String, custom_text: String = "") -> String:
+	var authored := custom_text.strip_edges()
+	if not authored.is_empty():
+		return authored
+	var context_meaning := {
+		"traffic": "Achtung im Straßenverkehr.",
+		"theft": "Jemand bemerkt einen Diebstahl.",
+		"spaeti": "Ein Kommentar zum Späti oder Einkauf.",
+		"weather": "Ein Kommentar zu Wetter oder Nachtleben.",
+		"police": "Hinweis auf Polizei oder einen Einsatz.",
+		"bump": "Die Person reagiert auf einen Zusammenstoß.",
+		"idle": "Ein beiläufiger Kommentar aus dem Kiez.",
+	}
+	var meaning := str(context_meaning.get(context, context_meaning["idle"]))
+	var tone := {
+		"neutral": "",
+		"genervt": " Klingt genervt.",
+		"panisch": " Klingt panisch.",
+		"empört": " Klingt empört.",
+		"entspannt": " Klingt entspannt.",
+		"ansage": " Sachliche Ansage.",
+	}
+	return meaning + str(tone.get(mood, ""))
+
+
 ## Haupt-Einstieg: baut eine vollständige Äußerung in Simlish.
 ## custom_text / min_words / max_words steuern nur die Wortzahl — der
 ## Inhalt entsteht immer prozedural (SimlishPhrase), nie aus echtem Text.
@@ -105,6 +133,7 @@ static func build_utterance(archetype: String, context: String, mood: String,
 		"mood": md,
 		"text": text,
 		"simlish": text,
+		"meaning": meaning_for(ctx, md, custom_text),
 		"simlish_tag": str(built["tag"]),
 		"syllables": syllables,
 		"syllable_count": syllables.size(),

@@ -33,6 +33,8 @@ var plane_id: String = ""
 var gear_down: bool = true
 var _driver: PlayerController = null
 var _camera: Camera3D = null
+var _camera_rig: Node3D = null
+var _camera_look: VehicleCameraLook = null
 var _throttle: float = 0.0
 var _pitch_in: float = 0.0
 var _roll_in: float = 0.0
@@ -160,11 +162,15 @@ func _sphere_col(at: Vector3, radius: float) -> void:
 
 
 func _build_camera() -> void:
+	_camera_rig = Node3D.new()
+	add_child(_camera_rig)
 	_camera = Camera3D.new()
 	_camera.position = Vector3(0, 4.2, 16.0)
 	_camera.rotation.x = deg_to_rad(-10.0)
 	_camera.far = 4000.0
-	add_child(_camera)
+	_camera_rig.add_child(_camera)
+	_camera_look = VehicleCameraLook.new()
+	_camera_look.setup(_camera_rig, _camera)
 
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
@@ -249,6 +255,11 @@ func _physics_process(_delta: float) -> void:
 
 
 func _read_input() -> void:
+	if Game.input_blocked():
+		_pitch_in = 0.0
+		_roll_in = 0.0
+		_yaw_in = 0.0
+		return
 	# Gas: Shift hoch, Strg runter (crouch ist am Boden belegt, im
 	# Flugzeug ist der Spieler deaktiviert — kein Konflikt).
 	if Input.is_action_pressed("sprint"):
@@ -319,7 +330,7 @@ func on_interact(player: Node) -> void:
 	if p.get_parachute() != null and not p.get_parachute().has_chute:
 		p.get_parachute().has_chute = true
 		_chute_given = true
-	Game.show_hint("Flugzeug: Shift/Strg Gas | W/S Nicken | A/D Rollen | Q/X Gieren | L Fahrwerk | E raus", 5.0)
+	Game.show_hint("Flugzeug: Shift/Strg Gas | W/S Nicken | A/D Rollen | Q/X Gieren | RS Blick | L Fahrwerk | E raus", 5.0)
 
 
 func _exit() -> void:
@@ -369,8 +380,10 @@ func _height_at(pos: Vector3) -> float:
 	return pos.y - (hit["position"] as Vector3).y
 
 
-func _process(_delta: float) -> void:
-	if _driver == null:
+func _process(delta: float) -> void:
+	if _camera_look != null:
+		_camera_look.update(delta, drive_mode == DriveMode.PLAYER and _driver != null and not Game.input_blocked())
+	if _driver == null or Game.input_blocked():
 		return
 	if Input.is_action_just_pressed("interact"):
 		_exit()

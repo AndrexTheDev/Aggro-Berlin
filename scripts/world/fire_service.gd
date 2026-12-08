@@ -153,6 +153,10 @@ func _spawn_fires() -> void:
 		_fires.append(f)
 
 
+func is_active() -> bool:
+	return _state != State.IDLE
+
+
 func _physics_process(delta: float) -> void:
 	if _state == State.IDLE:
 		return

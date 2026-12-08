@@ -40,7 +40,7 @@ func _ready() -> void:
 ## Blase für einen Sprecher anfordern. Gibt die Blasen-ID zurück
 ## (≥ 0) oder -1 bei ungültigem Sprecher. Bei vollem Pool wird die
 ## weitausliegendste aktive Blase freigegeben (relevanteste gewinnt).
-func acquire(speaker: Node3D, tag: String, text: String, accent: Color, duration: float) -> int:
+func acquire(speaker: Node3D, tag: String, text: String, meaning: String, accent: Color, duration: float) -> int:
 	if speaker == null or not is_instance_valid(speaker):
 		return -1
 	if _active.size() >= MAX_BUBBLES:
@@ -49,9 +49,12 @@ func acquire(speaker: Node3D, tag: String, text: String, accent: Color, duration
 	var bubble := _obtain_bubble()
 	var tag_lbl := bubble.get_node("VBox/Tag") as Label
 	var text_lbl := bubble.get_node("VBox/Text") as Label
+	var meaning_lbl := bubble.get_node("VBox/Meaning") as Label
 	tag_lbl.text = tag
 	tag_lbl.add_theme_color_override("font_color", accent)
 	text_lbl.text = text
+	meaning_lbl.text = "SINNGEMÄSS · %s" % meaning
+	meaning_lbl.visible = not meaning.strip_edges().is_empty()
 	# Rahmen der Stimmung färben (geteilte StyleBox duplizieren).
 	var panel_style := bubble.get_theme_stylebox("panel")
 	if panel_style is StyleBoxFlat:
@@ -67,6 +70,7 @@ func acquire(speaker: Node3D, tag: String, text: String, accent: Color, duration
 		"speaker": speaker,
 		"node": bubble,
 		"text": text,
+		"meaning": meaning,
 		"time_left": maxf(duration, 0.4),
 		"fade": 0.0,
 	})
@@ -106,6 +110,15 @@ func bubble_text_for(speaker: Variant) -> String:
 	for entry in _active:
 		if entry.get("speaker") == speaker:
 			return str(entry.get("text", ""))
+	return ""
+
+
+func bubble_meaning_for(speaker: Variant) -> String:
+	if not is_instance_valid(speaker):
+		return ""
+	for entry in _active:
+		if entry.get("speaker") == speaker:
+			return str(entry.get("meaning", ""))
 	return ""
 
 

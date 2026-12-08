@@ -24,8 +24,8 @@ signal cutscene_finished(contact_id: String)
 const LINE_TIME := 4.0
 const CAM_LERP := 2.6
 const LETTERBOX := 0.11
-## Phase 87: Alle Dialogzeilen sind prozedurales Simlish. Die Kamera-Einstellung
-## (wide/close/low) bestimmt Stimmung und Länge, der Sprecher den Stimm-Archetyp.
+## Simlinerisch bleibt prozedurales Audio; jede Story-Zeile enthält zusätzlich
+## authored deutschen Untertiteltext. Kameraeinstellung steuert Ton und Länge.
 const LINE_MOOD := {"wide": "neutral", "close": "genervt", "low": "empört"}
 const LINE_WORDS := {"wide": [6, 9], "close": [6, 9], "low": [3, 5]}
 const VOICE := {"murat": "spaeti_besitzer", "ronny": "kiez_passant",
@@ -39,19 +39,19 @@ static var CONTACTS: Array[Dictionary] = [
 			{
 				"mission": "delivery_oberbaum",
 				"lines": [
-					["Murat", "wide"],
-					["Murat", "close"],
-					["Du", "low"],
-					["Murat", "wide"],
+					["Murat", "wide", "Ich brauche eine schnelle Lieferung zur Oberbaumbrücke."],
+					["Murat", "close", "Nimm einen Wagen und fahr direkt zur Brücke."],
+					["Du", "low", "Verstanden. Ich bringe die Lieferung zur Oberbaumbrücke."],
+					["Murat", "wide", "Gut. Der Auftrag ist klar: Fahr zur Oberbaumbrücke."],
 				],
 			},
 			{
 				"mission": "target_rathaus",
 				"lines": [
-					["Murat", "wide"],
-					["Murat", "close"],
-					["Du", "low"],
-					["Murat", "wide"],
+					["Murat", "wide", "Ein Schuldner drückt sich am Roten Rathaus."],
+					["Murat", "close", "Sorg dafür, dass er seine Schulden nicht länger ignoriert."],
+					["Du", "low", "Ich kümmere mich um das Ziel am Rathaus."],
+					["Murat", "wide", "Dann ist die Sache am Roten Rathaus erledigt."],
 				],
 			},
 		],
@@ -62,16 +62,16 @@ static var CONTACTS: Array[Dictionary] = [
 			{
 				"mission": "sabotage_schoeneweide",
 				"lines": [
-					["Ronny", "wide"],
-					["Ronny", "close"],
-					["Du", "low"],
+					["Ronny", "wide", "Auf der Brache in Schöneweide stehen drei Gasflaschen."],
+					["Ronny", "close", "Spreng sie, bevor die Konkurrenz dort Fuß fasst."],
+					["Du", "low", "Drei Gasflaschen. Ich weiß, was zu tun ist."],
 				],
 			},
 			{
 				"mission": "delivery_turm",
 				"lines": [
-					["Ronny", "wide"],
-					["Ronny", "close"],
+					["Ronny", "wide", "Ich brauche eine Lieferung am Fernsehturm."],
+					["Ronny", "close", "Nimm einen Wagen und bring sie nach Mitte."],
 				],
 			},
 		],
@@ -82,18 +82,18 @@ static var CONTACTS: Array[Dictionary] = [
 			{
 				"mission": "escape_safehouse",
 				"lines": [
-					["Jenny", "wide"],
-					["Jenny", "close"],
-					["Du", "low"],
-					["Jenny", "wide"],
+					["Jenny", "wide", "Du hast zu viel Aufmerksamkeit auf dich gezogen."],
+					["Jenny", "close", "Warte, bis die Polizei dich nicht mehr sucht."],
+					["Du", "low", "Ich tauche unter und komme zurück, wenn es sicher ist."],
+					["Jenny", "wide", "Gut. Dann können wir wieder an die Arbeit."],
 				],
 			},
 			{
 				"mission": "target_checkpoint",
 				"lines": [
-					["Jenny", "wide"],
-					["Jenny", "close"],
-					["Du", "low"],
+					["Jenny", "wide", "Am Checkpoint Charlie wartet ein wichtiges Ziel."],
+					["Jenny", "close", "Schalte es aus und behalte die Umgebung im Blick."],
+					["Du", "low", "Verstanden. Ich erledige den Auftrag am Checkpoint."],
 				],
 			},
 		],
@@ -119,6 +119,7 @@ var _layer: CanvasLayer = null
 var _root: Control = null
 var _speaker: Label = null
 var _text: Label = null
+var _simlish_text: Label = null
 var _progress_label: Label = null
 var _cam: Camera3D = null
 var _prev_cam: Camera3D = null
@@ -164,28 +165,38 @@ func _build_ui() -> void:
 	var bottom := ColorRect.new()
 	bottom.color = Color(0, 0, 0, 1)
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom.offset_top = -80.0
+	bottom.offset_top = -112.0
 	_root.add_child(bottom)
 	_speaker = Label.new()
 	_speaker.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_speaker.offset_top = -152.0
+	_speaker.offset_top = -198.0
 	_speaker.offset_left = 60.0
-	_speaker.offset_bottom = -126.0
+	_speaker.offset_bottom = -174.0
 	_speaker.add_theme_font_size_override("font_size", 20)
 	_speaker.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
 	_root.add_child(_speaker)
+	_simlish_text = Label.new()
+	_simlish_text.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_simlish_text.offset_top = -171.0
+	_simlish_text.offset_left = 60.0
+	_simlish_text.offset_right = -60.0
+	_simlish_text.offset_bottom = -149.0
+	_simlish_text.add_theme_font_size_override("font_size", 13)
+	_simlish_text.add_theme_color_override("font_color", Color(0.62, 0.72, 0.82, 0.92))
+	_root.add_child(_simlish_text)
 	_text = Label.new()
 	_text.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_text.offset_top = -124.0
+	_text.offset_top = -145.0
 	_text.offset_left = 60.0
 	_text.offset_right = -60.0
-	_text.offset_bottom = -86.0
+	_text.offset_bottom = -99.0
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_text.add_theme_font_size_override("font_size", 18)
+	_text.add_theme_font_size_override("font_size", 20)
+	_text.add_theme_color_override("font_color", Color(0.98, 0.98, 0.96))
 	_root.add_child(_text)
 	_progress_label = Label.new()
 	_progress_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_progress_label.position = Vector2(-260, -74)
+	_progress_label.position = Vector2(-260, -91)
 	_progress_label.add_theme_font_size_override("font_size", 13)
 	_progress_label.add_theme_color_override("font_color", Color(0.7, 0.75, 0.8))
 	_progress_label.text = "[E] weiter"
@@ -435,7 +446,11 @@ func _show_line() -> void:
 	var seed := hash("story:%s:%d:%d" % [_contact_id, _chapter, _index])
 	var text := str(SimlishPhrase.phrase(arch, "idle", mood, seed, "",
 		int(bounds[0]), int(bounds[1]))["text"])
-	_text.text = text
+	var dialogue := str(line[2]).strip_edges() if line.size() > 2 else ""
+	if dialogue.is_empty():
+		dialogue = "Für diese Zeile liegt noch kein deutscher Untertitel vor."
+	_text.text = dialogue
+	_simlish_text.text = "SIMLISH · %s" % text
 	_line_time = LINE_TIME
 	var vm := get_node_or_null("/root/VoiceManager")
 	var spatial_voice_started := false
@@ -450,7 +465,8 @@ func _show_line() -> void:
 			if _world_player != null and is_instance_valid(_world_player):
 				vm.call("stop_speaking", _world_player)
 		if voice_speaker != null and is_instance_valid(voice_speaker):
-			spatial_voice_started = int(vm.call("say_npc", voice_speaker, arch, "idle", mood, seed)) >= 0
+			spatial_voice_started = int(vm.call("say_npc", voice_speaker, arch, "idle", mood,
+				seed, dialogue)) >= 0
 	if not spatial_voice_started and vm != null and vm.has_method("say_ui"):
 		var said: Dictionary = vm.call("say_ui", arch, "idle", mood, seed,
 			int(bounds[0]), int(bounds[1]))

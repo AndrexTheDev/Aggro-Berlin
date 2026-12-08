@@ -12,15 +12,15 @@ extends Node
 ## Höherpriorisierte Durchsage UNTERbricht (pro channel-Player), die
 ## unterbrochene Meldung wartet als nächstes (LIFO-Resume nach allen
 ## höheren Durchsagen). Ruhepausen werden nicht gemischt.
-## HUD-Hinweis: Signals broadcast_started / broadcast_finished —
-## VoiceManager rendert daraus die dezente Funk-/Radio-Textzeile.
+## HUD-Hinweis: broadcast_started liefert Simlish + deutsche Bedeutung;
+## VoiceManager rendert daraus die dezente zweizeilige Funk-/Radio-Anzeige.
 ## ------------------------------------------------------------
 ## PERFORMANCE: 1 AudioStreamPlayer je Bus + geteiltes Beep/Gong/
 ## Statik; Äußerungen werden pro Text gecacht (max. 24 Streams).
 ## Determinismus: eigener RNG mit festem Seed (Initialwert s. u.).
 ## ============================================================
 
-signal broadcast_started(channel: String, tag: String, text: String)
+signal broadcast_started(channel: String, tag: String, text: String, meaning: String)
 signal broadcast_finished(channel: String, text: String)
 signal broadcast_preempted(channel: String, text: String)
 
@@ -162,6 +162,7 @@ func stop_all() -> void:
 
 func _enqueue(channel: String, tag: String, text: String, prio: int, beep: bool,
 		gong: bool, seed: int, kind: String = "traffic") -> int:
+	var meaning := RadioLines.meaning_for(kind, text, tag)
 	var rendered: Array = _render_line(channel, text, seed, kind)
 	var stream: AudioStreamWAV = rendered[0] as AudioStreamWAV
 	var simlish_text := str(rendered[1])
@@ -184,6 +185,7 @@ func _enqueue(channel: String, tag: String, text: String, prio: int, beep: bool,
 		"channel": channel,
 		"tag": tag,
 		"text": simlish_text,
+		"meaning": meaning,
 		"prio": prio,
 		"stream": full,
 		"total": SimVoiceEngine.stream_duration_seconds(full),
@@ -241,7 +243,8 @@ func _pump() -> void:
 	player.play()
 	item["time_left"] = float(item.get("total", 1.0))
 	_current = item
-	broadcast_started.emit(channel, str(item.get("tag", "")), str(item.get("text", "")))
+	broadcast_started.emit(channel, str(item.get("tag", "")), str(item.get("text", "")),
+		str(item.get("meaning", "")))
 
 
 func _process(delta: float) -> void:
@@ -274,8 +277,8 @@ func _end_current(_reason: String) -> void:
 # Audio-Rendering & Bus-Setup
 # ------------------------------------------------------------
 
-## Liefert [AudioStreamWAV, Simlish-Text]. Der Anlass-Text steuert nur die
-## Wortzahl; gesprochen und im HUD gezeigt wird ausschließlich Simlish.
+## Liefert [AudioStreamWAV, Simlish-Text]. Der deutsche Bedeutungs-Text wird
+## separat aus Anlass oder authored Klartext gebaut und nicht in die Stimme gemischt.
 func _render_line(channel: String, text: String, seed: int, kind: String = "traffic") -> Array:
 	var effective_seed := seed if seed != 0 else _next_seed()
 	var cache_key := "%s:%d:%s" % [channel, effective_seed, text]

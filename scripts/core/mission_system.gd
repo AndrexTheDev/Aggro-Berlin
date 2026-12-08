@@ -55,7 +55,16 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if Game.mission_menu_active and event.is_action_pressed("ui_cancel"):
+		Game.mission_menu_active = false
+		_sync_menu()
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("mission_menu"):
+		# M bleibt Toggle für Tastatur. Ein Controller-D-Pad-Event kann im
+		# geöffneten Menü zugleich ui_left/right sein und soll dort navigieren.
+		if Game.mission_menu_active and event is InputEventJoypadButton:
+			return
 		# Eigenes Menü ausnehmen, damit M es auch wieder schließen kann.
 		if Game.input_blocked(true):
 			return
@@ -358,9 +367,19 @@ func _sync_menu() -> void:
 		_menu.visible = should
 		if should:
 			_rebuild_menu()
+			_focus_first_menu_action()
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		elif not Game.paused:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _focus_first_menu_action() -> void:
+	if _menu_list == null:
+		return
+	for child in _menu_list.get_children():
+		if child is Control and child.get_focus_mode_with_override() != Control.FOCUS_NONE:
+			child.grab_focus()
+			return
 
 
 func _build_marker() -> void:
@@ -414,9 +433,13 @@ func _rebuild_menu() -> void:
 	for ch in _menu_list.get_children():
 		ch.queue_free()
 	var title := Label.new()
-	title.text = "BERLIN-AUFTRÄGE  [M] schließen"
+	title.text = "BERLIN-AUFTRÄGE"
 	title.add_theme_font_size_override("font_size", 18)
 	_menu_list.add_child(title)
+	var hint := Label.new()
+	hint.text = "M / B / Esc: schließen • A: auswählen"
+	hint.add_theme_font_size_override("font_size", 12)
+	_menu_list.add_child(hint)
 	var done := Label.new()
 	done.text = "Abgeschlossen: %d / %d" % [completed.size(), get_available_catalog().size()]
 	_menu_list.add_child(done)

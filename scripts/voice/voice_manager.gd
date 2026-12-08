@@ -13,8 +13,8 @@ extends Node
 ##   * MAX_VOICE_DISTANCE (40 m) zur Kamera — darüber: still;
 ##   * MAX_BUBBLES (6) Sprechblasen (SpeechBubbleController, Pooling);
 ##   * bei vollem Voice-Budget verliert die ÄLTESTE Stimme.
-## Kurz-HUD (dezente Funk-/Radio-Textzeile): eigene CanvasLayer,
-## nur während/kurz nach Durchsagen sichtbar.
+## Kurz-HUD (dezente Funk-/Radio-Zeilen für Simlish + Bedeutung): eigene
+## CanvasLayer, nur während/kurz nach Durchsagen sichtbar.
 ## ============================================================
 
 signal voice_started(speaker: Node3D, utterance_id: int, text: String)
@@ -31,6 +31,7 @@ var _bubbles: SpeechBubbleController = null
 var _radio: RadioCommsSystem = null
 var _hud_layer: CanvasLayer = null
 var _hud_label: Label = null
+var _hud_meaning_label: Label = null
 var _hud_timer := 0.0
 var _hud_channel := ""
 var _ui_voice: Dictionary = {}   # {id, player} — nicht-räumliche Stimme (Cutscene/Telefon)
@@ -55,8 +56,8 @@ func _ready() -> void:
 ## Lässt einen NPC eine Berliner Sim-Äußerung samt Sprechblase
 ## ausgeben. Gibt eine utterance_id ≥ 0 zurück, oder -1 wenn der
 ## Sprecher ungültig / zu weit weg ist. voice_seed = 0 → Auto-Seed
-## (deterministisch pro Aufruf-Reihenfolge). custom_text != "" steuert nur
-## die Wortzahl der Simlish-Äußerung (kein Klartext).
+## (deterministisch pro Aufruf-Reihenfolge). custom_text != "" steuert die
+## Wortzahl der Simlish-Äußerung und wird separat als Klartext-Bedeutung gezeigt.
 func say_npc(speaker_node: Node3D, archetype: String = "kiez_passant",
 		context: String = "idle", mood: String = "neutral",
 		voice_seed: int = 0, custom_text: String = "") -> int:
@@ -75,6 +76,7 @@ func say_npc(speaker_node: Node3D, archetype: String = "kiez_passant",
 
 	var built := BerlinDialogueBank.build_utterance(archetype, context, mood, seed, custom_text)
 	var shown_text := str(built.get("text", ""))
+	var meaning := BerlinDialogueBank.meaning_for(context, mood, custom_text)
 	# VoiceManager ist die einzige Stelle, die den Engine-Render anstößt.
 	var engine := SimVoiceEngine.new(seed, str(built.get("archetype", "kiez_passant")))
 	var syl: Array = built.get("syllables", [])
@@ -103,7 +105,7 @@ func say_npc(speaker_node: Node3D, archetype: String = "kiez_passant",
 		"time_left": dur,
 	})
 	_bubbles.acquire(speaker_node, str(built.get("bubble_tag", "")),
-		shown_text, built.get("accent", Color.WHITE), dur + BUBBLE_EXTRA_S)
+		shown_text, meaning, built.get("accent", Color.WHITE), dur + BUBBLE_EXTRA_S)
 	# Phase 64: Lip-Sync (Visme-Engine im Rig; Timing = Stream-Dauer, Silben
 	# aus der BerlinDialogueBank). Nur wenn der Sprecher den Handshake kann.
 	if speaker_node.has_method("start_lipsync"):
@@ -194,6 +196,9 @@ func get_bubble_controller() -> SpeechBubbleController:
 
 func get_radio_hud_text() -> String:
 	return _hud_label.text if _hud_label != null else ""
+
+func get_radio_hud_meaning() -> String:
+	return _hud_meaning_label.text if _hud_meaning_label != null else ""
 
 func is_radio_hud_visible() -> bool:
 	return _hud_layer != null and _hud_layer.visible
@@ -286,9 +291,20 @@ func _build_hud() -> void:
 	_hud_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	_hud_label.add_theme_constant_override("outline_size", 4)
 	_hud_layer.add_child(_hud_label)
+	_hud_meaning_label = Label.new()
+	_hud_meaning_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_hud_meaning_label.position = Vector2(-500, 68)
+	_hud_meaning_label.size = Vector2(1000, 24)
+	_hud_meaning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hud_meaning_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_hud_meaning_label.add_theme_font_size_override("font_size", 12)
+	_hud_meaning_label.add_theme_color_override("font_color", Color(0.88, 0.91, 0.94, 0.98))
+	_hud_meaning_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_hud_meaning_label.add_theme_constant_override("outline_size", 4)
+	_hud_layer.add_child(_hud_meaning_label)
 
 
-func _on_broadcast_started(channel: String, tag: String, text: String) -> void:
+func _on_broadcast_started(channel: String, tag: String, text: String, meaning: String) -> void:
 	if _hud_label == null:
 		return
 	_hud_channel = channel
@@ -301,6 +317,7 @@ func _on_broadcast_started(channel: String, tag: String, text: String) -> void:
 		"CarRadio":
 			prefix = "[RADIO KiezFunk 98,2]"
 	_hud_label.text = "%s %s" % [prefix, text]
+	_hud_meaning_label.text = "SINNGEMÄSS · %s" % meaning
 	_hud_label.add_theme_color_override("font_color", _hud_color_for(channel))
 	_hud_timer = 3.2   # kurz über das Durchsage-Ende hinaus sichtbar
 	if _hud_layer != null:

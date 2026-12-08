@@ -90,6 +90,59 @@ values and profile low-spec audio CPU/pop behavior. Then add only geometry-backe
 and hall zones. Streamed dressing-only interiors must not be treated as sealed; deliberate
 echo-delay remains a later, selective effect rather than a default on footsteps.
 
+### Phase 96 — contextual player taunts and NPC reactions (planned)
+
+Add a remappable taunt action with a readable middle-finger gesture, authored German
+profanity text, and staged NPC responses that account for distance, line of sight, faction,
+temperament and repeated provocation. Reuse the existing `NpcAI`, `FactionLib`, voice,
+`provoked` and animation systems; do not create a parallel NPC FSM. First inspect the
+existing hand-rig limitation and crowded InputMap, then implement in tested increments.
+No new asset is assumed: favor procedural/in-repo work; any external free component or
+asset must pass source, exact-license, sales/use and technical checks before integration.
+Full plan and acceptance criteria: [`PHASE96_INSULT_SYSTEM_PLAN.md`](PHASE96_INSULT_SYSTEM_PLAN.md).
+
+### Phase 97 — HUD, map and menu refinement (in progress)
+
+**Implemented increments:** the `N` overlay fits the current viewport, preserves its aspect
+ratio and reserves space for help; it shares the pause-menu map. The full map now supports
+bounded mouse-wheel zoom (anchored at the pointer) and click-drag pan, and hover/hit-testing
+uses the same transform as rendering. `phase11_test` covers 1280×720 and 640×360 fit
+calculations, zoom bounds, pointer-anchor preservation, world/screen round-trip, marker
+hit-testing after pan/zoom and the live overlay size.
+
+**Remaining:** run the Godot headless slice and inspect map legend/marker readability at small
+sizes; audit HUD/map/menu safe areas, text scaling, keyboard/controller focus and pause/input
+semantics. Keep existing map data and controls stable unless the audit and regression tests
+justify a change. No external assets are needed for these increments.
+
+### Phase 98 — complete Xbox controller support (in progress)
+
+Baseline audit found 40 existing InputMap actions with no Joypad events, plus keyboard-only
+project overrides for `ui_accept`/`ui_cancel` and several
+direct-key UI/gameplay commands outside InputMap. Godot 4.7.2 supplies D-Pad/left-stick
+navigation defaults and focusable Buttons, but no proven menu start-focus or end-to-end flow.
+First increments now freeze player movement under every centralized input-blocked UI state,
+make phone dismissal/navigation event-based, add `ui_cancel` handling for active menus, and
+bind Xbox-standard core buttons/triggers plus left/right sticks to existing InputMap actions
+without removing keyboard/mouse controls. `phase11_test` checks those events, synthetic
+on-foot camera look and focused regressions; GDScript parsing passes, but Godot headless and
+physical Xbox 360/One verification are still pending. Pause/phone set an initial focus and use bumpers to switch
+tabs; the mission list now sets its first action as focus, and the weapon wheel supports LB-hold
+plus right-stick selection/release-to-equip. The full map now supports focused left-stick/D-pad
+panning, LT/RT zoom, Y recentering and focus on quick-map open, with synthetic regression coverage.
+Initial focus for remaining menus, extended utility actions, remapping and end-to-end menu support
+remain open. The first UtilityWheel now exposes common foot actions and context-specific vehicle
+actions (exit, landing gear, ladder, hydraulics), with D-Pad-down hold / RS select / RT confirm / B
+cancel. A shared VehicleCameraLook drives right-stick look on cars, bikes, boats, tram and aircraft;
+the tank retains its mouse path and adds stick yaw/pitch. GamepadService tracks the last meaningful
+input source and joypad hotplug metadata with a drift threshold. Synthetic radial and source checks
+are in phase11, vehicle look in phase11/22. Godot headless validation of this workspace increment
+remains pending. The architecture plan uses native InputMap and
+a narrow device/context service; no third-party plugin is needed. Scope includes
+keyboard/mouse preservation, Xbox 360/Xbox One mapping, remapping, UI navigation, prompts and
+physical hardware tests. Research, source/license findings, draft GTA-V-inspired control
+matrix and acceptance criteria: [`PHASE98_CONTROLLER_SUPPORT_PLAN.md`](PHASE98_CONTROLLER_SUPPORT_PLAN.md).
+
 ## Compatibility and performance rules
 
 - Keep chunk generation deterministic and change `GEN_VERSION` when generated content

@@ -46,6 +46,7 @@ func _process(_delta: float) -> void:
 		30: _check_tank_math()
 		40: _tank_buy()
 		50: _check_tank_delivery()
+		55: _check_tank_controller_camera()
 		60: _tank_drive_start()
 		100: _check_tank_drive()
 		110: _tank_fire()
@@ -171,6 +172,25 @@ func _check_tank_delivery() -> void:
 		_fail("Panzer-Einstieg fehlgeschlagen")
 		return
 	_ok("WarStock-Kauf OK (€ %d, geliefert, bestiegen, Besitz registriert)" % TankLib.TANK_PRICE)
+
+
+func _check_tank_controller_camera() -> void:
+	var yaw_before := _tank._cam_yaw
+	var pitch_before := _tank._cam_pitch
+	Input.action_press("look_right")
+	_tank._apply_controller_camera_look(0.1)
+	Input.action_release("look_right")
+	Input.action_press("look_down")
+	_tank._apply_controller_camera_look(0.1)
+	Input.action_release("look_down")
+	var controller_camera_ok := _tank._cam_yaw < yaw_before \
+		and _tank._cam_pitch < pitch_before
+	var pitch_clamped := _tank._cam_pitch >= -0.9 and _tank._cam_pitch <= 0.35
+	_tank.aim_for_test(yaw_before, pitch_before)
+	if controller_camera_ok and pitch_clamped:
+		_ok("Panzerkamera: rechter Stick bewegt Yaw/Pitch, Clamp und Turmziel bleiben gekoppelt")
+	else:
+		_fail("Panzerkamera reagiert nicht korrekt auf rechten Stick oder Pitch-Clamp")
 
 
 func _tank_drive_start() -> void:

@@ -3,13 +3,18 @@ extends CanvasLayer
 ## ============================================================
 ## BerlinMapOverlay — Schnellkarte (N) außerhalb des Pause-Menüs
 ## ------------------------------------------------------------
-## GTA5-Karten-Overlay: Vollkarte mittig, Welt läuft weiter, Spieler
-## und Waffen sind blockiert (Game.map_active). Dieselbe Karte wie
-## im Pause-Tab — kein zweiter Karten-Code, keine Extra-Textur.
+## GTA5-Karten-Overlay: viewport-responsive Vollkarte mittig, Welt läuft
+## weiter, Spieler und Waffen sind blockiert (Game.map_active). Dieselbe
+## Karte wie im Pause-Tab — kein zweiter Karten-Code, keine Extra-Textur.
 ## ------------------------------------------------------------
 ## PERFORMANCE: Control.draw nur bei Öffnung/Hover. Kein Per-Frame-
 ## Redraw, kein Shader. Eine Control-Instanz, wiederverwendet.
 ## ============================================================
+
+const MAP_ASPECT := 13.0 / 8.0
+const MAP_MAX_WIDTH := 1440.0
+const MAP_SIDE_MARGIN := 24.0
+const MAP_BOTTOM_RESERVED := 112.0
 
 var _root: Control = null
 var _map: BerlinFullMap = null
@@ -29,30 +34,55 @@ func _ready() -> void:
 	_root.add_child(dim)
 	_map = BerlinFullMap.new()
 	_map.set_anchors_preset(Control.PRESET_CENTER)
-	_map.offset_left = -520.0
-	_map.offset_right = 520.0
-	_map.offset_top = -320.0
-	_map.offset_bottom = 320.0
 	_root.add_child(_map)
+	get_viewport().size_changed.connect(_layout_map)
+	_layout_map()
 	_title = Label.new()
 	_title.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_title.offset_top = -34.0
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title.add_theme_font_size_override("font_size", 14)
+	_title.add_theme_font_size_override("font_size", 12)
 	_title.add_theme_color_override("font_color", Color(0.75, 0.8, 0.88))
-	_title.text = "N oder Esc: Karte schließen   •   Maus über Ort = Name"
+	_title.text = "Rad/LT/RT: Zoom  •  Ziehen/LS/D-Pad: Verschieben  •  Y: zentrieren  •  Esc/B: schließen"
 	_root.add_child(_title)
+
+
+## Kartenmaß auf den Viewport einpassen und Platz für die Fußzeile lassen.
+## Die Funktion ist statisch, damit Standard- und Kleinstauflösung testbar sind.
+static func map_rect_for_viewport(viewport_size: Vector2) -> Rect2:
+	var available_width := maxf(viewport_size.x - MAP_SIDE_MARGIN * 2.0, 1.0)
+	var available_height := maxf(viewport_size.y - MAP_BOTTOM_RESERVED, 1.0)
+	var width := minf(available_width, available_height * MAP_ASPECT)
+	width = minf(width, MAP_MAX_WIDTH)
+	var size := Vector2(width, width / MAP_ASPECT)
+	return Rect2((viewport_size - size) * 0.5, size)
+
+
+func _layout_map() -> void:
+	if _map == null or not is_instance_valid(_map) or get_viewport() == null:
+		return
+	var viewport_size := get_viewport().get_visible_rect().size
+	var rect := map_rect_for_viewport(viewport_size)
+	_map.offset_left = rect.position.x - viewport_size.x * 0.5
+	_map.offset_right = rect.end.x - viewport_size.x * 0.5
+	_map.offset_top = rect.position.y - viewport_size.y * 0.5
+	_map.offset_bottom = rect.end.y - viewport_size.y * 0.5
+	_map.refresh()
 
 
 func open() -> void:
 	Game.map_active = true
 	visible = true
+	_layout_map()
 	_map.refresh()
+	_map.grab_focus()
 
 
 func close() -> void:
 	Game.map_active = false
 	visible = false
+	if _map != null:
+		_map.release_focus()
 
 
 func is_open() -> bool:

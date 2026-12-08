@@ -14,7 +14,7 @@ Legende: ✅ umgesetzt · 🟡 teilweise · ⬜ geplant (Folgephase).
 | Straßennetz + Verkehr | Rasterstraßen + Markierungen + Laternen, TrafficManager (6+2 KI-Autos) | ✅ |
 | Tag/Nacht-Zyklus | 48 min = 24 h, Sonne wandert, Himmel/Fog/Ambient, Nacht-Fenster leuchten | ✅ |
 | Wasser/Flüsse | Spree-Mäander + Landwehrkanal + Wannsee/Müggelsee — **befahrbar und beschwimmbar**, Wellen-Shader, Strömung, Sohle, Treibende Trümmer | ✅ |
-| Vollkarte (Pause-Map) | Minimap + **Vollkarte** (`N`-Overlay und Pause-Tab „Karte"): Bezirke mit Namen, Gewässer, Wahrzeichen, 18 POIs, Spielerpfeil, Auftragsziel, Legende, Hover-Ortsname | ✅ |
+| Vollkarte (Pause-Map) | Minimap + **Vollkarte** (`N`-Overlay und Pause-Tab „Karte"): Bezirke mit Namen, Gewässer, Wahrzeichen, POIs, Spielerpfeil, Auftragsziel, Legende, Hover-Ortsname; Overlay passt sich an den Viewport an, Zoomen/Verschieben bleibt mit Marker-Hit-Testing synchron (Phase 97); Lesbarkeit bei kleinen Fenstern noch in Prüfung | 🟡 |
 | Realistischer Maßstab | **Phase 20:** dokumentierter Faktor 1:4 horizontal / 1:2,6 vertikal (`ScaleLib`); Wahrzeichen maßstäblich korrigiert (Fernsehturm 368→141 m, Funkturm 147→56 m, Dom 114→44 m, Siegessäule 67→26 m), kleine Strukturen 1:1; ~3 km Kern ↔ ~12 km reale Innenstadt | ✅ |
 | Terrain / Höhen | **Phase 20:** Berlin flach (~34 m üNN), Kern/Straßen/Wasser eben; Wald/Parks mit maßstäblichen Hügeln (Teufelsberg 120→33 m, Müggelberg 115→31 m, Kreuzberg 66→12 m) als begehbare/fahrbare Heightmap, Kantenglättung gegen Klippen | ✅ |
 | Vegetation | **Phase 20:** Kiefern/Laubbäume/Büsche/Gras als MultiMesh (1 Draw Call für hunderte), dichter im Wald, gemischt in Parks, auf Terrain-Höhe, deterministisch gestreut | ✅ |
@@ -28,6 +28,7 @@ Legende: ✅ umgesetzt · 🟡 teilweise · ⬜ geplant (Folgephase).
 | GTA5 | SPREE-SANDBOX | Status |
 |---|---|---|
 | Ego-/Third-Person | Hybrid-Controller, `V` Umschalten | ✅ |
+| Vollständige Gamepad-Steuerung | Phase 98 läuft: Xbox-standardisierte Kernbelegung für Bewegung/Kamera zu Fuß, Trigger, Kernbuttons sowie Pause/Karte/Telefon/Missionsmenü; Phone/Pause/Missionsliste haben Startfokus, Phone/Pause Bumper-Tabwechsel, Waffenrad LB+Rechter-Stick; Vollkarte mit fokussiertem LS/D-Pad-Pan, LT/RT-Zoom, Y-Zentrierung und Kartenfokus beim Öffnen der Schnellkarte; Fahrzeugkamera nun rechts-Stick-Look auf Auto/Bike/Tram/Boot/Flugzeug/Heli plus Maus+Stick am Panzer (synthetisch phase11/22 abgedeckt, Workspace-Headlesslauf ausstehend); Utility-Radial erste On-Foot-/Fahrzeugaktionen (Hold D-Pad-down/RS/RT/B) vorhanden, erweiterte Sonderaktionen/restliche Menüs, Remapping, Prompts und Hardwaretests offen | 🟡 |
 | Sprinten/Ducken/Springen | Shift/C/Space + Mantling (Klettern) | ✅ |
 | Nahkampf | Tritt `F` (Impuls + Schaden) | ✅ |
 | Greifen/Physik | HL2-Greifer (E/LMB/RMB/Rad) — Sandbox-Extra | ✅ |
@@ -68,7 +69,7 @@ Legende: ✅ umgesetzt · 🟡 teilweise · ⬜ geplant (Folgephase).
 | Cash-Belohnung | €300–650 pro Auftrag + Komponenten | ✅ |
 | Auftragsketten/Story-Charaktere | **3 Kiez-Bosse** (Murat/Ronny/Jenny) mit je 2 Kapiteln = die 6 Aufträge als Kette; Anruf → Briefing-Cutscene → Auftrag → nächstes Kapitel | ✅ |
 | Heists (Setup → Finale → Payout) | **Phase 24: „Der Große Kiez-Coup"** — KiezFon „Lasse" (Planungsbrett), Unlock nach 6 Story-Aufträgen. **3 Setups** (Fluchtwagen ins Versteck / Bohrer+Masken Werkstatt / KaDeWe ausgucken) → **Finale** (KaDeWe-Juwelier-Etage = Jewel Store Job, Tresor bohren 6 s → Beute → 4★ → Flucht Versteck). Payout **€50000 × 85 %** (Crew-Cut 3×5 %) = €42500, **Elite +€5000** (<5 min + lebendig), Fahndung verfällt, Replay nach 1 Tag Cooldown (GTA-V-Heist-Struktur) | ✅ |
-| Cutscenes (Letterbox + Untertitel) | Kinobalken, Sprecher + Untertitel, **Kamerafahrt** (wide/close/low), `E` weiter, Auto-Advance 4 s, Kamera-Rückgabe | ✅ |
+| Cutscenes (Letterbox + Untertitel) | Kinobalken, Sprecher + deutsche Dialog-Untertitel (Simlinerisch sekundär), **Kamerafahrt** (wide/close/low), `E` weiter, Auto-Advance, Kamera-Rückgabe | ✅ |
 | Story-Fortschritt persistiert | `story_progress` pro Kontakt im Spielstand | ✅ |
 | Zufalls-Events | **Überfall/Tramper/Panne/Bike-Diebstahl/Geldtransporter** auf den Straßen, blauer/roter Blip, Auslösung durch Annäherung, Einweg pro Typ + Persistenz; Überfall zurückgeben (€120, kein Wanted) vs. behalten (€600 + Wanted); **Bike-Diebstahl** (€200, kein Wanted), **Geldtransporter** (€1500 + Wanted 2) | ✅ |
 | Street-Races | **AVUS-Kiez-Rundkurs** (8 geordnete Tore, kein Abkürzen), Einfahrt-Start im Auto/Bike, Countdown, Start-Sprung-Strafe (+5s), Zeitmessung, Gold/Silber/Bronze nach Zeit (€1000/600/300), Bestzeit persistiert, Abort bei Aussteigen/Zeitlimit. **Phase 19: 2 Runden, 2 KI-Gegner (Transform-animiert), Platzierung + €500 Sieg-Bonus, Medaillen für 2 Runden (95/120/150s), Siege persistiert** | ✅ |

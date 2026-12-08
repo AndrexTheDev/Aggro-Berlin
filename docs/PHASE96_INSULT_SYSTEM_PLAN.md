@@ -1,0 +1,112 @@
+# Phase 96 — Fluch-/Provokationssystem mit NPC-Reaktionen (Plan)
+
+## Ziel
+
+Eine konfigurierbare Fluch-/Provokationsaktion für den Spieler ergänzen: sichtbare
+Mittelfinger-Geste, passende verbale Reaktionen und ein erweitertes, situationsabhängiges
+NPC-Reaktionssystem. Die Richtung orientiert sich an der Lesbarkeit und unmittelbaren
+Reaktivität eines Open-World-Spiels wie GTA V, übernimmt aber weder dessen Code, Texte,
+Animationen, Audio noch andere geschützte Assets.
+
+Diese Phase ist zunächst ein **Plan**, noch keine Gameplay-Implementierung.
+
+## Bestandsfund und Integrationspunkte
+
+- `NpcAI._say()` kennt bereits Anlässe und Fraktions-Taunts; `FactionLib.voice_spec()`
+  und `NpcAI.provoked` sind vorhandene Hooks für Stimme, Fraktion und Eskalation.
+- `AnimPoseLib.BONE_KEYS` hat 19 Körper-/Hand-Posekanäle (einschließlich `hand_l/r`),
+  aber keine einzelnen Fingerkanäle. Ob die verwendeten GLB-Skelette zusätzliche
+  Fingerknochen besitzen, ist noch separat zu verifizieren; eine klare Mittelfinger-
+  Silhouette ist durch die aktuelle Pose-Tabelle allein nicht garantiert.
+- `GLBHumanoidRig` und `AnimPoseLib` sind die bestehenden Animationspfade. Vor einer
+  Fremdkomponente ist zu prüfen, ob eine prozedurale Pose oder ein kleines, eigens
+  erzeugtes Hand-Overlay in den vorhandenen Rig-Vertrag passt.
+- Die Eingaben sind bereits belegt (u. a. `F` Tritt, `G` Crew, `P` Telefon, `N` Karte,
+  `Tab` Waffenrad). Die endgültige Taste darf erst nach einer vollständigen Input-/Rebind-
+  Prüfung festgelegt werden; die neue Aktion muss als InputMap-Aktion konfigurierbar sein.
+
+## Geplante Inkremente und Abnahmekriterien
+
+### 96.1 — Steuerung und Zustandsvertrag
+
+- Eingabeaktion `player_taunt` (vorläufiger Name) mit remappbarer Standardbelegung.
+- Im Tutorial/HUD klarer, zustandsabhängiger Hinweis; Aktion nur in zulässigen Zuständen
+  (z. B. lebend, zu Fuß, nicht in Menüs, Cutscene, Leiter-/Interaktionsanimation).
+- Festlegen, ob kurzer Tastendruck eine Standardgeste auslöst und Halten ein kleines
+  Auswahlrad öffnet. Keine kollidierende Belegung mit bestehenden Aktionen.
+- Eingabe unterbrechen/abbrechen bei Tod, Fahrzeugwechsel, Pause, Cutscene und Despawn.
+
+**Abnahme:** InputMap-/Rebind-Test, Zustandsmatrix für zulässig/gesperrt, keine versehentliche
+Kampf-, Interaktions- oder Menüaktion.
+
+### 96.2 — Geste: Mittelfinger zuerst, Erweiterung danach
+
+- Zunächst eine gut erkennbare, kurze Mittelfinger-Geste in Third Person mit sauberem
+  Übergang zurück zur aktuellen Locomotion-Pose.
+- First-Person erhält eine passende, nicht störende Darstellung; Waffenhaltung,
+  Fahrzeugzustand und Hand-IK dürfen nicht beschädigt werden.
+- Hand-Rig-Limit aus dem Bestandsfund praktisch prüfen: Silhouette in Zielkamera-/LOD-
+  Distanzen aufnehmen und bewerten. Falls erforderlich, intern prozedurale Fingergeometrie
+  oder ein sehr kleines prozedurales Hand-Overlay untersuchen.
+- Weitere Gesten erst ergänzen, wenn Steuerung, Lesbarkeit und Animationsbudget der ersten
+  Geste nachgewiesen sind.
+
+**Abnahme:** Pose-/Clip-Integrität, Third-/First-Person-Sichtbarkeit, Blend-/Abbruchtests,
+keine Hand-/Arm-Pose-Reste nach Abschluss.
+
+### 96.3 — Verständliche Flüche und Dialogdarstellung
+
+- Deutsche, authored Textzeilen mit Varianten nach Intensität, Archetyp und Anlass;
+  Simlinerisch darf als Audio-/Stilebene bestehen bleiben, Klartext muss separat verständlich
+  angezeigt werden.
+- Zufallswahl deterministisch anhand Seed; Wiederholungen werden durch Cooldown/Varianz
+  begrenzt. Kein Anlass-Text darf unbeabsichtigt in die Simlish-Audio-Synthese gelangen.
+- Spieloptionen für verbale Inhalte: Lautstärke/Stummschalten und Untertitel ein/aus;
+  Geste bleibt unabhängig davon sichtbar.
+
+**Abnahme:** Text-/Kontextmatrix, deterministische Tests, Untertitel- und Stummschalt-Tests,
+keine Klartext-Leaks in der Simlish-Zeile.
+
+### 96.4 — Wahrnehmung und abgestufte NPC-Reaktionen
+
+- Reaktion benötigt plausiblen Kontext: Ziel im Blickfeld bzw. nachvollziehbare Nähe,
+  Distanz-/Sichtlinienprüfung, Fraktion/Beziehung, Temperament, aktueller NPC-Zustand,
+  Flucht-/Kampfstatus und Polizeipräsenz.
+- Reaktionsleiter statt pauschalem Angriff: ignorieren/wegsehen → verärgerter Blick oder
+  verbale Antwort → zurückbeleidigen/Abstand schaffen → bei wiederholter oder gezielter
+  Provokation fliehen, Unterstützung rufen oder Konflikt beginnen.
+- Unterschiedliche Profile für Zivilisten, Crew/Fraktionen und Polizei. Eine einzelne
+  harmlose Geste löst nicht automatisch Wanted, Schaden oder Gewalt aus; Wanted/Heat nur
+  über einen ausdrücklich getesteten Eskalationsvertrag.
+- Cooldowns, Reaktionsbudget und bestehende Voice-/NPC-Pools verwenden; Gruppenreaktionen
+  begrenzen, damit keine Audio-/Animationslawine entsteht.
+
+**Abnahme:** deterministische Reaktionsmatrix (Archetyp × Nähe/Sicht × Provokationszahl ×
+Fraktion/Zustand), Sichtlinien-/Reichweitentests, Cooldown-/Spam-Test, kein Angriff bei
+fehlendem Kontext und kein ungeplanter Wanted-Zuwachs.
+
+### 96.5 — Integration, Qualität und Lizenz-Gate
+
+- Mit bestehenden Fraktions-, Story-, Voice-, Wanted- und Konfliktsystemen verbinden, ohne
+  parallele Reputation oder NPC-FSM einzuführen.
+- Manuelle In-Game-Prüfung aus Ego-/Third-Person sowie niedrige Zielauflösung; CPU-/Voice-
+  Budget bei mehreren NPCs messen.
+- Bevorzugt bestehende Eigenentwicklungen und prozedurale Animationen verwenden. Falls eine
+  externe freie Komponente oder ein Asset nötig wird: vor Integration konkrete Quelle,
+  Urheber, exakte Lizenz, Nutzungs-/Verkaufsbedingungen, Änderungs-/Weitergabeauflagen und
+  technische Herkunft prüfen; danach Credits/Notices ergänzen. Unklare oder restriktive
+  Quellen nicht verwenden.
+
+**Abnahme:** fokussierte Godot-Headless-Tests, kompletter relevanter CI-Slice, manuelle
+Animations-/Lesbarkeitsprüfung und dokumentierte Lizenzprüfung für jedes neu integrierte
+Fremd-Asset. Keine GTA-Assets oder -Animationen.
+
+## Noch offene Designentscheidungen
+
+- Standardtaste und exakter Halte-/Auswahlrad-Vertrag nach InputMap-Audit.
+- Ob die verbale Variante pro Taste/Untermenü gewählt wird oder automatisch zur Geste passt.
+- Umfang der Inhaltseinstellungen und lokale Alters-/Inhaltskennzeichnung.
+- Welche NPC-Profile tatsächlich auf Polizei-/Fraktionseskalation zugreifen.
+
+Diese Entscheidungen werden vor dem Gameplay-Rollout mit Bestandsprüfung und Tests
+festgelegt; die Implementierung erfolgt inkrementell, nicht als ein großer Umbau.

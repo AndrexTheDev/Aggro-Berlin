@@ -771,11 +771,12 @@ func _say(kind: String) -> void:
 		var id: Variant = voice.call("say_npc", self, arch, ctx, mood, seed)
 		if int(id) >= 0:
 			return
-	_show_bubble(str(SimlishPhrase.phrase(arch, ctx, mood, seed)["text"]))
+	_show_bubble(str(SimlishPhrase.phrase(arch, ctx, mood, seed)["text"]),
+		BerlinDialogueBank.meaning_for(ctx, mood))
 
 
 ## Sprechblase über dem Kopf (1 Label3D je NPC, wiederverwendet) — Rückfall.
-func _show_bubble(text: String) -> void:
+func _show_bubble(text: String, meaning: String = "") -> void:
 	if text == "":
 		return
 	if _bubble == null:
@@ -789,7 +790,7 @@ func _show_bubble(text: String) -> void:
 		_bubble.outline_modulate = Color(0, 0, 0)
 		_bubble.position = Vector3(0, 2.15, 0)
 		add_child(_bubble)
-	_bubble.text = text
+	_bubble.text = "%s\nSinngemäß: %s" % [text, meaning] if not meaning.is_empty() else text
 	_bubble.visible = true
 	_bubble_timer = 3.5
 

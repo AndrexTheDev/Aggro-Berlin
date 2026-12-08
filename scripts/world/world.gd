@@ -101,6 +101,10 @@ func _ready() -> void:
 	var wheel := WeaponWheel.new()
 	wheel.name = "WeaponWheel"
 	add_child(wheel)
+	# Phase 98: Controller-Utility-Radial — bestätigt Aktionen erst nach Auswahl.
+	var utility_wheel := UtilityWheel.new()
+	utility_wheel.name = "UtilityWheel"
+	add_child(utility_wheel)
 	# Phase 15: Luft & Eigentum — Flugplatz mit Flugzeug, Immobilien.
 	var airfield := Airfield.new()
 	airfield.name = "Airfield"
