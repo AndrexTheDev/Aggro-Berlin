@@ -90,7 +90,7 @@ Waffenrad, Läden und Save-Block. `phase88_test` sichert Punch-/Kick-Eventzeiten
 
 ## 7. Grenzen / offen
 
-- **Godot-4.7.2-Headless-CI grün:** Run [48142373406](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48142373406), vollständige Matrix; Slice `g` (inkl. Phase 69/74/75), Slice `s` (Phase 88) und Script-Load-Check bestanden.
+- **Godot-4.7.2-Headless-CI grün:** vollständiger Run [48145865748](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48145865748); Slice `a` (Smoke-Test), Slice `g` (inkl. Phase 69/74/75), Slice `s` (Phase 88), Script-Load-Check und übrige Matrix bestanden.
 - **Nahkampf-Visual** ist eine Box je Mittel (kein eigenes Modell). Third-Person-Faust- und
   stumpfe Waffenhiebe spielen abwechselnd `punch_r`/`punch_l`; Tritte wechseln `kick_r/l`.
   Die Sphere-Queries werden am jeweiligen `hit`-Clip-Event aufgelöst. First-Person und
