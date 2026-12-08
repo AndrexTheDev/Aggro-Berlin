@@ -2154,3 +2154,22 @@ Torch CC0, beide 2D) wurde nur als **Idee** übernommen — die Flammen sind
 eigener emissiver Mesh-Code. **PYROLUX Lite** und **GameIdea Fire VFX** sind
 zwar prozedural, aber **Do-not-redistribute** → als Code-Quelle ausgeschlossen.
 Kein C#, keine GDExtension, keine Fremdassets.
+
+
+---
+
+# Phase 86: Autoradio — drei prozedurale Sender + Ordner-Sender
+
+Beim Einsteigen ins Auto läuft das Radio los, **U** schaltet den Sender weiter.
+
+| Sender | Stil | Tempo |
+|---|---|---|
+| KiezFunk 98,2 | Untergrund-HipHop der 90er (Boom-Bap mit Swing, Rhodes-Akkorde, Vinyl-Knistern, Scratch) | 90 BPM |
+| Kotti 130 | Techno/Elektro der 2000er (Kick auf jeder Eins, Rumble-Bass, Acid-Linie, Stabs mit Echo) | 130 BPM |
+| Yaam Riddim | Reggae/Dancehall (One-Drop, Steppers, Dancehall/Dembow) | 75 / 96 BPM |
+| Eigene Dateien | MP3/OGG/WAV aus `user://radio` und `res://music` | — |
+
+Die drei Musiksender werden vollständig im Code erzeugt (`scripts/audio/`), es liegen keine
+Audiodateien im Repo. Tracks entstehen im Hintergrund-Thread, damit das Spiel nicht ruckelt.
+Eigene Dateien: Ordner `radio` im Benutzerverzeichnis anlegen (Windows:
+`%APPDATA%\Godot\app_userdata\<Projekt>\radio`) und MP3s hineinkopieren.

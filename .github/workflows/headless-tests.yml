@@ -44,6 +44,7 @@ jobs:
           - { slice: "n", tests: "phase82_test" }
           - { slice: "o", tests: "phase83_test" }
           - { slice: "p", tests: "phase84_test" }
+          - { slice: "q", tests: "phase86_test" }
     steps:
       - uses: actions/checkout@v4
 

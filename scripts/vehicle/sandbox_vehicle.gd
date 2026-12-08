@@ -666,7 +666,10 @@ func on_interact(player: Node) -> void:
 	p.process_mode = Node.PROCESS_MODE_DISABLED
 	p.visible = false
 	_camera.make_current()
-	Game.show_hint("Fahrzeug: WASD fahren | Space Handbremse (Drift) | E aussteigen", 3.0)
+	Game.show_hint("Fahrzeug: WASD fahren | Space Handbremse (Drift) | E aussteigen | U Radio", 3.0)
+	# Phase 86: Autoradio läuft los (Senderwechsel mit U).
+	if has_node("/root/Radio"):
+		get_node("/root/Radio").call("on_enter_vehicle", self)
 
 
 func _exit() -> void:
@@ -681,6 +684,8 @@ func _exit() -> void:
 	engine_force = 0.0
 	brake = BRAKE_FORCE
 	Game.show_hint("Ausgestiegen", 1.0)
+	if has_node("/root/Radio"):
+		get_node("/root/Radio").call("on_exit_vehicle", self)
 
 
 func _on_body_entered(body: Node) -> void:
