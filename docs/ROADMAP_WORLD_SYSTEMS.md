@@ -1,0 +1,64 @@
+# Roadmap — requested world and gameplay systems
+
+This roadmap records the remaining scope from the world-development request. A phase is
+not complete until its implementation, focused headless tests, and in-game/performance
+checks exist. Current baseline: Phases 88–89 are historically CI-verified; Phase 90 adds
+sparse procedural ruins, wrecks and a treehouse, with its own pending CI verification.
+
+## Completed / in progress
+
+### Phase 90 — world landmarks
+
+Industrial ruins and wrecked cars plus rare forest treehouses, using deterministic,
+cache-versioned chunk data and streamed low-cost static geometry. See
+[`PHASE90_WORLD_PROPS.md`](PHASE90_WORLD_PROPS.md).
+
+## Ordered remaining work
+
+### Phase 91 — NPC animation quality and coverage
+
+Audit the current rig, animation catalog and transitions by archetype. Prioritize
+natural locomotion (start/stop, turns, strafing, slopes), upper-body action overlays,
+combat/reactions, interaction and seated/vehicle states, plus transition blending,
+foot planting and look-at. Expand captured/procedural clips only where the rig supports
+them; do not claim GTA V parity. Acceptance should include catalog/clip integrity tests,
+state-transition tests, representative rig playback checks and a measured animation
+CPU/frame budget at the target NPC population.
+
+### Phase 92 — slow-motion special ability
+
+Specify activation/input, charge and cooldown, allowed gameplay contexts, accessibility
+and pause semantics. Apply a centralized time-scale policy with clamped interpolation,
+while preserving UI/input, audio pitch policy, and deterministic gameplay timers. Cover
+activation, expiry, interruption, death/menu/cutscene cleanup, cooldown and multiplayer
+policy in tests; profile physics and NPC behavior at the minimum time scale.
+
+### Phase 93 — complete weather system
+
+Design weather state and transitions (clear, cloud, rain, fog, storm; snow only if the
+visual/material/region design supports it), with time-of-day hooks if applicable. Separate
+visual precipitation from gameplay modifiers; integrate sky/fog, wet surfaces, wind,
+lightning/audio, visibility and vehicle/pedestrian handling behind explicit quality
+budgets. Tests should cover deterministic state transitions, save/load, effect cleanup,
+zone compatibility, low-quality settings and no-weather baseline performance.
+
+### Phase 94 — online co-op foundation and playable slice
+
+First inventory current single-player authority, persistent state, missions, vehicles,
+NPCs and chunk streaming. Define transport, server authority, player identity, session
+lifecycle, movement/state replication, prediction/interpolation, ownership, late join,
+reconnect, host loss, anti-cheat boundaries and save conflicts before building gameplay
+features on top. Deliver a two-client vertical slice in a small area, then expand
+interactions/missions/world persistence. Acceptance requires headless host/client tests,
+latency/loss simulation, disconnect/rejoin and authority/security checks, as well as
+network and server CPU/bandwidth budgets. Do not advertise online co-op as implemented
+until this end-to-end work is verified.
+
+## Compatibility and performance rules
+
+- Keep chunk generation deterministic and change `GEN_VERSION` when generated content
+  changes; do not change layout seeds without an explicit migration decision.
+- Keep expensive NPC animation, weather visuals, and network updates budgeted and
+  distance/quality-aware; profile before raising active-world density.
+- Preserve existing single-player behavior behind no-op/disabled feature defaults until
+  each phase passes its focused test suite.

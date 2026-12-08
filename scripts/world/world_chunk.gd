@@ -26,7 +26,7 @@ const CHUNK_SIZE := 64.0
 @export var buildings: PackedFloat32Array = PackedFloat32Array()
 # Bäume: xyz-Positionen (Kiefern)
 @export var trees: PackedVector3Array = PackedVector3Array()
-# Props: pro Eintrag [typ, pos.x, pos.y, pos.z]
+# Props: pro Eintrag [typ, pos.x, pos.y, pos.z]; typ 0-2 Physikprops, 3 Ruine, 4 Wrack, 5 Treehouse (statische Welt-Features).
 @export var props: PackedFloat32Array = PackedFloat32Array()
 @export var has_water: bool = false
 @export var has_road: bool = false

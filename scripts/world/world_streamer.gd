@@ -588,6 +588,12 @@ func _add_props(root: Node3D, data: WorldChunk) -> void:
 			0: PropFactory.spawn_barrel(root, pos)
 			1: PropFactory.spawn_crate(root, pos)
 			2: PropFactory.spawn_tire(root, pos)
+			3, 4, 5:
+				var feature := WorldFeatureFactory.build(typ, hash(Vector3i(data.coord.x, data.coord.y, i + 900)))
+				if feature != null:
+					feature.position = pos
+					feature.rotation.y = float(hash(Vector3i(data.coord.x, data.coord.y, i + 1700)) % 6283) / 1000.0
+					root.add_child(feature)
 
 
 ## Phase 12: Berliner Straßenmöbel (OSM2World-Taxonomie, prozedural).
