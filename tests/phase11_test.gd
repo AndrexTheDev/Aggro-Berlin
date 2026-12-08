@@ -57,8 +57,13 @@ func _setup() -> void:
 	_tuning = get_node("/root/Tuning")
 	_overlay = get_node("/root/FullMap")
 	_utility_wheel = get_tree().get_first_node_in_group("utility_wheel") as UtilityWheel
-	if _story == null or _phone == null or _tuning == null or _overlay == null or _utility_wheel == null:
-		_fail("Phase-11-Autoloads oder Utility-Radial fehlen")
+	# Dieser Test lädt das Safehouse direkt statt der World-Root-Szene,
+	# die den UtilityWheel im eigentlichen Spiel erzeugt.
+	if _utility_wheel == null:
+		_utility_wheel = UtilityWheel.new()
+		add_child(_utility_wheel)
+	if _story == null or _phone == null or _tuning == null or _overlay == null:
+		_fail("Phase-11-Autoloads fehlen")
 		return
 	# Eingabesperren müssen alle neuen Zustände abdecken.
 	Game.map_active = true
