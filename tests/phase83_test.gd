@@ -191,7 +191,6 @@ func _persist() -> void:
 	_trunk.rack_store(ModuleLibrary.build_default_pistol())
 	_trunk.commit()
 	Game.save_game()
-	Game.trunk_data = {}
 	# Neuer Kofferraum mit gleicher ID (Fahrzeug wurde neu geladen).
 	var t2 := VehicleTrunk.new()
 	t2.vehicle_id = CAR_ID
@@ -201,11 +200,21 @@ func _persist() -> void:
 			t2.inventory.count_of("painkiller"), t2.rack.size()])
 		t2.queue_free()
 		return
+	t2.queue_free()
+	# Spielstand: Daten leeren, laden, der nächste Kofferraum lädt wieder.
+	Game.trunk_data = {}
 	if not Game.load_game() or not Game.trunk_data.has(CAR_ID):
 		_fail("Kofferraum-Daten fehlen im Spielstand")
-		t2.queue_free()
 		return
-	t2.queue_free()
+	var t3 := VehicleTrunk.new()
+	t3.vehicle_id = CAR_ID
+	_world.add_child(t3)
+	if t3.inventory.count_of("painkiller") != 2 or t3.rack.size() != 1:
+		_fail("Kofferraum lädt nach dem Spielstand nicht (Schmerzmittel %d, Waffen %d)" % [
+			t3.inventory.count_of("painkiller"), t3.rack.size()])
+		t3.queue_free()
+		return
+	t3.queue_free()
 	_ok("Persistenz OK (Raster + Waffenfach über Spielstand und Fahrzeugwechsel)")
 	_mark("persist")
 
