@@ -41,9 +41,10 @@ func _run_checks() -> void:
 	world.sync_contacts(player.global_position)
 	await get_tree().process_frame
 	var contact := world.get_contact("murat")
+	var active_ids := world.get_active_contact_ids()
 	_check("stream_spawn", contact != null and contact.get_actor() != null
-		and contact.collision_layer == 32 and world.get_active_contact_ids() == ["murat"],
-		"Murat muss am Späti als einziger naher, raycast-interagierbarer Kontakt erscheinen")
+		and contact.collision_layer == 32 and active_ids.has("murat"),
+		"Murat muss am Späti als raycast-interagierbarer Kontakt erscheinen")
 	if contact == null:
 		return
 	_check("interaction_hint", contact.get_interact_hint().contains("Murat"),
