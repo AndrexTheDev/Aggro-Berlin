@@ -92,12 +92,10 @@ zu Slice `s`.
 
 ### Status dieser Arbeitsrunde
 
-Bestanden sind der Generator-Check, Python-Syntaxkompilierung, GDScript-Parsing aller
-Skripte unter `scripts/`, `tests/` und die FK-Diagnostik über die 30 GLBs. Ein früherer
-Godot-4.7.2-Headless-CI-Lauf ist bestätigt: [Run 48039245350](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48039245350)
-auf Remote-Commit `2aa2bdabe5096ac8c5090e05976e7880e5d10327` war mit 22/22 Jobs grün,
-inklusive Compiler-Check und `phase87_test`. Der dortige Baum enthält jedoch weder den
-Phase-88-Test noch diese lokalen Änderungen; der Lauf ist daher **Baseline, keine
-Verifikation von Phase 88**. **Noch nicht bestätigt** sind Godot-Script-Load, der
-Phase-88-Headless-Test, CI für diesen Stand und die Prüfung im Spiel. Lokal ist kein
-Godot-Binary vorhanden. Phase 89 sollte erst nach diesen Laufzeitprüfungen beginnen.
+Der Godot-4.7.2-Workflow [Run 48091721228](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48091721228)
+auf Commit `2d4b512` ist **erfolgreich**: Script-Load/Compiler-Check prüfte 333 Skripte
+mit 0 Fehlern, und `phase88_test` meldet alle 10 Checks grün (183 Posen, 96 Clips).
+Auch die übrigen Headless-Slices des Laufs waren erfolgreich. Damit sind Katalog,
+Pose-Mixer, Park-Sitzen und die zugehörigen Godot-Laufzeitprüfungen für Phase 88
+verifiziert. Eine manuelle In-Game-Sichtprüfung bleibt ergänzend möglich. Phase 89
+startet erst auf diesem verifizierten Stand.

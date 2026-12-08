@@ -132,6 +132,9 @@ var _look_target: Vector3 = Vector3.ZERO
 var _focus: Vector3 = Vector3.ZERO
 var _chapter: int = 0
 var _line_time: float = LINE_TIME
+var _world_mode: bool = false
+var _world_speaker: Node3D = null
+var _world_player: Node3D = null
 
 
 func _ready() -> void:
@@ -306,8 +309,11 @@ func call_contact(id: String) -> void:
 	start_cutscene(id, idx)
 
 
-## Cutscene starten: Letterbox, Kamerafahrt, Untertitel-Zeilen.
-func start_cutscene(contact_id: String, chapter: int) -> void:
+## Telefon-Cutscene (bestehender Ablauf) oder Welt-Cutscene mit Kontakt und Spieler.
+func start_cutscene(contact_id: String, chapter: int, world_speaker: Node3D = null,
+		world_player: Node3D = null) -> void:
+	if Game.cutscene_active:
+		return
 	var c := contact_by_id(contact_id)
 	if c.is_empty() or not c.has("chapters"):
 		return
@@ -315,6 +321,9 @@ func start_cutscene(contact_id: String, chapter: int) -> void:
 	if chapter < 0 or chapter >= chapters.size():
 		return
 	var ch: Dictionary = chapters[chapter]
+	_world_speaker = world_speaker if is_instance_valid(world_speaker) else null
+	_world_player = world_player if is_instance_valid(world_player) else null
+	_world_mode = _world_speaker != null and _world_player != null
 	_contact_id = contact_id
 	_lines = ch["lines"]
 	_chapter = chapter
@@ -340,6 +349,15 @@ func start_cutscene(contact_id: String, chapter: int) -> void:
 	_show_line()
 
 
+func start_world_cutscene(contact_id: String, chapter: int, speaker: Node3D,
+		player: Node3D) -> bool:
+	if (speaker == null or player == null or not is_instance_valid(speaker)
+			or not is_instance_valid(player)):
+		return false
+	start_cutscene(contact_id, chapter, speaker, player)
+	return Game.cutscene_active and _world_mode
+
+
 ## Eine Zeile weiter (E / Klick / Ablauf der Zeit).
 func advance() -> void:
 	if not Game.cutscene_active:
@@ -357,11 +375,17 @@ func advance() -> void:
 func end_cutscene() -> void:
 	if not Game.cutscene_active:
 		return
+	_set_world_contact_talking(false)
 	Game.cutscene_active = false
 	_layer.visible = false
 	var vm := get_node_or_null("/root/VoiceManager")
 	if vm != null and vm.has_method("stop_ui"):
 		vm.call("stop_ui")
+	if _world_mode and vm != null and vm.has_method("stop_speaking"):
+		if _world_speaker != null and is_instance_valid(_world_speaker):
+			vm.call("stop_speaking", _world_speaker)
+		if _world_player != null and is_instance_valid(_world_player):
+			vm.call("stop_speaking", _world_player)
 	if _prev_cam != null and is_instance_valid(_prev_cam):
 		_prev_cam.make_current()
 	_prev_cam = null
@@ -369,6 +393,9 @@ func end_cutscene() -> void:
 	var mission := _pending_mission
 	_pending_mission = ""
 	_contact_id = ""
+	_world_mode = false
+	_world_speaker = null
+	_world_player = null
 	emit_signal("cutscene_finished", cid)
 	if mission != "" and has_node("/root/Missions"):
 		get_node("/root/Missions").accept_mission(mission)
@@ -399,6 +426,9 @@ func _show_line() -> void:
 	var who := str(line[0])
 	var shot := str(line[1])
 	_speaker.text = who.to_upper()
+	if _world_mode:
+		var contact := contact_by_id(_contact_id)
+		_set_world_contact_talking(who.to_lower() == str(contact.get("name", "")).to_lower())
 	var arch := _voice_for(who)
 	var mood := str(LINE_MOOD.get(shot, "neutral"))
 	var bounds: Array = LINE_WORDS.get(shot, [4, 7])
@@ -408,11 +438,33 @@ func _show_line() -> void:
 	_text.text = text
 	_line_time = LINE_TIME
 	var vm := get_node_or_null("/root/VoiceManager")
-	if vm != null and vm.has_method("say_ui"):
+	var spatial_voice_started := false
+	if _world_mode and vm != null and vm.has_method("say_npc"):
+		var contact_name := str(contact_by_id(_contact_id).get("name", "")).to_lower()
+		var voice_speaker: Node3D = _world_player
+		if who.to_lower() == contact_name:
+			voice_speaker = _world_speaker
+		if vm.has_method("stop_speaking"):
+			if _world_speaker != null and is_instance_valid(_world_speaker):
+				vm.call("stop_speaking", _world_speaker)
+			if _world_player != null and is_instance_valid(_world_player):
+				vm.call("stop_speaking", _world_player)
+		if voice_speaker != null and is_instance_valid(voice_speaker):
+			spatial_voice_started = int(vm.call("say_npc", voice_speaker, arch, "idle", mood, seed)) >= 0
+	if not spatial_voice_started and vm != null and vm.has_method("say_ui"):
 		var said: Dictionary = vm.call("say_ui", arch, "idle", mood, seed,
 			int(bounds[0]), int(bounds[1]))
 		_line_time = maxf(LINE_TIME, float(said.get("duration", 0.0)) + 0.8)
 	_progress_label.text = "[E] weiter   %d/%d" % [_index + 1, _lines.size()]
+
+
+func _set_world_contact_talking(talking: bool) -> void:
+	if _world_speaker == null or not is_instance_valid(_world_speaker):
+		return
+	if _world_speaker.has_method("set_talking"):
+		_world_speaker.call("set_talking", talking)
+	elif _world_speaker.has_method("play_clip"):
+		_world_speaker.call("play_clip", "talk_calm" if talking else "idle_stand", 0.18)
 
 
 ## Stimm-Archetyp zum Sprechernamen.
@@ -434,6 +486,29 @@ func _say_aloud(contact_id: String, prefix: String, mood: String, min_words: int
 ## Kamerafahrt relativ zum Spieler (GTA5: wide / close / low).
 func _apply_shot(shot: String, snap: bool) -> void:
 	if _cam == null:
+		return
+	if _world_mode and _world_speaker != null and _world_player != null \
+			and is_instance_valid(_world_speaker) and is_instance_valid(_world_player):
+		var speaker_pos := _world_speaker.global_position
+		var player_pos := _world_player.global_position
+		var axis := speaker_pos - player_pos
+		axis.y = 0.0
+		axis = axis.normalized() if axis.length_squared() > 0.001 else Vector3.FORWARD
+		var side := Vector3.UP.cross(axis).normalized()
+		var midpoint := (speaker_pos + player_pos) * 0.5
+		match shot:
+			"close":
+				_cam_target = speaker_pos - axis * 2.3 + side * 0.25 + Vector3.UP * 1.45
+				_look_target = speaker_pos + Vector3.UP * 1.35
+			"low":
+				_cam_target = player_pos - axis * 1.8 + side * 0.5 + Vector3.UP * 0.72
+				_look_target = speaker_pos + Vector3.UP * 1.2
+			_:
+				_cam_target = midpoint - axis * 6.0 + side * 3.0 + Vector3.UP * 3.2
+				_look_target = midpoint + Vector3.UP * 1.1
+		if snap:
+			_cam.global_position = _cam_target
+		_update_camera(1.0)
 		return
 	match shot:
 		"close":

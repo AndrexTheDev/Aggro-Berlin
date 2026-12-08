@@ -69,6 +69,10 @@ func _ready() -> void:
 	var pois := POIManager.new()
 	pois.name = "POIManager"
 	add_child(pois)
+	# Phase 89: Story-Kontakte als sichtbare, raycast-interagierbare Welt-NPCs.
+	var world_story := WorldStorySystem.new()
+	world_story.name = "WorldStorySystem"
+	add_child(world_story)
 	# Phase 10: Tag/Nacht + Himmel, benutzbare Bahnen, Gang, Waffenrad.
 	var day_night := DayNight.new()
 	day_night.name = "DayNight"
