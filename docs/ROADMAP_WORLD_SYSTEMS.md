@@ -34,11 +34,16 @@ and a measured animation CPU/frame budget at the target NPC population.
 
 ### Phase 92 — slow-motion special ability
 
-Specify activation/input, charge and cooldown, allowed gameplay contexts, accessibility
-and pause semantics. Apply a centralized time-scale policy with clamped interpolation,
-while preserving UI/input, audio pitch policy, and deterministic gameplay timers. Cover
-activation, expiry, interruption, death/menu/cutscene cleanup, cooldown and multiplayer
-policy in tests; profile physics and NPC behavior at the minimum time scale.
+**First playable increment implemented:** Q toggles a brief bullet-time window with a
+0.25-second smooth ramp-in, 3-second hold at 0.35 simulation scale, 0.30-second ramp-out,
+and a 10-second cooldown. The `SlowMotion` autoload centralizes time-scale ownership and
+uses unscaled time for the ability lifecycle. Pause, blocking menus/cutscenes and player
+death prevent activation; context changes restore normal time. `phase92_test` covers
+activation, transitions, cooldown and cleanup. See [`PHASE92_SLOW_MOTION.md`](PHASE92_SLOW_MOTION.md).
+
+**Remaining:** profile physics/NPC behavior at minimum scale; verify audio/UI behavior and
+scene-change cleanup; decide whether charge is progression-based; add accessibility and
+multiplayer policy before calling the ability complete.
 
 ### Phase 93 — complete weather system
 
