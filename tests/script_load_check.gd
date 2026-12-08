@@ -1,4 +1,4 @@
-extends SceneTree
+extends Node
 ## ============================================================
 ## script_load_check — lädt jede GDScript-Datei einmal (Phase 87)
 ## ------------------------------------------------------------
@@ -7,13 +7,18 @@ extends SceneTree
 ## dabei im Engine-Log; der CI-Schritt liest sie heraus und schreibt sie
 ## als Annotation. So ist ein Compiler-Fehler sofort sichtbar, statt sich
 ## erst über leere Texte oder einen Timeout zu äußern.
-## Start: godot --headless --path . --script res://tests/script_load_check.gd
+##
+## Läuft als Szene (nicht --script): nur im Szenen-Modus sind die
+## Autoloads (Game, Sound, …) als Bezeichner registriert. Im --script-
+## Modus meldet der Compiler für jedes Skript, das einen Autoload benutzt,
+## "Identifier not found" — das sind reine Fehlalarme.
+## Start: godot --headless --path . res://tests/script_load_check.tscn
 ## ============================================================
 
 const DIRS := ["res://scripts", "res://tests"]
 
 
-func _init() -> void:
+func _ready() -> void:
 	var files: Array[String] = []
 	for d in DIRS:
 		_collect(d, files)
@@ -26,7 +31,7 @@ func _init() -> void:
 	print("[SCRIPTCHECK] %d Dateien geprüft, %d fehlerhaft" % [files.size(), bad.size()])
 	for p in bad:
 		print("[SCRIPTCHECK] FEHLER: ", p)
-	quit(0 if bad.is_empty() else 1)
+	get_tree().quit(0 if bad.is_empty() else 1)
 
 
 func _collect(dir_path: String, out: Array[String]) -> void:

@@ -111,7 +111,7 @@ jobs:
         run: |
           set +e
           chmod +x "$GODOT_BIN" || true
-          OUT=$(timeout 240 "$GODOT_BIN" --headless --path . --script res://tests/script_load_check.gd 2>&1); CODE=$?
+          OUT=$(timeout 240 "$GODOT_BIN" --headless --path . "res://tests/script_load_check.tscn" 2>&1); CODE=$?
           echo "$OUT" | tail -12
           echo "::notice::scriptcheck exit=$CODE :: $(printf '%s' "$OUT" | grep -E '^\[SCRIPTCHECK\]' | tr '\n' '|')"
           RAW=$(printf '%s' "$OUT" | grep -E "SCRIPT ERROR|Parse Error|Compile Error|Failed to load|Nonexistent|Cannot find|Invalid" | head -c 3500 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ ⏎ /g' | tr '\n' ' ')
