@@ -35,7 +35,7 @@ const RIG_FILE := "res://scripts/npc/humanoid_rig.gd"
 const PARA_FILE := "res://scripts/player/parachute.gd"
 const GLB_RIG_FILE := "res://scripts/npc/glb_humanoid_rig.gd"
 const GLB_RIG_MODEL := "bento"
-const GLB_RIG_CLIPS := ["parado", "andar", "correr", "pular", "apontar", "empurrar", "acenar", "torcer"]
+const GLB_RIG_CLIPS := ["parado", "andar", "correr", "pular", "apontar", "empurrar", "acenar", "torcer", "sentar", "comemorar"]
 const GLB_RIG_LOOPING := ["parado", "andar", "correr"]
 ## Dateien, deren AnimationPlayer-Tracks _glb_rig_tracks() tatsaechlich prueft
 ## (nur diese sind vom Census-Warnfall ausgenommen).

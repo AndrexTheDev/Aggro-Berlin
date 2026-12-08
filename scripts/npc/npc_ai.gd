@@ -98,6 +98,9 @@ var _panic_intensity: int = 1
 var _threat_pos: Vector3 = Vector3.ZERO
 var _state_timer: float = 0.0
 var _attack_cooldown: float = 0.0
+var _melee_pending_target: Node3D = null
+var _melee_pending_clip := ""
+var _melee_hit_timer := 0.0
 var _panic_pulse_timer: float = 0.0
 var _talk_timer: float = 2.0
 var _talk_active: float = 0.0
@@ -122,6 +125,8 @@ func _ready() -> void:
 	elif is_police or is_noose:
 		archetype = "polizei"
 	super._ready()
+	if _rig is GLBHumanoidRig:
+		(_rig as GLBHumanoidRig).pose_event.connect(_on_npc_pose_event)
 	Game.danger_event.connect(_on_danger)
 	_shoot_ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1 | 2 | 8)
 	_shoot_ray.exclude = [get_rid()]
@@ -267,6 +272,12 @@ func _physics_process(delta: float) -> void:
 		return
 	if in_vehicle:
 		return   # Phase 16: sitzt im Fahrzeug — GangSystem koppelt die Position.
+	if _rig.is_sitting():
+		if state != State.ALLTAG or provoked or lassoed:
+			stand_up()
+		else:
+			_tick_sitting_physics(delta)
+			return
 	if lassoed:
 		# Phase 84: am Seil — die Figur bewegt sich nur noch mit dem Zug des Seils.
 		velocity.x = _lasso_pull.x
@@ -346,6 +357,7 @@ func _tick_panik(delta: float) -> void:
 	velocity.z = move_toward(velocity.z, 0.0, 8.0 * delta)
 	_gravity_move(delta)
 	_rig.update_locomotion(delta, 0.0)
+	_rig.play_clip(str(AnimPoseLib.STATE_CLIPS.get("PANIK", "panic_freeze")), 0.25)
 	_rig.aim_head(_threat_pos + Vector3.UP * 1.5, delta * 6.0)
 	_state_timer -= delta
 	if _state_timer <= 0.0:
@@ -367,6 +379,8 @@ func _tick_flucht(delta: float) -> void:
 	rotation.y = ProcAnim.damp_angle(rotation.y, atan2(away.x, away.z), 8.0, delta)
 	_gravity_move(delta)
 	_rig.update_locomotion(delta, flee_speed)
+	_rig.play_clip(str(AnimPoseLib.STATE_CLIPS.get("FLUCHT", "run_panic")), 0.3)
+	_rig.aim_head(_threat_pos + Vector3.UP * 1.4, delta * 4.0)
 	_state_timer -= delta
 	if _state_timer <= 0.0 or global_position.distance_to(_threat_pos) > 40.0:
 		state = State.ALLTAG
@@ -407,6 +421,8 @@ func _tick_angriff(delta: float) -> void:
 	var target := _pick_police_target()
 	if target == null:
 		state = State.ALLTAG
+		_rig.stop_pose_clip(0.2)
+		_rig.aim_head(Vector3.ZERO, 0.0)
 		return
 	var to := target.global_position - global_position
 	to.y = 0.0
@@ -423,10 +439,12 @@ func _tick_angriff(delta: float) -> void:
 		velocity.z = dir.z * move_speed
 		rotation.y = ProcAnim.damp_angle(rotation.y, atan2(dir.x, dir.z), 8.0, delta)
 		_rig.update_locomotion(delta, move_speed)
+		_rig.stop_pose_clip(0.25)
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, 8.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 8.0 * delta)
 		_rig.update_locomotion(delta, 0.0)
+		_rig.play_clip("police_halt" if hold_only else ("aim_rifle" if is_noose else "aim_pistol"), 0.25)
 	_gravity_move(delta)
 	_rig.aim_head(target.global_position + Vector3.UP * 1.5, delta * 8.0)
 	var engage := NooseLib.ENGAGE_DIST if is_noose else 25.0
@@ -505,10 +523,12 @@ func _tick_gang(delta: float) -> void:
 		velocity.z = dir.z * 3.6
 		rotation.y = ProcAnim.damp_angle(rotation.y, atan2(dir.x, dir.z), 8.0, delta)
 		_rig.update_locomotion(delta, 3.6)
+		_rig.stop_pose_clip(0.25)
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, 8.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 8.0 * delta)
 		_rig.update_locomotion(delta, 0.0)
+		_rig.play_clip("aim_rifle", 0.25)
 	_gravity_move(delta)
 	_rig.aim_head(enemy.global_position + Vector3.UP * 1.5, delta * 8.0)
 	if d < 28.0 and _attack_cooldown <= 0.0:
@@ -793,6 +813,7 @@ func start_brawl(target: Node3D) -> void:
 	brawl_target = target
 	if _dead or provoked or in_vehicle:
 		return
+	stand_up()
 	state = State.KAMPF
 
 
@@ -804,6 +825,7 @@ func stop_brawl() -> void:
 
 
 func _tick_kampf(delta: float) -> void:
+	_resolve_melee_attack(delta)
 	var foe := brawl_target
 	if foe == null or not is_instance_valid(foe) or (foe is NpcDummy and (foe as NpcDummy).is_dead()):
 		brawl_target = null
@@ -827,9 +849,59 @@ func _tick_kampf(delta: float) -> void:
 		_rig.update_locomotion(delta, 0.0)
 	_gravity_move(delta)
 	_rig.aim_head(foe.global_position + Vector3.UP * 1.5, delta * 8.0)
-	if d < 1.9 and _attack_cooldown <= 0.0:
-		_attack_cooldown = KiezConflictLib.BRAWL_COOLDOWN
-		NpcDummy.attacker_is_player = false   # NPC-Schaden ist kein Spielerschaden
-		foe.call("apply_damage", brawl_damage, foe.global_position + Vector3.UP * 1.2, dir, "melee", false)
-		if foe is CharacterBody3D:
-			(foe as CharacterBody3D).velocity += dir * 2.0
+	if d < 1.9:
+		if _melee_pending_target == null:
+			if _attack_cooldown <= 0.0:
+				_queue_melee_attack(foe)
+			else:
+				_rig.play_clip(str(AnimPoseLib.STATE_CLIPS.get("KAMPF", "fight_guard")), 0.2)
+	else:
+		_rig.stop_pose_clip(0.2)
+
+
+func _queue_melee_attack(foe: Node3D) -> void:
+	_attack_cooldown = KiezConflictLib.BRAWL_COOLDOWN
+	var clip_name := "punch_r" if _rng.randf() < 0.78 else "kick_r"
+	var event_time := 0.20 if clip_name == "punch_r" else 0.28
+	if _rig is GLBHumanoidRig:
+		(_rig as GLBHumanoidRig).play_clip(clip_name, 0.06, true)
+		event_time = (_rig as GLBHumanoidRig).get_pose_event(
+			clip_name, "hit", event_time)
+	_melee_pending_target = foe
+	_melee_pending_clip = clip_name if _rig is GLBHumanoidRig else ""
+	var hit_margin := 0.15 if _rig is GLBHumanoidRig else 0.0
+	_melee_hit_timer = maxf(event_time + hit_margin, 0.05)  # Event-Fehler-Fallback.
+
+
+func _on_npc_pose_event(clip_name: String, event_name: String) -> void:
+	if event_name == "hit" and clip_name == _melee_pending_clip and _melee_pending_target != null:
+		# The authored hit frame is authoritative; the timer is only a fallback
+		# for clips/rigs whose event signal could not be delivered.
+		_melee_hit_timer = 0.0
+		_resolve_melee_attack(0.0)
+
+
+func _resolve_melee_attack(delta: float) -> void:
+	if _melee_pending_target == null:
+		return
+	if not is_instance_valid(_melee_pending_target):
+		_melee_pending_target = null
+		_melee_pending_clip = ""
+		return
+	_melee_hit_timer -= delta
+	if _melee_hit_timer > 0.0:
+		return
+	var foe := _melee_pending_target
+	_melee_pending_target = null
+	_melee_pending_clip = ""
+	if foe is NpcDummy and (foe as NpcDummy).is_dead():
+		return
+	var to := foe.global_position - global_position
+	to.y = 0.0
+	if to.length() > 2.2:
+		return
+	var dir := to.normalized() if to.length_squared() > 0.0001 else Vector3.FORWARD
+	NpcDummy.attacker_is_player = false   # NPC-Schaden ist kein Spielerschaden
+	foe.call("apply_damage", brawl_damage, foe.global_position + Vector3.UP * 1.2, dir, "melee", false)
+	if foe is CharacterBody3D:
+		(foe as CharacterBody3D).velocity += dir * 2.0

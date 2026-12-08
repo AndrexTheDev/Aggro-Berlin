@@ -47,6 +47,8 @@ var _last_hint_id: String = ""
 ## Phase 21: Special-Referenzen (nur der aktive Park).
 var _water_nodes: Array = []    # Viktoriapark-Wasser (Saison/Uhrzeit-Toggle)
 var _market_node: Node3D = null # Mauerpark-Stände (So 10–18 Toggle)
+var _bench_seats: Array[Transform3D] = []
+var _seat_reservations: Dictionary = {}  # seat-index -> NPC instance id
 
 
 func _ready() -> void:
@@ -229,8 +231,17 @@ func _add_benches(c: Vector3, half: float) -> void:
 	for i in 6:
 		var ang := float(i) / 6.0 * TAU
 		var bp := c + Vector3(cos(ang) * half * 0.6, 0, sin(ang) * half * 0.6)
-		WorldStreamer._append_box(st, Transform3D(Basis(), bp + Vector3(0, 0.45, 0)), Vector3(1.8, 0.1, 0.5))
-		WorldStreamer._append_box(st, Transform3D(Basis(), bp + Vector3(0, 0.25, 0)), Vector3(1.8, 0.4, 0.1))
+		var face_in := Vector3(-cos(ang), 0.0, -sin(ang))
+		var yaw := atan2(face_in.x, face_in.z)
+		var bench_basis := Basis(Vector3.UP, yaw)
+		_bench_seats.append(Transform3D(bench_basis, bp + Vector3(0, 0.1, 0)))
+		var seat_xf := Transform3D(bench_basis, bp + Vector3(0, 0.45, 0))
+		var back_xf := Transform3D(bench_basis, bp + Vector3.UP * 0.78 - face_in * 0.20)
+		WorldStreamer._append_box(st, seat_xf, Vector3(1.8, 0.1, 0.5))
+		WorldStreamer._append_box(st, back_xf, Vector3(1.8, 0.6, 0.1))
+		for side in [-1.0, 1.0]:
+			var leg_pos := bp + bench_basis.x * side * 0.65 + Vector3.UP * 0.23
+			WorldStreamer._append_box(st, Transform3D(bench_basis, leg_pos), Vector3(0.12, 0.46, 0.40))
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = MatLib.get_mat("deck")
@@ -626,6 +637,46 @@ func _update_life() -> void:
 	_adjust_role(ParkLib.Life.DEALER, target_dealer, false)
 	_adjust_role(ParkLib.Life.POLICE, target_police, true)
 	_update_specials()
+	_seat_park_visitors()
+
+
+func _seat_park_visitors() -> void:
+	# Releasing a seat is automatic after a hit, death, despawn or stand_up().
+	for seat_key in _seat_reservations.keys():
+		var obj: Object = instance_from_id(int(_seat_reservations[seat_key]))
+		var sitter := obj as NpcAI
+		if sitter == null or not is_instance_valid(sitter) or not sitter.is_sitting():
+			_seat_reservations.erase(seat_key)
+	if _bench_seats.is_empty():
+		return
+	var occupied: Dictionary = {}
+	for seat_key in _seat_reservations:
+		occupied[int(seat_key)] = true
+	for entry in _npcs:
+		var npc: NpcAI = entry["npc"]
+		if not is_instance_valid(npc) or npc.is_dead() or npc.is_police or npc.is_noose:
+			continue
+		if int(entry["role"]) >= ParkLib.Life.DEALER or npc.provoked or npc.lassoed:
+			continue
+		if npc.state != NpcAI.State.ALLTAG or npc.is_sitting() or _rng.randf() > 0.16:
+			continue
+		var best_idx := -1
+		var best_dist := 20.0
+		for i in _bench_seats.size():
+			if occupied.has(i):
+				continue
+			var d := npc.global_position.distance_to(_bench_seats[i].origin)
+			if d < best_dist:
+				best_dist = d
+				best_idx = i
+		if best_idx < 0:
+			continue
+		var poses := ["sit_relaxed", "sit_phone", "sit_talk"]
+		var pose_clip: String = poses[_rng.randi() % poses.size()]
+		var sit_duration := _rng.randf_range(10.0, 28.0)
+		if npc.sit_at(_bench_seats[best_idx], pose_clip, sit_duration):
+			_seat_reservations[best_idx] = npc.get_instance_id()
+			occupied[best_idx] = true
 
 
 func _count_role(role: int) -> int:
@@ -695,6 +746,11 @@ func _get_npc(police: bool) -> NpcAI:
 func _recycle(npc: NpcAI) -> void:
 	if npc == null or not is_instance_valid(npc):
 		return
+	var npc_id := npc.get_instance_id()
+	for seat_key in _seat_reservations.keys():
+		if int(_seat_reservations[seat_key]) == npc_id:
+			_seat_reservations.erase(seat_key)
+	npc.stand_up()
 	if npc == _thief:
 		_thief = null
 	npc.process_mode = Node.PROCESS_MODE_DISABLED
@@ -712,6 +768,8 @@ func _clear_detail() -> void:
 	if _detail != null and is_instance_valid(_detail):
 		_detail.queue_free()
 	_detail = null
+	_bench_seats.clear()
+	_seat_reservations.clear()
 
 
 # ------------------------------------------------------------

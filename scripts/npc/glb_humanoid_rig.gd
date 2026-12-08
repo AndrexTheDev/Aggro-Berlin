@@ -29,6 +29,8 @@ const BONE_MAP := {
 	"thigh_l": "Coxa_E", "shin_l": "Canela_E",
 	"thigh_r": "Coxa_D", "shin_r": "Canela_D",
 }
+signal pose_event(clip_name: String, event_name: String)
+
 const PARENT_OF := {
 	"head": "body", "arm_l": "body", "arm_r": "body",
 	"forearm_l": "arm_l", "forearm_r": "arm_r",
@@ -52,9 +54,14 @@ const LOOPING_CLIPS := [ANIM_IDLE, ANIM_WALK, ANIM_RUN]
 var _inst: Node3D = null
 var _skeleton: Skeleton3D = null
 var _anim: AnimationPlayer = null
+var _anim_library: NpcAnimLibrary = null
 var _meshes: Array[MeshInstance3D] = []
 var _model_id: String = ""
 var _current_anim: String = ""
+var _idle_pose_clip := "idle_stand"
+var _sitting := false
+var _sit_native := false
+var _sit_pose_clip := "sit_relaxed"
 var _wound_discs: Array[MeshInstance3D] = []
 ## Phase 65: sichtbare Knochen an schweren Treffern (prozeduraler Mesh,
 ## Eltern = Knochen-Attachment wie die Wund-Discs; Respawn räumt auf).
@@ -122,8 +129,13 @@ static func is_available(id: String) -> bool:
 
 
 func _process(delta: float) -> void:
-	# Phase 64 (Bugfix): GLB-Rig hatte keinen Frame-Tick — Gesicht/Lipsync
-	# liefen sonst nie. (Death-Pose tickt weiterhin über update_locomotion.)
+	# AnimationPlayer läuft manuell: so kommen Locomotion-Tracks zuerst und
+	# die zusätzliche Posenbibliothek danach als definierter Bone-Overlay.
+	if _anim != null and _anim.is_playing():
+		_anim.advance(delta)
+	if _anim_library != null:
+		_anim_library.tick(delta)
+	# Phase 64 (Bugfix): Gesicht/Lipsync braucht ebenfalls einen Frame-Tick.
 	update_face(delta)
 
 
@@ -135,6 +147,10 @@ func _ready() -> void:
 ## Modell setzen (rebuildt die Instanz). Liefert false, wenn das Modell fehlt.
 func setup(id: String) -> bool:
 	_teardown()
+	_sitting = false
+	_sit_native = false
+	_sit_pose_clip = "sit_relaxed"
+	_idle_pose_clip = "idle_stand"
 	var inst: Node3D = SkinLib.instantiate_character(id)
 	if inst == null:
 		return false
@@ -147,6 +163,13 @@ func setup(id: String) -> bool:
 	_collect_meshes(_inst)
 	_scan_face()
 	_cache_rest_poses()
+	_anim_library = NpcAnimLibrary.new()
+	_anim_library.clip_event.connect(_on_pose_clip_event)
+	if not _anim_library.setup(_skeleton, self):
+		push_warning("NpcAnimLibrary: Skeleton unvollständig für %s" % id)
+		_anim_library = null
+	if _anim != null:
+		_anim.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	var sh := GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	for mi in _meshes:
 		mi.cast_shadow = sh
@@ -172,8 +195,11 @@ func setup(id: String) -> bool:
 		for clip in LOOPING_CLIPS:
 			if _anim.has_animation(clip):
 				_anim.get_animation(clip).loop_mode = Animation.LOOP_LINEAR
-		_current_anim = ANIM_IDLE
-		_anim.play(ANIM_IDLE)
+		if _anim.has_animation(ANIM_IDLE):
+			_current_anim = ANIM_IDLE
+			_anim.play(ANIM_IDLE)
+		else:
+			_current_anim = ""
 	return _skeleton != null
 
 
@@ -194,6 +220,8 @@ func get_skeleton() -> Skeleton3D:
 func pause_anim() -> void:
 	if _anim != null:
 		_anim.pause()
+	if _anim_library != null:
+		_anim_library.set_enabled(false)
 
 
 func get_model_id() -> String:
@@ -225,20 +253,33 @@ func update_locomotion(delta: float, speed: float) -> void:
 	if _dying:
 		_update_death_fall(delta)
 		return
-	var target := ANIM_IDLE
-	if speed >= 3.4:
+	if _sitting and speed >= 0.4:
+		set_sitting(false)
+	var target := "sentar" if _sitting and _sit_native else ANIM_IDLE
+	if not _sitting and speed >= 3.4:
 		target = ANIM_RUN
-	elif speed >= 0.4:
+	elif not _sitting and speed >= 0.4:
 		target = ANIM_WALK
-	if _anim != null and _current_anim != target:
-		_anim.play(target, 0.25)
-		_current_anim = target
+	if _anim != null and _anim.has_animation(target):
+		if _current_anim != target:
+			_anim.play(target, 0.25)
+			_current_anim = target
 		if target == ANIM_WALK:
 			_anim.set_speed_scale(clampf(speed / 1.6, 0.6, 1.6))
 		elif target == ANIM_RUN:
 			_anim.set_speed_scale(clampf(speed / 4.2, 0.7, 1.6))
 		else:
 			_anim.set_speed_scale(1.0)
+	if _anim_library != null:
+		# Walking/running clears idle-only upper-body gestures; explicit AI/action
+		# clips remain active until their state changes.
+		var current_category := _anim_library.get_clip_category(_anim_library.get_clip_name())
+		if _sitting and current_category != "sit":
+			_anim_library.play(_sit_pose_clip, 0.25, 1.0, 0.8)
+		elif not _sitting and speed >= 0.4 and current_category == "idle":
+			_anim_library.stop(0.18)
+		elif not _sitting and speed < 0.4 and not _anim_library.is_active():
+			_anim_library.play(_idle_pose_clip, 0.35, 1.0, 0.35)
 	# Treffer-Rückstoß (HL2-artige Wurzel-Neigung, Feder-gedämpft).
 	if _inst != null:
 		var f := _flinch.update(Vector3.ZERO, delta)
@@ -253,14 +294,77 @@ func update_locomotion(delta: float, speed: float) -> void:
 
 
 ## Oneshot abspielen (pular/apontar/...). Liefert false, wenn Clip fehlt.
-func play_clip(name: String, blend: float = 0.15) -> bool:
-	if _anim == null:
-		return false
-	if not _anim.has_animation(name):
+func play_clip(name: String, blend: float = 0.15, restart: bool = false) -> bool:
+	# Eigene Posen-/Aktionsclips überlagern die eingebauten Locomotion-Clips.
+	if _anim_library != null and _anim_library.has_clip(name):
+		return _anim_library.play(name, blend, 1.0, 1.0, restart)
+	if _anim == null or not _anim.has_animation(name):
 		return false
 	_anim.play(name, blend)
 	_current_anim = name
 	return true
+
+
+func stop_pose_clip(blend: float = 0.18) -> void:
+	if _anim_library != null:
+		_anim_library.stop(blend)
+
+
+func get_pose_clip() -> String:
+	return _anim_library.get_clip_name() if _anim_library != null else ""
+
+
+func set_idle_variant(clip_name: String) -> bool:
+	if _anim_library == null or _anim_library.get_clip_category(clip_name) != "idle":
+		return false
+	_idle_pose_clip = clip_name
+	if _anim_library.get_clip_category(_anim_library.get_clip_name()) == "idle":
+		_anim_library.play(_idle_pose_clip, 0.25, 1.0, 0.35)
+	return true
+
+
+## Sitz-API: native sentar-Clip als Unterkörper-Basis + prozedurales Oberkörper-Overlay.
+## Park-/Dialog-Systeme können danach sit_phone, sit_eat oder sit_talk wählen.
+func set_sitting(enabled: bool, pose_clip: String = "sit_relaxed") -> bool:
+	if enabled:
+		if _anim_library == null:
+			return false
+		var has_native_sit := _anim != null and _anim.has_animation("sentar")
+		if has_native_sit and _anim_library.get_clip_category(pose_clip) != "sit":
+			return false
+		_sitting = true
+		_sit_native = has_native_sit
+		if not _sit_native:
+			# Die acht GLBs ohne importierte Clips nutzen eine eigene Vollpose.
+			_sit_pose_clip = "sit_bench"
+			_anim_library.play(_sit_pose_clip, 0.30, 1.0, 1.0)
+			return true
+		_sit_pose_clip = pose_clip
+		_anim.play("sentar", 0.30)
+		_anim.set_speed_scale(1.0)
+		_current_anim = "sentar"
+		_anim_library.play(_sit_pose_clip, 0.30, 1.0, 0.8)
+		return true
+	_sitting = false
+	_sit_native = false
+	if _anim_library != null and _anim_library.get_clip_category(_anim_library.get_clip_name()) == "sit":
+		_anim_library.stop(0.25)
+	if _anim != null and _anim.has_animation(ANIM_IDLE):
+		_anim.play(ANIM_IDLE, 0.30)
+		_current_anim = ANIM_IDLE
+	return true
+
+
+func is_sitting() -> bool:
+	return _sitting
+
+
+func get_pose_event(clip_name: String, event_name: String, fallback: float = -1.0) -> float:
+	return _anim_library.get_clip_event(clip_name, event_name, fallback) if _anim_library != null else fallback
+
+
+func _on_pose_clip_event(clip_name: String, event_name: String) -> void:
+	pose_event.emit(clip_name, event_name)
 
 
 ## Phase 36-API (prozedurale Rig: Feder-Impuls). Hier: Wurzel-Impuls.
@@ -280,8 +384,13 @@ func land_dip(strength: float = 1.0) -> void:
 
 ## Aim/IK ist beim GLB-Rig Teil des Clip-Systems; Kept als No-op
 ## (Schnittstellen-Kompatibilität für Player/NPC-KI).
-func aim_head(_target_global: Vector3, _weight: float) -> void:
-	pass
+func aim_head(target_global: Vector3, weight: float) -> void:
+	if _anim_library == null:
+		return
+	if weight <= 0.001:
+		_anim_library.clear_look(0.2)
+	else:
+		_anim_library.set_look_at(target_global, 1.0, 0.12)
 
 
 func aim_arm(_side: String, _target_global: Vector3, _pole_global: Vector3) -> void:
@@ -612,6 +721,8 @@ func start_death_fall(dir_sign: float, style: String = "back") -> void:
 	set_face_expression("dead")
 	if _anim != null:
 		_anim.pause()
+	if _anim_library != null:
+		_anim_library.set_enabled(false)
 
 
 func _set_pose_offset(key: String, offset: Quaternion) -> void:
@@ -680,6 +791,14 @@ func _update_death_fall(delta: float) -> void:
 
 ## Bind-Pose wiederherstellen (Respawn/Pool-Reuse).
 func reset_bind_pose() -> void:
+	_sitting = false
+	_sit_native = false
+	if _anim_library != null:
+		_anim_library.stop(0.001)
+		_anim_library.set_enabled(true)
+	if _anim != null:
+		_anim.play(ANIM_IDLE, 0.0)
+		_current_anim = ""
 	if _skeleton != null:
 		_skeleton.clear_bones_global_pose_override()
 	if _skeleton != null:
@@ -926,6 +1045,7 @@ func _teardown() -> void:
 
 
 func _die_free_inst() -> void:
+	_anim_library = null
 	if _inst != null and is_instance_valid(_inst):
 		_inst.queue_free()
 	_inst = null

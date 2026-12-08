@@ -82,7 +82,7 @@ func _check_glb_rig() -> void:
 	if ap == null:
 		_fail("GLB-Rig ohne AnimationPlayer")
 	else:
-		for clip in ["parado", "andar", "correr", "pular"]:
+		for clip in ["parado", "andar", "correr", "pular", "apontar", "empurrar", "acenar", "torcer", "sentar", "comemorar"]:
 			if not ap.has_animation(clip):
 				_fail("Animation fehlt: %s" % clip)
 				return

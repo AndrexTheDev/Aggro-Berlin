@@ -76,6 +76,28 @@ func get_skeleton() -> Skeleton3D:
 	return null
 
 
+## Phase 88: Kompatible Clip-API. Das prozedurale Rig hat keine zusätzlichen
+## GLB-Clips; GLBHumanoidRig überlagert seine mitgelieferten Locomotion-Tracks.
+func play_clip(_name: String, _blend: float = 0.15, _restart: bool = false) -> bool:
+	return false
+
+
+func stop_pose_clip(_blend: float = 0.18) -> void:
+	pass
+
+
+func get_pose_clip() -> String:
+	return ""
+
+
+func set_sitting(_enabled: bool, _pose_clip: String = "sit_relaxed") -> bool:
+	return false
+
+
+func is_sitting() -> bool:
+	return false
+
+
 func _ready() -> void:
 	_build()
 
