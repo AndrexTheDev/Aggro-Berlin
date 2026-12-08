@@ -21,7 +21,9 @@ cache-versioned chunk data and streamed low-cost static geometry. See
 speed samples around Idle/Walk/Run boundaries do not repeatedly restart/blend the wrong
 base clip. The thresholds are explicit and the sitting-exit check uses the walk-entry
 threshold. Focused checks are in `tests/phase91_test.gd`; see
-[`PHASE91_NPC_LOCOMOTION.md`](PHASE91_NPC_LOCOMOTION.md). Godot CI verification is pending.
+[`PHASE91_NPC_LOCOMOTION.md`](PHASE91_NPC_LOCOMOTION.md). Godot CI run
+[48118455946](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48118455946)
+passed on Godot 4.7.2.
 
 **Remaining audit scope:** prioritize natural locomotion (start/stop, turns, strafing,
 slopes), upper-body action overlays, combat/reactions, interaction and seated/vehicle

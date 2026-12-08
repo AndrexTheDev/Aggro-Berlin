@@ -34,9 +34,9 @@ Die Story-Kontakte Murat, Ronny und Jenny erscheinen nahe ihren Berliner Treffpu
 
 Chunks erhalten seltene, deterministische Ruinen und Wracks im Industriegebiet sowie Treehouses im Wald. Die Landmarken werden nur in LOD0 als statische, kollidierbare Low-Poly-Meshes aufgebaut; das bestehende Chunk-Binärschema und die Welt-Layout-Seeds bleiben erhalten. `GEN_VERSION` 8 erneuert den Cache. `phase90_test` prüft Verteilung, deterministische Daten, Binär-Roundtrip und den Streamer-Spawn. Der vollständige Godot-4.7.2-Workflow [Run 48108489371](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48108489371) ist grün, einschließlich Phase-90-Test, Validate und übriger Matrix-Jobs. Details: [`docs/PHASE90_WORLD_PROPS.md`](docs/PHASE90_WORLD_PROPS.md).
 
-## Phase 91: NPC-Locomotion-Hysterese (in CI-Prüfung)
+## Phase 91: NPC-Locomotion-Hysterese (verifiziert)
 
-Idle/Walk/Run wechseln jetzt mit getrennten Eintritts- und Austrittsschwellen. Das reduziert Clip-Flattern bei schwankender Bewegung und unbeabsichtigtes Aufstehen bei geringer Restbewegung. `phase91_test` prüft die Übergänge und sitzt in Slice `v`; Godot-Render-Screenshots waren in dieser Sandbox nicht möglich (kein lokaler Godot-Runner/Display). Renderwege und Grenzen: [`docs/SCREENSHOT_RENDERING.md`](docs/SCREENSHOT_RENDERING.md). Animationsdetails: [`docs/PHASE91_NPC_LOCOMOTION.md`](docs/PHASE91_NPC_LOCOMOTION.md).
+Idle/Walk/Run wechseln jetzt mit getrennten Eintritts- und Austrittsschwellen. Das reduziert Clip-Flattern bei schwankender Bewegung und unbeabsichtigtes Aufstehen bei geringer Restbewegung. `phase91_test` prüft die Übergänge in Slice `v`; der vollständige Godot-4.7.2-Workflow [Run 48118455946](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48118455946) ist grün. Godot-Render-Screenshots waren in dieser Sandbox nicht möglich (kein lokaler Godot-Runner/Display); Renderwege und Grenzen: [`docs/SCREENSHOT_RENDERING.md`](docs/SCREENSHOT_RENDERING.md). Dies ist ein erster Locomotion-Polish, kein vollständiger Animationsausbau oder GTA-V-Paritätsanspruch. Details: [`docs/PHASE91_NPC_LOCOMOTION.md`](docs/PHASE91_NPC_LOCOMOTION.md).
 
 Slow-Motion, vollständiges Wettersystem und Online-Koop bleiben im [`System-Roadmap`](docs/ROADMAP_WORLD_SYSTEMS.md) dokumentiert und sind nicht implementiert.
 

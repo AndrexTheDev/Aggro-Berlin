@@ -27,7 +27,10 @@ not add new motion-capture clips or claim visual parity with GTA V.
 
 `tests/phase91_test.gd` checks the selected base clip and state across noisy samples around
 both thresholds, both directions of the run transition, and sitting exit behavior. It is
-registered as headless workflow slice `v` and can be run with:
+registered as headless workflow slice `v`. The full Godot-4.7.2 workflow
+[48118455946](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48118455946)
+passed, including script compilation, this phase test, the remaining test slices,
+validation, audit and performance jobs. Run the focused test locally with:
 
 ```sh
 godot --headless --path . res://tests/phase91_test.tscn
