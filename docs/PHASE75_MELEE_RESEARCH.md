@@ -90,11 +90,12 @@ Save-Block. `phase88_test` sichert den Punch-Eventzeitpunkt bei 0,20 s.
 
 ## 7. Grenzen / offen
 
-- **Kein lokaler Laufzeittest** — geprüft per Parser, Querverweis-Check und CI.
+- **Godot-4.7.2-Headless-CI grün:** Run [48142373406](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48142373406), vollständige Matrix; Slice `g` (inkl. Phase 69/74/75), Slice `s` (Phase 88) und Script-Load-Check bestanden.
 - **Nahkampf-Visual** ist eine Box je Mittel (kein eigenes Modell). Third-Person-Faust- und
-  stumpfe Waffenhiebe spielen jetzt abwechselnd `punch_r`/`punch_l` aus der vorhandenen
-  Animationsbibliothek; First-Person behält Viewmodel und Rückstoß. Das Schadensfenster ist
-  in diesem Inkrement noch sofortig und nicht an das Clip-Event gebunden.
+  stumpfe Waffenhiebe spielen abwechselnd `punch_r`/`punch_l` aus der vorhandenen
+  Animationsbibliothek; die Sphere-Query wird am jeweiligen `hit`-Clip-Event aufgelöst.
+  First-Person und nicht verfügbare Clips nutzen den direkten Fallback; ausbleibende Events
+  werden nach 0,65 s abgefangen. First-Person behält Viewmodel und Rückstoß.
 - **NPC-Gegenwehr** im Nahkampf (Blocken, Zurückschlagen) gibt es nicht — NPCs reagieren wie
   bisher (Panik/Flucht/Angriff je nach Typ).
 - **Waffenschein/Bürokratie** für Schlagstock/Schläger: bewusst keine (Architektur §3.6).
