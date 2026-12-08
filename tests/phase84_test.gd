@@ -120,7 +120,8 @@ func _setup() -> void:
 	if af == null or not af.has_method("get_runway_center"):
 		_fail("Startbahn (Airfield) nicht gefunden")
 		return
-	_spot = (af.call("get_runway_center") as Vector3) + Vector3(20.0, 1.0, 0.0)
+	# 5 cm über der Bahnplatte (Oberkante = Mitte + 0.25 m) — kein Fallweg.
+	_spot = (af.call("get_runway_center") as Vector3) + Vector3(20.0, 0.3, 0.0)
 	Game.clear_wanted()
 	_clear_area(_spot, 45.0)
 	_pool = NpcPool.new()
@@ -135,7 +136,9 @@ func _setup() -> void:
 func _spawn_npc() -> void:
 	if _pool == null:
 		return
-	_npc = _pool.spawn_npc(_aim_point(4.0, 0.9), false, "")
+	# 2 m vor dem Spieler (Kamera steht in Ich-Perspektive am Kopf, der
+	# Blickstrahl trifft die Figur in jedem Kameramodus).
+	_npc = _pool.spawn_npc(_player.global_position - _player.global_transform.basis.z * 2.0, false, "")
 	if _npc == null:
 		_fail("Figur lässt sich nicht spawnen")
 		return
@@ -163,8 +166,9 @@ func _throw_npc() -> void:
 # ------------------------------------------------------------
 
 func _drag_a() -> void:
-	# 10 m Abstand: Seil (6 m) ist gespannt, die Reißgrenze (15 m) ist weit weg.
-	_player.global_position = _spot + Vector3(11, 0, 0)
+	# 10 m Abstand zur Figur (2 m vor dem Spieler): Seil (6 m) ist gespannt,
+	# die Reißgrenze (15 m) ist weit weg.
+	_player.global_position = _spot + Vector3(12, 0, 0)
 	_player.velocity = Vector3.ZERO
 
 
@@ -173,7 +177,9 @@ func _drag_b() -> void:
 		_fail("Keine Figur am Seil")
 		return
 	var d := _player.global_position.distance_to(_npc.global_position)
-	var moved := _npc.global_position.distance_to(_npc0)
+	var flat := _npc.global_position   # Fallweg nach dem Spawn zählt nicht als Bewegung
+	flat.y = _npc0.y
+	var moved := flat.distance_to(_npc0)
 	if d > LassoSystem.LEN_NPC + 1.0:
 		_fail("Figur wird nicht nachgezogen (Abstand %.1f m)" % d)
 		return
@@ -225,8 +231,9 @@ func _throw_car() -> void:
 
 
 func _car_a() -> void:
-	# 16 m Abstand: Seil (10 m) ist gespannt, die Reißgrenze (25 m) ist weit weg.
-	_player.global_position = _spot + Vector3(20, 0, 0)
+	# 19 m Abstand zum Wagen (7 m vor dem Spieler): Seil (10 m) ist gespannt,
+	# die Reißgrenze (25 m) ist weit weg.
+	_player.global_position = _spot + Vector3(26, 0, 0)
 	_player.velocity = Vector3.ZERO
 
 
