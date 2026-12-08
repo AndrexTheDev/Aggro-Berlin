@@ -259,5 +259,5 @@ func _finish() -> void:
 		print("[P88] PASS — alle %d Checks grün (%d Posen, %d Clips)" % [
 			CHECKS.size(), AnimPoseLib.POSES.size(), AnimPoseLib.CLIPS.size()])
 	else:
-		print("[P88] FAIL — %d Fehler" % _failures.size())
+		print("[P88] FAIL — %d Fehler: %s" % [_failures.size(), str(_failures)])
 	get_tree().quit(0 if _failures.is_empty() else 1)
