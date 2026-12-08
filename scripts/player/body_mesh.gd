@@ -16,6 +16,11 @@ extends Node3D
 var _rig: HumanoidRig
 var _player: PlayerController
 var _grabber: PhysicsGrabber
+var _action_clip_time: float = -1.0
+var _action_clip_duration: float = 0.0
+const DRINK_ANIM_DURATION := 2.35
+const SMOKE_ANIM_DURATION := 1.9
+const MELEE_ANIM_DURATION := 0.52
 
 
 func _ready() -> void:
@@ -46,6 +51,12 @@ func _process(delta: float) -> void:
 		return
 	var h_speed := Vector2(_player.velocity.x, _player.velocity.z).length()
 	_rig.update_locomotion(delta, h_speed)
+	if _action_clip_time >= 0.0:
+		_action_clip_time += delta
+		if _action_clip_time >= _action_clip_duration:
+			_rig.stop_pose_clip(0.16)
+			_action_clip_time = -1.0
+			_action_clip_duration = 0.0
 	# --- Aim-IK: Kopf + Blick folgen der Kamera ---
 	var cam := _player.get_camera()
 	if cam != null:
@@ -57,6 +68,47 @@ func _process(delta: float) -> void:
 		var body_pivot: Node3D = _rig.bones["body"]
 		var pole := body_pivot.global_position + (-_rig.global_transform.basis.z) * 0.6 + Vector3.DOWN * 0.4
 		_rig.aim_arm("r", hold, pole)
+
+
+## Spielt eine passende kurze Spieleranimation nach dem Konsumieren.
+## Unbekannte/nicht darstellbare Substanzen bleiben bewusst ohne Animation.
+static func substance_clip_for(id: String) -> String:
+	match id:
+		"alk_bier", "alk_korn":
+			return "consume_drink"
+		"tabak":
+			return "consume_smoke"
+	return ""
+
+
+static func melee_clip_for(id: String, combo_index: int) -> String:
+	# Fists alternate lead hands. Held melee props are attached to the right hand,
+	# so keep their current strike on that side until weapon-specific clips exist.
+	if id == "fists" and posmod(combo_index, 2) == 1:
+		return "punch_l"
+	return "punch_r"
+
+
+func _play_player_action(clip: String, duration: float) -> bool:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead() or _player.is_first_person():
+		return false
+	if not _rig.play_clip(clip, 0.12, true):
+		return false
+	_action_clip_time = 0.0
+	_action_clip_duration = duration
+	return true
+
+
+func play_substance_animation(id: String) -> bool:
+	var clip := substance_clip_for(id)
+	if clip.is_empty():
+		return false
+	var duration := SMOKE_ANIM_DURATION if clip == "consume_smoke" else DRINK_ANIM_DURATION
+	return _play_player_action(clip, duration)
+
+
+func play_melee_animation(id: String, combo_index: int) -> bool:
+	return _play_player_action(melee_clip_for(id, combo_index), MELEE_ANIM_DURATION)
 
 
 ## Für Phase-2-Spieler-Tod (später): Zugriff auf das Rig.

@@ -16,7 +16,9 @@ Spieler-Interaktion mit Bänken und die Welt-Cutscene-Werkzeuge aus Phase 89.
 ## Datenkatalog
 
 `tools/npc_anim_build.py` ist die autoritative Quelle und generiert
-`scripts/npc/anim_pose_lib.gd`. Der aktuelle Katalog hat **183 Posen und 96 Clips**:
+`scripts/npc/anim_pose_lib.gd`. Der Basisstand hatte **183 Posen und 96 Clips**; der aktuelle
+Arbeitsbaum ergänzt die nicht-loopenden Spielerclips `consume_drink` und `consume_smoke` und
+hat **183 Posen und 98 Clips**:
 
 | Kategorie | Clips |
 |---|---:|
@@ -25,7 +27,7 @@ Spieler-Interaktion mit Bänken und die Welt-Cutscene-Werkzeuge aus Phase 89.
 | idle | 22 |
 | panic | 2 |
 | police | 4 |
-| react | 16 |
+| react | 18 |
 | sit | 6 |
 | talk | 12 |
 | vehicle | 4 |
@@ -99,3 +101,12 @@ Auch die übrigen Headless-Slices des Laufs waren erfolgreich. Damit sind Katalo
 Pose-Mixer, Park-Sitzen und die zugehörigen Godot-Laufzeitprüfungen für Phase 88
 verifiziert. Eine manuelle In-Game-Sichtprüfung bleibt ergänzend möglich. Phase 89
 startet erst auf diesem verifizierten Stand.
+
+### Spätere Spieler-Action-Erweiterung (Arbeitsbaum)
+
+Der Bestand wird jetzt auch für klar begrenzte Spieleraktionen verwendet: `consume_drink` und
+`consume_smoke` (nicht-loopend, Oberkörpermaske) sowie Third-Person-Nahkampf über abwechselndes
+`punch_r`/`punch_l` für Fäuste. Die Tests prüfen Katalog-/Zuordnungsregeln und den Spielereintritt
+in den Punch-Clip.
+Diese nachträgliche Änderung ist lokal noch nicht mit Godot ausgeführt und hat noch keinen
+CI-Nachweis; der oben verlinkte Lauf verifiziert nur den damaligen 96-Clip-Basisstand.

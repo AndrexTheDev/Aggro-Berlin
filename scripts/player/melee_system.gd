@@ -15,6 +15,7 @@ var _shape: SphereShape3D
 var _query: PhysicsShapeQueryParameters3D
 var _fp: MeshInstance3D = null
 var _tp: MeshInstance3D = null
+var _swing_index: int = 0
 
 
 func setup(ws: WeaponSystem) -> void:
@@ -90,6 +91,11 @@ func swing() -> float:
 		return 0.0
 	var player := ws._player
 	var reach := float(m["range"])
+	# Third-person action clip. FP keeps its existing viewmodel/recoil path;
+	# no hidden-rig animation work is spent there.
+	_swing_index += 1
+	if ws._body_mesh != null:
+		ws._body_mesh.play_melee_animation(id, _swing_index - 1)
 	var body := player.get_body_system() if player != null else null
 	if body != null:
 		body.spend(float(m["stamina"]))

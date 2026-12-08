@@ -491,12 +491,12 @@ func _rebuild() -> void:
 		if n > 1:
 			_button("alles (%d×) verkaufen — € %d" % [n, FenceLib.quote(id, n, day, recent, cut, factor)],
 				_on_sell.bind(id, n), false)
-	# Phase 69: illegale Substanzen vom Untergrund-/Klan-Kontakt (Vorrat, [I] einwerfen).
+	# Phase 69: Fence-Kanal über Untergrund-/Klan-Kontakte (Vorrat, [I] einwerfen).
 	if FenceLib.sells_drugs(spot):
 		var ix := get_tree().get_first_node_in_group("intox_system") as IntoxSystem
 		if ix != null:
 			_label("Substanzen vom Kontakt — Vorrat mit [I] einwerfen", Color(0.85, 0.7, 0.95), 12)
-			for id in IntoxLib.illegal_ids():
+			for id in IntoxLib.fence_ids():
 				var have := ix.stock_count(id)
 				_button("%s kaufen — € %d (Vorrat %d)" % [IntoxLib.name_of(id), IntoxLib.price_of(id), have],
 					_on_buy_drug.bind(id), false)
@@ -527,10 +527,10 @@ func _button(text: String, cb: Callable, disabled: bool) -> void:
 	_list.add_child(btn)
 
 
-## Phase 69: Substanz auf Vorrat kaufen (nur illegale, nur am Kontakt).
+## Phase 69: Substanz auf Vorrat kaufen (nur angebotene Fence-Kanäle).
 func _on_buy_drug(id: String) -> void:
 	var ix := get_tree().get_first_node_in_group("intox_system") as IntoxSystem
-	if ix == null or not IntoxLib.is_illegal(id):
+	if ix == null or not IntoxLib.can_buy_at_fence(id):
 		return
 	var price := IntoxLib.price_of(id)
 	if not Game.spend_money(price):

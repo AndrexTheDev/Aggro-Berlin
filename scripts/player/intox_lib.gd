@@ -3,7 +3,7 @@ extends RefCounted
 ## ============================================================
 ## IntoxLib — Rausch & Kater: Daten und Kurven (Phase 69)
 ## ------------------------------------------------------------
-## Reine Daten/Mathe (kein Node): 6 Substanzen in 4 Klassen,
+## Reine Daten/Mathe (kein Node): 7 Substanzen in 4 Klassen,
 ## Rausch-Kurve (Anstieg/Plateau/Abfall), Kater-Kurve, Toleranz,
 ## Mischrausch, Klemmen, HUD-Text und Tönung. Eine Wahrheit für
 ## IntoxSystem, POI-/Hehler-Menüs und Test
@@ -22,35 +22,43 @@ const KEYS: Array[String] = [
 	"speed", "stamina_regen", "stamina_cost", "pain", "spread", "melee",
 	"aggro", "social", "sway", "fov", "sat", "contrast", "vignette",
 ]
+const CHANNEL_RETAIL := "retail"
+const CHANNEL_FENCE := "fence"
+const CHANNEL_CLUB := "club"
+const PURCHASE_CHANNELS := [CHANNEL_RETAIL, CHANNEL_FENCE, CHANNEL_CLUB]
 
 ## Substanzen. onset/peak/duration/comedown in Echtsekunden.
-## legal = false → nur über Untergrund-/Klan-Kontakte, bei Busted konfisziert.
+## policy trennt strafbare Einnahme, Erwerbskanäle und Beschlagnahme bei Festnahme.
 const SUBSTANCES: Array[Dictionary] = [
-	{"id": "alk_bier", "name": "Sternburg Export", "class": "alkohol", "price": 2, "legal": true,
+	{"id": "alk_bier", "name": "Sternburg Export", "class": "alkohol", "price": 2, "policy": {"use_illegal": false, "purchase_channels": ["retail"], "confiscate_on_arrest": false},
 		"onset": 6.0, "peak": 40.0, "duration": 150.0, "comedown": 75.0,
 		"fx": {"speed": -0.03, "stamina_regen": -0.15, "pain": 0.7, "spread": 0.15, "melee": 0.10,
 			"sway": 0.25, "social": 0.15, "fov": -1.0, "sat": -0.03, "vignette": 0.05},
 		"down": {"stamina_regen": -0.35, "spread": 0.05, "vignette": 0.15, "speed": -0.04, "sat": -0.02}},
-	{"id": "alk_korn", "name": "Korn", "class": "alkohol", "price": 4, "legal": true,
+	{"id": "alk_korn", "name": "Korn", "class": "alkohol", "price": 4, "policy": {"use_illegal": false, "purchase_channels": ["retail"], "confiscate_on_arrest": false},
 		"onset": 4.0, "peak": 60.0, "duration": 180.0, "comedown": 110.0,
 		"fx": {"speed": -0.05, "stamina_regen": -0.25, "pain": 0.6, "spread": 0.25, "melee": 0.15,
 			"sway": 0.40, "social": 0.20, "fov": -2.0, "sat": -0.05, "vignette": 0.10},
 		"down": {"stamina_regen": -0.45, "spread": 0.08, "vignette": 0.25, "speed": -0.06, "sat": -0.03}},
-	{"id": "beruhigung", "name": "Beruhigungstabletten", "class": "sedativ", "price": 18, "legal": true,
+	{"id": "beruhigung", "name": "Beruhigungstabletten", "class": "sedativ", "price": 18, "policy": {"use_illegal": false, "purchase_channels": ["retail"], "confiscate_on_arrest": false},
 		"onset": 12.0, "peak": 120.0, "duration": 240.0, "comedown": 45.0,
 		"fx": {"speed": -0.06, "stamina_regen": -0.20, "pain": 0.5, "spread": -0.20, "sway": 0.05,
 			"social": 0.05, "fov": -3.0, "sat": -0.05, "vignette": 0.10},
 		"down": {"spread": 0.08, "sway": 0.10, "stamina_regen": -0.10}},
-	{"id": "koffein", "name": "Koffein-Tabletten", "class": "stimulans", "price": 6, "legal": true,
+	{"id": "koffein", "name": "Koffein-Tabletten", "class": "stimulans", "price": 6, "policy": {"use_illegal": false, "purchase_channels": ["retail"], "confiscate_on_arrest": false},
 		"onset": 5.0, "peak": 60.0, "duration": 150.0, "comedown": 20.0,
 		"fx": {"stamina_regen": 0.25, "spread": 0.04, "fov": 1.0},
 		"down": {"stamina_regen": -0.15}},
-	{"id": "speed", "name": "Speed", "class": "stimulans", "price": 35, "legal": false,
+	{"id": "tabak", "name": "Zigaretten (Schachtel)", "class": "stimulans", "price": 8, "policy": {"use_illegal": false, "purchase_channels": ["retail"], "confiscate_on_arrest": false},
+		"onset": 1.0, "peak": 12.0, "duration": 60.0, "comedown": 18.0,
+		"fx": {"stamina_regen": -0.05, "sway": 0.04},
+		"down": {"stamina_regen": -0.03}},
+	{"id": "speed", "name": "Speed", "class": "stimulans", "price": 35, "policy": {"use_illegal": true, "purchase_channels": ["fence"], "confiscate_on_arrest": true},
 		"onset": 3.0, "peak": 90.0, "duration": 200.0, "comedown": 60.0,
 		"fx": {"speed": 0.08, "stamina_regen": 0.50, "stamina_cost": -0.20, "pain": 0.4, "spread": 0.08,
 			"melee": 0.15, "aggro": 0.30, "sway": 0.08, "fov": 4.0, "contrast": 0.03},
 		"down": {"stamina_regen": -0.50, "speed": -0.06, "sat": -0.04, "vignette": 0.20, "sway": 0.10}},
-	{"id": "pille", "name": "Pille", "class": "party", "price": 40, "legal": false,
+	{"id": "pille", "name": "Pille", "class": "party", "price": 40, "policy": {"use_illegal": true, "purchase_channels": ["fence"], "confiscate_on_arrest": true},
 		"onset": 15.0, "peak": 150.0, "duration": 300.0, "comedown": 120.0,
 		"fx": {"speed": 0.02, "stamina_cost": -0.30, "pain": 0.3, "spread": 0.12, "social": 0.40,
 			"sway": 0.20, "fov": 6.0, "sat": 0.02, "contrast": -0.02},
@@ -147,14 +155,28 @@ static func price_of(id: String) -> int:
 	return int(s["price"]) if not s.is_empty() else 0
 
 
-static func is_legal(id: String) -> bool:
+static func policy_for(id: String) -> Dictionary:
 	var s := by_id(id)
-	return not s.is_empty() and bool(s["legal"])
+	var policy: Variant = s.get("policy", {})
+	return policy if policy is Dictionary else {}
 
 
-static func is_illegal(id: String) -> bool:
-	var s := by_id(id)
-	return not s.is_empty() and not bool(s["legal"])
+static func is_use_illegal(id: String) -> bool:
+	return bool(policy_for(id).get("use_illegal", false))
+
+
+static func can_buy_at_retail(id: String) -> bool:
+	var channels: Variant = policy_for(id).get("purchase_channels", [])
+	return channels is Array and channels.has(CHANNEL_RETAIL)
+
+
+static func can_buy_at_fence(id: String) -> bool:
+	var channels: Variant = policy_for(id).get("purchase_channels", [])
+	return channels is Array and channels.has(CHANNEL_FENCE)
+
+
+static func confiscate_on_arrest(id: String) -> bool:
+	return bool(policy_for(id).get("confiscate_on_arrest", false))
 
 
 static func ids() -> Array[String]:
@@ -164,11 +186,43 @@ static func ids() -> Array[String]:
 	return out
 
 
-static func illegal_ids() -> Array[String]:
+static func illegal_use_ids() -> Array[String]:
 	var out: Array[String] = []
 	for s in SUBSTANCES:
-		if not bool(s["legal"]):
+		if is_use_illegal(str(s["id"])):
 			out.append(str(s["id"]))
+	return out
+
+
+static func fence_ids() -> Array[String]:
+	var out: Array[String] = []
+	for s in SUBSTANCES:
+		if can_buy_at_fence(str(s["id"])):
+			out.append(str(s["id"]))
+	return out
+
+
+## Policy-Integrität getrennt von Effekt-/Katalogwerten.
+static func policy_problems(policy: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	if typeof(policy.get("use_illegal", null)) != TYPE_BOOL:
+		out.append("use_illegal fehlt oder ist kein Bool")
+	if typeof(policy.get("confiscate_on_arrest", null)) != TYPE_BOOL:
+		out.append("confiscate_on_arrest fehlt oder ist kein Bool")
+	var channels: Variant = policy.get("purchase_channels", null)
+	if not (channels is Array):
+		out.append("purchase_channels fehlt oder ist kein Array")
+	elif channels.is_empty():
+		out.append("purchase_channels ist leer")
+	else:
+		var seen_channels := {}
+		for raw_channel in channels:
+			var channel := str(raw_channel)
+			if not PURCHASE_CHANNELS.has(channel):
+				out.append("unbekannter purchase_channel: %s" % channel)
+			elif seen_channels.has(channel):
+				out.append("doppelter purchase_channel: %s" % channel)
+			seen_channels[channel] = true
 	return out
 
 
@@ -188,6 +242,12 @@ static func catalog_problems() -> Array[String]:
 			out.append("%s: kein Name" % id)
 		if not CLASSES.has(str(s.get("class", ""))):
 			out.append("%s: unbekannte Klasse" % id)
+		var raw_policy: Variant = s.get("policy", {})
+		if not raw_policy is Dictionary:
+			out.append("%s: policy fehlt oder ist kein Dictionary" % id)
+		else:
+			for problem in policy_problems(raw_policy):
+				out.append("%s: %s" % [id, problem])
 		if int(s.get("price", 0)) <= 0:
 			out.append("%s: price <= 0" % id)
 		for k in ["onset", "peak", "duration", "comedown"]:

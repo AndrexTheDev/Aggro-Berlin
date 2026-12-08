@@ -35,7 +35,7 @@ var _seen_dist: float = 0.0
 
 func _ready() -> void:
 	add_to_group("heat_service")
-	# Phase 69/74: illegale Dosis in der Öffentlichkeit macht auffällig.
+	# Phase 69/74: strafbare Einnahme in der Öffentlichkeit macht auffällig.
 	var ix := get_tree().get_first_node_in_group("intox_system")
 	if ix != null and ix.has_signal("dose_taken") and not ix.is_connected("dose_taken", on_dose):
 		ix.connect("dose_taken", on_dose)
@@ -172,11 +172,11 @@ func witnesses(pos: Vector3, skip: Object = null) -> Vector2i:
 	return Vector2i(cops, civs)
 
 
-## Phase 69/74: Einnahme einer illegalen Substanz. Cops sehen sie als Straftat
+## Phase 69/74: strafbare Einnahme laut Substanz-Policy. Cops sehen sie als Straftat
 ## (+10 Heat), Zivilisten machen den Spieler auffällig (Beschreibung + Verdacht).
 ## Bei laufender Fahndung ändert die Dosis nichts.
-func on_dose(_id: String, legal: bool) -> void:
-	if legal or Game.wanted_level > 0:
+func on_dose(id: String) -> void:
+	if not IntoxLib.is_use_illegal(id) or Game.wanted_level > 0:
 		return
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player == null:

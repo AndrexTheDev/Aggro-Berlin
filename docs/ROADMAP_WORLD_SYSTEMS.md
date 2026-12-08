@@ -13,6 +13,13 @@ Industrial ruins and wrecked cars plus rare forest treehouses, using determinist
 cache-versioned chunk data and streamed low-cost static geometry. See
 [`PHASE90_WORLD_PROPS.md`](PHASE90_WORLD_PROPS.md).
 
+## Requested world-expansion work
+
+The adult Berlin/Brandenburg expansion request, the repository audit and its ordered
+substance/combat/story/wildlife plan are tracked in
+[`REQUESTED_WORLD_EXPANSION_ROADMAP.md`](REQUESTED_WORLD_EXPANSION_ROADMAP.md). New free assets
+remain gated on source, license, technical and packaging verification.
+
 ## Ordered remaining work
 
 ### Phase 91 — NPC animation quality and coverage

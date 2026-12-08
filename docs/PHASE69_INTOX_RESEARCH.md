@@ -29,12 +29,12 @@ iGPU-Gesetz bleibt unangetastet (kein Shader, kein Screen-Read).
 | `scripts/world/day_night.gd` | `fx_sat`/`fx_contrast` (in `_apply()` addiert, 2 Hz), Konstanten `BASE_SAT`/`BASE_CONTRAST`/`SAT_CAP`/`CONTRAST_CAP` |
 | `scripts/core/game.gd` | `fx_fov`, `fx_sway`, `fx_vignette`, `fx_tint`, `crime_aggro`; `_vignette_rect`, `_fx_tint`; `get_shake_offset` + Sway; `add_crime` × (1 + `crime_aggro`), `raise_heat_to`; Save-Block `phase69` |
 | `scripts/player/body_system.gd` | `relief` (vorhanden) + `intox_speed`, `intox_regen`, `intox_cost`, `intox_spread`, `intox_melee`, `intox_status`; `spread_factor()` |
-| `scripts/player/player_controller.gd` | FOV-Offset, Tritt-Faktor, `arrest_respawn` → `confiscate_illegal()`, `_respawn` → `clear_all()`, `last_confiscated` |
+| `scripts/player/player_controller.gd` | FOV-Offset, Tritt-Faktor, `arrest_respawn` → `confiscate_for_arrest()`, `_respawn` → `clear_all()`, `last_confiscated` |
 | `scripts/player/weapon_system.gd` | Streuung × `body.spread_factor()` |
 | `scripts/npc/npc_dummy.gd`, `scripts/world/gas_bottle.gd` | `on_kicked(from_pos, melee_factor = 1.0)` |
-| `scripts/world/poi_service.gd` | Substanz-Buttons (Späti: Bier/Korn/Koffein, Döner: Bier, Supermarkt: Beruhigung), `_price_factor` × Rausch-Sympathie |
+| `scripts/world/poi_service.gd` | Substanz-Buttons (Späti: Bier/Korn/Koffein/Zigaretten, Döner: Bier, Supermarkt: Beruhigung), `_price_factor` × Rausch-Sympathie |
 | `scripts/world/fence_lib.gd`, `scripts/world/fence_system.gd` | `sells_drugs(spot)` (Untergrund oder Fraktion `klan`), Kauf auf Vorrat + Einwerfen |
-| `scripts/world/arrest_service.gd` | Hinweis „Illegale Substanzen beschlagnahmt" (`_drug_text`, nur illegale), `raise_heat_to` beim Widerstand |
+| `scripts/world/arrest_service.gd` | Hinweis „Substanzen beschlagnahmt" (`_drug_text`, Policy-Feld `confiscate_on_arrest`), `raise_heat_to` beim Widerstand |
 | `scripts/world/safehouse_spot.gd` | Bett lässt Rausch ausklingen (`sleep_off`) |
 | `scripts/core/sound_lib.gd`, `scripts/core/sound.gd` | Clips `heartbeat`, `tinnitus`, `breath` (jetzt 25 Clips), `play_heartbeat`, `play_tinnitus`, `play_breath` |
 | `scripts/world/world.gd` | `IntoxSystem` als Welt-Knoten |
@@ -49,14 +49,15 @@ const KEYS: Array[String] = ["speed", "stamina_regen", "stamina_cost", "pain", "
 # Dosis: {"id": String, "t": float, "scale": float, "tol": float}
 ```
 
-| id | Name | Klasse | € | legal | onset / peak / duration / comedown (s) |
-|---|---|---|---|---|---|
-| `alk_bier` | Sternburg Export | alkohol | 2 | ja | 6 / 40 / 150 / 75 |
-| `alk_korn` | Korn | alkohol | 4 | ja | 4 / 60 / 180 / 110 |
-| `beruhigung` | Beruhigungstabletten | sedativ | 18 | ja | 12 / 120 / 240 / 45 |
-| `koffein` | Koffein-Tabletten | stimulans | 6 | ja | 5 / 60 / 150 / 20 |
-| `speed` | Speed | stimulans | 35 | **nein** | 3 / 90 / 200 / 60 |
-| `pille` | Pille | party | 40 | **nein** | 15 / 150 / 300 / 120 |
+| id | Name | Klasse | € | Use strafbar? | Erwerbskanäle | Beschlagnahme | onset / peak / duration / comedown (s) |
+|---|---|---|---|---|---|---|---|
+| `alk_bier` | Sternburg Export | alkohol | 2 | nein | retail | nein | 6 / 40 / 150 / 75 |
+| `alk_korn` | Korn | alkohol | 4 | nein | retail | nein | 4 / 60 / 180 / 110 |
+| `beruhigung` | Beruhigungstabletten | sedativ | 18 | nein | retail | nein | 12 / 120 / 240 / 45 |
+| `koffein` | Koffein-Tabletten | stimulans | 6 | nein | retail | nein | 5 / 60 / 150 / 20 |
+| `tabak` | Zigaretten (Schachtel) | stimulans | 8 | nein | retail | nein | 1 / 12 / 60 / 18 |
+| `speed` | Speed | stimulans | 35 | ja | fence | ja | 3 / 90 / 200 / 60 |
+| `pille` | Pille | party | 40 | ja | fence | ja | 15 / 150 / 300 / 120 |
 
 `fx`-/`down`-Vektoren je Substanz: unverändert aus `RPG_CRIME_ARCHITECTURE.md` §3.5 übernommen.
 `catalog_problems()` prüft eindeutige IDs, bekannte Klasse, `price > 0`, positive Zeiten und
@@ -101,19 +102,19 @@ viertes ×0,4.
 
 ## 5. Bezug, Vorrat, Zurücksetzen
 
-- **Legal** (Bier, Korn, Koffein, Beruhigung): POI-Button „kaufen & sofort konsumieren"
+- **Retail-Kanal** (Bier, Korn, Koffein, Beruhigung, Tabak): POI-Button „kaufen & sofort konsumieren"
   (`IntoxSystem.buy_and_take`). Das bestehende Sternburg-Angebot (`_shop_item`, +10 HP) ist jetzt
   zusätzlich eine Dosis `alk_bier` — Button-Text unverändert (Vertrag aus `phase71_test`).
-- **Illegal** (Speed, Pille): nur an Hehler-Spots mit `underground = true` oder Fraktion `klan`
+- **Fence-Kanal** (aktuell Speed, Pille): nur an Hehler-Spots mit `underground = true` oder Fraktion `klan`
   (`FenceLib.sells_drugs`: Untergrund Friedrichshain, Klan-Treff Neukölln, Späti-Bar Wedding).
   Kauf legt auf **Vorrat**; Einwerfen im Hehler-Menü oder per **`I`**
   (`take_next()`, Katalog-Reihenfolge). Der Vorrat steht in der HUD-Statuszeile.
-- **Busted** (`arrest_respawn`): Vorrat und laufender Rausch illegaler Substanzen weg, legale bleiben;
-  der Hinweis nennt die Mengen.
+- **Festnahme** (`arrest_respawn`): nur Vorrat/Dosen mit `confiscate_on_arrest = true` werden entfernt;
+  andere Policy-Dimensionen (`use_illegal`, Erwerbskanäle) sind davon unabhängig.
 - **Tod/Respawn** (`_respawn`): Rausch und Kater weg, Vorrat bleibt.
 - **Bett**: `sleep_off()` — Rausch weg; die 6 Spielstunden bauen die Toleranz von selbst ab.
-- Signal `dose_taken(id, legal)` für spätere Verdachtslogik (der HeatService aus Phase 74
-  wertet es noch nicht aus).
+- Signal `dose_taken(id)` für die Verdachtslogik; `HeatService` ermittelt die Regel selbst über
+  `IntoxLib.is_use_illegal(id)` statt ein mehrdeutiges Legalitäts-Bool weiterzureichen.
 
 ## 6. Präsentation innerhalb des iGPU-Gesetzes
 
@@ -179,3 +180,17 @@ Folgetests im selben Slice keine Dosis aus dem Save laden.
 
 Lokal gab es in dieser Umgebung kein Godot-Binary — `gdparse` prüft nur die Syntax, nicht den
 Analyzer (Typ-/Member-Fehler wie `float.is_equal_approx` sieht erst der CI-Lauf).
+
+### Nachträgliches Inkrement — Tabak (noch nicht CI-verifiziert)
+
+Der Arbeitsbaum ergänzt `tabak` als siebten Katalogeintrag, verkauft eine Schachtel Zigaretten
+am Späti und routet die Einnahme auf den nicht-loopenden Upper-Body-Clip `consume_smoke`.
+Die Policy markiert Tabak als nicht strafbare Einnahme, Retail-Erwerb und nicht
+beschlagnahmbar; die Kurvenwerte sind abstrahierte Spielwerte, keine medizinische Aussage.
+Das aktuelle Folgeinkrement ersetzt das alte Sammel-Bool durch `use_illegal`,
+`purchase_channels` und `confiscate_on_arrest`. `phase69_test` prüft die unabhängige Policy,
+Retail-/Fence-Routen und dass nicht beschlagnahmbare Vorräte eine Festnahme überstehen;
+`phase88_test` prüft Clip-/Zuordnungsintegrität. Generator-Check, `gdparse` und
+`git diff --check` liefen lokal erfolgreich. Godot-Analyzer und Headless-Lauf bleiben
+CI-Gates. Cannabis, Kokain und Ecstasy sind bewusst noch nicht ergänzt; für Cannabis ist die
+Policy erst nach konkreter Quellenprüfung festzulegen.

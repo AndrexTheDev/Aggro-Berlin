@@ -611,8 +611,14 @@ clip("idle_phone", "idle", [(0, "phone_1"), (1.2, "phone_1_2"), (2.4, "phone_1")
                             (5.4, "phone_1"), (7.0, "phone_1")], loop=True)
 clip("idle_smoke", "idle", [(0, "smoke_low"), (1.0, "smoke_mouth"), (1.8, "smoke_mouth"),
                             (2.8, "smoke_low"), (7.0, "smoke_low")], loop=True)
+clip("consume_smoke", "react", [(0, "smoke_low"), (0.55, "smoke_mouth"),
+                                 (1.1, "smoke_mouth"), (1.7, "smoke_low")], mask="upper")
 clip("idle_drink", "idle", [(0, "drink_low"), (0.8, "drink_mouth"), (1.8, "drink_mouth"),
                             (2.8, "drink_low"), (6.0, "drink_low")], loop=True)
+# Player-only action: a short, non-looping upper-body drink gesture. Kept
+# separate from idle_drink so NPC idle variants retain their looping behavior.
+clip("consume_drink", "react", [(0, "drink_low"), (0.65, "drink_mouth"),
+                                  (1.55, "drink_mouth"), (2.15, "drink_low")], mask="upper")
 clip("idle_stretch", "idle", [(0, "stand"), (0.8, "stretch_1"), (1.6, "stretch_1_2"),
                               (2.2, "stretch_1"), (3.0, "stand")])
 clip("idle_look_around", "idle", [(0, "stand"), (1.2, "look_l"), (1.8, "look_l"), (3.4, "look_r"),

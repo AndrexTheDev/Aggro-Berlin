@@ -87,8 +87,10 @@ kein Zeuge), Flasche zerbricht nach dem 3. Treffer, Schusswaffen-Meldung (ohne Z
 ## 7. Grenzen / offen
 
 - **Kein lokaler Laufzeittest** — geprüft per Parser, Querverweis-Check und CI.
-- **Nahkampf-Visual** ist eine Box je Mittel (kein eigenes Modell); die Hieb-Animation läuft über
-  die Rückstoß-Feder.
+- **Nahkampf-Visual** ist eine Box je Mittel (kein eigenes Modell). Third-Person-Faust- und
+  stumpfe Waffenhiebe spielen jetzt abwechselnd `punch_r`/`punch_l` aus der vorhandenen
+  Animationsbibliothek; First-Person behält Viewmodel und Rückstoß. Das Schadensfenster ist
+  in diesem Inkrement noch sofortig und nicht an das Clip-Event gebunden.
 - **NPC-Gegenwehr** im Nahkampf (Blocken, Zurückschlagen) gibt es nicht — NPCs reagieren wie
   bisher (Panik/Flucht/Angriff je nach Typ).
 - **Waffenschein/Bürokratie** für Schlagstock/Schläger: bewusst keine (Architektur §3.6).

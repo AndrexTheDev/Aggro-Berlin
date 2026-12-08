@@ -926,11 +926,11 @@ func arrest_respawn(station_pos: Vector3) -> void:
 	health = 100.0
 	if _body != null:
 		_body.reset()   # Phase 68: Verletzungen/Ausdauer weg
-	# Phase 69: bei Busted sind illegale Substanzen weg (Vorrat + laufender Rausch).
+	# Phase 69: bei Busted greifen die Beschlagnahmeregeln pro Substanz.
 	last_confiscated = {}
 	var ix := get_tree().get_first_node_in_group("intox_system")
-	if ix != null and ix.has_method("confiscate_illegal"):
-		var taken: Variant = ix.call("confiscate_illegal")
+	if ix != null and ix.has_method("confiscate_for_arrest"):
+		var taken: Variant = ix.call("confiscate_for_arrest")
 		if taken is Dictionary:
 			last_confiscated = taken
 	global_position = station_pos

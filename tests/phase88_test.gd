@@ -10,7 +10,7 @@ extends Node
 
 const CHECKS := [
 	"catalog", "pose_compile", "clip_integrity", "skeleton", "manual_blend",
-	"events", "seat_api", "park_seats", "head_look", "reset",
+	"events", "seat_api", "park_seats", "head_look", "reset", "player_consumption",
 ]
 const REQUIRED_CATEGORIES := [
 	"idle", "talk", "sit", "react", "combat", "panic", "walk", "police", "vehicle", "ambient",
@@ -30,6 +30,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_check_catalog()
+	_check_player_consumption()
 	_check_pose_compile()
 	_check_clip_integrity()
 	_check_skeleton()
@@ -64,6 +65,28 @@ func _check_catalog() -> void:
 	_check("catalog", catalog_ok,
 		"Katalog unvollständig: %d Posen, %d Clips, fehlende Kategorien %s" % [
 			AnimPoseLib.POSES.size(), AnimPoseLib.CLIPS.size(), str(missing)])
+
+
+func _check_player_consumption() -> void:
+	var clip: Dictionary = AnimPoseLib.CLIPS.get("consume_drink", {})
+	var smoke_clip: Dictionary = AnimPoseLib.CLIPS.get("consume_smoke", {})
+	var ok := not clip.is_empty() and not smoke_clip.is_empty()
+	ok = ok and not bool(clip.get("loop", true))
+	ok = ok and not bool(smoke_clip.get("loop", true))
+	ok = ok and str(clip.get("cat", "")) == "react"
+	ok = ok and str(clip.get("mask", "")) == "upper"
+	ok = ok and str(smoke_clip.get("cat", "")) == "react"
+	ok = ok and str(smoke_clip.get("mask", "")) == "upper"
+	ok = ok and PlayerBodyMesh.substance_clip_for("alk_bier") == "consume_drink"
+	ok = ok and PlayerBodyMesh.substance_clip_for("alk_korn") == "consume_drink"
+	ok = ok and PlayerBodyMesh.substance_clip_for("tabak") == "consume_smoke"
+	ok = ok and PlayerBodyMesh.substance_clip_for("speed").is_empty()
+	ok = ok and AnimPoseLib.CLIPS.has(PlayerBodyMesh.melee_clip_for("fists", 0))
+	ok = ok and PlayerBodyMesh.melee_clip_for("fists", 0) == "punch_r"
+	ok = ok and PlayerBodyMesh.melee_clip_for("fists", 1) == "punch_l"
+	ok = ok and PlayerBodyMesh.melee_clip_for("flasche", 1) == "punch_r"
+	_check("player_consumption", ok,
+		"Player emotes must route drinks and alternating melee clips to valid one-shot animations")
 
 
 func _check_pose_compile() -> void:

@@ -125,6 +125,7 @@ func _rebuild() -> void:
 			_shop_item("Sternburg Export (0,5 l)", 2, 10, "alk_bier")
 			_substance_button("alk_korn")
 			_substance_button("koffein")
+			_substance_button("tabak")
 			_shop_item("Club-Mate — flüssiges Gold", 3, 15)
 			_shop_item("Bockwurst vom Grill", 4, 20)
 			_action_button("Polenböller — Granate (€ %d)" % GrenadeLib.START_PRICE, _buy_grenade.bind(1, GrenadeLib.START_PRICE))
@@ -463,7 +464,7 @@ func _buy_set(set_id: String) -> void:
 func _substance_button(id: String) -> void:
 	var ix := get_tree().get_first_node_in_group("intox_system") as IntoxSystem
 	var sub := IntoxLib.by_id(id)
-	if ix == null or sub.is_empty():
+	if ix == null or sub.is_empty() or not IntoxLib.can_buy_at_retail(id):
 		return
 	var price := _price(int(sub["price"]))
 	var btn := Button.new()

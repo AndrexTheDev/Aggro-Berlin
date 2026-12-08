@@ -102,7 +102,7 @@ static func name_of(id: String) -> String:
 
 
 ## Kauft der Spot diese Ware (über ihre Kategorie)?
-## Phase 69: Untergrund- und Klan-Kontakte verkaufen illegale Substanzen.
+## Phase 69: Untergrund- und Klan-Kontakte bedienen den Fence-Erwerbskanal.
 static func sells_drugs(spot: Dictionary) -> bool:
 	return bool(spot.get("underground", false)) or str(spot.get("faction", "")) == "klan"
 

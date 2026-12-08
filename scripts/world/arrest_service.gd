@@ -170,11 +170,11 @@ func _busted(car: SandboxVehicle) -> void:
 		if imp != null and imp.has_method("impound"):
 			imp.call("impound", car)
 	_player.arrest_respawn(station)
-	# Phase 69: illegale Substanzen (Vorrat + laufender Rausch) sind weg.
+	# Phase 69: pro Policy beschlagnahmbare Substanzen (Vorrat + laufender Rausch).
 	var drugs := _player.last_confiscated
 	var extra := ""
 	if not drugs.is_empty():
-		extra = " Illegale Substanzen beschlagnahmt (%s)." % _drug_text(drugs)
+		extra = " Substanzen beschlagnahmt (%s)." % _drug_text(drugs)
 	Game.clear_wanted()
 	Game.start_probation()   # Phase 30: Bewährung nach Busted
 	_times += 1
@@ -193,12 +193,12 @@ func _busted(car: SandboxVehicle) -> void:
 		Game.show_hint("VERHAFTET — Kaution €%d, Munition konfisziert.%s Nächste Wache." % [fine, extra], 4.0)
 
 
-## Phase 69: „Speed ×2, Pille ×1" aus einem {id: Stück}-Dict.
+## Beschlagnahme-Hinweis aus einem {id: Stück}-Dict gemäß Policy.
 func _drug_text(drugs: Dictionary) -> String:
 	var parts: Array[String] = []
 	for id in IntoxLib.ids():
 		var n := int(drugs.get(id, 0))
-		if n > 0 and IntoxLib.is_illegal(id):
+		if n > 0 and IntoxLib.confiscate_on_arrest(id):
 			parts.append("%s ×%d" % [IntoxLib.name_of(id), n])
 	return ", ".join(parts)
 

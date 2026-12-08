@@ -212,6 +212,8 @@ func _swing_setup() -> void:
 	_player.global_position = TRACK
 	_player.rotation.y = 0.0
 	_ws.unequip()
+	_player.cam_mode = PlayerController.CamMode.THIRD_PERSON
+	_player._apply_cam_mode()
 	_victim = _spawn_npc(TRACK + Vector3(0, 0, -1.2))
 	_victim.health = 1000.0
 	_behind = _spawn_npc(TRACK + Vector3(0, 0, 1.2))
@@ -229,6 +231,10 @@ func _check_swing() -> void:
 	var heat0 := Game.wanted_heat
 	var stam0 := _body.stamina
 	_ws._melee_swing()
+	var player_rig := _player.get_body_mesh().get_rig() as GLBHumanoidRig
+	if player_rig == null or player_rig.get_pose_clip() != "punch_r":
+		_fail("Third-Person-Faustschlag startet nicht den rechten Punch-Clip")
+		return
 	if absf((before - _victim.health) - 14.0) > 0.5:
 		_fail("Faustschlag macht %.1f statt 14 Schaden" % (before - _victim.health))
 		return
@@ -241,7 +247,9 @@ func _check_swing() -> void:
 	if _body.stamina >= stam0 or _ws._cooldown <= 0.0:
 		_fail("Hieb kostet keine Ausdauer / setzt keinen Cooldown")
 		return
-	_ok("Hieb OK (14 Schaden, Bogen, Ausdauer, Cooldown, Opfer ist kein Zeuge)")
+	_ok("Hieb OK (14 Schaden, Bogen, Ausdauer, Cooldown, Third-Person-Clip, Opfer ist kein Zeuge)")
+	_player.cam_mode = PlayerController.CamMode.FIRST_PERSON
+	_player._apply_cam_mode()
 	_mark("swing")
 
 

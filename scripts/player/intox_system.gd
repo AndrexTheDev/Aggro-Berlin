@@ -10,16 +10,16 @@ extends Node
 ##                 Nahkampf, HUD-Status
 ##   Game        — fx_fov, fx_sway, fx_vignette, fx_tint, crime_aggro
 ##   DayNight    — fx_sat, fx_contrast (Environment-Adjustment)
-## Dazu Herzschlag/Tinnitus (prozedurale Clips) und Vorrat für
-## illegale Substanzen (bei Busted konfisziert).
+## Dazu Herzschlag/Tinnitus (prozedurale Clips) und Vorrat mit
+## arrestabhängiger Beschlagnahme laut separater Substanz-Policy.
 ## PERFORMANCE: 1 Node, 1 Hz, nur Skalare und Dictionaries.
 ## ============================================================
 
 const TICK := 1.0
-## Vorrat einwerfen (nur illegale Substanzen liegen auf Vorrat).
+## Vorrat einwerfen (Fence-Käufe liegen auf Vorrat).
 const TAKE_KEY := KEY_I
 
-signal dose_taken(id: String, legal: bool)
+signal dose_taken(id: String)
 
 ## Vorrat: id -> Stück.
 var stock: Dictionary = {}
@@ -153,12 +153,20 @@ func take(id: String) -> bool:
 	var st := status()
 	Game.show_hint("%s genommen — %s" % [str(sub["name"]), st if st != "" else "Rausch setzt ein"], 2.2)
 	Game.tutorial_hint("intox")
-	dose_taken.emit(id, bool(sub["legal"]))
+	dose_taken.emit(id)
+	# Spieler-Emote ist an die erfolgreiche Einnahme gekoppelt (auch POI-Käufe
+	# laufen über take()); fehlende Clip-Zuordnungen bleiben folgenlos.
+	if _player != null and is_instance_valid(_player):
+		var player_mesh := _player.get_body_mesh()
+		if player_mesh != null:
+			player_mesh.play_substance_animation(id)
 	return true
 
 
 ## Kaufen und sofort konsumieren (POI-Menüs, legale Substanzen).
 func buy_and_take(id: String) -> bool:
+	if not IntoxLib.can_buy_at_retail(id):
+		return false
 	if not add_stock(id, 1):
 		return false
 	return take(id)
@@ -176,21 +184,24 @@ func take_next() -> String:
 # Zurücksetzen
 # ------------------------------------------------------------
 
-## Busted: illegale Substanzen (Vorrat und laufender Rausch) weg.
+## Festnahme: nur laut Substanz-Policy konfiszierbare Ware/Dosen weg.
+## Nicht beschlagnahmbare Bestände bleiben erhalten, auch wenn sie auf Vorrat liegen.
 ## Liefert die beschlagnahmten Mengen (id -> Stück).
-func confiscate_illegal() -> Dictionary:
+func confiscate_for_arrest() -> Dictionary:
 	_find_refs()
 	var taken := {}
 	for key in stock.keys():
 		var id := str(key)
-		if IntoxLib.is_illegal(id) and int(stock[id]) > 0:
-			taken[id] = int(stock[id])
-		stock.erase(id)
+		if IntoxLib.confiscate_on_arrest(id):
+			var count := int(stock.get(id, 0))
+			if count > 0:
+				taken[id] = count
+			stock.erase(id)
 	var kept: Array = []
 	for raw in doses:
 		var d: Dictionary = raw
 		var id := str(d.get("id", ""))
-		if IntoxLib.is_illegal(id):
+		if IntoxLib.confiscate_on_arrest(id):
 			taken[id] = int(taken.get(id, 0)) + 1
 		else:
 			kept.append(d)

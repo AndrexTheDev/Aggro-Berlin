@@ -126,31 +126,55 @@ func _check_catalog() -> void:
 	if not problems.is_empty():
 		_fail("Katalog-Probleme: %s" % ", ".join(problems))
 		return
-	if IntoxLib.SUBSTANCES.size() != 6 or IntoxLib.CLASSES.size() != 4 or IntoxLib.KEYS.size() != 13:
+	if IntoxLib.SUBSTANCES.size() != 7 or IntoxLib.CLASSES.size() != 4 or IntoxLib.KEYS.size() != 13:
 		_fail("Katalog-Umfang falsch (%d Substanzen, %d Klassen, %d Schlüssel)"
 			% [IntoxLib.SUBSTANCES.size(), IntoxLib.CLASSES.size(), IntoxLib.KEYS.size()])
 		return
-	var illegal := IntoxLib.illegal_ids()
+	var illegal := IntoxLib.illegal_use_ids()
 	if illegal.size() != 2 or illegal[0] != "speed" or illegal[1] != "pille":
 		_fail("Illegale Substanzen falsch: %s" % ", ".join(illegal))
 		return
 	if IntoxLib.price_of("alk_bier") != 2 or IntoxLib.price_of("alk_korn") != 4 \
 			or IntoxLib.price_of("beruhigung") != 18 or IntoxLib.price_of("koffein") != 6 \
-			or IntoxLib.price_of("speed") != 35 or IntoxLib.price_of("pille") != 40:
+			or IntoxLib.price_of("speed") != 35 or IntoxLib.price_of("pille") != 40 \
+			or IntoxLib.price_of("tabak") != 8:
 		_fail("Preise falsch")
 		return
-	if not IntoxLib.is_legal("alk_bier") or IntoxLib.is_legal("speed") or not IntoxLib.is_illegal("pille") \
-			or IntoxLib.is_illegal("koffein") or IntoxLib.is_substance("koks") or IntoxLib.class_of("speed") != "stimulans" \
-			or IntoxLib.class_of("pille") != "party" or IntoxLib.name_of("alk_bier") != "Sternburg Export":
-		_fail("Stammdaten falsch")
+	if not IntoxLib.can_buy_at_retail("alk_bier") or not IntoxLib.can_buy_at_retail("tabak") \
+			or IntoxLib.can_buy_at_retail("speed") or not IntoxLib.is_use_illegal("pille") \
+			or not IntoxLib.can_buy_at_fence("speed") or IntoxLib.is_use_illegal("tabak") \
+			or IntoxLib.confiscate_on_arrest("tabak") or not IntoxLib.confiscate_on_arrest("pille") \
+			or IntoxLib.is_substance("koks") or IntoxLib.class_of("speed") != "stimulans" \
+			or IntoxLib.class_of("pille") != "party" or IntoxLib.class_of("tabak") != "stimulans" \
+			or IntoxLib.name_of("alk_bier") != "Sternburg Export":
+		_fail("Substanz-Policy oder Stammdaten falsch")
 		return
+	# Policy-Dimensionen sind unabhängig: nicht strafbare Einnahme, Fence-Bezug
+	# und keine Beschlagnahme lassen sich getrennt ausdrücken.
+	var cannabis_policy := {
+		"use_illegal": false,
+		"purchase_channels": [IntoxLib.CHANNEL_FENCE],
+		"confiscate_on_arrest": false,
+	}
+	if not IntoxLib.policy_problems(cannabis_policy).is_empty():
+		_fail("Unabhängige Einnahme-/Verkaufs-/Beschlagnahme-Policy nicht darstellbar")
+		return
+	var invalid_policies: Array[Dictionary] = [
+		{"use_illegal": false, "purchase_channels": [IntoxLib.CHANNEL_RETAIL, IntoxLib.CHANNEL_RETAIL], "confiscate_on_arrest": false},
+		{"use_illegal": false, "purchase_channels": ["unbekannt"], "confiscate_on_arrest": false},
+		{"purchase_channels": [IntoxLib.CHANNEL_RETAIL], "confiscate_on_arrest": false},
+	]
+	for invalid_policy in invalid_policies:
+		if IntoxLib.policy_problems(invalid_policy).is_empty():
+			_fail("Policy-Validator akzeptiert fehlerhafte Policy: %s" % str(invalid_policy))
+			return
 	var classes := {}
 	for s in IntoxLib.SUBSTANCES:
 		classes[str(s["class"])] = true
 	if classes.size() != 4:
 		_fail("Nicht alle 4 Klassen belegt")
 		return
-	_ok("Katalog OK (6 Substanzen, 4 Klassen, 13 Effekt-Schlüssel, illegal: Speed/Pille)")
+	_ok("Katalog OK (7 Substanzen, 4 Klassen, 13 Effekt-Schlüssel, illegal: Speed/Pille)")
 	_mark("catalog")
 
 
@@ -206,6 +230,11 @@ func _check_curve() -> void:
 
 func _dose(id: String, t: float, scale: float = 1.0, tol: float = 0.0) -> Dictionary:
 	return {"id": id, "t": t, "scale": scale, "tol": tol}
+
+
+## Test-only helper: construct stock then consume it, bypassing storefront UX.
+func _take_from_fence_stock(id: String) -> bool:
+	return _ix.add_stock(id, 1) and _ix.take(id)
 
 
 func _check_effects() -> void:
@@ -334,7 +363,10 @@ func _check_system() -> void:
 	if _ix.take("alk_bier") or _ix.add_stock("koks") or _ix.take("gibtsnicht") or _ix.add_stock("speed", 0):
 		_fail("take()/add_stock() akzeptieren Unbekanntes/leeren Vorrat")
 		return
-	# Legal: kaufen & sofort konsumieren (Späti).
+	if _ix.buy_and_take("speed") or _ix.stock_count("speed") != 0 or not _ix.doses.is_empty():
+		_fail("Retail-Kauf akzeptiert eine Fence-only-Substanz")
+		return
+	# Retail: kaufen & sofort konsumieren (Späti).
 	if not _ix.buy_and_take("alk_bier") or _ix.stock_count("alk_bier") != 0 or _ix.doses.size() != 1:
 		_fail("buy_and_take() legt keine Dosis an")
 		return
@@ -440,7 +472,7 @@ func _check_time() -> void:
 	_reset()
 	_ix.buy_and_take("koffein")
 	_ix.buy_and_take("beruhigung")
-	_ix.buy_and_take("pille")
+	_take_from_fence_stock("pille")
 	_ix.force_tick(60.0)
 	if not _ix.is_mixed() or _ix.active_ids().size() != 3 or Game._current_hint != "Mischrausch — Kopf schwirrt":
 		_fail("Mischrausch-Hinweis fehlt („%s“)" % Game._current_hint)
@@ -467,7 +499,7 @@ func _check_body() -> void:
 		_fail("Regen nüchtern falsch (%.2f statt 66)" % _body.stamina)
 		return
 	# Speed: +50 % Regen, +8 % Tempo, Streuung +8 %, Nahkampf +15 %.
-	_ix.buy_and_take("speed")
+	_take_from_fence_stock("speed")
 	_ix.force_tick(30.0)
 	_body.stamina = 50.0
 	_body._rest_s = 0.0
@@ -482,7 +514,7 @@ func _check_body() -> void:
 		return
 	# Pille: Ausdauer-Kosten −30 % (gilt für jeden spend()).
 	_reset()
-	_ix.buy_and_take("pille")
+	_take_from_fence_stock("pille")
 	_ix.force_tick(60.0)
 	_body.stamina = 100.0
 	_body.spend(10.0)
@@ -557,7 +589,7 @@ func _check_world() -> void:
 	# bleiben unter den Test-Decken aus phase35/phase45 (sat <= 1.1, Kontrast <= 1.2).
 	_reset()
 	for i in 6:
-		_ix.buy_and_take("pille")
+		_take_from_fence_stock("pille")
 	_ix.force_tick(60.0)
 	_dn._apply()
 	if env.adjustment_saturation > 1.1 or not _near(env.adjustment_saturation, DayNight.SAT_CAP):
@@ -565,7 +597,7 @@ func _check_world() -> void:
 		return
 	_reset()
 	for i in 6:
-		_ix.buy_and_take("speed")
+		_take_from_fence_stock("speed")
 	_ix.force_tick(60.0)
 	_dn._apply()
 	if env.adjustment_contrast > 1.2 or not _near(env.adjustment_contrast, DayNight.BASE_CONTRAST + 0.05):
@@ -573,7 +605,7 @@ func _check_world() -> void:
 		return
 	# Aggression: Speed +30 % Heat pro Straftat; raise_heat_to ohne Faktor.
 	_reset()
-	_ix.buy_and_take("speed")
+	_take_from_fence_stock("speed")
 	_ix.force_tick(30.0)
 	if not _near(Game.crime_aggro, 0.3):
 		_fail("crime_aggro auf Speed falsch (%.3f)" % Game.crime_aggro)
@@ -618,9 +650,10 @@ func _check_poi() -> void:
 	var beer := _poi_button("Sternburg Export (0,5 l) — € ")
 	var korn := _poi_button("Korn — € ")
 	var koffein := _poi_button("Koffein-Tabletten — € ")
-	if beer == null or korn == null or koffein == null:
-		_fail("Späti-Menü ohne Substanz-Buttons (Bier %s, Korn %s, Koffein %s)"
-			% [str(beer != null), str(korn != null), str(koffein != null)])
+	var tabak := _poi_button("Zigaretten (Schachtel) — € ")
+	if beer == null or korn == null or koffein == null or tabak == null:
+		_fail("Späti-Menü ohne Substanz-Buttons (Bier %s, Korn %s, Koffein %s, Tabak %s)"
+			% [str(beer != null), str(korn != null), str(koffein != null), str(tabak != null)])
 		return
 	# Button-Format wie in phase71_test (Bier: „… — € 2  (+10 HP)").
 	if beer.text != "Sternburg Export (0,5 l) — € %d  (+10 HP)" % _poi._price(2) \
@@ -647,6 +680,17 @@ func _check_poi() -> void:
 	_poi_button("Sternburg Export (0,5 l) — € ").pressed.emit()
 	if _ix.doses.size() != 2 or _ix.stock_count("alk_korn") != 0:
 		_fail("Sternburg-Kauf konsumiert nicht (Dosen %d)" % _ix.doses.size())
+		return
+	var tobacco_button := _poi_button("Zigaretten (Schachtel) — € ")
+	var tobacco_price := _poi._price(IntoxLib.price_of("tabak"))
+	var money_before_tobacco := Game.money
+	if tobacco_button == null:
+		_fail("Späti-Menü ohne Tabak nach einem Kauf")
+		return
+	tobacco_button.pressed.emit()
+	if _ix.doses.size() != 3 or str(_ix.doses[2]["id"]) != "tabak" \
+			or Game.money != money_before_tobacco - tobacco_price:
+		_fail("Zigaretten-Kauf konsumiert nicht korrekt (Dosen %d, Geld %d)" % [_ix.doses.size(), Game.money])
 		return
 	# Döner: Bier; Supermarkt: Beruhigung.
 	_poi.open_for("doener_moritz")
@@ -739,11 +783,15 @@ func _check_busted() -> void:
 	_ix.add_stock("pille", 1)
 	_ix.take("speed")
 	_ix.buy_and_take("alk_bier")
-	var taken := _ix.confiscate_illegal()
-	if int(taken.get("speed", 0)) != 2 or int(taken.get("pille", 0)) != 1 or taken.has("alk_bier"):
-		_fail("confiscate_illegal() liefert falsche Mengen (%s)" % str(taken))
+	_ix.add_stock("tabak", 2)   # kontrolliert: legale Vorräte bleiben bei Arrest erhalten
+	var taken := _ix.confiscate_for_arrest()
+	if int(taken.get("speed", 0)) != 2 or int(taken.get("pille", 0)) != 1 or taken.has("alk_bier") \
+			or taken.has("tabak"):
+		_fail("confiscate_for_arrest() liefert falsche Mengen (%s)" % str(taken))
 		return
-	if not _ix.stock.is_empty() or _ix.doses.size() != 1 or str(_ix.doses[0]["id"]) != "alk_bier" \
+	if _ix.stock.size() != 1 or _ix.stock_count("tabak") != 2 \
+			or _ix.stock_count("speed") != 0 or _ix.stock_count("pille") != 0 \
+			or _ix.doses.size() != 1 or str(_ix.doses[0]["id"]) != "alk_bier" \
 			or not _near(_body.relief, 0.0) or not _near(_body.intox_spread, 0.0):
 		_fail("Nach Konfiszierung: Vorrat/Dosen/Skalare falsch (%d Dosen, relief %.2f)"
 			% [_ix.doses.size(), _body.relief])
@@ -835,7 +883,7 @@ func _check_audio() -> void:
 	var hb := int(counts.get("heartbeat", 0))
 	var tn := int(counts.get("tinnitus", 0))
 	# Speed: Herzschlag (Stimulans-Level > 0,15).
-	_ix.buy_and_take("speed")
+	_take_from_fence_stock("speed")
 	_ix.force_tick(1.0)
 	counts = snd.call("get_play_counts")
 	if int(counts.get("heartbeat", 0)) != hb + 1 or int(counts.get("tinnitus", 0)) != tn:
@@ -845,7 +893,7 @@ func _check_audio() -> void:
 	_reset()
 	_ix.buy_and_take("koffein")
 	_ix.buy_and_take("beruhigung")
-	_ix.buy_and_take("pille")
+	_take_from_fence_stock("pille")
 	_ix.force_tick(60.0)
 	counts = snd.call("get_play_counts")
 	if int(counts.get("tinnitus", 0)) != tn + 1:

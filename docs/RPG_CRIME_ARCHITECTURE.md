@@ -446,22 +446,25 @@ extends RefCounted
 ## social (Preise/Sympathie ±), sway (Kamera), fov (Grad), sat/contrast (Environment-Offset),
 ## vignette (Alpha-Offset).
 const SUBSTANCES: Array[Dictionary] = [
-    {"id": "alk_bier",    "name": "Sternburg Export",       "class": "alkohol",  "price": 2,  "legal": true,  "onset": 6.0,  "peak": 40.0,  "duration": 150.0, "comedown": 75.0,
+    {"id": "alk_bier",    "name": "Sternburg Export",       "class": "alkohol",  "price": 2,  "policy": {"use_illegal": false, "purchase_channels": ["retail"], "confiscate_on_arrest": false},  "onset": 6.0,  "peak": 40.0,  "duration": 150.0, "comedown": 75.0,
      "fx": {"speed": -0.03, "stamina_regen": -0.15, "pain": 0.7, "spread": 0.15, "melee": 0.10, "sway": 0.25, "social": 0.15, "fov": -1.0, "sat": -0.03, "vignette": 0.05},
      "down": {"stamina_regen": -0.35, "spread": 0.05, "vignette": 0.15, "speed": -0.04, "sat": -0.02}},
-    {"id": "alk_korn",    "name": "Korn",                   "class": "alkohol",  "price": 4,  "legal": true,  "onset": 4.0,  "peak": 60.0,  "duration": 180.0, "comedown": 110.0,
+    {"id": "alk_korn",    "name": "Korn",                   "class": "alkohol",  "price": 4,  "policy": {"use_illegal": false, "purchase_channels": ["retail"], "confiscate_on_arrest": false},  "onset": 4.0,  "peak": 60.0,  "duration": 180.0, "comedown": 110.0,
      "fx": {"speed": -0.05, "stamina_regen": -0.25, "pain": 0.6, "spread": 0.25, "melee": 0.15, "sway": 0.40, "social": 0.20, "fov": -2.0, "sat": -0.05, "vignette": 0.10},
      "down": {"stamina_regen": -0.45, "spread": 0.08, "vignette": 0.25, "speed": -0.06, "sat": -0.03}},
-    {"id": "beruhigung",  "name": "Beruhigungstabletten",   "class": "sedativ",  "price": 18, "legal": true,  "onset": 12.0, "peak": 120.0, "duration": 240.0, "comedown": 45.0,
+    {"id": "beruhigung",  "name": "Beruhigungstabletten",   "class": "sedativ",  "price": 18, "policy": {"use_illegal": false, "purchase_channels": ["retail"], "confiscate_on_arrest": false},  "onset": 12.0, "peak": 120.0, "duration": 240.0, "comedown": 45.0,
      "fx": {"speed": -0.06, "stamina_regen": -0.20, "pain": 0.5, "spread": -0.20, "sway": 0.05, "social": 0.05, "fov": -3.0, "sat": -0.05, "vignette": 0.10},
      "down": {"spread": 0.08, "sway": 0.10, "stamina_regen": -0.10}},
-    {"id": "koffein",     "name": "Koffein-Tabletten",      "class": "stimulans","price": 6,  "legal": true,  "onset": 5.0,  "peak": 60.0,  "duration": 150.0, "comedown": 20.0,
+    {"id": "koffein",     "name": "Koffein-Tabletten",      "class": "stimulans","price": 6,  "policy": {"use_illegal": false, "purchase_channels": ["retail"], "confiscate_on_arrest": false},  "onset": 5.0,  "peak": 60.0,  "duration": 150.0, "comedown": 20.0,
      "fx": {"stamina_regen": 0.25, "spread": 0.04, "fov": 1.0},
      "down": {"stamina_regen": -0.15}},
-    {"id": "speed",       "name": "Speed",                  "class": "stimulans","price": 35, "legal": false, "onset": 3.0,  "peak": 90.0,  "duration": 200.0, "comedown": 60.0,
+    {"id": "tabak",       "name": "Zigaretten (Schachtel)", "class": "stimulans","price": 8,  "policy": {"use_illegal": false, "purchase_channels": ["retail"], "confiscate_on_arrest": false},  "onset": 1.0,  "peak": 12.0,  "duration": 60.0,  "comedown": 18.0,
+     "fx": {"stamina_regen": -0.05, "sway": 0.04},
+     "down": {"stamina_regen": -0.03}},
+    {"id": "speed",       "name": "Speed",                  "class": "stimulans","price": 35, "policy": {"use_illegal": true, "purchase_channels": ["fence"], "confiscate_on_arrest": true}, "onset": 3.0,  "peak": 90.0,  "duration": 200.0, "comedown": 60.0,
      "fx": {"speed": 0.08, "stamina_regen": 0.50, "stamina_cost": -0.20, "pain": 0.4, "spread": 0.08, "melee": 0.15, "aggro": 0.30, "sway": 0.08, "fov": 4.0, "contrast": 0.03},
      "down": {"stamina_regen": -0.50, "speed": -0.06, "sat": -0.04, "vignette": 0.20, "sway": 0.10}},
-    {"id": "pille",       "name": "Pille",                  "class": "party",    "price": 40, "legal": false, "onset": 15.0, "peak": 150.0, "duration": 300.0, "comedown": 120.0,
+    {"id": "pille",       "name": "Pille",                  "class": "party",    "price": 40, "policy": {"use_illegal": true, "purchase_channels": ["fence"], "confiscate_on_arrest": true}, "onset": 15.0, "peak": 150.0, "duration": 300.0, "comedown": 120.0,
      "fx": {"speed": 0.02, "stamina_cost": -0.30, "pain": 0.3, "spread": 0.12, "social": 0.40, "sway": 0.20, "fov": 6.0, "sat": 0.02, "contrast": -0.02},
      "down": {"stamina_regen": -0.60, "speed": -0.05, "sat": -0.06, "vignette": 0.25}},
 ]
@@ -482,9 +485,10 @@ aber nicht dauerhaft.
 `stamina_regen −0.30`, Hinweis „Mischrausch — Kopf schwirrt". Keine Überdosis, kein Tod.
 Speed bei HP < 25: einmalig −5 HP.
 
-**Bezug:** Alkohol/Koffein in Späti/Döner/Kneipe (vorhandene Menüs), Beruhigung im Supermarkt,
-Speed/Pille über Untergrund- und Klan-Kontakte (Hehler-Menü, `legal = false`). Bei Busted werden
-illegale Substanzen konfisziert.
+**Bezug:** Alkohol/Koffein/Zigaretten im Späti (Bier auch Döner), Beruhigung im Supermarkt,
+Speed/Pille über Untergrund- und Klan-Kontakte (Fence-Kanal, strafbare Einnahme und Beschlagnahme laut Policy). Tabak-Kurven sind
+abstrahierte Spielwerte und keine medizinische Aussage. Bei Busted greift je Eintrag
+`confiscate_on_arrest`, unabhängig von strafbarer Einnahme oder Erwerbskanal.
 
 **Präsentation innerhalb des iGPU-Gesetzes:**
 

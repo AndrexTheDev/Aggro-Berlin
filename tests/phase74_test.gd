@@ -698,7 +698,7 @@ func _check_dose() -> void:
 		return
 	_ix.reset()
 	Game.clear_wanted()
-	_ok("Rausch-Verdacht OK (legal still, Zeugen → Beschreibung + Verdacht, Cop → Straftat)")
+	_ok("Rausch-Verdacht OK (retail dose still, Zeugen → Beschreibung + Verdacht, Cop → Straftat)")
 	_mark("dose")
 
 
