@@ -134,7 +134,11 @@ def main():
     for letter in sorted(by_letter):
         out.append(f'const {letter.upper()} := "' + " ".join(by_letter[letter]) + '"')
     out.append("")
-    out.append("const CHUNKS := [A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z]")
+    # WICHTIG: Nur Buchstaben aufnehmen, für die es Wörter gibt. Ein Verweis auf
+    # eine nicht definierte Konstante (z. B. "A") ist ein Parse-Fehler in Godot,
+    # den gdparse NICHT meldet — die Klasse wäre dann zur Laufzeit nicht ladbar.
+    letters = sorted(k.upper() for k in by_letter)
+    out.append("const CHUNKS := [" + ", ".join(letters) + "]")
     out.append("")
     out.append("static var _set: Dictionary = {}")
     out.append("")
