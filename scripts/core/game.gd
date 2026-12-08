@@ -1105,6 +1105,7 @@ func save_game() -> void:
 		"wanted_heat": wanted_heat,
 		"money": money,
 		"weapon_locker": weapon_locker,
+		"dual_weapon": player.get_weapon_system().get_dual_save_data() if player.get_weapon_system() != null else {},
 		"playtime": playtime,
 		"settings": get_settings(),
 		"vehicle_upgrades": vehicle_upgrades,
@@ -1175,6 +1176,8 @@ func load_game() -> bool:
 	money = int(data.get("money", 500))
 	money_changed.emit(money)
 	weapon_locker = data.get("weapon_locker", [])
+	if player.get_weapon_system() != null:
+		player.get_weapon_system().apply_dual_save_data(data.get("dual_weapon", {}))
 	playtime = float(data.get("playtime", 0.0))
 	apply_settings(data.get("settings", {}))
 	vehicle_upgrades = data.get("vehicle_upgrades", {})
@@ -1794,6 +1797,11 @@ func _update_weapon_hud() -> void:
 		_weapon_label.text = "%s  ·  %d Zellen" % [w.display_name, w.current_ammo]
 	else:
 		_weapon_label.text = "%s  ·  %d / %d" % [w.display_name, w.current_ammo, w.get_magazine_size()]
+		# Phase 82: zweite Waffe (links) mit anzeigen.
+		var lw := ws.get_left_weapon() if ws != null else null
+		if lw != null:
+			_weapon_label.text = "R %d/%d  ·  L %d/%d" % [
+				w.current_ammo, w.get_magazine_size(), lw.current_ammo, lw.get_magazine_size()]
 
 
 ## Phase 10: Pause-Statistiken (GTA5-Style: Geld/Aufträge/Gang/Zeit/Ort).
