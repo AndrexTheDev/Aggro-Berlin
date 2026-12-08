@@ -103,6 +103,21 @@ jobs:
         run: $GODOT_BIN --headless --path . --import
         timeout-minutes: 15
 
+      # Lädt jede GDScript-Datei einmal. Ein Compiler-Fehler (Parse Error,
+      # nicht deklarierter Bezeichner, nicht ladbare Klasse) wird hier mit
+      # Klartext als Annotation sichtbar — sonst äußert er sich erst über
+      # leere Texte, "Nonexistent function" oder einen 180-s-Timeout.
+      - name: Skripte laden (Compiler-Check)
+        run: |
+          set +e
+          chmod +x "$GODOT_BIN" || true
+          OUT=$(timeout 240 "$GODOT_BIN" --headless --path . --script res://tests/script_load_check.gd 2>&1); CODE=$?
+          echo "$OUT" | tail -12
+          echo "::notice::scriptcheck exit=$CODE :: $(printf '%s' "$OUT" | grep -E '^\[SCRIPTCHECK\]' | tr '\n' '|')"
+          RAW=$(printf '%s' "$OUT" | grep -E "SCRIPT ERROR|Parse Error|Compile Error|Failed to load|Nonexistent|Cannot find|Invalid" | head -c 3500 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ ⏎ /g' | tr '\n' ' ')
+          if [ -n "$RAW" ]; then echo "::error::scriptcheck $RAW"; fi
+          exit $CODE
+
       - name: Headless-Slice ${{ matrix.slice }}
         run: |
           set +euo pipefail   # GitHub-Wrapper ruft bash -e auf — -e hier explizit AUS, sonst bricht der Schritt beim ersten Test-Fehlschlag ab (kein Log, kein Artefakt)
@@ -139,6 +154,10 @@ jobs:
               else
                 echo "::error::$t exit=$CODE fails=[${FAILMSG}] tail=$MSG"
               fi
+              # Engine-Fehler (Compiler, Nonexistent function …) stehen am Anfang
+              # des Outputs und fehlen im Tail: als eigene Annotation ausgeben.
+              RAW=$(printf '%s' "$OUT" | grep -E "SCRIPT ERROR|Parse Error|Compile Error|Failed to load|Nonexistent|Cannot find" | head -c 1800 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ ⏎ /g' | tr '\n' ' ')
+              if [ -n "$RAW" ]; then echo "::error::$t script_errors=$RAW"; fi
             fi
           done
           rm -f failures/.gitkeep
