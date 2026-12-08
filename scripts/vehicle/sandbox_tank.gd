@@ -32,6 +32,8 @@ var _shells_fired: int = 0
 var _cam_mount: Node3D = null
 var _cam_yaw: float = 0.0
 var _cam_pitch: float = -0.22
+# Phase 87 (Audio): Ketten-/Motorlauf.
+var _audio: VehicleAudio = null
 
 
 func _init() -> void:
@@ -60,6 +62,9 @@ func _ready() -> void:
 	physics_material_override = pm
 	_build_model()
 	body_entered.connect(_on_body_entered)
+	_audio = VehicleAudio.new(self, "engine_car")   # Phase 87 (Audio)
+	_audio.base_pitch = 0.62
+	_audio.max_distance = 90.0
 	# Crush-Zone für Fußgänger (Area statt Körperkontakt — siehe _init).
 	var zone := Area3D.new()
 	zone.name = "CrushZone"
@@ -174,6 +179,11 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 func _process(delta: float) -> void:
 	_reload = maxf(0.0, _reload - delta)
+	# Phase 87 (Audio): Motor läuft, solange der Fahrer drin sitzt.
+	if _audio != null:
+		var on := _driver != null and not _destroyed
+		_audio.tick(delta, on, VehicleAudio.car_rpm(_last_speed, _throttle if on else 0.0),
+			(0.5 + 0.5 * absf(_throttle)) if on else 0.0)
 	if _driver == null or _destroyed:
 		return
 	_aim_turret()
@@ -331,6 +341,11 @@ func _exit() -> void:
 
 func is_driven() -> bool:
 	return _driver != null
+
+
+func _exit_tree() -> void:
+	if _audio != null:
+		_audio.stop_all()
 
 
 func get_speed() -> float:

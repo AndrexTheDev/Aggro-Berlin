@@ -89,6 +89,7 @@ func _despawn_far(ppos: Vector3) -> void:
 
 func _deactivate(v: SandboxVehicle) -> void:
 	v.process_mode = Node.PROCESS_MODE_DISABLED
+	v.stop_audio()   # Phase 87: Motor-/Sirenen-Loop darf nicht weiterlaufen
 	v.freeze = true
 	v.visible = false
 	v.collision_layer = 0

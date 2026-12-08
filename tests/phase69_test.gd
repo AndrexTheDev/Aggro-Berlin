@@ -819,7 +819,7 @@ func _check_respawn() -> void:
 func _check_audio() -> void:
 	_reset()
 	for id in ["heartbeat", "tinnitus", "breath"]:
-		if not SoundLib.IDS.has(id) or SoundLib.IDS.size() != 28:
+		if not SoundLib.IDS.has(id) or SoundLib.IDS.size() != 43:
 			_fail("SoundLib.IDS ohne %s (Umfang %d)" % [id, SoundLib.IDS.size()])
 			return
 		var s: Variant = SoundLib.build_all().get(id)

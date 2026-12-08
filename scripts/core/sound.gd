@@ -7,8 +7,14 @@ extends Node
 ## gleichzeitige Clips; danach werden neue Sounds verworfen
 ## (keine Audio-Überladung). Player auto-free über `finished`.
 ## PERFORMANCE: keine Dateien, keine Imports, keine Lizenzfragen;
-## ~120 KB PCM einmalig; 1 Alloc pro Wiedergabe (Ereignis, kein
+## ~300 KB PCM einmalig; 1 Alloc pro Wiedergabe (Ereignis, kein
 ## Hot-Path).
+## ------------------------------------------------------------
+## Phase 87 (Audio): Dauerschall (Motor, Sirene) läuft über attach_loop():
+## ein loopender AudioStreamPlayer3D als Kind des Fahrzeugs, mit eigenem
+## Budget (MAX_LOOPS) und Vorrang für Sirenen/Spielermotor. Dazu die
+## Ereignis-Sounds Hupe, Reifen, Türen, Nachladen, leerer Abzug, U-Bahn-
+## Türen und Nahkampf-Hieb.
 ## ============================================================
 
 const MAX_PLAYERS := 10
@@ -26,6 +32,16 @@ const UW_EXPLOSION_DB := 0.0   # Phase 61 (Komfort-Audio): Unterwasser-Detonatio
 const THROW_DB := -8.0         # Phase 61 (Komfort-Audio): Granatenwurf-Whoosh
 const TINNITUS_DB := -18.0     # Phase 69 (Rausch): Ohrenklingeln (leise, aber hörbar)
 const BREATH_DB := -22.0       # Phase 69 (Rausch): Atem (Sedativa/Kater)
+## Phase 87 (Audio): Dauerschall-Budget + Ereignis-Pegel.
+const MAX_LOOPS := 8
+const LOOP_DB := -9.0
+const HORN_DB := -3.0
+const SKID_DB := -7.0
+const DOOR_DB := -8.0
+const RELOAD_DB := -9.0
+const EMPTY_DB := -10.0
+const TRAIN_DOOR_DB := -4.0
+const SWING_DB := -7.0
 ## Phase 40: globaler Mindestabstand zwischen zwei Panik-Schreien.
 ## Bei einer Massenpanik füllen 200 NPCs sonst den Clip-Pool; der
 ## HL2/GTA-Stil ist "Einzel-Schrei trägt die Szene".
@@ -33,6 +49,8 @@ const SCREAM_COOLDOWN_S := 1.5
 
 var _streams: Dictionary = {}
 var _live: int = 0
+## Phase 87: aktive Dauerschall-Player: {player, priority}.
+var _loops: Array = []
 ## Diagnose/Test: Wiedergaben pro Clip-ID (Debug-Zähler, kein Hot-Path).
 var _play_counts: Dictionary = {}
 ## Phase 40: nächster erlaubter Schrei (usec); 0 = sofort erlaubt.
@@ -96,6 +114,141 @@ func play_tinnitus() -> void:
 ## Phase 69 (Rausch): Atem (2D, leise).
 func play_breath(db: float = BREATH_DB) -> void:
 	play_2d("breath", db)
+
+
+## ------------------------------------------------------------
+## Phase 87 (Audio): Dauerschall (Motor, Sirene)
+## ------------------------------------------------------------
+
+## Hängt einen loopenden 3D-Player an `target` (Fahrzeug). Der Player ist
+## ein Kind von target und wird mit ihm freigegeben. Budget: MAX_LOOPS.
+## priority = true (Sirene, Spielermotor) verdrängt den entferntesten
+## nicht-prioritären Loop; ohne Platz liefert die Funktion null — der
+## Aufrufer versucht es später erneut (VehicleAudio).
+func attach_loop(id: String, target: Node3D, db: float = LOOP_DB,
+		max_distance: float = 70.0, priority: bool = false) -> AudioStreamPlayer3D:
+	var s := get_stream(id)
+	if s == null or target == null or not is_instance_valid(target) or not target.is_inside_tree():
+		return null
+	_prune_loops()
+	if _loops.size() >= MAX_LOOPS:
+		if not priority:
+			return null
+		var victim: Variant = _farthest_loop(target.global_position)
+		if victim == null:
+			return null
+		detach_loop(victim)
+	var p := AudioStreamPlayer3D.new()
+	p.stream = s
+	p.volume_db = db
+	p.max_db = 20.0
+	p.unit_size = 6.0
+	p.max_distance = max_distance
+	p.bus = "Master"
+	p.add_to_group("sound_loop")
+	target.add_child(p)
+	p.position = Vector3.ZERO
+	p.play()
+	_loops.append({"player": p, "priority": priority})
+	return p
+
+
+## Beendet einen Dauerschall-Player (darf schon freigegeben sein).
+func detach_loop(player: Variant) -> void:
+	_prune_loops()
+	if not is_instance_valid(player):
+		return
+	for i in range(_loops.size() - 1, -1, -1):
+		if _loops[i].get("player") == player:
+			_loops.remove_at(i)
+	var p := player as AudioStreamPlayer3D
+	if p != null:
+		p.stop()
+		p.queue_free()
+
+
+## Beendet alle Dauerschall-Player unterhalb von `target` (Despawn/Pooling).
+func stop_loops_for(target: Variant) -> void:
+	_prune_loops()
+	if not is_instance_valid(target):
+		return
+	var victims: Array = []
+	for entry in _loops:
+		var raw: Variant = entry.get("player")
+		if is_instance_valid(raw) and (raw as Node).get_parent() == target:
+			victims.append(raw)
+	for v in victims:
+		detach_loop(v)
+
+
+## Anzahl aktiver Dauerschall-Player (Tests/Diagnose).
+func get_loop_count() -> int:
+	_prune_loops()
+	return _loops.size()
+
+
+func _prune_loops() -> void:
+	for i in range(_loops.size() - 1, -1, -1):
+		if not is_instance_valid(_loops[i].get("player")):
+			_loops.remove_at(i)
+
+
+## Entferntester nicht-prioritärer Loop (für die Verdrängung).
+func _farthest_loop(from: Vector3) -> Variant:
+	var best: Variant = null
+	var best_d := -1.0
+	for entry in _loops:
+		if bool(entry.get("priority", false)):
+			continue
+		var raw: Variant = entry.get("player")
+		if not is_instance_valid(raw):
+			continue
+		var p := raw as AudioStreamPlayer3D
+		if p == null or not p.is_inside_tree():
+			continue
+		var d := p.global_position.distance_to(from)
+		if d > best_d:
+			best_d = d
+			best = p
+	return best
+
+
+## ------------------------------------------------------------
+## Phase 87 (Audio): Ereignis-Sounds
+## ------------------------------------------------------------
+
+func play_horn(pos: Vector3) -> void:
+	play_3d("horn", pos, HORN_DB, 80.0)
+
+
+## Reifenquietschen; intensity 0..1 skaliert die Lautstärke.
+func play_tire_screech(pos: Vector3, intensity: float = 1.0) -> void:
+	play_3d("tire_screech", pos, lerpf(SKID_DB - 8.0, SKID_DB, clampf(intensity, 0.0, 1.0)), 55.0)
+
+
+## Fahrzeugtür auf/zu.
+func play_door(pos: Vector3, opened: bool) -> void:
+	play_3d("door_open" if opened else "door_close", pos, DOOR_DB, 40.0)
+
+
+## Nachladen (eigene Waffe, daher 2D).
+func play_reload() -> void:
+	play_2d("reload", RELOAD_DB)
+
+
+## Leerer Abzug (Klick).
+func play_empty_click() -> void:
+	play_2d("empty_click", EMPTY_DB)
+
+
+## U-Bahn-/Tram-Türen: Piepen, Druckluft, Einrasten.
+func play_train_door(pos: Vector3) -> void:
+	play_3d("train_door", pos, TRAIN_DOOR_DB, 90.0)
+
+
+## Nahkampf-Hieb (Whoosh).
+func play_melee_swing(pos: Vector3) -> void:
+	play_3d("melee_swing", pos, SWING_DB, 25.0)
 
 
 ## Boden-Collider eines CharacterBody3D via Slide-Kollisionen (Godot 4.7

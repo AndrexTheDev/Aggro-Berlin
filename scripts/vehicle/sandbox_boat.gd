@@ -70,6 +70,10 @@ var _helm: Node3D = null
 var _submerged: int = 0
 var _last_speed: float = 0.0
 var _warned_channel: bool = false
+# Phase 87 (Audio): Motor (Fähren ohne Vorrang im Loop-Budget).
+var _audio: VehicleAudio = null
+var _audio_timer: float = 0.0
+var _audio_near: bool = false
 ## Für Tests/Doku: letzter Grund, warum ein Bußgeld kam.
 var last_fine_reason: String = ""
 
@@ -101,6 +105,8 @@ func _ready() -> void:
 	add_to_group("interactable_boat")
 	_build_model()
 	body_entered.connect(_on_body_entered)
+	_audio = VehicleAudio.new(self, "engine_boat")   # Phase 87 (Audio)
+	_audio.max_distance = 90.0
 
 
 # ------------------------------------------------------------
@@ -339,6 +345,17 @@ func _exit() -> void:
 
 
 func _process(delta: float) -> void:
+	# Phase 87 (Audio): Motor läuft, solange Gas gegeben wird. Fähren haben
+	# im Loop-Budget keinen Vorrang und klingen nur in Kameranähe.
+	if _audio != null:
+		_audio_timer -= delta
+		if _audio_timer <= 0.0:
+			_audio_timer = 0.5
+			var cam := get_viewport().get_camera_3d()
+			_audio_near = cam != null and global_position.distance_to(cam.global_position) <= 110.0
+		_audio.priority = _driver != null
+		_audio.tick(delta, absf(_throttle) > 0.02 and (_driver != null or _audio_near),
+			clampf(_last_speed / MAX_SPEED, 0.0, 1.0), 0.4 + 0.6 * absf(_throttle))
 	if _driver != null and Input.is_action_just_pressed("interact"):
 		_exit()
 		return
@@ -407,6 +424,11 @@ func _fire_gun() -> void:
 
 func has_driver() -> bool:
 	return _driver != null
+
+
+func _exit_tree() -> void:
+	if _audio != null:
+		_audio.stop_all()
 
 
 func get_speed_kmh() -> float:

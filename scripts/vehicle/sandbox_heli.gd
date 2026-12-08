@@ -50,6 +50,8 @@ var _ground_ray: PhysicsRayQueryParameters3D
 var _main_rotor: MeshInstance3D = null
 var _tail_rotor: MeshInstance3D = null
 var _chute_given: bool = false
+# Phase 87 (Audio): Rotor/Motor.
+var _audio: VehicleAudio = null
 
 
 func _init() -> void:
@@ -77,6 +79,8 @@ func _ready() -> void:
 	_build_rotors()
 	_build_colliders()
 	_build_camera()
+	_audio = VehicleAudio.new(self, "engine_heli")   # Phase 87 (Audio)
+	_audio.max_distance = 220.0
 	_ground_ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1 | 4)
 	_ground_ray.exclude = [get_rid()]
 	body_entered.connect(_on_body_entered)
@@ -208,6 +212,10 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 func _physics_process(_delta: float) -> void:
 	if _crashed:
 		return
+	# Phase 87 (Audio): Rotor läuft, solange der Pilot drin sitzt.
+	if _audio != null:
+		var on := drive_mode == DriveMode.PLAYER and _driver != null
+		_audio.tick(_delta, on, clampf(0.45 + 0.55 * _collective, 0.0, 1.0), 0.6 + 0.4 * _collective)
 	_ground_ray.from = global_position
 	_ground_ray.to = global_position + Vector3.DOWN * (SKID_HEIGHT + 0.35)
 	var hit := get_world_3d().direct_space_state.intersect_ray(_ground_ray)
@@ -258,6 +266,8 @@ func _crash(speed: float) -> void:
 		return
 	_crashed = true
 	crashed.emit(speed)
+	if _audio != null:
+		_audio.stop_all()   # Phase 87: Rotor verstummt
 	Gore.explode(global_position, 6.0, 60.0)
 	Game.emit_danger(global_position, true)
 	if _driver != null:
@@ -325,6 +335,11 @@ func _exit() -> void:
 
 func get_height_above_ground() -> float:
 	return _height_cache
+
+
+func _exit_tree() -> void:
+	if _audio != null:
+		_audio.stop_all()
 
 
 func _height_at(pos: Vector3) -> float:

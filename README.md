@@ -2174,7 +2174,7 @@ Audiodateien im Repo. Tracks entstehen im Hintergrund-Thread, damit das Spiel ni
 Eigene Dateien: Ordner `radio` im Benutzerverzeichnis anlegen (Windows:
 `%APPDATA%\Godot\app_userdata\<Projekt>\radio`) und MP3s hineinkopieren.
 
-# Phase 87: Simlish-Dialoge — keine echte Sprache
+# Phase 87: Simlish-Dialoge und fehlende Sounds
 
 Sämtliche Dialoge sind jetzt prozedurales Simlish: NPC-Stimmen, Fraktions-Sprechblasen,
 Funk-Durchsagen (Polizei, BVG/S-Bahn, Autoradio), die Untertitel der Story-Cutscenes und
@@ -2186,7 +2186,9 @@ dasselbe Simlish — kein deutscher oder englischer Klartext mehr.
   („genervt“, „panisch“, „empört“ …). Jeder Archetyp hat ein eigenes Klangbild
   (Polizei hart, Rentner weich, Kurier schnell).
 * **Keine echten Wörter** (`scripts/voice/simlish_avoid.gd`): Der Generator würfelt ein
-  Wort so lange neu, bis es nicht auf der Sperrliste steht. Die Liste enthält alle
+  Wort so lange neu, bis es nicht auf der Sperrliste steht; findet er nach 10 Versuchen
+  nichts, wächst das Wort um eine Silbe (bis 3) — kurze Kombinationen sind in irgendeiner
+  Sprache fast immer echte Wörter, lange fast nie. Die Liste enthält alle
   Wörter aus Häufigkeitslisten von 100+ Sprachen, die das Silbenmuster erfüllen
   (Deutsch 400.000, Englisch 200.000, Türkisch/Arabisch/Russisch/Polnisch/Französisch/
   Spanisch/Italienisch/Niederländisch/Kurdisch je 30.000 …), plus eine Hand-Ergänzung.
@@ -2198,5 +2200,25 @@ dasselbe Simlish — kein deutscher oder englischer Klartext mehr.
 * **Cutscenes** (`StorySystem`): Untertitel und Stimme sind Simlish, die Zeilendauer
   richtet sich nach der Sprachlänge.
 
-Test: `tests/phase87_test.gd` (20.000 erzeugte Wörter gegen die Sperrliste, 294
-Äußerungen der Bank-Matrix, Fraktions-Blasen, Cutscene, Funk, UI-Stimme, NPC-Blase).
+## Fehlende Sounds (Phase 87, Audio)
+
+Die Sound-Bibliothek (`scripts/core/sound_lib.gd`) hat jetzt 43 statt 28 prozedurale
+Clips. Neu sind die Dauerschall-Schleifen und die Ereignis-Sounds, die bisher fehlten:
+
+* **Motor-Schleifen** für Auto, Motorrad, Tram, Boot, Heli, Flugzeug und Panzer
+  (nahtlos, Tonhöhe = Drehzahl, Lautstärke = Last) und das **Martinshorn** der Polizei.
+* **Hupe** (im Fahrzeug Taste H), **Reifenquietschen** (Handbrems-Drift, hartes Einlenken
+  bei Tempo, durchdrehende Low-Grip-Reifen), **Türen** beim Ein- und Aussteigen,
+  **U-Bahn-Türen** (Piepen, Druckluft, Einrasten) an jeder Tram-Station.
+* **Nachladen** und **leerer Abzug** bei Schusswaffen, **Hieb-Whoosh** im Nahkampf.
+* **Dauerschall-Budget**: `Sound.attach_loop()` erlaubt höchstens 8 gleichzeitige Loops;
+  Sirenen und der Spielermotor haben Vorrang und verdrängen den entferntesten
+  Verkehrs-Loop. KI-Fahrzeuge klingen nur in Kameranähe. Beim Despawn (Pool) verstummen
+  sie (`VehicleAudio.stop_all()`), freigegebene Fahrzeuge hinterlassen keine Loops.
+* `scripts/vehicle/vehicle_audio.gd` bündelt das je Fahrzeug (Auto, Motorrad, Tram, Boot,
+  Heli, Flugzeug, Panzer, Polizei-Heli).
+
+Test: `tests/phase87_test.gd` (20.000 erzeugte Wörter + 18.000 Ausrufe gegen die
+Sperrliste, 294 Äußerungen der Bank-Matrix, Fraktions-Blasen, Cutscene, Funk, UI-Stimme,
+NPC-Blase, Aufräumen nach Despawn, 43 Clips/7 nahtlose Schleifen, Loop-Budget und
+Vorrang, Ereignis-Sounds).

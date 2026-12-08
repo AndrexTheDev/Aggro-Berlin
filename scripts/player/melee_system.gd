@@ -107,6 +107,7 @@ func swing() -> float:
 	_shape.radius = reach * 0.6
 	var fwd := -player.global_transform.basis.z
 	var origin := player.global_position
+	Sound.play_melee_swing(origin + fwd * 0.9 + Vector3.UP * 1.0)   # Phase 87 (Audio): Hieb-Whoosh
 	_query.transform = Transform3D(Basis(), origin + fwd * reach * 0.6 + Vector3.UP * 0.9)
 	var hits := player.get_world_3d().direct_space_state.intersect_shape(_query, 8)
 	var hit_any := false

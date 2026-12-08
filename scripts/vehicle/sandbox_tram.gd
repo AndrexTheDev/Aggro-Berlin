@@ -27,6 +27,10 @@ var _driver: PlayerController = null
 var _camera: Camera3D = null
 var _ai_ray: PhysicsRayQueryParameters3D = null
 var _last_station: String = ""
+# Phase 87 (Audio): Motor, Hupe, Türen.
+var _audio: VehicleAudio = null
+var _audio_timer: float = 0.0
+var _audio_near: bool = false
 
 
 func _init() -> void:
@@ -45,6 +49,8 @@ func _ready() -> void:
 	_ai_ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1 | 4 | 16)
 	_ai_ray.exclude = [get_rid()]
 	_apply_transform()
+	_audio = VehicleAudio.new(self, "engine_tram")   # Phase 87 (Audio)
+	_audio.max_distance = 110.0
 
 
 func _build_model() -> void:
@@ -137,6 +143,17 @@ func _physics_process(delta: float) -> void:
 		_drive_ai(delta)
 	s = fposmod(s + speed * delta, TramLib.TOTAL_LEN)
 	_apply_transform()
+	# Phase 87 (Audio): Motor heult mit dem Tempo, Hupe für den Fahrer.
+	# KI-Trams klingen nur in Kameranähe (Loop-Budget).
+	if _audio != null:
+		_audio_timer -= delta
+		if _audio_timer <= 0.0:
+			_audio_timer = 0.5
+			var cam := get_viewport().get_camera_3d()
+			_audio_near = cam != null and global_position.distance_to(cam.global_position) <= 150.0
+		_audio.tick(delta, absf(speed) > 0.3 and _audio_near,
+			clampf(absf(speed) / TramLib.MAX_SPEED, 0.0, 1.0), 0.6)
+		_audio.horn(_driver != null and not Game.input_blocked() and Input.is_action_pressed("horn"), delta)
 
 
 func _apply_transform() -> void:
@@ -152,6 +169,7 @@ func _drive_ai(delta: float) -> void:
 		_dwell -= delta
 		if _dwell <= 0.0:
 			_state = 0
+			Sound.play_door(global_position, false)   # Phase 87: Türen schließen
 		return
 	var target := TramLib.next_station_s(s)
 	var dist := target - s
@@ -171,6 +189,7 @@ func _drive_ai(delta: float) -> void:
 		speed = 0.0
 		_state = 1
 		_dwell = TramLib.DWELL
+		Sound.play_train_door(global_position)   # Phase 87: Türen öffnen (Piepen, Druckluft)
 		_last_station = str(TramLib.STATIONS[TramLib.station_near(s, 2.0)]["name"])
 		_apply_transform()
 
@@ -228,7 +247,14 @@ func _exit() -> void:
 	p.visible = true
 	p.global_position = global_position + global_transform.basis.x * 2.5 + Vector3.UP * 0.6
 	p.get_camera().make_current()
+	if _audio != null:
+		_audio.tick(0.0, false, 0.0, 0.0)
 	Game.show_hint("Tram verlassen — KI fährt die Linie weiter", 1.5)
+
+
+func _exit_tree() -> void:
+	if _audio != null:
+		_audio.stop_all()
 
 
 ## GTA-Tram ist unzerstörbar — Schaden wirkungslos.

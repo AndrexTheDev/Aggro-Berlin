@@ -8,9 +8,14 @@ extends RefCounted
 ## Clips mathematisch (22050 Hz, mono, 16-bit PCM): Fußschritte je
 ## Materialoberfläche ($surfaceprop-Parität), Schüsse je Waffentyp,
 ## Explosion, Rammstoß, Aufkommen, Fleisch ein Panik-Schrei (Phase 40) einen UI-Tick, einen Münz-Ding, einen Kassen-Chunk und den Auftrags-Erfolgs-Dreiklang (Phase 42: Pause/KiezFon/Geld/Auftrag).
+## Phase 87 (Audio): die fehlenden Sounds — Motor-Schleifen (Auto, Motorrad,
+## Tram, Boot, Heli, Flugzeug), Martinshorn, Hupe, Reifenquietschen, Türen,
+## Nachladen, leerer Abzug, U-Bahn-Türen, Nahkampf-Hieb.
 ## ------------------------------------------------------------
-## KOSTEN: einmalig ~120 KB PCM in _ready; geteilte Streams; 3D-
+## KOSTEN: einmalig ~300 KB PCM in _ready; geteilte Streams; 3D-
 ## Wiedergabe über gepoolte AudioStreamPlayer3D (max. 10, auto-free).
+## Dauerschall (Motor, Sirene) läuft über Sound.attach_loop() mit eigenem
+## Budget (MAX_LOOPS) — die Clips dafür sind nahtlose Schleifen.
 ## Keine Assets im Repo, keine Lizenzfragen, iGPU-Neutral.
 ## ============================================================
 
@@ -39,6 +44,18 @@ const IDS := [
 	"breath",            # Phase 69 (Rausch): Atem auf Sedativa / im Kater
 	"pee_stream",                       # Phase 79: Pinkel-Strahl
 	"ignite", "fire_crackle",            # Phase 80: Spur anzünden / Knistern
+	# Phase 87 (Audio): Dauerschall — nahtlose Schleifen (LOOP_FORWARD).
+	"engine_car", "engine_bike", "engine_tram", "engine_boat",
+	"engine_heli", "engine_plane", "siren",
+	# Phase 87 (Audio): Ereignis-Sounds.
+	"horn", "tire_screech", "door_open", "door_close",
+	"reload", "empty_click", "train_door", "melee_swing",
+]
+
+## Clips, die als Dauerschall laufen (müssen nahtlos schleifen).
+const LOOP_IDS := [
+	"engine_car", "engine_bike", "engine_tram", "engine_boat",
+	"engine_heli", "engine_plane", "siren",
 ]
 
 
@@ -85,6 +102,24 @@ static func build_all() -> Dictionary:
 	# Phase 80: Zünden ("Whoomp") + Knistern einer brennenden Spur.
 	out["ignite"] = _wav(_mix(_noise(0.55, 0.42, 700.0, 71), _tone(95.0, 40.0, 0.5, 0.32)))
 	out["fire_crackle"] = _wav(_mix(_noise(0.9, 0.20, 1200.0, 72), _bandpass(0.9, 0.16, 2600.0, 73)))
+	# Phase 87 (Audio): Motor-Schleifen. Die Tonhöhe steuert die Drehzahl
+	# (Sound-Player.pitch_scale), die Lautstärke die Last — beides in VehicleAudio.
+	out["engine_car"]   = _loop_wav(_engine_loop(0.4, 50.0, 0.50, [1.0, 0.55, 0.38, 0.22, 0.14, 0.08], 0.10, 81))
+	out["engine_bike"]  = _loop_wav(_engine_loop(0.4, 80.0, 0.46, [1.0, 0.70, 0.50, 0.35, 0.20], 0.08, 82))
+	out["engine_tram"]  = _loop_wav(_engine_loop(0.4, 120.0, 0.30, [0.6, 1.0, 0.5, 0.3, 0.2, 0.12, 0.08], 0.05, 83, 0.10, 880.0, 0.07))
+	out["engine_boat"]  = _loop_wav(_engine_loop(0.4, 40.0, 0.55, [1.0, 0.6, 0.3, 0.15], 0.16, 84))
+	out["engine_heli"]  = _loop_wav(_engine_loop(0.4, 20.0, 0.42, [1.0, 0.5, 0.3], 0.42, 85, 0.45))
+	out["engine_plane"] = _loop_wav(_engine_loop(0.4, 90.0, 0.46, [1.0, 0.8, 0.6, 0.4, 0.25, 0.15], 0.14, 86))
+	out["siren"]        = _loop_wav(_martinshorn(1.0, 440.0, 586.0, 0.42))
+	# Phase 87 (Audio): Ereignis-Sounds.
+	out["horn"]         = _wav(_sustain([420.0, 500.0], 0.36, 0.62))
+	out["tire_screech"] = _wav(_skid(0.55, 0.50, 87))
+	out["door_open"]    = _wav(_at(_mix(_noise(0.012, 0.36, 3200.0, 88), _tone(900.0, 620.0, 0.03, 0.16)), _tone(180.0, 120.0, 0.09, 0.34), 0.05))
+	out["door_close"]   = _wav(_at(_tone(130.0, 70.0, 0.15, 0.52), _noise(0.016, 0.38, 2600.0, 89), 0.10))
+	out["reload"]       = _wav(_reload())
+	out["empty_click"]  = _wav(_mix(_noise(0.012, 0.36, 4200.0, 95), _tone(1100.0, 800.0, 0.03, 0.16)))
+	out["train_door"]   = _wav(_train_door())
+	out["melee_swing"]  = _wav(_whoosh(0.24, 0.42, 1300.0, 97))
 	return out
 
 
@@ -301,6 +336,185 @@ static func _breath(dur: float, amp: float) -> PackedInt32Array:
 
 ## Erfolgs-Dreiklang (GTA-artiges Auftrags-Stingermotiv): C5 → E5 → G5,
 ## je 0,30 s plus 0,06 s Luft; Attack schnell, Abfall exponenziell.
+## Schleifen-Clip: wie _wav, aber LOOP_FORWARD über die ganze Länge.
+static func _loop_wav(samples: PackedInt32Array) -> AudioStreamWAV:
+	var wav := _wav(samples)
+	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	wav.loop_begin = 0
+	wav.loop_end = samples.size()
+	return wav
+
+
+## Rauschen für Schleifen: die ersten 30 ms werden mit der Fortsetzung
+## hinter dem Clipende überblendet — so schließt sich der Loop nahtlos.
+static func _loop_noise(dur: float, amp: float, cutoff_hz: float, seed: int) -> PackedInt32Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var n := int(dur * RATE)
+	var xf := mini(int(0.03 * RATE), int(float(n) * 0.25))
+	var raw := PackedFloat32Array()
+	raw.resize(n + xf)
+	var lp := 0.0
+	var k := 1.0 - exp(-2.0 * PI * cutoff_hz / float(RATE))
+	for i in n + xf:
+		lp += ((rng.randf() * 2.0 - 1.0) - lp) * k
+		raw[i] = lp * NOISE_MAKEUP
+	var out := PackedInt32Array()
+	out.resize(n)
+	for i in n:
+		var v := raw[i]
+		if i < xf:
+			v = lerpf(raw[n + i], raw[i], float(i) / float(xf))
+		out[i] = int(clampf(v * amp, -1.0, 1.0) * 32767.0)
+	return out
+
+
+## Motor-Schleife: Grundton f0 mit Obertönen (Amplituden in `harmonics`),
+## exakt ganzzahlige Perioden in `dur` → nahtloser Loop. `chop` ist die
+## Tiefe des Amplituden-Pulses bei halber Grundfrequenz (Kolben-Feuerfolge,
+## Rotorblatt), `rough` mischt Rauschen bei, `whine_hz` ein Pfeifen (E-Motor).
+static func _engine_loop(dur: float, f0: float, amp: float, harmonics: Array, rough: float,
+		seed: int, chop: float = 0.18, whine_hz: float = 0.0, whine_amp: float = 0.0) -> PackedInt32Array:
+	var n := int(dur * RATE)
+	var periods := roundf(f0 * dur)
+	var base := periods / dur
+	var norm := 0.0
+	for h in harmonics:
+		norm += absf(float(h))
+	var noise := _loop_noise(dur, rough, 900.0, seed) if rough > 0.0 else PackedInt32Array()
+	var out := PackedInt32Array()
+	out.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var s := 0.0
+		for h in harmonics.size():
+			s += sin(TAU * base * float(h + 1) * t + float(h) * 0.7) * float(harmonics[h])
+		s /= norm
+		var pulse := 1.0 - chop + chop * sin(TAU * base * 0.5 * t)
+		s *= pulse
+		if whine_hz > 0.0:
+			s += sin(TAU * whine_hz * t) * whine_amp
+		if not noise.is_empty():
+			s += float(noise[i]) / 32767.0 * pulse
+		out[i] = int(clampf(s * amp, -1.0, 1.0) * 32767.0)
+	return out
+
+
+## Martinshorn (Schleife): zwei Töne im Wechsel, je eine halbe Schleife.
+## Die Phase läuft durchgehend; beide Töne haben ganzzahlige Perioden in
+## der Schleife → nahtloser Loop ohne Knacken.
+static func _martinshorn(dur: float, f_a: float, f_b: float, amp: float) -> PackedInt32Array:
+	var n := int(dur * RATE)
+	var half := int(float(n) * 0.5)
+	var out := PackedInt32Array()
+	out.resize(n)
+	var phase := 0.0
+	for i in n:
+		var freq := f_a if i < half else f_b
+		phase += TAU * freq / float(RATE)
+		var s := sin(phase) * 0.62 + sin(phase * 2.0) * 0.26 + sin(phase * 3.0) * 0.12
+		out[i] = int(clampf(s * amp, -1.0, 1.0) * 32767.0)
+	return out
+
+
+## Dauerton mit weichem Ein-/Ausschwingen (Hupe, Tür-Piepen).
+static func _sustain(freqs: Array, dur: float, amp: float, attack: float = 0.008, release: float = 0.03) -> PackedInt32Array:
+	var n := int(dur * RATE)
+	var out := PackedInt32Array()
+	out.resize(n)
+	for i in n:
+		var t := float(i) / RATE
+		var env := minf(1.0, t / attack) * minf(1.0, (float(n - i) / RATE) / release)
+		var s := 0.0
+		for f in freqs:
+			var ph := TAU * float(f) * t
+			s += sin(ph) + 0.35 * sin(ph * 2.0) + 0.18 * sin(ph * 3.0)
+		out[i] = int(clampf(s * env * amp / float(freqs.size()), -1.0, 1.0) * 32767.0)
+	return out
+
+
+## Reifenquietschen: Bandpass-Rauschen (2,3 kHz) + jaulender Ton (~1,95 kHz)
+## mit Vibrato; 30 ms Einstieg, 150 ms Ausklang.
+static func _skid(dur: float, amp: float, seed: int) -> PackedInt32Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var n := int(dur * RATE)
+	var out := PackedInt32Array()
+	out.resize(n)
+	var k := 1.0 - exp(-2.0 * PI * 2300.0 / float(RATE))
+	var lp := 0.0
+	var phase := 0.0
+	for i in n:
+		var t := float(i) / RATE
+		var env := minf(1.0, t / 0.03) * minf(1.0, (float(n - i) / RATE) / 0.15) * (0.75 + 0.25 * sin(TAU * 23.0 * t))
+		var white := rng.randf() * 2.0 - 1.0
+		lp += (white - lp) * k
+		var hiss := (white - lp) * BANDPASS_MAKEUP * 0.55
+		var freq := 1950.0 + 140.0 * sin(TAU * 5.5 * t) + 60.0 * sin(TAU * 31.0 * t)
+		phase += TAU * freq / float(RATE)
+		var squeal := sin(phase) * 0.5 + sin(phase * 2.01) * 0.12
+		out[i] = int(clampf((hiss + squeal) * env * amp, -1.0, 1.0) * 32767.0)
+	return out
+
+
+## Hieb-Whoosh: Bandpass-Rauschen, dessen Mittenfrequenz nach oben wandert;
+## Hüllkurve schwillt an und klingt ab.
+static func _whoosh(dur: float, amp: float, cutoff_hz: float, seed: int) -> PackedInt32Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var n := int(dur * RATE)
+	var out := PackedInt32Array()
+	out.resize(n)
+	var lp := 0.0
+	for i in n:
+		var prog := float(i) / float(n)
+		var env := sin(PI * pow(prog, 0.6))
+		var cutoff := cutoff_hz * (0.6 + 0.9 * prog)
+		var k := 1.0 - exp(-2.0 * PI * cutoff / float(RATE))
+		var white := rng.randf() * 2.0 - 1.0
+		lp += (white - lp) * k
+		out[i] = int(clampf((white - lp) * BANDPASS_MAKEUP * env * amp, -1.0, 1.0) * 32767.0)
+	return out
+
+
+## Legt `add` an der Stelle `offset_s` über `base` (für mehrteilige Clips).
+static func _at(base: PackedInt32Array, add: PackedInt32Array, offset_s: float) -> PackedInt32Array:
+	var off := int(offset_s * RATE)
+	var n := maxi(base.size(), off + add.size())
+	var out := PackedInt32Array()
+	out.resize(n)
+	for i in n:
+		var v := float(base[i]) if i < base.size() else 0.0
+		var j := i - off
+		if j >= 0 and j < add.size():
+			v += float(add[j])
+		out[i] = int(clampf(v / 32768.0, -1.0, 0.999) * 32767.0)
+	return out
+
+
+## Nachladen (0,95 s): Magazin lösen → raus → rein → Schlitten zurück → vor.
+static func _reload() -> PackedInt32Array:
+	var out := _mix(_noise(0.02, 0.30, 3500.0, 91), _tone(900.0, 600.0, 0.03, 0.15))
+	out = _at(out, _bandpass(0.08, 0.18, 1800.0, 92), 0.10)
+	out = _at(out, _mix(_tone(240.0, 150.0, 0.06, 0.38), _noise(0.03, 0.30, 2600.0, 93)), 0.45)
+	out = _at(out, _mix(_noise(0.035, 0.34, 3200.0, 94), _tone(520.0, 380.0, 0.04, 0.20)), 0.72)
+	out = _at(out, _mix(_tone(300.0, 180.0, 0.05, 0.42), _noise(0.025, 0.36, 3800.0, 96)), 0.84)
+	return out
+
+
+## U-Bahn-Türen (1,3 s): drei Piepen → Druckluft → Einrasten.
+static func _train_door() -> PackedInt32Array:
+	var beep := _sustain([880.0], 0.12, 0.40, 0.004, 0.02)
+	var out := PackedInt32Array()
+	out.resize(int(0.6 * RATE))
+	out = _at(out, beep, 0.0)
+	out = _at(out, beep, 0.20)
+	out = _at(out, beep, 0.40)
+	out = _at(out, _bandpass(0.50, 0.34, 3200.0, 98), 0.58)
+	out = _at(out, _mix(_tone(120.0, 70.0, 0.16, 0.50), _noise(0.04, 0.30, 1500.0, 99)), 1.05)
+	return out
+
+
 static func _mission_pass(dur: float, amp: float) -> PackedInt32Array:
 	var n := int(dur * RATE)
 	var out := PackedInt32Array()

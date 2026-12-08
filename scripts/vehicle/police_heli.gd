@@ -32,6 +32,8 @@ var _spotlight: MeshInstance3D = null
 var _los_ray: PhysicsRayQueryParameters3D
 var _rng := RandomNumberGenerator.new()
 var _night: bool = false
+# Phase 87 (Audio): Rotor.
+var _audio: VehicleAudio = null
 
 
 func _init() -> void:
@@ -48,6 +50,8 @@ func _ready() -> void:
 	_build_rotors()
 	_build_spotlight()
 	_build_collider()
+	_audio = VehicleAudio.new(self, "engine_heli")   # Phase 87 (Audio)
+	_audio.max_distance = 260.0
 	_los_ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1 | 4)
 	_los_ray.exclude = [get_rid()]
 
@@ -151,6 +155,9 @@ func _build_collider() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# Phase 87 (Audio): Rotor dröhnt, bis der Heli abstürzt.
+	if _audio != null:
+		_audio.tick(delta, _state != State.CRASH, 0.8, 0.8)
 	# Rotoren drehen immer (auch im Crash).
 	if _rotor != null:
 		_rotor.rotate_y(delta * 22.0)
@@ -291,6 +298,11 @@ func _impact() -> void:
 # ------------------------------------------------------------
 # Status-Getter (Test + HUD)
 # ------------------------------------------------------------
+
+func _exit_tree() -> void:
+	if _audio != null:
+		_audio.stop_all()
+
 
 func get_state() -> State:
 	return _state

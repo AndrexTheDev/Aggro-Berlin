@@ -6,7 +6,10 @@ extends Node
 ## Mindestlänge, keine echten Wörter, Determinismus, Wortzahl-Vorgaben),
 ## Bank-Matrix (7 Archetypen × 7 Kontexte × 6 Stimmungen), Anlass-Text
 ## bleibt draußen, Fraktions-Sprechblasen, Story-Cutscene (Untertitel +
-## Stimme), Funk-Durchsagen, nicht-räumliche Stimme, NPC-Sprechblase.
+## Stimme), Funk-Durchsagen, nicht-räumliche Stimme, NPC-Sprechblase,
+## Aufräumen nach Sprecher-Despawn — und die fehlenden Sounds (Phase 87
+## Audio): 43 Clips, 7 nahtlose Schleifen, Loop-Budget/Vorrang, VehicleAudio,
+## Ereignis-Sounds.
 ## Start: godot --headless --path . res://tests/phase87_test.tscn
 ## ============================================================
 
@@ -18,13 +21,15 @@ var _done: Dictionary = {}
 const CHECKS: Array[String] = [
 	"blocklist", "words", "real", "determinism", "length", "matrix",
 	"custom", "faction", "story_data", "story", "radio", "ui", "npc",
-	"cleanup",
+	"cleanup", "audio", "audio_loop", "audio_hooks",
 ]
 var _words_seen: Dictionary = {}
 var _radio_events: Array[Dictionary] = []
 var _story: StorySystem = null
 var _npc: NpcAI = null
 var _npc_police: NpcAI = null
+## Frame, ab dem _finish() läuft (die Audio-Checks warten auf echte Zeit).
+var _finish_at: int = 0
 
 ## Häufige echte Wörter (Deutsch/Englisch), die nie erzeugt werden dürfen.
 const REAL_WORDS := [
@@ -98,7 +103,12 @@ func _process(_delta: float) -> void:
 		36: _setup_npcs()
 		42: _check_npc()
 		46: _check_cleanup()
-		48: _finish()
+		50: _check_audio()
+		54: _check_audio_loop()
+		58: _check_audio_hooks()
+	if _finish_at > 0 and _frames >= _finish_at:
+		_finish_at = -1
+		_finish()
 
 
 func _fail(msg: String) -> void:
@@ -510,6 +520,196 @@ func _check_cleanup() -> void:
 		return
 	_ok("Aufräumen OK (despawnte Sprecher hinterlassen keine Stimme und keine Blase)")
 	_mark("cleanup")
+
+
+## (14) SoundLib: 43 Clips, davon 7 nahtlose Schleifen (Motor, Sirene).
+func _check_audio() -> void:
+	var ids: Array = SoundLib.IDS
+	if ids.size() != 43 or SoundLib.LOOP_IDS.size() != 7:
+		_fail("SoundLib.IDS != 43 (%d) oder LOOP_IDS != 7 (%d)" % [ids.size(), SoundLib.LOOP_IDS.size()])
+		return
+	var built := SoundLib.build_all()
+	if built.size() != 43:
+		_fail("build_all() != 43 Streams (%d)" % built.size())
+		return
+	var bad := 0
+	var loop_bytes := 0
+	for id in ids:
+		var s: Variant = built.get(id)
+		if not (s is AudioStreamWAV):
+			bad += 1
+			continue
+		var wav := s as AudioStreamWAV
+		var samples := int(float(wav.data.size()) * 0.5)
+		if wav.mix_rate != 22050 or samples <= 0 or wav.format != AudioStreamWAV.FORMAT_16_BITS or wav.stereo:
+			bad += 1
+			continue
+		if SoundLib.LOOP_IDS.has(id):
+			loop_bytes += wav.data.size()
+			if wav.loop_mode != AudioStreamWAV.LOOP_FORWARD or wav.loop_end != samples:
+				bad += 1
+		elif wav.loop_mode != AudioStreamWAV.LOOP_DISABLED:
+			bad += 1
+		# Nicht still: mittlerer Betrag muss deutlich > 0 sein.
+		var sum := 0
+		var count := 0
+		for i in range(0, samples, 97):
+			sum += absi(wav.data.decode_s16(i * 2))
+			count += 1
+		if count == 0 or float(sum) / float(count) < 300.0:
+			bad += 1
+	# Nahtlos: der Schritt am Loop-Punkt darf nicht größer sein als die
+	# größten Schritte innerhalb des Clips.
+	var jump_bad := 0
+	for id in SoundLib.LOOP_IDS:
+		var wav := built[id] as AudioStreamWAV
+		var n := int(float(wav.data.size()) * 0.5)
+		var max_step := 0
+		var prev := wav.data.decode_s16(0)
+		for i in range(1, n):
+			var v := wav.data.decode_s16(i * 2)
+			max_step = maxi(max_step, absi(v - prev))
+			prev = v
+		var wrap := absi(wav.data.decode_s16(0) - prev)
+		if wrap > int(float(max_step) * 1.5) + 200:
+			jump_bad += 1
+	if bad > 0 or jump_bad > 0:
+		_fail("SoundLib Phase 87: %d Clips fehlerhaft, %d Schleifen springen am Loop-Punkt" % [bad, jump_bad])
+		return
+	_ok("SoundLib OK (43 Clips, 7 nahtlose Schleifen mit %.0f KB PCM)" % [loop_bytes / 1024.0])
+	_mark("audio")
+
+
+## (15) Dauerschall: Loop-Budget, Vorrang-Verdrängung, VehicleAudio.
+func _check_audio_loop() -> void:
+	var snd := get_node_or_null("/root/Sound")
+	if snd == null:
+		_fail("Sound-Autoload fehlt")
+		return
+	var bad := 0
+	var holder := Node3D.new()
+	holder.name = "P87LoopHolder"
+	add_child(holder)
+	var far := Node3D.new()
+	far.name = "P87LoopFar"
+	add_child(far)
+	far.global_position = Vector3(500.0, 0.0, 0.0)
+	var start := int(snd.get_loop_count())
+	# Motor aus → kein Loop.
+	var va := VehicleAudio.new(holder, "engine_car")
+	va.tick(0.016, false, 0.0, 0.0)
+	if va.is_engine_playing() or int(snd.get_loop_count()) != start:
+		bad += 1
+	# Motor an: Loop hängt am Fahrzeug, Tonhöhe/Lautstärke folgen Drehzahl/Last.
+	va.tick(0.016, true, 0.0, 0.0)
+	if not va.is_engine_playing() or absf(va.get_engine_pitch() - VehicleAudio.ENGINE_MIN_PITCH) > 0.01 \
+			or absf(va.get_engine_db() - VehicleAudio.ENGINE_IDLE_DB) > 0.01:
+		bad += 1
+	va.tick(0.016, true, 1.0, 1.0)
+	if not va.is_engine_playing() or absf(va.get_engine_pitch() - VehicleAudio.ENGINE_MAX_PITCH) > 0.01 \
+			or absf(va.get_engine_db() - VehicleAudio.ENGINE_LOAD_DB) > 0.01:
+		bad += 1
+	# Budget: MAX_LOOPS ist voll, ein weiterer nicht-prioritärer Loop wird
+	# abgelehnt, ein prioritärer (Sirene) verdrängt den fernsten.
+	var made := 0
+	for i in Sound.MAX_LOOPS - 1:
+		if snd.attach_loop("engine_car", far, -20.0, 60.0, false) != null:
+			made += 1
+	if made != Sound.MAX_LOOPS - 1 or int(snd.get_loop_count()) != Sound.MAX_LOOPS:
+		bad += 1
+	if snd.attach_loop("engine_car", far, -20.0, 60.0, false) != null:
+		bad += 1
+	var prio: Variant = snd.attach_loop("siren", holder, -5.0, 160.0, true)
+	if prio == null or int(snd.get_loop_count()) != Sound.MAX_LOOPS:
+		bad += 1
+	# Sirene am Fahrzeug.
+	va.siren(true)
+	if not va.is_siren_playing() or int(snd.get_loop_count()) != Sound.MAX_LOOPS:
+		bad += 1
+	va.siren(false)
+	if va.is_siren_playing():
+		bad += 1
+	# Hupe/Reifen/Türen: Ereignis-Zähler + Cooldown.
+	va.horn(true, 0.016)
+	va.horn(true, 0.016)
+	if va.horn_count() != 1:
+		bad += 1
+	va.tick(1.0, true, 0.5, 0.5)   # Cooldowns laufen ab
+	va.horn(true, 0.016)
+	if va.horn_count() != 2:
+		bad += 1
+	va.skid(true, 1.0, 0.016)
+	va.skid(true, 1.0, 0.016)
+	if va.skid_count() != 1 or not va.is_skidding():
+		bad += 1
+	va.skid(false, 1.0, 0.016)
+	if va.is_skidding():
+		bad += 1
+	va.door(true)
+	va.door(false)
+	if va.door_count() != 2:
+		bad += 1
+	# stop_all: Motor und Sirene verstummen.
+	va.stop_all()
+	if va.is_engine_playing() or va.is_siren_playing():
+		bad += 1
+	# Die restlichen Loops hängen an den Zielen und werden mit ihnen
+	# freigegeben — _check_audio_hooks prüft, dass nichts hängen bleibt.
+	holder.queue_free()
+	far.queue_free()
+	if bad > 0:
+		_fail("Dauerschall: %d Prüfungen fehlgeschlagen" % bad)
+		return
+	_ok("Dauerschall OK (Budget %d, Vorrang verdrängt, Tonhöhe %.2f→%.2f, Hupe/Reifen/Türen)" % [
+		Sound.MAX_LOOPS, VehicleAudio.ENGINE_MIN_PITCH, VehicleAudio.ENGINE_MAX_PITCH])
+	_mark("audio_loop")
+
+
+## Wartet, bis alle einmaligen Clips ausgelaufen sind (Pool wieder frei).
+func _wait_sound_idle(snd: Node, max_ms: int = 3000) -> void:
+	var t0 := Time.get_ticks_msec()
+	while int(snd.get("_live")) > 0 and Time.get_ticks_msec() - t0 < max_ms:
+		await get_tree().process_frame
+
+
+## (16) Ereignis-Sounds + Aufräumen: freigegebene Fahrzeuge hinterlassen
+## keine Loops; alle Phase-87-Clips laufen über die Sound-API.
+func _check_audio_hooks() -> void:
+	var snd := get_node_or_null("/root/Sound")
+	if snd == null:
+		_fail("Sound-Autoload fehlt")
+		_finish_soon()
+		return
+	var bad := 0
+	if int(snd.get_loop_count()) != 0:
+		bad += 1   # Loops freigegebener Ziele müssen verschwinden
+	await _wait_sound_idle(snd)
+	var c0: Dictionary = snd.get_play_counts()
+	snd.play_reload()
+	snd.play_empty_click()
+	snd.play_melee_swing(Vector3.ZERO)
+	snd.play_horn(Vector3.ZERO)
+	snd.play_tire_screech(Vector3.ZERO, 0.5)
+	snd.play_door(Vector3.ZERO, true)
+	snd.play_door(Vector3.ZERO, false)
+	snd.play_train_door(Vector3.ZERO)
+	var c1: Dictionary = snd.get_play_counts()
+	for id in ["reload", "empty_click", "melee_swing", "horn", "tire_screech",
+			"door_open", "door_close", "train_door"]:
+		if int(c1.get(id, 0)) != int(c0.get(id, 0)) + 1:
+			bad += 1
+	if bad > 0:
+		_fail("Ereignis-Sounds/Aufräumen: %d Prüfungen fehlgeschlagen (Loops %d)" % [
+			bad, int(snd.get_loop_count())])
+		_finish_soon()
+		return
+	_ok("Ereignis-Sounds OK (8 Clips über die Sound-API, keine hängen gebliebenen Loops)")
+	_mark("audio_hooks")
+	_finish_soon()
+
+
+func _finish_soon() -> void:
+	_finish_at = _frames + 2
 
 
 func _finish() -> void:

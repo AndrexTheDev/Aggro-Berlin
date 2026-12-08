@@ -207,6 +207,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		weapon.reload()
 		if _dual.is_active():
 			_dual.weapon.reload()
+		Sound.play_reload()   # Phase 87 (Audio): Magazin + Schlitten
 		Game.show_hint("Nachgeladen (%d)" % weapon.current_ammo, 0.8)
 	elif weapon.is_manipulator:
 		if event.is_action_pressed("throw"):
@@ -252,6 +253,9 @@ func _fire_hitscan() -> void:
 	var dual := _dual.is_active()
 	var r_block := _fire_block(weapon)
 	var l_block := _fire_block(_dual.weapon) if dual else "none"
+	# Phase 87 (Audio): leerer Abzug klickt (auch wenn die andere Waffe feuert).
+	if r_block == "empty" or l_block == "empty":
+		Sound.play_empty_click()
 	if r_block != "" and l_block != "":
 		if r_block == "broken" or l_block == "broken":
 			Game.show_hint("Waffe kaputt — Werkbank nötig", 1.0)
