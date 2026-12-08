@@ -41,7 +41,7 @@ static func render(seed: int, bars: int) -> PackedFloat32Array:
 	var hat := RadioSynth.hat(0.04, 110.0, rng)
 	var ohat := RadioSynth.hat(0.16, 24.0, rng)
 	var rumble := RadioSynth.bass(RadioSynth.hz(33), 0.12, 170.0, 1.8)
-	var kicks := KICK_ELECTRO if electro else KICK_MAIN
+	var kicks: String = KICK_ELECTRO if electro else KICK_MAIN
 	var kick_times := PackedFloat32Array()
 	for bar in bars:
 		var b16 := bar % 16

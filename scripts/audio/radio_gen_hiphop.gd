@@ -31,8 +31,8 @@ static func render(seed: int, bars: int) -> PackedFloat32Array:
 	var hat := RadioSynth.hat(0.05, 90.0, rng)
 	var ohat := RadioSynth.hat(0.22, 16.0, rng)
 	var stab := RadioSynth.chord([69, 76, 81, 84], 0.4, 2600.0, 8.0, 0.006)
-	var kicks := KICKS[seed % KICKS.size()]
-	var hats := HATS[floori(seed / 2.0) % HATS.size()]
+	var kicks: String = KICKS[seed % KICKS.size()]
+	var hats: String = HATS[floori(seed / 2.0) % HATS.size()]
 	var kick_times := PackedFloat32Array()
 	for bar in bars:
 		var t0 := bar * 4.0 * beat
