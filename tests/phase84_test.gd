@@ -5,6 +5,9 @@ extends Node
 ## Prüft: Wurf auf eine Figur (Raycast), Nachziehen bis zur Seillänge,
 ## Lösen, Abschleppseil am Fahrzeug, Seilriss bei zu großem Abstand,
 ## automatisches Lösen bei toter Figur, Eingabetaste.
+## Der Testbereich wird vorher von Verkehr und Passanten geräumt und der
+## Blick zeigt entlang der Straße — sonst könnte ein fahrendes Auto den
+## Seilwurf verdecken oder den Testwagen wegschieben.
 ## Start: godot --headless --path . res://tests/phase84_test.tscn
 ## ============================================================
 
@@ -22,7 +25,9 @@ var _done: Dictionary = {}
 ## Jeder Check muss sich am Ende markieren — ein Laufzeitfehler bricht die
 ## Funktion vorher ab und würde sonst unbemerkt als "grün" durchgehen.
 const CHECKS: Array[String] = ["setup", "throw", "drag", "release", "vehicle", "break", "dead", "key"]
+## Straßenmitte (z = 0); Blick entlang +X (Straßenrichtung).
 const SPOT := Vector3(220, 1.0, 0)
+const YAW_EAST := -PI * 0.5
 
 
 func _ready() -> void:
@@ -78,6 +83,25 @@ func _aim_point(dist: float, height: float) -> Vector3:
 	return cam.global_position - cam.global_transform.basis.z * dist - Vector3(0, height, 0)
 
 
+## Legt Verkehr und Passanten im Umkreis still (kein Prozess, keine Kollision)
+## und stoppt die Verwaltungen — so verdeckt nichts den Seilwurf.
+func _clear_area(center: Vector3, radius: float) -> void:
+	for grp in ["traffic_manager", "npc_pool"]:
+		for m in get_tree().get_nodes_in_group(grp):
+			m.set_process(false)
+	for grp in ["vehicle", "npc"]:
+		for n in get_tree().get_nodes_in_group(grp):
+			var n3 := n as Node3D
+			if n3 == null or n3.global_position.distance_to(center) > radius:
+				continue
+			n3.set_process(false)
+			n3.set_physics_process(false)
+			var co := n as CollisionObject3D
+			if co != null:
+				co.collision_layer = 0
+				co.collision_mask = 0
+
+
 # ------------------------------------------------------------
 # Setup + Wurf auf eine Figur
 # ------------------------------------------------------------
@@ -91,12 +115,14 @@ func _setup() -> void:
 	if _lasso == null:
 		_fail("LassoSystem fehlt am Spieler")
 		return
+	Game.clear_wanted()
+	_clear_area(SPOT, 45.0)
 	_pool = NpcPool.new()
 	_world.add_child(_pool)
 	_player.global_position = SPOT
+	_player.rotation.y = YAW_EAST
 	_player.velocity = Vector3.ZERO
-	Game.clear_wanted()
-	_ok("Setup OK (Spieler, LassoSystem, NPC-Pool)")
+	_ok("Setup OK (Spieler, LassoSystem, NPC-Pool, Bereich geräumt)")
 	_mark("setup")
 
 
@@ -107,6 +133,9 @@ func _spawn_npc() -> void:
 	if _npc == null:
 		_fail("Figur lässt sich nicht spawnen")
 		return
+	# Aus der Pool-Verwaltung lösen: sonst blendet der Pool die Figur beim
+	# nächsten Takt als überzähligen Zivilisten aus.
+	_pool.release(_npc)
 	_npc0 = _npc.global_position
 
 
@@ -128,7 +157,8 @@ func _throw_npc() -> void:
 # ------------------------------------------------------------
 
 func _drag_a() -> void:
-	_player.global_position = SPOT + Vector3(14, 0, 0)
+	# 10 m Abstand: Seil (6 m) ist gespannt, die Reißgrenze (15 m) ist weit weg.
+	_player.global_position = SPOT + Vector3(11, 0, 0)
 	_player.velocity = Vector3.ZERO
 
 
@@ -155,7 +185,7 @@ func _release_npc() -> void:
 	if _lasso.throw() or _lasso.is_active() or _npc.lassoed:
 		_fail("Lasso löst sich nicht")
 		return
-	_pool.release(_npc)
+	_npc.queue_free()
 	_npc = null
 	_ok("Lösen OK (Figur wieder frei)")
 	_mark("release")
@@ -166,7 +196,10 @@ func _release_npc() -> void:
 # ------------------------------------------------------------
 
 func _spawn_car() -> void:
+	_player.global_position = SPOT
+	_player.velocity = Vector3.ZERO
 	_car = SandboxVehicle.new()
+	_car.rotation.y = YAW_EAST   # steht in Fahrtrichtung auf der Straße
 	_world.add_child(_car)
 	_car.global_position = _aim_point(7.0, 0.45)
 	_car0 = _car.global_position
@@ -182,9 +215,11 @@ func _throw_car() -> void:
 		return
 	if not _car.towed:
 		_fail("Fahrzeug steht nicht auf 'abgeschleppt'")
+		return
 
 
 func _car_a() -> void:
+	# 16 m Abstand: Seil (10 m) ist gespannt, die Reißgrenze (25 m) ist weit weg.
 	_player.global_position = SPOT + Vector3(20, 0, 0)
 	_player.velocity = Vector3.ZERO
 
@@ -226,11 +261,14 @@ func _break_b() -> void:
 # ------------------------------------------------------------
 
 func _dead_a() -> void:
+	_player.global_position = SPOT
+	_player.velocity = Vector3.ZERO
 	_npc = _pool.spawn_npc(SPOT + Vector3(3, 0, 0), false, "")
 	if _npc == null or not _lasso.attach(_npc, "npc") or not _lasso.is_active():
 		_fail("Figur lässt sich nicht ans Seil nehmen")
 		_npc = null
 		return
+	_pool.release(_npc)
 	_npc.apply_damage(500.0, _npc.global_position, Vector3.DOWN, "bullet", false)
 
 
@@ -242,6 +280,7 @@ func _dead_b() -> void:
 		_fail("Seil löst sich bei toter Figur nicht")
 		return
 	_pool.release(_npc)
+	_npc.queue_free()
 	_npc = null
 	_ok("Tote Figur OK (Seil automatisch gelöst)")
 	_mark("dead")
