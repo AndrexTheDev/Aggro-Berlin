@@ -23,6 +23,9 @@ var _civ2: NpcAI = null
 var _swing_health_before: float = 0.0
 var _swing_behind_before: float = 0.0
 var _swing_heat_before: float = 0.0
+var _swing_event_health: float = 0.0
+var _swing_event_heat: float = 0.0
+var _swing_event_seen: bool = false
 var _failures: Array[String] = []
 var _done: Dictionary = {}
 const CHECKS: Array[String] = [
@@ -222,7 +225,16 @@ func _swing_setup() -> void:
 	_behind = _spawn_npc(TRACK + Vector3(0, 0, 1.2))
 	_behind.health = 1000.0
 	_behind.remove_from_group("npc")   # steht hinter dem Spieler, zählt nicht als Zeuge
+	var body_mesh := _player.get_body_mesh()
+	body_mesh.action_event.connect(_record_swing_action_event)
 	_wait_ms = Time.get_ticks_msec() + 600   # Physik-Ticks abwarten
+
+
+func _record_swing_action_event(clip_name: String, event_name: String) -> void:
+	if clip_name == "punch_r" and event_name == "hit":
+		_swing_event_seen = true
+		_swing_event_health = _victim.health
+		_swing_event_heat = Game.wanted_heat
 
 
 func _check_swing() -> void:
@@ -253,14 +265,18 @@ func _check_swing_hit() -> void:
 	# Scheduler wartet bereits einen Tick zwischen Checks; der kurze Zusatzpuffer
 	# macht die Prüfung unempfindlich gegen Headless-Frame-Jitter.
 	await get_tree().create_timer(0.1).timeout
-	if absf((_swing_health_before - _victim.health) - 14.0) > 0.5:
-		_fail("Punch-Hit-Event löst %.1f statt 14 Schaden aus" % (_swing_health_before - _victim.health))
+	if not _swing_event_seen:
+		_fail("Punch-Hit-Event wurde nicht weitergereicht")
+		return
+	if absf((_swing_health_before - _swing_event_health) - 14.0) > 0.5:
+		_fail("Punch-Hit-Event löst %.1f statt 14 Schaden aus" % (_swing_health_before - _swing_event_health))
 		return
 	if absf(_behind.health - _swing_behind_before) > 0.01:
 		_fail("NPC hinter dem Spieler wird getroffen")
 		return
-	if absf((Game.wanted_heat - _swing_heat_before) - 1.0) > 0.05:
-		_fail("Prügelei ohne Zeugen gibt %.2f statt 1,0 Heat (4 × 0,25)" % (Game.wanted_heat - _swing_heat_before))
+	if absf((_swing_event_heat - _swing_heat_before) - 1.0) > 0.05:
+		_fail("Prügelei ohne Zeugen gibt %.2f statt 1,0 Heat beim Hit-Event (4 × 0,25)"
+			% (_swing_event_heat - _swing_heat_before))
 		return
 	_ok("Hieb OK (14 Schaden am Hit-Event, Bogen, Ausdauer, Cooldown, Opfer ist kein Zeuge)")
 	_player.cam_mode = PlayerController.CamMode.FIRST_PERSON
