@@ -75,15 +75,18 @@ const PERSONALITIES := {
 }
 
 
+## Phase 84: Lasso — true, solange die Figur am Seil hängt (keine eigene KI).
+var lassoed: bool = false
+## Vom LassoSystem gesetzte Zuggeschwindigkeit (m/s), gilt nur bei lassoed.
+var _lasso_pull: Vector3 = Vector3.ZERO
+
+
 func _ready() -> void:
 	_personality = PERSONALITIES.get(archetype, PERSONALITIES["kiez_passant"])
 	_rng.seed = wander_seed + NpcDummy._instance_counter
 	NpcDummy._instance_counter += 1
 	_gravity = ProjectSettings.get_setting("physics/3d/default_gravity")
 	collision_layer = 8                 # NPC
-	## Phase 84: Lasso — true, solange die Figur am Seil hängt (keine eigene KI).
-	var lassoed: bool = false
-	var _lasso_pull: Vector3 = Vector3.ZERO   # vom LassoSystem gesetzte Zuggeschwindigkeit
 	collision_mask = 1 | 2 | 4 | 16     # Welt, Spieler, Props, Fahrzeuge (Phase 37: Überfahren)
 	floor_max_angle = deg_to_rad(50.0)
 	_collision = CollisionShape3D.new()
