@@ -44,5 +44,8 @@ eingetragen.
 
 ## Status
 
-Implementiert auf `arena/d40fa17d-aggro-berlin`. Lokale GDScript-, YAML- und
-Generatorprüfungen sowie der Godot-4.7.2-Headless-CI-Lauf stehen für Phase 89 noch aus.
+Der Godot-4.7.2-Workflow [Run 48095092365](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48095092365)
+auf Commit `148dcf1` ist **erfolgreich**: 336 Skripte wurden mit 0 Compilerfehlern
+geladen, `phase89_test` meldet Weltkontakt, Kamera-/Actor-Staging, Missionsübergabe und
+Telefon-Fallback als bestanden, und alle übrigen Jobs des Laufs sind grün. Zusätzlich
+bestanden lokal GDScript-Parsing, YAML- und Generatorprüfung.
