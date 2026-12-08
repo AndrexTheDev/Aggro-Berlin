@@ -31,10 +31,16 @@ var _loose_btn: Button = null
 var _search_t: float = 0.0
 var _hover_view: LootGridView = null
 var _hover_index: int = -1
+## Phase 83: Waffenfach (nur bei Quellen mit rack_info, z. B. Kofferraum).
+var _rack_row: HBoxContainer = null
+var _rack_label: Label = null
+var _rack_store_btn: Button = null
+var _rack_take_btn: Button = null
 
 
 func _ready() -> void:
 	layer = 13
+	add_to_group("loot_menu")
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_root = Control.new()
 	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -65,6 +71,18 @@ func _ready() -> void:
 	lv.add_child(_status)
 	_take_btn = _button("Alles nehmen", _take_all)
 	lv.add_child(_take_btn)
+	# Waffenfach (nur bei Quellen mit rack_info: Kofferraum).
+	_rack_row = HBoxContainer.new()
+	_rack_row.add_theme_constant_override("separation", 8)
+	_rack_row.visible = false
+	lv.add_child(_rack_row)
+	_rack_label = _label("", Color(0.9, 0.85, 0.7), 13)
+	_rack_label.custom_minimum_size = Vector2(260, 0)
+	_rack_row.add_child(_rack_label)
+	_rack_store_btn = _button("Waffe einlagern", _rack_store)
+	_rack_row.add_child(_rack_store_btn)
+	_rack_take_btn = _button("Waffe entnehmen", _rack_take)
+	_rack_row.add_child(_rack_take_btn)
 	# --- rechts: Spieler ---
 	var rv := VBoxContainer.new()
 	rv.add_theme_constant_override("separation", 6)
@@ -222,6 +240,52 @@ func _refresh() -> void:
 	_loose_btn.text = "Lose ablegen (%d)" % over
 	_weight.add_theme_color_override("font_color", Color(1.0, 0.45, 0.35) if over > 0 else Color(0.6, 0.9, 0.7))
 	_update_status()
+	# Phase 83: Waffenfach der Quelle (Kofferraum) anzeigen.
+	var has_rack := _source != null and is_instance_valid(_source) and _source.has_method("rack_info")
+	_rack_row.visible = has_rack
+	if has_rack:
+		_rack_label.text = str(_source.call("rack_info"))
+		_rack_store_btn.disabled = bool(_source.call("rack_full"))
+		_rack_take_btn.disabled = bool(_source.call("rack_empty"))
+
+
+## Phase 83: ausgerüstete Schusswaffe ins Waffenfach der Quelle legen.
+func _rack_store() -> void:
+	if _source == null or not is_instance_valid(_source) or not _source.has_method("rack_store"):
+		return
+	var player := get_tree().get_first_node_in_group("player") as PlayerController
+	var ws := player.get_weapon_system() if player != null else null
+	var w := ws.get_weapon() if ws != null else null
+	if w == null:
+		Game.show_hint("Keine Schusswaffe ausgerüstet", 1.4)
+		return
+	if w.is_manipulator:
+		Game.show_hint("Der Manipulator passt nicht ins Waffenfach", 1.4)
+		return
+	if not bool(_source.call("rack_store", w)):
+		Game.show_hint("Waffenfach voll", 1.4)
+		return
+	Game.remove_weapon_from_locker(w.display_name)
+	if ws.get_left_weapon() != null and ws.get_left_weapon().display_name == w.display_name:
+		ws.set_left_weapon(null)
+	ws.unequip()   # Fäuste
+	_refresh()
+
+
+## Phase 83: letzte Waffe aus dem Waffenfach der Quelle ins Waffenrad holen.
+func _rack_take() -> void:
+	if _source == null or not is_instance_valid(_source) or not _source.has_method("rack_take"):
+		return
+	if Game.weapon_locker.size() >= 8:
+		Game.show_hint("Waffenrad voll (8 Waffen)", 1.4)
+		return
+	var w: Variant = _source.call("rack_take")
+	if w == null:
+		Game.show_hint("Waffenfach leer", 1.4)
+		return
+	Game.store_weapon(w as WeaponResource)
+	Game.show_hint("%s ins Waffenrad gelegt" % (w as WeaponResource).display_name, 1.4)
+	_refresh()
 
 
 func _update_status() -> void:

@@ -51,6 +51,8 @@ var vehicle_upgrades: Dictionary = {}
 var story_progress: Dictionary = {}
 # Phase 10: Waffen-Locker (GTA5-Waffenrad-Inventar), serialisiert im Save.
 var weapon_locker: Array[Dictionary] = []
+## Phase 83: Kofferraum-Inhalte je Fahrzeug-ID {"grid": …, "rack": […]}.
+var trunk_data: Dictionary = {}
 # Phase 78: Grafik-Einstellungen (3 Presets + Einzelwerte + einheitlicher
 # Farbfilter). Persistiert im Spielstand unter "settings" -> "graphics".
 var gfx: Dictionary = GraphicsSettings.DEFAULTS.duplicate()
@@ -401,6 +403,15 @@ func store_weapon(w: WeaponResource) -> void:
 	if weapon_locker.size() >= 8:
 		weapon_locker.pop_front()
 	weapon_locker.append(data)
+
+
+## Phase 83: Waffe aus dem Locker (Waffenrad) entfernen.
+func remove_weapon_from_locker(wname: String) -> bool:
+	for i in weapon_locker.size():
+		if str(weapon_locker[i].get("name", "")) == wname:
+			weapon_locker.remove_at(i)
+			return true
+	return false
 
 
 ## Komponenten-Inventar (Phase 3 Werkbank).
@@ -1106,6 +1117,7 @@ func save_game() -> void:
 		"money": money,
 		"weapon_locker": weapon_locker,
 		"dual_weapon": player.get_weapon_system().get_dual_save_data() if player.get_weapon_system() != null else {},
+		"trunks": trunk_data,
 		"playtime": playtime,
 		"settings": get_settings(),
 		"vehicle_upgrades": vehicle_upgrades,
@@ -1178,6 +1190,7 @@ func load_game() -> bool:
 	weapon_locker = data.get("weapon_locker", [])
 	if player.get_weapon_system() != null:
 		player.get_weapon_system().apply_dual_save_data(data.get("dual_weapon", {}))
+	trunk_data = data.get("trunks", {})
 	playtime = float(data.get("playtime", 0.0))
 	apply_settings(data.get("settings", {}))
 	vehicle_upgrades = data.get("vehicle_upgrades", {})

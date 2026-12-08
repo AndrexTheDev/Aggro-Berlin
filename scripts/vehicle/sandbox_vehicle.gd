@@ -55,6 +55,7 @@ var engine_level: int = 0
 var armor_level: int = 0
 var paint_color: Color = Color(0, 0, 0)   # (0,0,0) = Standard-Lack (Metal/Polizei)
 var _chassis_mi: MeshInstance3D = null
+var _trunk: VehicleTrunk = null   # Phase 83: Kofferraum am Heck
 # Phase 33: Low-Poly-Karosserie-Skin (CC0-GLB). Das Modell bringt seine
 # Oberflächen-Materialien mit (eingebettete Colormap-Textur bzw. flache
 # Farben); Lackierung läuft über Surface-Override-Materialien.
@@ -110,6 +111,12 @@ func _ready() -> void:
 	_build_chassis()
 	_build_wheels()
 	_build_camera()
+	# Phase 83: Kofferraum am Heck (E öffnet das Beute-Menü).
+	_trunk = VehicleTrunk.new()
+	_trunk.vehicle = self
+	_trunk.vehicle_id = vehicle_id
+	_trunk.position = Vector3(0, 0.6, 1.95)
+	add_child(_trunk)
 	# Abwerfbare Karosserie-Panels (Positionen am Chassis).
 	_panel_slots = [
 		{"pos": Vector3(0, 0.55, -1.5), "size": Vector3(1.5, 0.1, 0.8)},   # Motorhaube
@@ -722,6 +729,18 @@ func _detach_panel() -> void:
 
 func is_driven() -> bool:
 	return _driver != null
+
+
+## Phase 83: Kofferraum (legt ihn beim ersten Aufruf an, gleicht die ID ab).
+func get_trunk() -> VehicleTrunk:
+	if _trunk == null:
+		_trunk = VehicleTrunk.new()
+		_trunk.vehicle = self
+		_trunk.position = Vector3(0, 0.6, 1.95)
+		add_child(_trunk)
+	if _trunk.vehicle_id != vehicle_id:
+		_trunk.set_vehicle_id(vehicle_id)
+	return _trunk
 
 
 func get_speed() -> float:
