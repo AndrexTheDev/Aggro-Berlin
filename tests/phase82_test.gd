@@ -153,11 +153,13 @@ func _pick() -> void:
 
 
 func _visual() -> void:
-	if not _ws.is_dual() or _ws._fp_left == null or _ws._tp_left == null or _ws._muzzle_left == null:
+	var fp := _ws._dual._fp
+	var tp := _ws._dual._tp
+	if not _ws.is_dual() or fp == null or tp == null or _ws._dual.muzzle == null:
 		_fail("Zweite Waffe nicht sichtbar (fp=%s tp=%s muzzle=%s)" % [
-			str(_ws._fp_left != null), str(_ws._tp_left != null), str(_ws._muzzle_left != null)])
+			str(fp != null), str(tp != null), str(_ws._dual.muzzle != null)])
 		return
-	if _ws._fp_left.position.x >= 0.0 or _ws._fp_left.get_parent() != _player.get_camera():
+	if fp.position.x >= 0.0 or fp.get_parent() != _player.get_camera():
 		_fail("Linke Waffe sitzt nicht links an der Kamera")
 		return
 	_ok("Visual OK (FP links an der Kamera, TP an der linken Hand, Mündung vorhanden)")
@@ -231,7 +233,7 @@ func _reload() -> void:
 
 func _switch() -> void:
 	_ws.equip(_make("Pumpgun"))
-	if _ws.is_dual() or _ws._fp_left != null or _ws.get_left_weapon() != null:
+	if _ws.is_dual() or _ws._dual._fp != null or _ws.get_left_weapon() != null:
 		_fail("Zweihändige Waffe beendet die Beidhändigkeit nicht")
 		return
 	_ws.equip(ModuleLibrary.build_default_pistol())
@@ -244,7 +246,7 @@ func _switch() -> void:
 
 func _toggle() -> void:
 	_send("dual_wield")
-	if _ws.is_dual() or _ws._fp_left != null:
+	if _ws.is_dual() or _ws._dual._fp != null:
 		_fail("Taste J legt die zweite Waffe nicht ab")
 		return
 	_send("dual_wield")

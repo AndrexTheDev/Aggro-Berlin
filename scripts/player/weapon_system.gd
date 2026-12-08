@@ -20,10 +20,8 @@ var weapon: WeaponResource = null
 ## Phase 75: aktives Nahkampfmittel, wenn keine Schusswaffe ausgerüstet ist
 ## ("" = Schusswaffe/Manipulator). Fäuste sind der Standard.
 var melee_id: String = ""
-var _melee_shape: SphereShape3D
-var _melee_query: PhysicsShapeQueryParameters3D
-var _melee_fp: MeshInstance3D = null
-var _melee_tp: MeshInstance3D = null
+var _melee: MeleeSystem = null   # Phase 75: Nahkampf (Kind-Klasse)
+var _dual: DualWield = null      # Phase 82: Beidhändigkeit (Kind-Klasse)
 var _player: PlayerController
 var _camera: Camera3D
 var _viewmodel: Node3D
@@ -33,12 +31,6 @@ var _fp_weapon: Node3D = null
 var _tp_weapon: Node3D = null
 var _hand_marker: Marker3D = null
 var _muzzle: Marker3D = null
-## Phase 82: Beidhändigkeit — zweite einhändige Schusswaffe in der linken Hand.
-var _left: WeaponResource = null
-var _fp_left: Node3D = null
-var _tp_left: Node3D = null
-var _muzzle_left: Marker3D = null
-var _hand_marker_l: Marker3D = null
 var _cooldown: float = 0.0
 var _recoil_spring: ProcAnim.Spring
 var _fp_base_pos := Vector3(0.24, -0.22, -0.50)
@@ -60,6 +52,14 @@ func setup(player: PlayerController, camera: Camera3D, viewmodel: Node3D, body_m
 	_ray_query.collide_with_areas = false
 	_exclude = [_player.get_rid()]
 	_ray_query.exclude = _exclude
+	_melee = MeleeSystem.new()
+	_melee.name = "MeleeSystem"
+	add_child(_melee)
+	_melee.setup(self)
+	_dual = DualWield.new()
+	_dual.name = "DualWield"
+	add_child(_dual)
+	_dual.setup(self)
 	equip(ModuleLibrary.build_default_pistol())
 
 
@@ -67,11 +67,11 @@ func setup(player: PlayerController, camera: Camera3D, viewmodel: Node3D, body_m
 func equip(w: WeaponResource) -> void:
 	weapon = w
 	melee_id = ""
-	_clear_melee_visual()
+	_melee.clear_visual()
 	_release_manip(false)
 	# Phase 82: passt die zweite Waffe nicht zur neuen rechten Hand → ablegen.
-	if _left != null and not can_dual(w):
-		_set_dual(null)
+	if _dual.is_active() and not DualWield.can_dual(w):
+		_dual.clear()
 	if _fp_weapon != null:
 		_fp_weapon.queue_free()
 	if _tp_weapon != null:
@@ -118,16 +118,13 @@ func unequip() -> void:
 
 
 # ------------------------------------------------------------
-# Phase 75: Nahkampf (Fäuste, Flasche, Rohr, Schlagstock, Schläger)
+# Phase 75: Nahkampf — die Logik liegt in MeleeSystem (Kind), hier nur die API.
 # ------------------------------------------------------------
 
-## Nahkampfmittel ausrüsten (legt die Schusswaffe ab). Unbekanntes oder
-## zerbrochenes Mittel → Fäuste.
+## Nahkampfmittel ausrüsten (legt die Schusswaffe ab).
 func equip_melee(id: String) -> void:
-	if not MeleeLib.is_melee(id) or Game.melee_uses(id) == 0:
-		id = MeleeLib.FISTS
 	_release_manip(false)
-	_set_dual(null)   # Phase 82: Nahkampf ist immer einhändig
+	_dual.clear()   # Phase 82: Nahkampf ist immer einhändig
 	if _fp_weapon != null:
 		_fp_weapon.queue_free()
 		_fp_weapon = null
@@ -136,127 +133,20 @@ func equip_melee(id: String) -> void:
 		_tp_weapon = null
 	_muzzle = null
 	weapon = null
-	melee_id = id
-	Game.melee_equipped = id
-	_build_melee_visual(id)
+	_melee.equip(id)
 	set_first_person(_player.is_first_person())
 	weapon_changed.emit(null)
-	Game.show_hint("%s — [LMB] zuschlagen, [F] Tritt" % MeleeLib.summary(id, Game.melee_uses(id)), 1.4)
 
 
 func get_melee_id() -> String:
 	return melee_id
 
 
-func _clear_melee_visual() -> void:
-	for mi in [_melee_fp, _melee_tp]:
-		if mi != null and is_instance_valid(mi):
-			mi.queue_free()
-	_melee_fp = null
-	_melee_tp = null
-
-
-## Schlichtes Box-Modell (1 Draw Call) für FP und TP — Fäuste bleiben leer.
-func _build_melee_visual(id: String) -> void:
-	_clear_melee_visual()
-	if id == MeleeLib.FISTS:
-		return
-	var m := MeleeLib.by_id(id)
-	var length := 0.55 if id != "flasche" else 0.26
-	var thick := 0.045 if id != "schlaeger" else 0.07
-	var mat := "wood" if id == "schlaeger" else ("poi_green" if id == "flasche" else "metal")
-	var bm := BoxMesh.new()
-	bm.size = Vector3(thick, thick, length)
-	if _hand_marker == null:
-		_hand_marker = Marker3D.new()
-		_hand_marker.position = Vector3(0, -0.28, 0)
-		_body_mesh.get_rig().bones["forearm_r"].add_child(_hand_marker)
-	_melee_tp = MeshInstance3D.new()
-	_melee_tp.mesh = bm
-	_melee_tp.material_override = MatLib.get_mat(mat)
-	_melee_tp.rotation_degrees = Vector3(-90, 0, 0)
-	_melee_tp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_hand_marker.add_child(_melee_tp)
-	_melee_fp = MeshInstance3D.new()
-	_melee_fp.mesh = bm
-	_melee_fp.material_override = MatLib.get_mat(mat)
-	_melee_fp.position = _fp_base_pos + Vector3(0.0, 0.05, 0.25)
-	_melee_fp.rotation_degrees = Vector3(55, 12, 0)
-	_melee_fp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_camera.add_child(_melee_fp)
-	# Schlag-Rückmeldung: Hieb-Animations-Kick über die Feder.
-	_recoil_spring.vel += 3.0
-	if m.is_empty():
-		return
-
-
-## Ein Hieb: Sphere-Query vor dem Spieler (nur im Hieb-Frame), Bogen-Prüfung,
-## Schaden × Körper-/Rausch-Faktor, Rückstoß, Ausdauer, Lärm, Heat, Haltbarkeit.
+## Ein Hieb (vom _physics_process oder Tests gerufen).
 func _melee_swing() -> void:
-	var m := MeleeLib.by_id(melee_id)
-	if m.is_empty():
-		return
-	var reach := float(m["range"])
-	_cooldown = float(m["cooldown"])
-	var body := _player.get_body_system() if _player != null else null
-	if body != null:
-		body.spend(float(m["stamina"]))
-	var factor := body.melee_factor() if body != null else 1.0
-	var dmg := MeleeLib.damage_for(melee_id, factor)
-	var knock := float(m["knock"]) * clampf(factor, 0.5, 1.5)
-	_recoil_spring.vel += 5.0
-	if _melee_shape == null:
-		_melee_shape = SphereShape3D.new()
-		_melee_query = PhysicsShapeQueryParameters3D.new()
-		_melee_query.shape = _melee_shape
-		_melee_query.collision_mask = 4 | 8 | 16   # Props, NPCs, Fahrzeuge
-		_melee_query.collide_with_bodies = true
-		_melee_query.exclude = [_player.get_rid()]
-	_melee_shape.radius = reach * 0.6
-	var fwd := -_player.global_transform.basis.z
-	var origin := _player.global_position
-	_melee_query.transform = Transform3D(Basis(), origin + fwd * reach * 0.6 + Vector3.UP * 0.9)
-	var hits := get_world_3d().direct_space_state.intersect_shape(_melee_query, 8)
-	var hit_any := false
-	for hit in hits:
-		var collider: Object = hit.get("collider")
-		if collider is RigidBody3D:
-			var rb := collider as RigidBody3D
-			var pdir := rb.global_position - origin
-			pdir.y = 0.0
-			pdir = (pdir.normalized() + Vector3.UP * 0.3).normalized()
-			rb.apply_central_impulse(pdir * knock * rb.mass)
-			hit_any = true
-		elif collider is Node and collider.has_method("apply_damage"):
-			var node := collider as Node3D
-			var to := node.global_position - origin
-			to.y = 0.0
-			if not MeleeLib.in_arc(fwd, to, reach + 0.6, float(m["arc"])):
-				continue
-			var dir := to.normalized() if to.length() > 0.01 else fwd
-			var at := node.global_position + Vector3.UP * 1.1
-			var is_npc := node.is_in_group("npc")
-			# Phase 71: Spielerschaden markieren (Kiez-Ruf), nur für NPCs.
-			NpcDummy.attacker_is_player = is_npc
-			node.call("apply_damage", dmg, at, dir, "melee", false)
-			NpcDummy.attacker_is_player = false
-			if not is_npc:
-				hit_any = true
-				continue
-			if node is CharacterBody3D:
-				(node as CharacterBody3D).velocity += dir * knock + Vector3.UP * 1.0
-			Sound.play_3d("flesh_hit", at)
-			Game.add_shake(0.35)
-			# Das Opfer ist kein Zeuge seiner eigenen Prügelei (skip).
-			Game.add_crime(float(m["heat"]), origin, "assault", node)
-			Game.notify_enemy(node)
-			Game.tutorial_hint("melee")
-			hit_any = true
-	if float(m["noise"]) >= MeleeLib.NOISE_ALERT:
-		Game.emit_danger(origin, false)
-	if hit_any and not Game.melee_use(melee_id):
-		Game.show_hint("%s zerbrochen — wieder Fäuste" % str(m["name"]), 1.8)
-		equip_melee(MeleeLib.FISTS)
+	var cd := _melee.swing()
+	if cd > 0.0:
+		_cooldown = cd
 
 
 func set_first_person(first: bool) -> void:
@@ -264,14 +154,8 @@ func set_first_person(first: bool) -> void:
 		_fp_weapon.visible = first
 	if _tp_weapon != null:
 		_tp_weapon.visible = not first
-	if _melee_fp != null:
-		_melee_fp.visible = first
-	if _melee_tp != null:
-		_melee_tp.visible = not first
-	if _fp_left != null:
-		_fp_left.visible = first
-	if _tp_left != null:
-		_tp_left.visible = not first
+	_melee.sync_view(first)
+	_dual.sync_view(first)
 
 
 func get_weapon() -> WeaponResource:
@@ -279,126 +163,39 @@ func get_weapon() -> WeaponResource:
 
 
 # ------------------------------------------------------------
-# Phase 82: Beidhändigkeit (zweite einhändige Schusswaffe links)
+# Phase 82: Beidhändigkeit — die Logik liegt in DualWield (Kind), hier nur die API.
 # ------------------------------------------------------------
 
 ## Nur einhändige, intakte Schusswaffen lassen sich beidhändig führen.
 func can_dual(w: WeaponResource) -> bool:
-	if w == null or w.is_manipulator or w.is_broken():
-		return false
-	var t := SkinUtil.weapon_type_for(w)
-	return t == "pistol" or t == "smg"
+	return DualWield.can_dual(w)
 
 
 func is_dual() -> bool:
-	return _left != null
+	return _dual.is_active()
 
 
 func get_left_weapon() -> WeaponResource:
-	return _left
-
-
-func _left_base_pos() -> Vector3:
-	return Vector3(-_fp_base_pos.x, _fp_base_pos.y, _fp_base_pos.z)
+	return _dual.weapon
 
 
 ## Beidhändigkeit umschalten (Taste J). Liefert true, wenn danach zwei Waffen geführt werden.
 func toggle_dual() -> bool:
-	if _left != null:
-		_set_dual(null)
-		Game.show_hint("Beidhändig abgelegt — wieder einhändig", 1.4)
-		return false
-	if not can_dual(weapon):
-		Game.show_hint("Nur einhändige Schusswaffen (Pistole, MP) lassen sich beidhändig führen", 1.8)
-		return false
-	var w := _pick_left()
-	if w == null:
-		Game.show_hint("Keine zweite einhändige Waffe im Locker", 1.6)
-		return false
-	_set_dual(w)
-	Game.show_hint("Beidhändig: %s + %s — [J] wieder ablegen" % [weapon.display_name, w.display_name], 2.2)
-	return true
+	return _dual.toggle()
 
 
 ## Zweite Waffe direkt setzen (Speicherstand). false = nicht möglich.
 func set_left_weapon(w: WeaponResource) -> bool:
-	if w == null:
-		_set_dual(null)
-		return true
-	if not can_dual(weapon) or not can_dual(w):
-		return false
-	_set_dual(w)
-	return true
-
-
-## Zweite Waffe: die zuletzt gespeicherte andere einhändige Waffe aus dem
-## Locker — sonst ein Zwilling der rechten Waffe (zwei gleiche Pistolen).
-func _pick_left() -> WeaponResource:
-	for i in range(Game.weapon_locker.size() - 1, -1, -1):
-		var d: Dictionary = Game.weapon_locker[i]
-		if str(d.get("name", "")) == weapon.display_name:
-			continue
-		var w := Game.deserialize_weapon(d)
-		if can_dual(w):
-			return w
-	var twin := Game.deserialize_weapon(Game.serialize_weapon(weapon))
-	twin.current_ammo = twin.get_magazine_size()
-	twin.durability = twin.base_durability
-	return twin
-
-
-func _set_dual(w: WeaponResource) -> void:
-	_left = w
-	_clear_left_visual()
-	if w != null:
-		_build_left_visual()
-	set_first_person(_player.is_first_person())
-	weapon_changed.emit(weapon)   # HUD (Munition links/rechts) aktualisieren
-
-
-func _clear_left_visual() -> void:
-	if _fp_left != null:
-		_fp_left.queue_free()
-	if _tp_left != null:
-		_tp_left.queue_free()
-	_fp_left = null
-	_tp_left = null
-	_muzzle_left = null
-
-
-func _build_left_visual() -> void:
-	_fp_left = _weapon_visual(_left)
-	_camera.add_child(_fp_left)
-	_fp_left.position = _left_base_pos()
-	_fp_left.rotation.y = -0.06
-	_muzzle_left = _fp_left.get_node_or_null("Muzzle") as Marker3D
-	var rig := _body_mesh.get_rig()
-	if _hand_marker_l == null and rig.bones.has("forearm_l"):
-		_hand_marker_l = Marker3D.new()
-		_hand_marker_l.position = Vector3(0, -0.28, 0)
-		rig.bones["forearm_l"].add_child(_hand_marker_l)
-	if _hand_marker_l != null:
-		_tp_left = _weapon_visual(_left)
-		_tp_left.rotation_degrees = Vector3(-90, 0, 0)
-		_hand_marker_l.add_child(_tp_left)
+	return _dual.set_weapon(w)
 
 
 ## Speicherstand: leere Waffe in der linken Hand (oder die serialisierte Waffe).
 func get_dual_save_data() -> Dictionary:
-	if _left == null:
-		return {}
-	return {"left": Game.serialize_weapon(_left)}
+	return _dual.get_save_data()
 
 
 func apply_dual_save_data(d: Dictionary) -> void:
-	if d.is_empty() or not d.has("left"):
-		_set_dual(null)
-		return
-	if not can_dual(weapon):
-		return
-	var w := Game.deserialize_weapon(d["left"])
-	if can_dual(w):
-		_set_dual(w)
+	_dual.apply_save_data(d)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -408,8 +205,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		toggle_dual()
 	elif event.is_action_pressed("reload") and not weapon.is_manipulator:
 		weapon.reload()
-		if _left != null:
-			_left.reload()
+		if _dual.is_active():
+			_dual.weapon.reload()
 		Game.show_hint("Nachgeladen (%d)" % weapon.current_ammo, 0.8)
 	elif weapon.is_manipulator:
 		if event.is_action_pressed("throw"):
@@ -431,9 +228,7 @@ func _physics_process(delta: float) -> void:
 	if _fp_weapon != null and _player.is_first_person():
 		_fp_weapon.position = _fp_base_pos + Vector3(0, kick * 0.02, kick * 0.06)
 		_fp_weapon.rotation.x = kick * 0.05
-	if _fp_left != null and _player.is_first_person():
-		_fp_left.position = _left_base_pos() + Vector3(0, kick * 0.02, kick * 0.06)
-		_fp_left.rotation.x = kick * 0.05
+	_dual.kick(kick)
 	if weapon == null:
 		# Phase 75: Nahkampf — LMB schlägt zu (Fäuste, Flasche, Rohr …).
 		if melee_id != "" and Input.is_action_pressed("throw") and not _grabber.is_holding() and _cooldown <= 0.0:
@@ -454,9 +249,9 @@ func _fire_hitscan() -> void:
 		Game.show_hint("Unter Wasser keine Schusswaffe — auftauchen", 0.9)
 		_cooldown = 0.4
 		return
-	var dual := _left != null
+	var dual := _dual.is_active()
 	var r_block := _fire_block(weapon)
-	var l_block := _fire_block(_left) if dual else "none"
+	var l_block := _fire_block(_dual.weapon) if dual else "none"
 	if r_block != "" and l_block != "":
 		if r_block == "broken" or l_block == "broken":
 			Game.show_hint("Waffe kaputt — Werkbank nötig", 1.0)
@@ -466,9 +261,9 @@ func _fire_hitscan() -> void:
 			_cooldown = 0.3
 		return
 	# Cooldown = langsamere der beiden Waffen.
-	var interval := weapon.get_fire_interval() if r_block == "" else _left.get_fire_interval()
+	var interval := weapon.get_fire_interval() if r_block == "" else _dual.weapon.get_fire_interval()
 	if l_block == "":
-		interval = maxf(interval, _left.get_fire_interval())
+		interval = maxf(interval, _dual.weapon.get_fire_interval())
 	_cooldown = interval
 	var recoil := 0.0
 	var shots := 0
@@ -477,8 +272,8 @@ func _fire_hitscan() -> void:
 		_shoot(weapon, _muzzle, 1.15 if dual else 1.0)
 		shots += 1
 	if l_block == "":
-		recoil += _left.get_stat("recoil")
-		_shoot(_left, _muzzle_left, 1.15)
+		recoil += _dual.weapon.get_stat("recoil")
+		_shoot(_dual.weapon, _dual.muzzle, 1.15)
 		shots += 1
 	if shots == 2:
 		recoil *= 0.7   # zwei Waffen gleichzeitig: Rückstoß nicht doppelt

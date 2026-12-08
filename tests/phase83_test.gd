@@ -161,10 +161,10 @@ func _rack() -> void:
 		return
 	ws.equip(ModuleLibrary.build_default_pistol())
 	_trunk.on_interact(_player)
-	if not _menu._rack_row.visible:
+	if not _menu._rack.visible:
 		_fail("Waffenfach-Zeile im Menü fehlt")
 		return
-	_menu._rack_store()
+	_menu._rack._store()
 	if _trunk.rack.size() != 1 or ws.get_weapon() != null or _locker_has(PISTOL):
 		_fail("Einlagern falsch (Fach %d, Waffe in Hand=%s, Locker=%s)" % [
 			_trunk.rack.size(), str(ws.get_weapon() != null), str(_locker_has(PISTOL))])
@@ -172,7 +172,7 @@ func _rack() -> void:
 	if not _trunk.rack_info().contains(PISTOL):
 		_fail("Waffenfach-Text falsch (%s)" % _trunk.rack_info())
 		return
-	_menu._rack_take()
+	_menu._rack._take()
 	if not _trunk.rack.is_empty() or not _locker_has(PISTOL):
 		_fail("Entnehmen falsch (Fach %d, Locker=%s)" % [_trunk.rack.size(), str(_locker_has(PISTOL))])
 		return
