@@ -32,7 +32,6 @@ func _process(_delta: float) -> void:
 	match _frames:
 		5: _static_checks()
 		10: _radio_on()
-		12: _deadline = Time.get_ticks_msec() + DEADLINE_MS
 	if _step == 1 and (Radio.current_title() != "" or Time.get_ticks_msec() > _deadline):
 		_step = 2
 		_radio_check()
@@ -211,6 +210,7 @@ func _radio_on() -> void:
 		_fail("Radio geht beim Einsteigen nicht an")
 		return
 	Radio.set_station(1)
+	_deadline = Time.get_ticks_msec() + DEADLINE_MS
 	_step = 1
 
 
