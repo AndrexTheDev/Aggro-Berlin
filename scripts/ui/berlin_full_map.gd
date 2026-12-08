@@ -42,6 +42,13 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not has_focus():
 		return
+	_apply_controller_navigation(delta)
+
+
+## Gemeinsame Navigation separat halten, damit die Fokus-Sperre im normalen
+## UI-Pfad erhalten bleibt und die Achsenwirkung im Headless-Test deterministisch
+## ohne ein simuliertes Window-Fokusereignis geprüft werden kann.
+func _apply_controller_navigation(delta: float) -> void:
 	var pan := _controller_stick + _controller_dpad
 	if pan.length() > 1.0:
 		pan = pan.normalized()

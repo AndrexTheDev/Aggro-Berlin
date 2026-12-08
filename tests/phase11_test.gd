@@ -238,7 +238,7 @@ func _check_full_map() -> void:
 	ls_motion.axis = JOY_AXIS_LEFT_X
 	ls_motion.axis_value = 1.0
 	map._handle_controller_input(ls_motion)
-	map._process(0.1)
+	map._apply_controller_navigation(0.1)
 	var controller_pan_ok := map.world_to_screen(Vector2.ZERO).x < map_center_before
 	ls_motion.axis_value = 0.0
 	map._handle_controller_input(ls_motion)
@@ -247,7 +247,7 @@ func _check_full_map() -> void:
 	rt_motion.axis = JOY_AXIS_TRIGGER_RIGHT
 	rt_motion.axis_value = 1.0
 	map._handle_controller_input(rt_motion)
-	map._process(0.1)
+	map._apply_controller_navigation(0.1)
 	var controller_zoom_ok := map._zoom > zoom_before_pad
 	rt_motion.axis_value = 0.0
 	map._handle_controller_input(rt_motion)
