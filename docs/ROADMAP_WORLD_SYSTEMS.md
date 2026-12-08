@@ -70,6 +70,19 @@ latency/loss simulation, disconnect/rejoin and authority/security checks, as wel
 network and server CPU/bandwidth budgets. Do not advertise online co-op as implemented
 until this end-to-end work is verified.
 
+### Phase 95 — spatial audio: workshop-first slice
+
+Initial room research and the first implementation are complete. The covered workshop hall
+has an `AcousticSpace` volume, an `InteriorSFX` route and a wet-only `InteriorReverb` send;
+exterior 3D audio is gradually low-passed and reduced while the player is inside. The open
+courtyard stays exterior, and UI/radio/music/Master are not filtered. `phase95_test` is
+registered in CI slice `y`. See [`ACOUSTIC_SPACES_RESEARCH.md`](ACOUSTIC_SPACES_RESEARCH.md).
+
+**Remaining:** run genuine street/workshop listening comparisons, tune the starting DSP
+values and profile low-spec audio CPU/pop behavior. Then add only geometry-backed apartment
+and hall zones. Streamed dressing-only interiors must not be treated as sealed; deliberate
+echo-delay remains a later, selective effect rather than a default on footsteps.
+
 ## Compatibility and performance rules
 
 - Keep chunk generation deterministic and change `GEN_VERSION` when generated content

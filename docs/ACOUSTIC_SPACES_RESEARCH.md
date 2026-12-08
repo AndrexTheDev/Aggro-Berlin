@@ -2,8 +2,9 @@
 
 **Ziel:** Hall/Reflexionen in Hallen und Räumen, eine plausible Außenschall-Dämpfung beim
 Betreten geschlossener Innenräume, stabile Übergänge an Türen sowie keine unerwünschten
-Effekte auf UI, Funk oder Musik. Dies ist eine Codebasis- und Godot-4.7-API-Recherche,
-noch keine Akustik-Implementierung.
+Effekte auf UI, Funk oder Musik. Die Codebasis-/Godot-4.7-API-Recherche ist abgeschlossen;
+ein erster, bewusst begrenzter Werkstatt-Slice ist implementiert. Die gemischte Hörqualität
+muss noch in echten Spielszenen bewertet werden.
 
 ## Kurzbefund
 
@@ -45,15 +46,44 @@ Offizielle Godot-4.7-Referenzen: [`Area3D`](https://github.com/godotengine/godot
 - `scripts/audio/radio_music.gd`: Autoradio ist ein eigener Bus. UI-Sounds über
   `Sound.play_2d()` sind nicht räumlich und sollen bei Raumwechseln trocken/unverändert
   bleiben.
-- Es existiert noch kein akustischer Room-Manager. `world_streamer._spawn_interior()` baut
-  bei Türnähe ein `Node3D` mit Boden, Props und Lampe, aber keine Raumwände/-decke und keine
-  `Area3D`. `SafehouseInterior` und Werkstattgeometrie sind ebenfalls keine akustischen
-  Zonen. Das ist wichtig: ein Audio-Trigger allein macht ein offenes Dekor-Set nicht zu
-  einem geschlossenen Raum.
+- Vor diesem Slice existierte kein akustischer Room-Manager. `world_streamer._spawn_interior()`
+  baut bei Türnähe ein `Node3D` mit Boden, Props und Lampe, aber keine Raumwände/-decke.
+  `SafehouseInterior` ergänzt nur Möbel in vorhandener Gebäudegeometrie. `POIBuilder` baut
+  Innenraum-Dressing und Boden, keine allgemeingültige geschlossene Raumhülle. Das ist wichtig:
+  ein Audio-Trigger allein macht ein offenes Dekor-Set nicht zu einem geschlossenen Raum.
 - Das Sound-System hat keine dedizierte Stadt-Ambience-Schleife. Straßenverkehr klingt
   aktuell hauptsächlich über räumliche Fahrzeug-/Ereignisquellen. „Straße muffled“ muss
   diese Außenschallquellen beziehungsweise eine spätere Ambience gezielt routen, nicht den
   kompletten Master-Bus filtern.
+- Die bisherigen Gebäudepfade haben kein gemeinsames Player-Enter/Exit-Protokoll:
+  `WorldStreamer` verwaltet Türnähe und Despawn über Distanz-Polling (0,25 s),
+  `POIManager` ebenfalls über Nähe-/Exit-Distanzen, und `PropertySystem` streamt
+  Möbelinteriors per Distanz. Der Player ist auf Physik-Layer 2. Ein akustisches `Area3D`
+  kann daher als kleiner lokaler Einstiegspunkt dienen, ohne diese Systeme umzubauen.
+
+## Werkstatt-Slice: Umsetzung und Grenzen
+
+- `Sound` legt idempotent `ExteriorSFX`, `InteriorSFX` und `InteriorReverb` an. Spatial
+  Sound-/Vehicle-Loop-/NPC-Voice-Player bekommen den Akustik-Area-Mask-Bit. Räume routen
+  Quellpositionen in `InteriorSFX` und senden ihren Reverb-Anteil separat auf
+  `InteriorReverb` (wet-only); dessen Reverbwerte sind bewusst ein einzelnes Hallprofil.
+- Der Außenbus erhält nur einen vorbereiteten Low-pass-Filter und einen −5-dB-Snapshot.
+  Beim Betreten einer registrierten Raum-Area wird beides über 0,4 s weich eingeblendet,
+  beim Verlassen bzw. letzten Raum-Exit weich zurückgesetzt. Überlappende Räume halten den
+  Snapshot aktiv. `Master`, 2D-UI, Funk und Musik werden dabei nicht gefiltert.
+- `AcousticSpace` ist eine Box-Area mit Player-Layer-Maske, Bus-Override, Reverb-Send und
+  Area-Priorität. `SafehouseBuilder` registriert sie ausschließlich für die überdachte
+  Werkstatthalle; der offene Hof erhält keinen Innenraum-Snapshot. Der Eingang bleibt das
+  bestehende offene Garagentor, sodass der Crossfade über die Schwelle statt über einen
+  neu erfundenen Trigger läuft.
+- Die generischen 3D-Events gelten außerhalb markierter Räume als Exterior; Kategorien sind
+  noch nicht auf jedem einzelnen Aufrufer explizit semantisch typisiert. Räume werden nur
+  dort hinzugefügt, wo eine bauliche Innenraumhülle vorhanden ist. Streamed dressing-only
+  POIs, Property-Möbelinteriors und Safehouse-Dekor erhalten in diesem Slice bewusst keine
+  falsche „geschlossen“-Akustik.
+- `tests/phase95_test.gd` prüft Busanlage/Idempotenz, Master-Effektfreiheit, wet-only Reverb,
+  Area-Mask/Geometrie, Listener-Enter/Exit, 3D-Routing und unverändertes 2D-UI-Routing.
+  Diese Headless-Checks belegen kein subjektives Raumgefühl und keine echte Tür-Occulsion.
 
 ## Technische Semantik: zwei verschiedene Richtungen
 
@@ -147,8 +177,10 @@ ausbleibendes Master-Reverb. Dazu drei echte Hörszenen (Straße, kleine Wohnung
 - Die Spielwelt hat momentan eine Hauptkamera/einen Listener. Ein globales `ExteriorSFX`
   Snapshot-Filter funktioniert damit. Bei mehreren lokalen Hörern/Viewport-Listenern wäre
   ein globaler Busfilter falsch, da die Hörumgebung pro Listener unterschiedlich sein kann.
-- Ein einzelner hoch priorisierter Raum-Bereich kann in Türen/Fluren abrupt wechseln.
-  Overlap-Stack + 250–500-ms-Crossfade und Raumprioritäten vorsehen.
+- Der Slice nutzt einen Overlap-Stack und 400-ms-Crossfade; native `Area3D.priority`
+  entscheidet bei überlappenden Quell-Areas. Es gibt noch keine zusätzliche räumliche
+  Türhysterese oder Portal-Occulsion. Das ist für den breiten Garagentorzugang zunächst
+  akzeptiert und muss beim kleinen Wohnungsslice neu bewertet werden.
 - Reverb auf jedem NPC-/Foley-Event kann den Mix verwaschen. Send niedrig halten und Quellen
   nach Raum statt global routen; `MAX_PLAYERS`/`MAX_LOOPS` weiter respektieren.
 - Keine Reverbänderung für 2D-KiezFon/Radio/UI. Radio hat eigene Ästhetik und soll nicht
@@ -156,7 +188,10 @@ ausbleibendes Master-Reverb. Dazu drei echte Hörszenen (Straße, kleine Wohnung
 - Ein echter „Echo“-Sound ist nicht dasselbe wie Hall: kurze frühe Reflexionen passen in
   Hallen, aber wiederholte Delay-Taps bleiben ein gezielter Spezialeffekt.
 
-**Empfohlener nächster Audio-Schritt:** nur die Werkstatt als vertikalen Slice ausstatten
-(Area3D + InteriorReverb + Außenbus-Snapshot), Sound-Kategorien an den dafür nötigen
-Quellen ergänzen und den Hörtest dokumentieren. Erst danach dieselbe Architektur auf
-Safehouse und gestreamte Innenräume übertragen.
+**Nächste Schritte nach dem Werkstatt-Slice:** echte Hörszenen in Werkstatt und Straße
+gegen den trockenen Baseline-Mix vergleichen, Außenfilter/Reverb nach Gehör justieren und
+Audio-CPU/Knackser auf Low-Spec prüfen. Danach erst eine kleine Wohnung mit echter
+Innenraumhülle und eine getrennte Hallen-/Echoprobe ergänzen. Für gestreamte Gebäude erst
+Geometrie/Lifecycle-Signale inventarisieren und nur visuell geschlossene Räume zonieren.
+`AudioEffectDelay` bleibt ein gezielter Echo-Spezialeffekt; das Werkstattprofil nutzt nur
+Reverb und behauptet noch keine diskreten Echo-Wiederholungen.

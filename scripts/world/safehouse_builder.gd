@@ -36,6 +36,7 @@ func _ready() -> void:
 	_build_courtyard_walls()
 	_build_workshop()
 	_build_interior()
+	_build_workshop_acoustics()
 	_spawn_workbench()
 	_build_props()
 	_spawn_npcs()
@@ -159,6 +160,16 @@ func _build_workshop() -> void:
 	# Fenster in der Ostwand (Glas, später zersplitterbar in Phase 2).
 	_box("glass", Vector3(x0 + HALL_W + t * 0.5, 2.2, cz - 1.5), Vector3(0.06, 1.2, 1.6), false)
 	_box("glass", Vector3(x0 + HALL_W + t * 0.5, 2.2, cz + 1.5), Vector3(0.06, 1.2, 1.6), false)
+
+
+func _build_workshop_acoustics() -> void:
+	# Closed workshop hall only; keep the open courtyard on the exterior mix.
+	var space := AcousticSpace.new()
+	space.configure(Vector3(HALL_W - 0.4, HALL_H - 0.2, HALL_D - 0.3), 0.3, 10)
+	var x0 := -HOF_W * 0.5
+	var z0 := -HOF_D * 0.5
+	space.position = Vector3(x0 + HALL_W * 0.5, HALL_H * 0.5, z0 + HALL_D * 0.5)
+	add_child(space)
 
 
 func _build_interior() -> void:

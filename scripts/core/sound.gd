@@ -46,6 +46,16 @@ const SWING_DB := -7.0
 ## Bei einer Massenpanik füllen 200 NPCs sonst den Clip-Pool; der
 ## HL2/GTA-Stil ist "Einzel-Schrei trägt die Szene".
 const SCREAM_COOLDOWN_S := 1.5
+## Acoustic-space routing: reserve collision layer 21 for room Areas and
+## include it in every spatial player. Listener geometry uses player layer 2.
+const ACOUSTIC_AREA_LAYER := 1 << 20
+const PLAYER_COLLISION_LAYER := 1 << 1
+const EXTERIOR_BUS := "ExteriorSFX"
+const INTERIOR_BUS := "InteriorSFX"
+const INTERIOR_REVERB_BUS := "InteriorReverb"
+const EXTERIOR_MUFFLED_DB := -5.0
+const EXTERIOR_MUFFLED_HZ := 2100.0
+const ROOM_CROSSFADE_S := 0.4
 
 var _streams: Dictionary = {}
 var _live: int = 0
@@ -55,11 +65,126 @@ var _loops: Array = []
 var _play_counts: Dictionary = {}
 ## Phase 40: nächster erlaubter Schrei (usec); 0 = sofort erlaubt.
 var _scream_next_usec: int = 0
+var _exterior_filter: AudioEffectLowPassFilter = null
+var _listener_rooms: Dictionary = {}
+var _exterior_snapshot := 0.0
+var _snapshot_tween: Tween
 
 
 func _ready() -> void:
 	_streams = SoundLib.build_all()
+	_ensure_acoustic_buses()
 	print("[Sound] %d prozedurale Clips erzeugt (SoundLib, 22050 Hz mono)" % _streams.size())
+
+
+func _process(_delta: float) -> void:
+	# Prune rooms that were streamed/despawned while the listener was inside.
+	var pruned := false
+	for room_id in _listener_rooms.keys():
+		var room_ref: Variant = _listener_rooms[room_id]
+		var room: Variant = room_ref.get_ref() if room_ref is WeakRef else null
+		if not is_instance_valid(room):
+			_listener_rooms.erase(room_id)
+			pruned = true
+	if pruned and _listener_rooms.is_empty():
+		_set_exterior_snapshot(0.0)
+
+
+func _ensure_acoustic_buses() -> void:
+	_ensure_bus(EXTERIOR_BUS)
+	_ensure_bus(INTERIOR_BUS)
+	_ensure_bus(INTERIOR_REVERB_BUS)
+	var exterior_idx := AudioServer.get_bus_index(EXTERIOR_BUS)
+	var interior_idx := AudioServer.get_bus_index(INTERIOR_BUS)
+	var reverb_idx := AudioServer.get_bus_index(INTERIOR_REVERB_BUS)
+	AudioServer.set_bus_send(exterior_idx, "Master")
+	AudioServer.set_bus_send(interior_idx, "Master")
+	AudioServer.set_bus_send(reverb_idx, "Master")
+	_exterior_filter = (
+		_find_or_add_effect(exterior_idx, AudioEffectLowPassFilter.new()) as AudioEffectLowPassFilter
+	)
+	_exterior_filter.cutoff_hz = 20000.0
+	_exterior_filter.resonance = 0.0
+	var reverb := _find_or_add_effect(reverb_idx, AudioEffectReverb.new()) as AudioEffectReverb
+	reverb.room_size = 0.78
+	reverb.damping = 0.48
+	reverb.predelay_msec = 32.0
+	reverb.dry = 0.0
+	reverb.wet = 1.0
+
+
+func _ensure_bus(bus_name: String) -> void:
+	var idx := AudioServer.get_bus_index(bus_name)
+	if idx < 0:
+		idx = AudioServer.bus_count
+		AudioServer.add_bus(idx)
+		AudioServer.set_bus_name(idx, bus_name)
+	AudioServer.set_bus_send(idx, "Master")
+
+
+func _find_or_add_effect(bus_idx: int, effect: AudioEffect) -> AudioEffect:
+	for i in AudioServer.get_bus_effect_count(bus_idx):
+		var existing := AudioServer.get_bus_effect(bus_idx, i)
+		if existing.get_class() == effect.get_class():
+			return existing
+	AudioServer.add_bus_effect(bus_idx, effect)
+	return effect
+
+
+## Connect a streamed/authored room volume to the single player listener mix.
+func register_acoustic_space(area: Area3D) -> void:
+	if area == null or not is_instance_valid(area) or area.has_meta("acoustic_space_registered"):
+		return
+	area.set_meta("acoustic_space_registered", true)
+	area.body_entered.connect(_on_room_body_entered.bind(area))
+	area.body_exited.connect(_on_room_body_exited.bind(area))
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player != null and area.overlaps_body(player):
+		_on_room_body_entered(player, area)
+
+
+func _on_room_body_entered(body: Node3D, area: Area3D) -> void:
+	if body == null or not body.is_in_group("player") or area == null:
+		return
+	_listener_rooms[area.get_instance_id()] = weakref(area)
+	_set_exterior_snapshot(1.0)
+
+
+func _on_room_body_exited(body: Node3D, area: Area3D) -> void:
+	if body == null or not body.is_in_group("player") or area == null:
+		return
+	_listener_rooms.erase(area.get_instance_id())
+	if _listener_rooms.is_empty():
+		_set_exterior_snapshot(0.0)
+
+
+func _set_exterior_snapshot(amount: float) -> void:
+	var target := clampf(amount, 0.0, 1.0)
+	if _snapshot_tween != null and _snapshot_tween.is_running():
+		_snapshot_tween.kill()
+	_snapshot_tween = create_tween()
+	_snapshot_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_snapshot_tween.tween_method(
+		_apply_exterior_snapshot, _exterior_snapshot, target, ROOM_CROSSFADE_S
+	)
+
+
+func _apply_exterior_snapshot(amount: float) -> void:
+	_exterior_snapshot = clampf(amount, 0.0, 1.0)
+	var idx := AudioServer.get_bus_index(EXTERIOR_BUS)
+	if idx < 0 or _exterior_filter == null:
+		return
+	_exterior_filter.cutoff_hz = lerpf(20000.0, EXTERIOR_MUFFLED_HZ, _exterior_snapshot)
+	AudioServer.set_bus_volume_db(idx, lerpf(0.0, EXTERIOR_MUFFLED_DB, _exterior_snapshot))
+
+
+func is_listener_indoors() -> bool:
+	return not _listener_rooms.is_empty()
+
+
+func get_acoustic_area_mask() -> int:
+	return ACOUSTIC_AREA_LAYER
+
 
 
 func get_stream(id: String) -> AudioStreamWAV:
@@ -144,7 +269,8 @@ func attach_loop(id: String, target: Node3D, db: float = LOOP_DB,
 	p.max_db = 20.0
 	p.unit_size = 6.0
 	p.max_distance = max_distance
-	p.bus = "Master"
+	p.bus = EXTERIOR_BUS
+	p.area_mask = ACOUSTIC_AREA_LAYER
 	p.add_to_group("sound_loop")
 	target.add_child(p)
 	p.position = Vector3.ZERO
@@ -294,6 +420,8 @@ func play_3d(id: String, pos: Vector3, db: float = DEFAULT_DB, max_distance: flo
 	p.max_db = 30.0
 	p.unit_size = 4.0
 	p.max_distance = max_distance
+	p.bus = EXTERIOR_BUS
+	p.area_mask = ACOUSTIC_AREA_LAYER
 	p.add_to_group("sound_fx")
 	add_child(p)
 	p.global_position = pos
