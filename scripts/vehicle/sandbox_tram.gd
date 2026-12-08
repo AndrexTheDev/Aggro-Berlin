@@ -117,7 +117,7 @@ func _build_model() -> void:
 	for end in [-1.0, 1.0]:
 		var ladder := SurfLadder.new()
 		ladder.vehicle = self
-		ladder.size = Vector3(1.2, 3.0, 0.5)
+		ladder.size = Vector3(1.2, 3.0, 0.4)
 		ladder.position = Vector3(0.0, 1.5, float(end) * 9.4)
 		ladder.roof_local = Vector3(0.0, 3.06, float(end) * 7.8)
 		add_child(ladder)

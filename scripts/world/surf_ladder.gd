@@ -5,14 +5,14 @@ extends StaticBody3D
 ## ------------------------------------------------------------
 ## Liegt auf der Interaktions-Ebene (32). [E] klettert aufs Dach;
 ## das Ziel hängt am Fahrzeug und wandert mit ihm mit.
-## PERFORMANCE: 1 Box-Collider, 1 kleines Mesh (Holme + Sprossen).
+## PERFORMANCE: 1 Box-Collider, 1 kleines Mesh (Holme + Sprossen + Rückwand).
 ## ============================================================
 
 var vehicle: Node3D = null
 ## Zielpunkt auf dem Dach in Fahrzeug-Koordinaten.
 var roof_local: Vector3 = Vector3.ZERO
 ## Ausdehnung: (Breite, Höhe, Tiefe) — die Leiter liegt an der Stirnseite.
-var size: Vector3 = Vector3(1.2, 3.0, 0.5)
+var size: Vector3 = Vector3(1.2, 3.0, 0.4)
 
 
 func _init() -> void:
@@ -43,6 +43,13 @@ func _build_mesh() -> void:
 		var y := -h * 0.5 + 0.3 + float(i) * (h - 0.6) / 5.0
 		var rung := Vector3(w, 0.05, 0.05) if along_x else Vector3(0.05, 0.05, w)
 		WorldStreamer._append_box(st, Transform3D(Basis(), Vector3(0.0, y, 0.0)), rung)
+	# Rückwand auf der Fahrzeugseite: die Leiter ist als Fläche sichtbar,
+	# der Greifkörper ist dann nicht größer als das, was man sieht.
+	var depth := size.z if along_x else size.x
+	var out := signf(position.z) if along_x else signf(position.x)
+	var plate := Vector3(w, h, 0.04) if along_x else Vector3(0.04, h, w)
+	var off := Vector3(0.0, 0.0, -out * (depth * 0.5 - 0.02)) if along_x else Vector3(-out * (depth * 0.5 - 0.02), 0.0, 0.0)
+	WorldStreamer._append_box(st, Transform3D(Basis(), off), plate)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.material_override = MatLib.get_mat("gunmetal")

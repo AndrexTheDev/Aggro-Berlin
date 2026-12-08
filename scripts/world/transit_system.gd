@@ -28,6 +28,7 @@ const TUNNEL_H := 7.0
 const TUNNEL_W := 7.0
 const HALL := 16.0             # halbe Kantenlänge der Bahnsteighalle
 const WALL_T := 0.4
+const TURN_SPEED := 0.8        # rad/s — der Zug dreht weich in die Fahrtrichtung
 
 static var LINES := [
 	{"id": "U8", "ubahn": true, "stations": ["ubahn_kotti", "ubahn_rosa"]},
@@ -78,7 +79,7 @@ func _build_train(line: Dictionary) -> void:
 	for end in [-1.0, 1.0]:
 		var ladder := SurfLadder.new()
 		ladder.vehicle = node
-		ladder.size = Vector3(0.5, 3.0, 1.2)
+		ladder.size = Vector3(0.4, 3.0, 1.2)
 		ladder.position = Vector3(float(end) * (train_len * 0.5 + 0.4), 1.5, 0.0)
 		ladder.roof_local = Vector3(float(end) * (train_len * 0.5 - 1.2), 3.26, 0.0)
 		node.add_child(ladder)
@@ -87,7 +88,9 @@ func _build_train(line: Dictionary) -> void:
 	for sid in line["stations"]:
 		pts.append(_station_point(str(sid)))
 	node.position = pts[0]
-	_trains[id] = {"node": node, "door": door, "body": body, "pts": pts, "idx": 0, "dir": 1, "moving": false, "timer": STOP_TIME, "target": pts[0], "ubahn": bool(line["ubahn"])}
+	if pts.size() > 1:
+		node.rotation.y = _leg_yaw(pts[0], pts[1])
+	_trains[id] = {"node": node, "door": door, "body": body, "pts": pts, "idx": 0, "dir": 1, "moving": false, "timer": STOP_TIME, "target": pts[0], "yaw": node.rotation.y, "ubahn": bool(line["ubahn"])}
 	door.set_open(true)
 	_build_line_geometry(id, line, pts)
 
@@ -267,6 +270,11 @@ func _physics_process(delta: float) -> void:
 	for id in _trains:
 		var t: Dictionary = _trains[id]
 		var node: Node3D = t["node"]
+		# Weich in die Fahrtrichtung des nächsten Abschnitts drehen (kein
+		# Ruck, der einen Surfer vom Dach werfen würde).
+		var diff := wrapf(float(t["yaw"]) - node.rotation.y, -PI, PI)
+		if absf(diff) > 0.0005:
+			node.rotation.y += clampf(diff, -TURN_SPEED * delta, TURN_SPEED * delta)
 		if t["moving"]:
 			var target: Vector3 = t["target"]
 			var to := target - node.position
@@ -275,9 +283,7 @@ func _physics_process(delta: float) -> void:
 			if d < 0.4:
 				_arrive(id, t)
 			else:
-				var dir := to / d
-				node.position += dir * minf(SPEED * delta, d)
-				node.rotation.y = atan2(-dir.z, dir.x)
+				node.position += to / d * minf(SPEED * delta, d)
 		else:
 			t["timer"] = float(t["timer"]) - delta
 			if float(t["timer"]) <= 0.0:
@@ -298,9 +304,37 @@ func _physics_process(delta: float) -> void:
 			Game.show_hint("%s → Nächster Halt: %s  ·  [E] Aussteigen" % [_riding, next], 1.2)
 
 
+## Kurswinkel (Drehung um Y) für die Strecke a -> b.
+func _leg_yaw(a: Vector3, b: Vector3) -> float:
+	return atan2(-(b.z - a.z), b.x - a.x)
+
+
+## Index des nächsten Halts (an Endhalten wird die Richtung umgekehrt).
+func _next_index(t: Dictionary) -> int:
+	var pts: Array = t["pts"]
+	var idx := int(t["idx"])
+	var dir := int(t["dir"])
+	var next := idx + dir
+	if next < 0 or next >= pts.size():
+		next = idx - dir
+	return next
+
+
+## Drehziel am Halt: an der Wendestation läuft der Zug rückwärts weiter
+## (keine 180°-Drehung), an Zwischenhalten wird in den nächsten Abschnitt gedreht.
+func _set_turn(t: Dictionary) -> void:
+	var pts: Array = t["pts"]
+	var idx := int(t["idx"])
+	var next := _next_index(t)
+	var prev := idx - int(t["dir"])
+	if prev >= 0 and prev < pts.size() and next != prev:
+		t["yaw"] = _leg_yaw(pts[idx], pts[next])
+
+
 func _arrive(id: String, t: Dictionary) -> void:
 	t["moving"] = false
 	t["timer"] = STOP_TIME
+	_set_turn(t)
 	(t["door"] as TransitDoor).set_open(true)
 	if _riding == id:
 		Game.show_hint("%s — Halt: %s. [E] Aussteigen" % [id, _station_name_at(id, int(t["idx"]))], 2.5)
@@ -441,3 +475,20 @@ func is_stopped(id: String) -> bool:
 func force_arrive(id: String) -> void:
 	if _trains.has(id):
 		_arrive(id, _trains[id])
+
+
+## Phase 81 (Tests): Zug an einen Halt setzen, in Fahrtrichtung ausrichten, anhalten.
+func force_stop_at(id: String, idx: int) -> void:
+	if not _trains.has(id):
+		return
+	var t: Dictionary = _trains[id]
+	var pts: Array = t["pts"]
+	idx = clampi(idx, 0, pts.size() - 1)
+	var node: Node3D = t["node"]
+	t["idx"] = idx
+	t["dir"] = 1 if idx == 0 else -1
+	node.position = pts[idx]
+	t["target"] = pts[idx]
+	_arrive(id, t)
+	node.rotation.y = _leg_yaw(pts[idx], pts[_next_index(t)])
+	t["yaw"] = node.rotation.y

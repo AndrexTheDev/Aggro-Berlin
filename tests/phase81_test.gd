@@ -354,7 +354,7 @@ func _stairs_c() -> void:
 
 
 func _sbahn_a() -> void:
-	_transit.force_arrive("S-Bahn")
+	_transit.force_stop_at("S-Bahn", 0)   # sicher im Bahnhof Zoo, in Fahrtrichtung
 	var roof := _transit.get_roof("S-Bahn")
 	var ladder := _transit.get_ladder("S-Bahn")
 	var node := _transit.get_train("S-Bahn")
@@ -387,14 +387,14 @@ func _sbahn_b() -> void:
 	_rel0 = local
 	_tram0 = node.global_position
 	_transit.depart("S-Bahn")
-	_next(2000)
+	_next(3500)   # der ganze Zug verlässt die Halle durch die Wandöffnung
 
 
 func _sbahn_c() -> void:
 	var node := _transit.get_train("S-Bahn")
 	var moved := node.global_position.distance_to(_tram0)
 	var drift := _local_of(node).distance_to(_rel0)
-	if moved < 10.0:
+	if moved < 25.0:
 		_fail("S-Bahn fährt nicht los (%.1f m)" % moved)
 		return
 	if drift > 0.2 or _surf.surf_body() != _transit.get_roof("S-Bahn"):
