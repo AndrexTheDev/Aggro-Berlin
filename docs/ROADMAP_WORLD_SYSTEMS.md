@@ -2,8 +2,8 @@
 
 This roadmap records the remaining scope from the world-development request. A phase is
 not complete until its implementation, focused headless tests, and in-game/performance
-checks exist. Current baseline: Phases 88–89 are historically CI-verified; Phase 90 adds
-sparse procedural ruins, wrecks and a treehouse, with its own pending CI verification.
+checks exist. Current baseline: Phases 88–90 are CI-verified; Phase 90 adds sparse procedural
+ruins, wrecks and a treehouse.
 
 ## Completed / in progress
 

@@ -34,7 +34,11 @@ round-trip preservation. Run with:
 godot --headless --path . res://tests/phase90_test.tscn
 ```
 
-The test is registered in the headless CI workflow as slice `u`.
+The test is registered in the headless CI workflow as slice `u`. Run
+[48108489371](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48108489371)
+on commit `cee00aa` completed successfully on Godot 4.7.2: the Phase-90 slice, script
+validation, asset/layout validation, performance probes, audit and all other workflow
+matrix jobs passed.
 
 ## Limits / next iteration
 
