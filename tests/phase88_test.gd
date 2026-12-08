@@ -37,7 +37,7 @@ func _ready() -> void:
 	_check_pose_event()
 	await _check_seat_api()
 	_check_park_seats()
-	_check_head_look()
+	await _check_head_look()
 	_check_reset()
 	_finish()
 
