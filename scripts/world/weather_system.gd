@@ -18,6 +18,8 @@ var _transition_elapsed := 0.0
 var _transition_duration := 0.0
 var _forecast_segment := -1
 var _follow_timer := 0.0
+var _shelter_timer := 0.0
+var _sheltered := false
 var _visual_timer := 0.0
 var _day_night: DayNight
 var _rain: GPUParticles3D
@@ -36,6 +38,18 @@ func _ready() -> void:
 		_day_night.weather_overcast = 0.0
 		_day_night.weather_fog = 0.0
 	_apply_visuals()
+
+
+func _physics_process(delta: float) -> void:
+	if Game.paused or not _enabled:
+		return
+	_shelter_timer += delta
+	if _shelter_timer >= 0.5:
+		_shelter_timer = 0.0
+		var was_sheltered := _sheltered
+		_sheltered = _has_roof_overhead()
+		if was_sheltered != _sheltered:
+			_apply_visuals()
 
 
 func _process(delta: float) -> void:
@@ -173,10 +187,26 @@ func _apply_visuals() -> void:
 		_day_night.weather_overcast = _blend.x if _enabled else 0.0
 		_day_night.weather_fog = _blend.y if _enabled else 0.0
 	if _rain != null:
-		_rain.emitting = _enabled and _blend.z > 0.01
+		_rain.emitting = _enabled and WeatherLib.precipitation_visible(_blend.z, _sheltered)
 		if _blend.z > 0.01:
 			_rain.amount_ratio = clampf(_blend.z, 0.0, 1.0)
 	blend_changed.emit(_blend.x, _blend.y, get_rain_intensity())
+
+
+func _has_roof_overhead() -> bool:
+	if _player == null or not is_instance_valid(_player) or not _player.is_inside_tree():
+		return false
+	var world := get_world_3d()
+	if world == null:
+		return false
+	var start := _player.global_position + Vector3(0.0, 1.0, 0.0)
+	var query := PhysicsRayQueryParameters3D.create(start, start + Vector3.UP * 60.0, 1)
+	query.collide_with_areas = false
+	var collision_player := _player as CollisionObject3D
+	if collision_player != null:
+		query.exclude = [collision_player.get_rid()]
+	var hit := world.direct_space_state.intersect_ray(query)
+	return not hit.is_empty()
 
 
 func _calendar_forecast_segment() -> int:

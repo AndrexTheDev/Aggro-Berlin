@@ -36,6 +36,10 @@ static func forecast_for_segment(segment: int) -> int:
 	return FORECAST_SEQUENCE[posmod(segment, FORECAST_SEQUENCE.size())]
 
 
+static func precipitation_visible(intensity: float, sheltered: bool) -> bool:
+	return intensity > 0.01 and not sheltered
+
+
 static func rain_budget(quality_preset: int) -> int:
 	return RAIN_PARTICLE_BUDGETS[clampi(quality_preset, 0, RAIN_PARTICLE_BUDGETS.size() - 1)]
 

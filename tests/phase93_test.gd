@@ -50,6 +50,21 @@ func _check(name: String, ok: bool, detail: String) -> void:
 func _check_profiles_and_forecast() -> void:
 	_check("weather_count", WeatherLib.WEATHER_COUNT == 5, "Klar, Wolken, Regen, Nebel, Sturm")
 	_check(
+		"rain_exposed",
+		WeatherLib.precipitation_visible(0.7, false),
+		"Regen muss im Freien sichtbar sein"
+	)
+	_check(
+		"rain_sheltered",
+		not WeatherLib.precipitation_visible(0.7, true),
+		"Überdachungen müssen Regenpartikel stoppen"
+	)
+	_check(
+		"clear_dry",
+		not WeatherLib.precipitation_visible(0.0, false),
+		"Klarwetter darf keine Partikel emittieren"
+	)
+	_check(
 		"clear_profile",
 		WeatherLib.profile(WeatherLib.CLEAR)["rain"] == 0.0,
 		"Klarwetter muss niederschlagsfrei sein"

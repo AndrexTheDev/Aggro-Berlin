@@ -10,8 +10,10 @@ under the existing save schema; older version-1 saves without weather default to
 
 Snow is intentionally omitted for this Berlin slice. The current implementation is
 visual/atmospheric only: it does not yet wet road materials, change vehicle/pedestrian
-handling, add lightning or weather audio, expose a forecast UI, or suppress precipitation
-under roofs/in interiors. The rain budget and compatibility with the project's GL
+handling, add lightning or weather audio, or expose a forecast UI. A low-frequency upward
+ray against the world collision layer now stops rain under collidable roofs; current
+procedural dressing interiors have no reliable roof volume, so those still need authored
+weather/acoustic zones. The rain budget and compatibility with the project's GL
 Compatibility renderer still need an in-game profile. It does not use volumetric fog or
 new shadow-casting lights.
 

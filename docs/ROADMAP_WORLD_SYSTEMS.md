@@ -52,11 +52,11 @@ multiplayer policy before calling the ability complete.
 quality-budgeted rain particles and save/load state. Focused checks are in
 `tests/phase93_test.gd` (CI slice `x`); see [`PHASE93_WEATHER.md`](PHASE93_WEATHER.md).
 
-**Remaining:** render/profile on the target GL Compatibility low-spec setup; ensure roof /
-interior and streamed-zone compatibility; add wet surfaces, wind, lightning/audio and
-weather-aware vehicle/pedestrian behavior as separate budgeted increments. Snow is not
-included in the current Berlin visual/material design. Keep the clear-weather baseline
-free of weather overhead.
+**Remaining:** render/profile on the target GL Compatibility low-spec setup; verify roof
+ray behavior with streamed geometry and complete interior/zone compatibility; add wet
+surfaces, wind, lightning/audio and weather-aware vehicle/pedestrian behavior as separate
+budgeted increments. Snow is not included in the current Berlin visual/material design.
+Keep the clear-weather baseline free of weather overhead.
 
 ### Phase 94 — online co-op foundation and playable slice
 
