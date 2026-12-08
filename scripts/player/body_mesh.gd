@@ -18,6 +18,7 @@ var _player: PlayerController
 var _grabber: PhysicsGrabber
 var _action_clip_time: float = -1.0
 var _action_clip_duration: float = 0.0
+signal action_event(clip_name: String, event_name: String)
 const DRINK_ANIM_DURATION := 2.35
 const SMOKE_ANIM_DURATION := 1.9
 const MELEE_ANIM_DURATION := 0.52
@@ -35,7 +36,13 @@ func _ready() -> void:
 		hr.hero = true   # Phase 35: Hauptcharakter-Skin (skulptural, nicht blockig)
 		_rig = hr
 	add_child(_rig)
+	if _rig is GLBHumanoidRig:
+		(_rig as GLBHumanoidRig).pose_event.connect(_on_rig_pose_event)
 	_grabber = _player.get_node("Grabber") as PhysicsGrabber
+
+
+func _on_rig_pose_event(clip_name: String, event_name: String) -> void:
+	action_event.emit(clip_name, event_name)
 
 
 ## Ego: alles auf SHADOWS_ONLY (Kopf verschwindet, Schatten bleibt).

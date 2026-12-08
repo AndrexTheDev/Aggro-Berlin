@@ -20,10 +20,13 @@ var _victim: NpcAI = null
 var _behind: NpcAI = null
 var _civ: NpcAI = null
 var _civ2: NpcAI = null
+var _swing_health_before: float = 0.0
+var _swing_behind_before: float = 0.0
+var _swing_heat_before: float = 0.0
 var _failures: Array[String] = []
 var _done: Dictionary = {}
 const CHECKS: Array[String] = [
-	"setup", "lib", "game", "swing", "durability", "gun", "wheel", "shop", "save",
+	"setup", "lib", "game", "swing_event", "swing", "durability", "gun", "wheel", "shop", "save",
 ]
 
 const TRACK := Vector3(220, 1.0, 0)
@@ -43,7 +46,7 @@ func _ready() -> void:
 	_wipe_save()
 	_world = load("res://scenes/world/world.tscn").instantiate()
 	add_child(_world)
-	_steps = [_setup, _check_lib, _check_game, _swing_setup, _check_swing, _check_durability,
+	_steps = [_setup, _check_lib, _check_game, _swing_setup, _check_swing, _check_swing_hit, _check_durability,
 		_gun_setup, _check_gun, _check_wheel, _check_shop, _check_save, _finish]
 	_wait_ms = Time.get_ticks_msec() + 500
 
@@ -226,28 +229,40 @@ func _check_swing() -> void:
 	if _ws.get_melee_id() != MeleeLib.FISTS or _ws.weapon != null:
 		_fail("Fäuste sind nicht aktiv")
 		return
-	var before := _victim.health
-	var behind_before := _behind.health
-	var heat0 := Game.wanted_heat
+	_swing_health_before = _victim.health
+	_swing_behind_before = _behind.health
+	_swing_heat_before = Game.wanted_heat
 	var stam0 := _body.stamina
 	_ws._melee_swing()
 	var player_rig := _player.get_body_mesh().get_rig() as GLBHumanoidRig
 	if player_rig == null or player_rig.get_pose_clip() != "punch_r":
 		_fail("Third-Person-Faustschlag startet nicht den rechten Punch-Clip")
 		return
-	if absf((before - _victim.health) - 14.0) > 0.5:
-		_fail("Faustschlag macht %.1f statt 14 Schaden" % (before - _victim.health))
-		return
-	if absf(_behind.health - behind_before) > 0.01:
-		_fail("NPC hinter dem Spieler wird getroffen")
-		return
-	if absf((Game.wanted_heat - heat0) - 1.0) > 0.05:
-		_fail("Prügelei ohne Zeugen gibt %.2f statt 1,0 Heat (4 × 0,25)" % (Game.wanted_heat - heat0))
+	if not is_equal_approx(_victim.health, _swing_health_before) \
+			or not is_equal_approx(Game.wanted_heat, _swing_heat_before):
+		_fail("Nahkampf-Treffer wird vor dem Punch-Clip-Event aufgelöst")
 		return
 	if _body.stamina >= stam0 or _ws._cooldown <= 0.0:
 		_fail("Hieb kostet keine Ausdauer / setzt keinen Cooldown")
 		return
-	_ok("Hieb OK (14 Schaden, Bogen, Ausdauer, Cooldown, Third-Person-Clip, Opfer ist kein Zeuge)")
+	_ok("Trefferfenster OK (Third-Person-Clip startet, Kosten sofort, Schaden bis zum Hit-Event verzögert)")
+	_mark("swing_event")
+
+
+func _check_swing_hit() -> void:
+	# Scheduler wartet bereits einen Tick zwischen Checks; der kurze Zusatzpuffer
+	# macht die Prüfung unempfindlich gegen Headless-Frame-Jitter.
+	await get_tree().create_timer(0.1).timeout
+	if absf((_swing_health_before - _victim.health) - 14.0) > 0.5:
+		_fail("Punch-Hit-Event löst %.1f statt 14 Schaden aus" % (_swing_health_before - _victim.health))
+		return
+	if absf(_behind.health - _swing_behind_before) > 0.01:
+		_fail("NPC hinter dem Spieler wird getroffen")
+		return
+	if absf((Game.wanted_heat - _swing_heat_before) - 1.0) > 0.05:
+		_fail("Prügelei ohne Zeugen gibt %.2f statt 1,0 Heat (4 × 0,25)" % (Game.wanted_heat - _swing_heat_before))
+		return
+	_ok("Hieb OK (14 Schaden am Hit-Event, Bogen, Ausdauer, Cooldown, Opfer ist kein Zeuge)")
 	_player.cam_mode = PlayerController.CamMode.FIRST_PERSON
 	_player._apply_cam_mode()
 	_mark("swing")

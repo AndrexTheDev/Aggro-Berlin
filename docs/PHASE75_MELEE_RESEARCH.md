@@ -23,7 +23,7 @@ iGPU-Budget unverändert (Hieb = eine Sphere-Query im Hieb-Frame, Nahkampf-Visua
 | Datei | Rolle |
 |---|---|
 | `scripts/weapons/melee_lib.gd` (neu) | Reine Daten/Mathe: 5 Mittel, Bogen, Schaden, Haltbarkeit, Texte, Verkaufsorte |
-| `scripts/player/weapon_system.gd` | `equip_melee`, `_melee_swing` (Sphere-Query, Bogen, Schaden, Rückstoß, Ausdauer, Lärm, Heat, Haltbarkeit), `Game.report_gunshot` beim Schuss |
+| `scripts/player/weapon_system.gd`, `scripts/player/melee_system.gd` | `_melee_swing` startet Clip/Kosten; Third-Person löst die Sphere-Query am `hit`-Event aus, FP nutzt direkten Fallback; Bogen, Schaden, Rückstoß, Lärm, Heat, Haltbarkeit |
 | `scripts/core/game.gd` | `melee_owned`/`melee_equipped`, `melee_add`/`melee_use`/`melee_uses`, `report_gunshot`, `gun_alert_s` + 2★-Floor, Save-Block `phase75` |
 | `scripts/ui/weapon_wheel.gd` | Nahkampfmittel als Sektoren hinter den Schusswaffen (Indizes bleiben stabil) |
 | `scripts/world/poi_service.gd` | Flasche im Späti, Schlagstock/Schläger bei Ammu-Nation, Rohr am Schrottplatz |
@@ -51,11 +51,14 @@ iGPU-Budget unverändert (Hieb = eine Sphere-Query im Hieb-Frame, Nahkampf-Visua
 
 ## 4. Ablauf eines Hiebs
 
-`WeaponSystem._physics_process`: ohne Schusswaffe und mit LMB → `_melee_swing()`.
-Sphere-Query (Radius 0,6 × Reichweite) vor dem Spieler, Maske Props/NPCs/Fahrzeuge, höchstens
-8 Treffer. Jeder Treffer wird gegen den Bogen geprüft (`MeleeLib.in_arc`): NPCs nehmen Schaden
-(`apply_damage(..., "melee")`), werden zurückgestoßen, melden Kiez-Ruf/Heat; Props bekommen
-einen Impuls. Danach: Lärm, Haltbarkeit, ggf. Rückfall auf Fäuste. Der Tritt (`F`) bleibt.
+`WeaponSystem._physics_process`: ohne Schusswaffe und mit LMB → `_melee_swing()`. Ausdauer,
+Whoosh und Start-Rückstoß passieren sofort. Third-Person startet den Punch-Clip; dessen
+autorisiertes `hit`-Event löst die Sphere-Query (Radius 0,6 × Reichweite) vor dem Spieler aus.
+FP und fehlende Clips lösen direkt auf; bei ausbleibendem Event gibt es nach 0,65 s einen
+Fallback. Die Query nutzt Props/NPCs/Fahrzeuge und höchstens 8 Treffer. Jeder Treffer wird
+gegen den Bogen geprüft (`MeleeLib.in_arc`): NPCs nehmen Schaden (`apply_damage(..., "melee")`),
+werden zurückgestoßen und melden Kiez-Ruf/Heat; Props bekommen einen Impuls. Danach folgen
+Lärm, Haltbarkeit und ggf. Rückfall auf Fäuste. Der Tritt (`F`) bleibt unverändert.
 
 Das Waffenrad zeigt Fäuste (Slot 0), dann die Schusswaffen aus `Game.weapon_locker`, dahinter die
 besessenen Nahkampfmittel. Fahren (Fahrzeug) deaktiviert das Waffensystem ohnehin.
@@ -74,10 +77,11 @@ besessenen Nahkampfmittel. Fahren (Fahrzeug) deaktiviert das Waffensystem ohnehi
 
 ## 6. Tests & Verträge
 
-`tests/phase75_test.gd` (9 Checks, Frames 20–130, lädt `world.tscn`): MeleeLib-Regeln, Game-Besitz
-(Haltbarkeit, Auswahl, Roundtrip), Hieb im Spiel (14 Schaden, Bogen, Ausdauer, Cooldown, Opfer
-kein Zeuge), Flasche zerbricht nach dem 3. Treffer, Schusswaffen-Meldung (ohne Zeugen still,
-+12/+2 bis +20, 2★-Floor, Ende, `clear_wanted`), Waffenrad, Läden, Save-Block.
+`tests/phase75_test.gd` (10 Checks, lädt `world.tscn`): MeleeLib-Regeln, Game-Besitz
+(Haltbarkeit, Auswahl, Roundtrip), Hieb im Spiel (Schaden erst am Clip-Event, Bogen, Ausdauer,
+Cooldown, Opfer kein Zeuge), Flasche zerbricht nach dem 3. Treffer, Schusswaffen-Meldung
+(ohne Zeugen still, +12/+2 bis +20, 2★-Floor, Ende, `clear_wanted`), Waffenrad, Läden,
+Save-Block. `phase88_test` sichert den Punch-Eventzeitpunkt bei 0,20 s.
 
 **Bestehende Verträge:** `phase10_test` (Slot 0 = Fäuste, `unequip()` legt die Waffe ab) und
 `phase29_test` (Ergeben mit Fäusten) bleiben gültig — `unequip()` wählt jetzt die Fäuste.

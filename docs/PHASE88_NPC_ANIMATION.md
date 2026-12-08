@@ -42,11 +42,11 @@ können sie überschreiben.
 ## Ereignisse und Kampf
 
 `NpcAnimLibrary.clip_event` meldet Clip-Events beim Überqueren ihrer Zeitmarke, auch über
-den Loop-Übergang. `GLBHumanoidRig` reicht sie als `pose_event` weiter. Ein Nahkampfangriff
-merkt Ziel, Clip und Fallbackzeit vor dem Start der Pose vor. Trifft das `hit`-Event ein,
-wird der Treffer sofort an diesem Animationsframe aufgelöst; der Timer deckt nur den Fall
-ab, dass ein Event nicht geliefert wird. Trefferreichweite, Schaden und Zielvalidierung
-bleiben die vorhandenen Spielregeln.
+den Loop-Übergang. `GLBHumanoidRig` reicht sie als `pose_event`, `PlayerBodyMesh` als
+`action_event` weiter. Ein Nahkampfangriff merkt Clip und Token vor dem Start der Pose vor.
+Trifft das `hit`-Event ein, wird die Sphere-Query in diesem Animationsframe aufgelöst; ein
+0,65-s-Fallback deckt ausbleibende Events ab. Waffentausch, Tod und bestehende Reichweiten-,
+Bogen- und Zielregeln begrenzen den Treffer weiterhin.
 
 ## Sitzen und Parkbänke
 

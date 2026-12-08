@@ -16,10 +16,15 @@ var _query: PhysicsShapeQueryParameters3D
 var _fp: MeshInstance3D = null
 var _tp: MeshInstance3D = null
 var _swing_index: int = 0
+var _pending_attack: Dictionary = {}
+var _attack_token: int = 0
+const ATTACK_EVENT_TIMEOUT := 0.65
 
 
 func setup(ws: WeaponSystem) -> void:
 	_ws = ws
+	if ws._body_mesh != null and not ws._body_mesh.action_event.is_connected(_on_player_action_event):
+		ws._body_mesh.action_event.connect(_on_player_action_event)
 
 
 ## Nahkampfmittel ausrüsten (das WeaponSystem hat die Schusswaffe schon abgelegt).
@@ -80,8 +85,8 @@ func sync_view(first: bool) -> void:
 		_tp.visible = not first
 
 
-## Ein Hieb: Sphere-Query vor dem Spieler (nur im Hieb-Frame), Bogen-Prüfung,
-## Schaden × Körper-/Rausch-Faktor, Rückstoß, Ausdauer, Lärm, Heat, Haltbarkeit.
+## Ein Hieb: Startkosten sofort, Sphere-Query und Trefferwirkung am `hit`-Clip-Event.
+## FP, fehlender Clip oder ausbleibendes Event nutzen sichere Fallbacks.
 ## Liefert die Cooldown-Dauer in Sekunden (0 = kein Hieb).
 func swing() -> float:
 	var ws := _ws
@@ -89,31 +94,79 @@ func swing() -> float:
 	var m := MeleeLib.by_id(id)
 	if m.is_empty():
 		return 0.0
+	if not _pending_attack.is_empty():
+		return float(m["cooldown"])
 	var player := ws._player
-	var reach := float(m["range"])
-	# Third-person action clip. FP keeps its existing viewmodel/recoil path;
-	# no hidden-rig animation work is spent there.
-	_swing_index += 1
-	if ws._body_mesh != null:
-		ws._body_mesh.play_melee_animation(id, _swing_index - 1)
-	var body := player.get_body_system() if player != null else null
+	if player == null or player.is_dead():
+		return 0.0
+	var body := player.get_body_system()
 	if body != null:
 		body.spend(float(m["stamina"]))
+	ws._recoil_spring.vel += 5.0
+	var fwd := -player.global_transform.basis.z
+	Sound.play_melee_swing(player.global_position + fwd * 0.9 + Vector3.UP * 1.0)
+
+	# Start the third-person clip now, but defer collision/damage until its authored
+	# hit event. First-person and missing-rig cases resolve immediately.
+	_swing_index += 1
+	var clip := PlayerBodyMesh.melee_clip_for(id, _swing_index - 1)
+	_attack_token += 1
+	var token := _attack_token
+	var animated := false
+	if ws._body_mesh != null:
+		_pending_attack = {"token": token, "id": id, "clip": clip}
+		animated = ws._body_mesh.play_melee_animation(id, _swing_index - 1)
+	if animated:
+		_fallback_pending_attack(token)
+	else:
+		_pending_attack.clear()
+		_resolve_swing(id)
+	return float(m["cooldown"])
+
+
+func _on_player_action_event(clip_name: String, event_name: String) -> void:
+	if _pending_attack.is_empty() or event_name != "hit":
+		return
+	if str(_pending_attack.get("clip", "")) != clip_name:
+		return
+	_complete_pending_attack()
+
+
+func _fallback_pending_attack(token: int) -> void:
+	await get_tree().create_timer(ATTACK_EVENT_TIMEOUT).timeout
+	if int(_pending_attack.get("token", -1)) == token:
+		_complete_pending_attack()
+
+
+func _complete_pending_attack() -> void:
+	var id := str(_pending_attack.get("id", ""))
+	_pending_attack.clear()
+	if _ws == null or not is_instance_valid(_ws) or _ws.melee_id != id:
+		return   # Treffer nach Waffentausch/Abbruch verwerfen.
+	_resolve_swing(id)
+
+
+func _resolve_swing(id: String) -> void:
+	var ws := _ws
+	var player := ws._player if ws != null else null
+	var m := MeleeLib.by_id(id)
+	if player == null or not is_instance_valid(player) or player.is_dead() or m.is_empty():
+		return
+	var body := player.get_body_system()
 	var factor := body.melee_factor() if body != null else 1.0
 	var dmg := MeleeLib.damage_for(id, factor)
 	var knock := float(m["knock"]) * clampf(factor, 0.5, 1.5)
-	ws._recoil_spring.vel += 5.0
+	var reach := float(m["range"])
 	if _shape == null:
 		_shape = SphereShape3D.new()
 		_query = PhysicsShapeQueryParameters3D.new()
 		_query.shape = _shape
 		_query.collision_mask = 4 | 8 | 16   # Props, NPCs, Fahrzeuge
 		_query.collide_with_bodies = true
-		_query.exclude = [player.get_rid()]
 	_shape.radius = reach * 0.6
+	_query.exclude = [player.get_rid()]
 	var fwd := -player.global_transform.basis.z
 	var origin := player.global_position
-	Sound.play_melee_swing(origin + fwd * 0.9 + Vector3.UP * 1.0)   # Phase 87 (Audio): Hieb-Whoosh
 	_query.transform = Transform3D(Basis(), origin + fwd * reach * 0.6 + Vector3.UP * 0.9)
 	var hits := player.get_world_3d().direct_space_state.intersect_shape(_query, 8)
 	var hit_any := false
@@ -156,4 +209,3 @@ func swing() -> float:
 	if hit_any and not Game.melee_use(id):
 		Game.show_hint("%s zerbrochen — wieder Fäuste" % str(m["name"]), 1.8)
 		ws.equip_melee(MeleeLib.FISTS)
-	return float(m["cooldown"])

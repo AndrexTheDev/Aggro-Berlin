@@ -70,13 +70,16 @@ func _check_catalog() -> void:
 func _check_player_consumption() -> void:
 	var clip: Dictionary = AnimPoseLib.CLIPS.get("consume_drink", {})
 	var smoke_clip: Dictionary = AnimPoseLib.CLIPS.get("consume_smoke", {})
-	var ok := not clip.is_empty() and not smoke_clip.is_empty()
+	var punch_clip: Dictionary = AnimPoseLib.CLIPS.get("punch_r", {})
+	var punch_events: Dictionary = punch_clip.get("events", {})
+	var ok := not clip.is_empty() and not smoke_clip.is_empty() and not punch_clip.is_empty()
 	ok = ok and not bool(clip.get("loop", true))
 	ok = ok and not bool(smoke_clip.get("loop", true))
 	ok = ok and str(clip.get("cat", "")) == "react"
 	ok = ok and str(clip.get("mask", "")) == "upper"
 	ok = ok and str(smoke_clip.get("cat", "")) == "react"
 	ok = ok and str(smoke_clip.get("mask", "")) == "upper"
+	ok = ok and is_equal_approx(float(punch_events.get("hit", -1.0)), 0.2)
 	ok = ok and PlayerBodyMesh.substance_clip_for("alk_bier") == "consume_drink"
 	ok = ok and PlayerBodyMesh.substance_clip_for("alk_korn") == "consume_drink"
 	ok = ok and PlayerBodyMesh.substance_clip_for("tabak") == "consume_smoke"
