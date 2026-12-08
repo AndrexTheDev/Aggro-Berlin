@@ -57,13 +57,16 @@ const PUNCT := {"neutral": ".", "genervt": "!", "panisch": "!", "empört": "!", 
 
 ## Ein Wort aus 1–3 Silben (gleicher Vokal, wechselnde Anfänge/Endungen).
 ## Nie ein echtes Wort (SimlishAvoid), nie kürzer als MIN_WORD_LEN.
+## Höchstens MAX_TRIES Neuwürfe; danach wird das Wort verlängert (das kann
+## kein echtes Wort sein). Begrenzte Schleife mit abschließender Rückgabe —
+## `while true:` mit Rücksprung im Rumpf lehnt der Godot-Analyzer als
+## "Not all code paths return a value" ab.
 static func word(rng: RandomNumberGenerator, flavor: Dictionary, syllables: int) -> Array:
 	var onsets: Array = flavor.get("onset", ONSETS)
 	var vowels: Array = flavor.get("vowel", VOWELS)
 	var vowel: String = vowels[int(rng.randf() * float(vowels.size()))]
 	var out: Array = []
-	var tries := 0
-	while true:
+	for attempt in MAX_TRIES:
 		out.clear()
 		for i in syllables:
 			var onset: String = onsets[int(rng.randf() * float(onsets.size()))]
@@ -73,30 +76,26 @@ static func word(rng: RandomNumberGenerator, flavor: Dictionary, syllables: int)
 			if i == syllables - 1:
 				coda = CODAS[int(rng.randf() * float(CODAS.size()))]
 			out.append(onset + vowel + coda)
-		tries += 1
 		var joined := "".join(PackedStringArray(out))
 		if joined.length() >= MIN_WORD_LEN and not SimlishAvoid.is_real(joined):
-			break
-		if tries >= MAX_TRIES:
-			# Sicherheitsnetz: Wort verlängern (z. B. "brongng" — kein echtes Wort).
-			out[out.size() - 1] = str(out[out.size() - 1]) + "ng"
-			break
+			return out
+	# Sicherheitsnetz nach MAX_TRIES Versuchen: Wort verlängern (z. B. "brongng").
+	out[out.size() - 1] = str(out[out.size() - 1]) + "ng"
 	return out
 
 
 ## Einzelnes Ausruf-Wort (eine Silbe) mit Stimmungs-Vokal und -Endung.
 static func exclaim(rng: RandomNumberGenerator, vowels: Array, codas: Array) -> String:
-	var tries := 0
-	while true:
+	var syl := ""
+	for attempt in MAX_TRIES:
 		var onset: String = ONSETS[int(rng.randf() * float(ONSETS.size()))]
 		var vowel: String = vowels[int(rng.randf() * float(vowels.size()))]
 		var coda: String = codas[int(rng.randf() * float(codas.size()))]
-		var syl := onset + vowel + coda
-		tries += 1
+		syl = onset + vowel + coda
 		if syl.length() >= MIN_WORD_LEN and not SimlishAvoid.is_real(syl):
 			return syl
-		if tries >= MAX_TRIES:
-			return syl + "ng"
+	# Sicherheitsnetz nach MAX_TRIES Versuchen: Silbe verlängern.
+	return syl + "ng"
 
 
 ## Ganzer Satz. source_text (falls vorhanden) bestimmt nur die Wortzahl —
