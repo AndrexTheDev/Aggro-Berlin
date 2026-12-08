@@ -18,6 +18,7 @@ var _done: Dictionary = {}
 const CHECKS: Array[String] = [
 	"blocklist", "words", "real", "determinism", "length", "matrix",
 	"custom", "faction", "story_data", "story", "radio", "ui", "npc",
+	"cleanup",
 ]
 var _words_seen: Dictionary = {}
 var _radio_events: Array[Dictionary] = []
@@ -96,6 +97,7 @@ func _process(_delta: float) -> void:
 		32: _check_ui()
 		36: _setup_npcs()
 		42: _check_npc()
+		46: _check_cleanup()
 		48: _finish()
 
 
@@ -151,7 +153,8 @@ func _check_blocklist() -> void:
 	_mark("blocklist")
 
 
-## (2) 20.000 erzeugte Wörter: Mindestlänge, kein echtes Wort, nur Buchstaben.
+## (2) 20.000 erzeugte Wörter + 18.000 Ausrufe: Mindestlänge, kein echtes
+## Wort, nur Buchstaben.
 func _check_words() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 8701
@@ -174,14 +177,32 @@ func _check_words() -> void:
 		for c in joined:
 			if not "abcdefghijklmnopqrstuvwxyz".contains(c):
 				bad_chars += 1
+	# Ausrufe (eine Silbe, Stimmungs-Vokale/-Endungen) genauso prüfen.
+	var exclaim_count := 0
+	for mood in SimlishPhrase.EXCLAIM.keys():
+		var ex: Array = SimlishPhrase.EXCLAIM[mood]
+		var ev: Array = ex[1]
+		var ec: Array = ex[2]
+		for i in 3000:
+			var syl := SimlishPhrase.exclaim(rng, ev, ec)
+			exclaim_count += 1
+			_words_seen[syl] = true
+			longest = maxi(longest, syl.length())
+			if syl.length() < SimlishPhrase.MIN_WORD_LEN:
+				bad_len += 1
+			if SimlishAvoid.is_real(syl):
+				bad_real += 1
+			for c in syl:
+				if not "abcdefghijklmnopqrstuvwxyz".contains(c):
+					bad_chars += 1
 	if bad_len > 0 or bad_real > 0 or bad_chars > 0:
 		_fail("Wörter fehlerhaft (zu kurz %d, echt %d, fremde Zeichen %d)" % [bad_len, bad_real, bad_chars])
 		return
 	if _words_seen.size() < 2000:
 		_fail("Wortschatz zu klein (%d verschiedene Wörter)" % _words_seen.size())
 		return
-	_ok("Wörter OK (20.000 erzeugt, %d verschiedene, längstes %d Zeichen, keines echt)" % [
-		_words_seen.size(), longest])
+	_ok("Wörter OK (20.000 erzeugt + %d Ausrufe, %d verschiedene, längstes %d Zeichen, keines echt)" % [
+		exclaim_count, _words_seen.size(), longest])
 	_mark("words")
 
 
@@ -473,6 +494,22 @@ func _check_npc() -> void:
 	_mark("npc")
 	_npc.queue_free()
 	_npc_police.queue_free()
+
+
+## (13) Aufräumen: Sprecher, die despawnen, hinterlassen keine Stimme/Blase.
+func _check_cleanup() -> void:
+	var vm: Variant = _vm()
+	if vm == null:
+		_fail("VoiceManager fehlt")
+		return
+	var ctrl: Variant = vm.get_bubble_controller()
+	var voices := int(vm.get_active_voice_count())
+	var bubbles := int(ctrl.get_active_count())
+	if voices != 0 or bubbles != 0:
+		_fail("Nach Sprecher-Despawn hängen geblieben (Stimmen %d, Blasen %d)" % [voices, bubbles])
+		return
+	_ok("Aufräumen OK (despawnte Sprecher hinterlassen keine Stimme und keine Blase)")
+	_mark("cleanup")
 
 
 func _finish() -> void:

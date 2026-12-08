@@ -100,11 +100,15 @@ def main():
             w = w.strip().lower()
             if len(w) < MIN_LEN or len(w) > 14 or not w.isalpha():
                 continue
+            if "ngng" in w:
+                # Sicherheitsnetz in SimlishPhrase._safe_word(): ein Wort, das
+                # "ng" anhängt, darf nie auf der Sperrliste landen.
+                continue
             if generatable(w, pat, vow):
                 hits.add(w)
     for w in SUPPLEMENT.split():
         w = w.strip().lower()
-        if len(w) >= MIN_LEN and w.isalpha() and generatable(w, pat, vow):
+        if len(w) >= MIN_LEN and w.isalpha() and "ngng" not in w and generatable(w, pat, vow):
             hits.add(w)
 
     by_letter = defaultdict(list)

@@ -11,7 +11,11 @@ extends RefCounted
 ##
 ## Keine echten Wörter: Jedes Wort wird gegen SimlishAvoid geprüft (alle
 ## Wörter aus Häufigkeitslisten von 100+ Sprachen, die das Silbenmuster
-## erfüllen) und ist mindestens 3 Zeichen lang.
+## erfüllen) und ist mindestens 3 Zeichen lang. Ein- und zweisilbige
+## Kombinationen sind in irgendeiner Sprache fast immer echte Wörter:
+## Findet der Generator nach GROW_AFTER Versuchen nichts, wächst das Wort
+## um eine weitere Silbe (bis MAX_SYLLABLES). Das Sicherheitsnetz am Ende
+## hängt "ng" an, bis das Wort garantiert nicht mehr auf der Liste steht.
 ##
 ## Determinismus: gleiche (Archetyp, Kontext, Stimmung, Seed) -> gleicher Satz.
 ## ============================================================
@@ -25,8 +29,19 @@ const VOWELS := ["a", "e", "i", "o", "u", "ei", "au", "eu", "oo", "ee", "ai"]
 const CODAS := ["", "", "", "n", "m", "l", "r", "s", "t", "k", "ng", "sch"]
 ## Mindestlänge eines Wortes (zwei Buchstaben sind in vielen Sprachen Wörter).
 const MIN_WORD_LEN := 3
-## Höchstzahl an Neuwürfen, danach wird das Wort verlängert (kann nie echt sein).
+## Höchstzahl an Neuwürfen je Wort.
 const MAX_TRIES := 80
+## Höchstzahl an Neuwürfen je Ausruf (Ausrufe haben nur eine Silbe und
+## darum einen viel kleineren gültigen Raum als Wörter).
+const MAX_TRIES_EXCLAIM := 400
+## Nach so vielen Fehlversuchen wächst das Wort um eine Silbe.
+const GROW_AFTER := 10
+## So viele Silben hat ein Wort höchstens (die Sperrliste deckt 1–3 ab).
+const MAX_SYLLABLES := 3
+## Sicherheitsnetz: so oft wird "ng" angehängt, bis das Wort nicht mehr auf
+## der Sperrliste steht (sie enthält kein Wort mit "ngng" — der Generator
+## tools/simlish_avoid_build.py filtert solche Wörter heraus).
+const SAFE_APPENDS := 4
 ## Wortzahl je Kontext: [min, max]
 const LENGTH := {
 	"traffic": [5, 8], "theft": [3, 5], "spaeti": [4, 6], "weather": [4, 6],
@@ -57,45 +72,65 @@ const PUNCT := {"neutral": ".", "genervt": "!", "panisch": "!", "empört": "!", 
 
 ## Ein Wort aus 1–3 Silben (gleicher Vokal, wechselnde Anfänge/Endungen).
 ## Nie ein echtes Wort (SimlishAvoid), nie kürzer als MIN_WORD_LEN.
-## Höchstens MAX_TRIES Neuwürfe; danach wird das Wort verlängert (das kann
-## kein echtes Wort sein). Begrenzte Schleife mit abschließender Rückgabe —
-## `while true:` mit Rücksprung im Rumpf lehnt der Godot-Analyzer als
-## "Not all code paths return a value" ab.
+## Nach je GROW_AFTER Fehlversuchen wächst das Wort um eine Silbe (höchstens
+## MAX_SYLLABLES): kurze Kombinationen sind fast immer echte Wörter, lange
+## fast nie. Begrenzte Schleife mit abschließender Rückgabe — `while true:`
+## mit Rücksprung im Rumpf lehnt der Godot-Analyzer als "Not all code paths
+## return a value" ab.
 static func word(rng: RandomNumberGenerator, flavor: Dictionary, syllables: int) -> Array:
 	var onsets: Array = flavor.get("onset", ONSETS)
 	var vowels: Array = flavor.get("vowel", VOWELS)
 	var vowel: String = vowels[int(rng.randf() * float(vowels.size()))]
 	var out: Array = []
+	var joined := ""
 	for attempt in MAX_TRIES:
+		var grow := 0
+		if attempt >= GROW_AFTER:
+			grow = mini(int(float(attempt) / float(GROW_AFTER)), MAX_SYLLABLES)
+		var n := mini(syllables + grow, MAX_SYLLABLES)
 		out.clear()
-		for i in syllables:
+		for i in n:
 			var onset: String = onsets[int(rng.randf() * float(onsets.size()))]
 			if rng.randf() < 0.3:
 				onset = ONSETS[int(rng.randf() * float(ONSETS.size()))]
 			var coda := ""
-			if i == syllables - 1:
+			if i == n - 1:
 				coda = CODAS[int(rng.randf() * float(CODAS.size()))]
 			out.append(onset + vowel + coda)
-		var joined := "".join(PackedStringArray(out))
+		joined = "".join(PackedStringArray(out))
 		if joined.length() >= MIN_WORD_LEN and not SimlishAvoid.is_real(joined):
 			return out
-	# Sicherheitsnetz nach MAX_TRIES Versuchen: Wort verlängern (z. B. "brongng").
-	out[out.size() - 1] = str(out[out.size() - 1]) + "ng"
-	return out
+	# Sicherheitsnetz (praktisch unerreichbar): Wort verlängern, bis es
+	# nicht mehr auf der Sperrliste steht.
+	return [_safe_word(joined)]
 
 
 ## Einzelnes Ausruf-Wort (eine Silbe) mit Stimmungs-Vokal und -Endung.
+## Nie ein echtes Wort (SimlishAvoid), nie kürzer als MIN_WORD_LEN.
 static func exclaim(rng: RandomNumberGenerator, vowels: Array, codas: Array) -> String:
 	var syl := ""
-	for attempt in MAX_TRIES:
+	for attempt in MAX_TRIES_EXCLAIM:
 		var onset: String = ONSETS[int(rng.randf() * float(ONSETS.size()))]
 		var vowel: String = vowels[int(rng.randf() * float(vowels.size()))]
 		var coda: String = codas[int(rng.randf() * float(codas.size()))]
 		syl = onset + vowel + coda
 		if syl.length() >= MIN_WORD_LEN and not SimlishAvoid.is_real(syl):
 			return syl
-	# Sicherheitsnetz nach MAX_TRIES Versuchen: Silbe verlängern.
-	return syl + "ng"
+	# Sicherheitsnetz (praktisch unerreichbar): Silbe verlängern, bis sie
+	# nicht mehr auf der Sperrliste steht.
+	return _safe_word(syl)
+
+
+## Sicherheitsnetz: hängt "ng" an, bis das Wort nicht mehr auf der
+## Sperrliste steht. Die Liste enthält kein Wort mit "ngng" — nach dem
+## zweiten Anhängen ist das Wort also garantiert erfunden.
+static func _safe_word(base: String) -> String:
+	var safe := base
+	for i in SAFE_APPENDS:
+		safe += "ng"
+		if not SimlishAvoid.is_real(safe):
+			return safe
+	return safe
 
 
 ## Ganzer Satz. source_text (falls vorhanden) bestimmt nur die Wortzahl —

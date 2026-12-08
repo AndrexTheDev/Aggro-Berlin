@@ -112,7 +112,11 @@ func say_npc(speaker_node: Node3D, archetype: String = "kiez_passant",
 
 
 ## Stoppt ALLE laufenden Äußerungen eines Sprechers (Blase + Ton).
-func stop_speaking(speaker_node: Node3D) -> void:
+## Der Sprecher darf schon freigegeben sein (Variant statt Node3D: ein Cast
+## auf ein freigegebenes Objekt bricht die aufrufende Funktion ab).
+func stop_speaking(speaker_node: Variant) -> void:
+	if not is_instance_valid(speaker_node):
+		return
 	for i in range(_active.size() - 1, -1, -1):
 		var entry := _active[i] as Dictionary
 		if entry.get("speaker") == speaker_node:
@@ -202,8 +206,14 @@ func _process(delta: float) -> void:
 	# Abgelaufene Äußerungen freigeben + tote Sprecher entsorgen.
 	for i in range(_active.size() - 1, -1, -1):
 		var entry := _active[i] as Dictionary
-		var speaker: Node3D = entry.get("speaker") as Node3D
-		if speaker == null or not is_instance_valid(speaker) or not speaker.is_inside_tree():
+		# Erst Gültigkeit prüfen, dann casten: ein Cast auf ein freigegebenes
+		# Objekt bricht die ganze Funktion ab (die Stimme bliebe sonst hängen).
+		var raw_speaker: Variant = entry.get("speaker")
+		if not is_instance_valid(raw_speaker):
+			_end_utterance(int(entry.get("id", -1)))
+			continue
+		var speaker := raw_speaker as Node3D
+		if speaker == null or not speaker.is_inside_tree():
 			_end_utterance(int(entry.get("id", -1)))
 			continue
 		var t_left := float(entry.get("time_left", 0.0)) - delta
@@ -223,17 +233,26 @@ func _end_utterance(id: int) -> void:
 		var entry := _active[i] as Dictionary
 		if int(entry.get("id", -1)) != id:
 			continue
-		var speaker: Node3D = entry.get("speaker") as Node3D
-		var player: AudioStreamPlayer3D = entry.get("player") as AudioStreamPlayer3D
-		if player != null and is_instance_valid(player):
+		# Sprecher und Player können schon freigegeben sein (Despawn) — erst
+		# prüfen, dann casten (ein Cast auf ein freigegebenes Objekt bricht
+		# die Funktion ab und der Eintrag bliebe in der Liste).
+		var raw_speaker: Variant = entry.get("speaker")
+		var raw_player: Variant = entry.get("player")
+		var speaker: Node3D = null
+		var player: AudioStreamPlayer3D = null
+		if is_instance_valid(raw_speaker):
+			speaker = raw_speaker as Node3D
+		if is_instance_valid(raw_player):
+			player = raw_player as AudioStreamPlayer3D
+		if player != null:
 			player.stop()
 			player.queue_free()
-		if speaker != null and is_instance_valid(speaker) and _bubbles != null:
+		if speaker != null and _bubbles != null:
 			_bubbles.release_speaker(speaker)
-		if speaker != null and is_instance_valid(speaker) and speaker.has_method("stop_lipsync"):
+		if speaker != null and speaker.has_method("stop_lipsync"):
 			speaker.call("stop_lipsync")
 		_active.remove_at(i)
-		if speaker != null and is_instance_valid(speaker):
+		if speaker != null:
 			voice_finished.emit(speaker, id)
 		return
 

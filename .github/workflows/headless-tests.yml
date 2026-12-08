@@ -114,7 +114,10 @@ jobs:
           OUT=$(timeout 240 "$GODOT_BIN" --headless --path . "res://tests/script_load_check.tscn" 2>&1); CODE=$?
           echo "$OUT" | tail -12
           echo "::notice::scriptcheck exit=$CODE :: $(printf '%s' "$OUT" | grep -E '^\[SCRIPTCHECK\]' | tr '\n' '|')"
-          RAW=$(printf '%s' "$OUT" | grep -E "SCRIPT ERROR|Parse Error|Compile Error|Failed to load|Nonexistent|Cannot find|Invalid" | head -c 3500 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ ⏎ /g' | tr '\n' ' ')
+          # Mit Fundstelle ("at: …") und ohne Dubletten: ein Cast auf ein
+          # freigegebenes Objekt bricht die Funktion ab und wiederholt sich
+          # sonst in jedem Frame.
+          RAW=$(printf '%s' "$OUT" | grep -E -A1 "SCRIPT ERROR|Parse Error|Compile Error|Failed to load|Nonexistent|Cannot find|Invalid" | grep -v '^--$' | awk '!seen[$0]++' | head -c 3500 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ ⏎ /g' | tr '\n' ' ')
           if [ -n "$RAW" ]; then echo "::error::scriptcheck $RAW"; fi
           exit $CODE
 
@@ -156,7 +159,8 @@ jobs:
               fi
               # Engine-Fehler (Compiler, Nonexistent function …) stehen am Anfang
               # des Outputs und fehlen im Tail: als eigene Annotation ausgeben.
-              RAW=$(printf '%s' "$OUT" | grep -E "SCRIPT ERROR|Parse Error|Compile Error|Failed to load|Nonexistent|Cannot find" | head -c 1800 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ ⏎ /g' | tr '\n' ' ')
+              # Mit Fundstelle ("at: …") und ohne Dubletten.
+              RAW=$(printf '%s' "$OUT" | grep -E -A1 "SCRIPT ERROR|Parse Error|Compile Error|Failed to load|Nonexistent|Cannot find" | grep -v '^--$' | awk '!seen[$0]++' | head -c 2400 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ ⏎ /g' | tr '\n' ' ')
               if [ -n "$RAW" ]; then echo "::error::$t script_errors=$RAW"; fi
             fi
           done
