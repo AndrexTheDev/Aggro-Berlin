@@ -22,6 +22,7 @@ const MIN_STEER_FACTOR := 0.28
 const BRAKE_FORCE := 60.0
 const HANDBRAKE_SLIP := 0.6
 const GRIP_SLIP := 3.2
+const TOW_SLIP := 0.6   # Phase 84: Reifen rutschen am Abschleppseil
 const CRASH_SPEED := 10.0
 const PANEL_COOLDOWN := 0.6
 ## Phase 37 (HL2/GTA-Kern): Ab dieser Geschwindigkeit ist ein Fahrzeug-
@@ -48,6 +49,9 @@ var _panel_index: int = 0
 # Phase 6: KI-Fahrmodi — Verkehr (Spurfolge) und Polizei-Verfolgung.
 enum DriveMode { PLAYER, TRAFFIC, POLICE }
 var drive_mode: DriveMode = DriveMode.PLAYER
+## Phase 84: Abschleppseil — true, solange der Wagen am Seil hängt.
+var towed: bool = false
+var _towed_applied: bool = false
 var is_police_car: bool = false
 # Phase 11: Tuning-Upgrades (Motor/Lackierung/Panzerung), persistierbar.
 var vehicle_id: String = ""
@@ -265,6 +269,21 @@ func _physics_process(delta: float) -> void:
 	# Phase 25: Reifenrauch nur unter Spieler-Kontrolle (KI raucht nicht).
 	if drive_mode != DriveMode.PLAYER and _smoke_mi != null:
 		_smoke_mi.visible = false
+	if towed:
+		# Phase 84: Abschleppseil — Antrieb, Bremse und Lenkung ruhen, die Reifen
+		# rutschen, damit der Wagen in jede Richtung mitgeht. Die Zugkraft kommt
+		# vom LassoSystem.
+		engine_force = 0.0
+		brake = 0.0
+		steering = 0.0
+		for w in _wheels:
+			w.wheel_friction_slip = TOW_SLIP
+		_towed_applied = true
+		return
+	if _towed_applied:
+		for w in _wheels:
+			w.wheel_friction_slip = GRIP_SLIP
+		_towed_applied = false
 	match drive_mode:
 		DriveMode.PLAYER:
 			_drive_player()

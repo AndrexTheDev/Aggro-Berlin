@@ -180,6 +180,8 @@ func _throw_car() -> void:
 		_fail("Abschleppseil trifft das Fahrzeug nicht (aktiv=%s, Ziel=%s)" % [
 			str(_lasso.is_active()), str(_lasso.get_target())])
 		return
+	if not _car.towed:
+		_fail("Fahrzeug steht nicht auf 'abgeschleppt'")
 
 
 func _car_a() -> void:
@@ -209,7 +211,7 @@ func _break_a() -> void:
 
 
 func _break_b() -> void:
-	if _lasso.is_active():
+	if _lasso.is_active() or _car.towed:
 		_fail("Seil reißt bei zu großem Abstand nicht")
 		return
 	if _car != null:
