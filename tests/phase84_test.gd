@@ -1,0 +1,277 @@
+extends Node
+## ============================================================
+## Phase-84-Headless-Test: Lasso (Figuren) und Abschleppseil (Fahrzeuge)
+## ------------------------------------------------------------
+## Prüft: Wurf auf eine Figur (Raycast), Nachziehen bis zur Seillänge,
+## Lösen, Abschleppseil am Fahrzeug, Seilriss bei zu großem Abstand,
+## automatisches Lösen bei toter Figur, Eingabetaste.
+## Start: godot --headless --path . res://tests/phase84_test.tscn
+## ============================================================
+
+var _frames: int = 0
+var _world: Node = null
+var _player: PlayerController = null
+var _lasso: LassoSystem = null
+var _pool: NpcPool = null
+var _npc: NpcAI = null
+var _npc0: Vector3 = Vector3.ZERO
+var _car: SandboxVehicle = null
+var _car0: Vector3 = Vector3.ZERO
+var _failures: Array[String] = []
+var _done: Dictionary = {}
+## Jeder Check muss sich am Ende markieren — ein Laufzeitfehler bricht die
+## Funktion vorher ab und würde sonst unbemerkt als "grün" durchgehen.
+const CHECKS: Array[String] = ["setup", "throw", "drag", "release", "vehicle", "break", "dead", "key"]
+const SPOT := Vector3(220, 1.0, 0)
+
+
+func _ready() -> void:
+	print("[P84] Lade Open World …")
+	_wipe_save()
+	_world = load("res://scenes/world/world.tscn").instantiate()
+	add_child(_world)
+
+
+func _process(_delta: float) -> void:
+	_frames += 1
+	match _frames:
+		20: _setup()
+		28: _spawn_npc()
+		32: _throw_npc()
+		40: _drag_a()
+		160: _drag_b()
+		170: _release_npc()
+		180: _spawn_car()
+		186: _throw_car()
+		192: _car_a()
+		432: _car_b()
+		440: _break_a()
+		450: _break_b()
+		460: _dead_a()
+		470: _dead_b()
+		480: _key()
+		490: _finish()
+
+
+func _wipe_save() -> void:
+	var d := DirAccess.open("user://")
+	if d != null and d.file_exists(Game.SAVE_PATH.get_file()):
+		d.remove(Game.SAVE_PATH.get_file())
+
+
+func _fail(msg: String) -> void:
+	_failures.append(msg)
+	print("[P84] FAIL: ", msg)
+
+
+func _ok(msg: String) -> void:
+	print("[P84] ", msg)
+
+
+func _mark(id: String) -> void:
+	_done[id] = true
+
+
+## Punkt auf dem Blickstrahl der Kamera, `height` m unter dem Strahl.
+func _aim_point(dist: float, height: float) -> Vector3:
+	var cam := _player.get_camera()
+	return cam.global_position - cam.global_transform.basis.z * dist - Vector3(0, height, 0)
+
+
+# ------------------------------------------------------------
+# Setup + Wurf auf eine Figur
+# ------------------------------------------------------------
+
+func _setup() -> void:
+	_player = get_tree().get_first_node_in_group("player") as PlayerController
+	if _player == null:
+		_fail("Kein Spieler")
+		return
+	_lasso = _player.get_lasso_system()
+	if _lasso == null:
+		_fail("LassoSystem fehlt am Spieler")
+		return
+	_pool = NpcPool.new()
+	_world.add_child(_pool)
+	_player.global_position = SPOT
+	_player.velocity = Vector3.ZERO
+	Game.clear_wanted()
+	_ok("Setup OK (Spieler, LassoSystem, NPC-Pool)")
+	_mark("setup")
+
+
+func _spawn_npc() -> void:
+	if _pool == null:
+		return
+	_npc = _pool.spawn_npc(_aim_point(4.0, 0.9), false, "")
+	if _npc == null:
+		_fail("Figur lässt sich nicht spawnen")
+		return
+	_npc0 = _npc.global_position
+
+
+func _throw_npc() -> void:
+	if _npc == null or _lasso == null:
+		_fail("Voraussetzungen für den Wurf fehlen")
+		return
+	if not _lasso.throw() or not _lasso.is_active() or _lasso.get_target() != _npc \
+			or _lasso.get_kind() != "npc" or not _npc.lassoed:
+		_fail("Lasso trifft die Figur nicht (aktiv=%s, Ziel=%s)" % [
+			str(_lasso.is_active()), str(_lasso.get_target())])
+		return
+	_ok("Wurf OK (Figur am Seil, Seillänge %.0f m)" % _lasso.get_length())
+	_mark("throw")
+
+
+# ------------------------------------------------------------
+# Nachziehen + Lösen
+# ------------------------------------------------------------
+
+func _drag_a() -> void:
+	_player.global_position = SPOT + Vector3(14, 0, 0)
+	_player.velocity = Vector3.ZERO
+
+
+func _drag_b() -> void:
+	if _npc == null:
+		_fail("Keine Figur am Seil")
+		return
+	var d := _player.global_position.distance_to(_npc.global_position)
+	var moved := _npc.global_position.distance_to(_npc0)
+	if d > LassoSystem.LEN_NPC + 1.0:
+		_fail("Figur wird nicht nachgezogen (Abstand %.1f m)" % d)
+		return
+	if moved < 3.0:
+		_fail("Figur hat sich nicht bewegt (%.1f m)" % moved)
+		return
+	_ok("Nachziehen OK (Abstand %.1f m, Figur %.1f m bewegt)" % [d, moved])
+	_mark("drag")
+
+
+func _release_npc() -> void:
+	if _npc == null:
+		_fail("Keine Figur zum Lösen")
+		return
+	if _lasso.throw() or _lasso.is_active() or _npc.lassoed:
+		_fail("Lasso löst sich nicht")
+		return
+	_pool.release(_npc)
+	_npc = null
+	_ok("Lösen OK (Figur wieder frei)")
+	_mark("release")
+
+
+# ------------------------------------------------------------
+# Abschleppseil am Fahrzeug
+# ------------------------------------------------------------
+
+func _spawn_car() -> void:
+	_car = SandboxVehicle.new()
+	_world.add_child(_car)
+	_car.global_position = _aim_point(7.0, 0.45)
+	_car0 = _car.global_position
+
+
+func _throw_car() -> void:
+	if _car == null:
+		_fail("Testfahrzeug fehlt")
+		return
+	if not _lasso.throw() or _lasso.get_target() != _car or _lasso.get_kind() != "vehicle":
+		_fail("Abschleppseil trifft das Fahrzeug nicht (aktiv=%s, Ziel=%s)" % [
+			str(_lasso.is_active()), str(_lasso.get_target())])
+		return
+
+
+func _car_a() -> void:
+	_player.global_position = SPOT + Vector3(20, 0, 0)
+	_player.velocity = Vector3.ZERO
+
+
+func _car_b() -> void:
+	if _car == null:
+		_fail("Kein Fahrzeug am Seil")
+		return
+	var d := _player.global_position.distance_to(_car.global_position)
+	var moved := _car.global_position.distance_to(_car0)
+	if d > LassoSystem.LEN_VEHICLE + 2.5:
+		_fail("Fahrzeug wird nicht nachgezogen (Abstand %.1f m)" % d)
+		return
+	if moved < 3.0:
+		_fail("Fahrzeug hat sich nicht bewegt (%.1f m)" % moved)
+		return
+	_ok("Abschleppseil OK (Abstand %.1f m, Wagen %.1f m bewegt)" % [d, moved])
+	_mark("vehicle")
+
+
+func _break_a() -> void:
+	_player.global_position = SPOT + Vector3(60, 0, 0)
+	_player.velocity = Vector3.ZERO
+
+
+func _break_b() -> void:
+	if _lasso.is_active():
+		_fail("Seil reißt bei zu großem Abstand nicht")
+		return
+	if _car != null:
+		_car.queue_free()
+		_car = null
+	_ok("Seilriss OK (bei %.0f m Abstand gelöst)" % (LassoSystem.LEN_VEHICLE * LassoSystem.BREAK_FACTOR))
+	_mark("break")
+
+
+# ------------------------------------------------------------
+# Tote Figur + Eingabe
+# ------------------------------------------------------------
+
+func _dead_a() -> void:
+	_npc = _pool.spawn_npc(SPOT + Vector3(3, 0, 0), false, "")
+	if _npc == null or not _lasso.attach(_npc, "npc") or not _lasso.is_active():
+		_fail("Figur lässt sich nicht ans Seil nehmen")
+		_npc = null
+		return
+	_npc.apply_damage(500.0, _npc.global_position, Vector3.DOWN, "bullet", false)
+
+
+func _dead_b() -> void:
+	if _npc == null:
+		_fail("Keine Figur für den Todes-Test")
+		return
+	if _lasso.is_active() or _npc.lassoed:
+		_fail("Seil löst sich bei toter Figur nicht")
+		return
+	_pool.release(_npc)
+	_npc = null
+	_ok("Tote Figur OK (Seil automatisch gelöst)")
+	_mark("dead")
+
+
+func _key() -> void:
+	if not InputMap.has_action("lasso"):
+		_fail("Eingabeaktion lasso fehlt")
+		return
+	var found := false
+	for ev in InputMap.action_get_events("lasso"):
+		if ev is InputEventKey and (ev as InputEventKey).physical_keycode == 73:
+			found = true
+	if not found:
+		_fail("lasso liegt nicht auf I")
+		return
+	_ok("Eingabe OK (lasso auf I)")
+	_mark("key")
+
+
+func _finish() -> void:
+	var missing: Array[String] = []
+	for id in CHECKS:
+		if not _done.has(id):
+			missing.append(id)
+	for id in missing:
+		_fail("Check nicht abgeschlossen: %s" % id)
+	if FileAccess.file_exists(Game.SAVE_PATH):
+		DirAccess.remove_absolute(Game.SAVE_PATH)
+	if _failures.is_empty():
+		print("[P84] PASS — alle Checks grün (Wurf, Nachziehen, Lösen, Abschleppseil, Seilriss, tote Figur, Eingabe)")
+		get_tree().quit(0)
+	else:
+		print("[P84] FAIL — %d Fehler" % _failures.size())
+		get_tree().quit(1)

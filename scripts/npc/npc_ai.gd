@@ -276,6 +276,12 @@ func _physics_process(delta: float) -> void:
 		return
 	if in_vehicle:
 		return   # Phase 16: sitzt im Fahrzeug — GangSystem koppelt die Position.
+	if lassoed:
+		# Phase 84: am Seil — die Figur bewegt sich nur noch mit dem Zug des Seils.
+		velocity.x = _lasso_pull.x
+		velocity.z = _lasso_pull.z
+		_gravity_move(delta)
+		return
 	_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
 	# Phase 71: Fraktions-NPCs reagieren 1×/s auf den Spieler (Kiez-Ruf).
 	if faction != "":

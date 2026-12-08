@@ -81,6 +81,9 @@ func _ready() -> void:
 	NpcDummy._instance_counter += 1
 	_gravity = ProjectSettings.get_setting("physics/3d/default_gravity")
 	collision_layer = 8                 # NPC
+	## Phase 84: Lasso — true, solange die Figur am Seil hängt (keine eigene KI).
+	var lassoed: bool = false
+	var _lasso_pull: Vector3 = Vector3.ZERO   # vom LassoSystem gesetzte Zuggeschwindigkeit
 	collision_mask = 1 | 2 | 4 | 16     # Welt, Spieler, Props, Fahrzeuge (Phase 37: Überfahren)
 	floor_max_angle = deg_to_rad(50.0)
 	_collision = CollisionShape3D.new()
@@ -468,6 +471,8 @@ func respawn() -> void:
 	_death_style_pref = "back"
 	_rig.reset_bind_pose()
 	_rig.visible = true
+	lassoed = false
+	_lasso_pull = Vector3.ZERO
 	health = MAX_HEALTH
 	damage_scale = 1.0
 	_dead = false

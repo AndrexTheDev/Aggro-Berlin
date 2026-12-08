@@ -138,6 +138,7 @@ var _clothing: ClothingSystem = null
 var _faction: FactionSystem = null
 var _pee: PeeSystem = null   # Phase 79
 var _surf: SurfSystem = null   # Phase 81: Dach-Surfen
+var _lasso: LassoSystem = null   # Phase 84: Lasso/Abschleppseil
 var _mantle_anchor: Node3D = null   # Phase 81: Fahrzeug, an dem das Kletterziel hängt
 var _mantle_local: Vector3 = Vector3.ZERO
 var _mantle_dur: float = MANTLE_TIME
@@ -217,6 +218,11 @@ func _ready() -> void:
 	add_child(_surf)
 	_surf.setup(self)
 	platform_floor_layers = 1 | 4 | 8
+	# Phase 84: Lasso (Figuren) und Abschleppseil (Fahrzeuge) — [I].
+	_lasso = LassoSystem.new()
+	_lasso.name = "LassoSystem"
+	add_child(_lasso)
+	_lasso.setup(self, _camera)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -894,6 +900,10 @@ func get_pee_system() -> PeeSystem:
 
 func get_surf_system() -> SurfSystem:
 	return _surf
+
+
+func get_lasso_system() -> LassoSystem:
+	return _lasso
 
 
 func get_faction_system() -> FactionSystem:
