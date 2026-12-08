@@ -20,7 +20,7 @@ var _forecast_segment := -1
 var _follow_timer := 0.0
 var _visual_timer := 0.0
 var _day_night: DayNight
-var _rain: CPUParticles3D
+var _rain: GPUParticles3D
 var _rain_material: ParticleProcessMaterial
 var _rain_mesh: QuadMesh
 var _player: Node3D
@@ -139,10 +139,11 @@ func load_save_data(data: Dictionary) -> void:
 
 
 func _build_rain() -> void:
-	_rain = CPUParticles3D.new()
+	_rain = GPUParticles3D.new()
 	_rain.name = "Rain"
 	_rain.amount = WeatherLib.rain_budget(int(Game.gfx.get("preset", 1)))
 	_rain.lifetime = 1.1
+	_rain.fixed_fps = 30
 	_rain.local_coords = true
 	_rain.emitting = false
 	_rain.visibility_aabb = AABB(Vector3(-30, -24, -30), Vector3(60, 48, 60))

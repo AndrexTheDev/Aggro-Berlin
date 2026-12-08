@@ -3,7 +3,7 @@
 The world now has a six-game-hour deterministic forecast cycle: clear, overcast, rain,
 fog, storm, overcast, then repeat. Weather profiles fade with a 12-second smoothstep.
 Overcast blends the existing day/night sky, sun and ambient light; fog layers onto the
-current baseline; rain/storm use one camera-following CPU particle emitter with a strict
+current baseline; rain/storm use one camera-following GPU particle emitter with a strict
 quality budget (180 / 420 / 720 particles for low / medium / high). No particles are
 simulated in clear, cloud or fog states. The active state and forecast segment are saved
 under the existing save schema; older version-1 saves without weather default to clear.

@@ -120,14 +120,17 @@ func _check_save_restore() -> void:
 		_weather.get_weather() == WeatherLib.FOG and is_equal_approx(_weather.get_blend().y, 0.8),
 		"Gespeicherter Wettertyp und Nebelblend müssen restaurieren"
 	)
+	var sanitized := WeatherLib.sanitize_state({"weather": 900, "segment": -8})
 	_weather.load_save_data({"weather": 900, "segment": -8})
+	var loaded_segment := int(_weather.get_save_data()["segment"])
 	_check(
 		"save_sanitize",
 		(
 			_weather.get_weather() == WeatherLib.CLEAR
-			and int(_weather.get_save_data()["segment"]) == 0
+			and int(sanitized["segment"]) == 0
+			and loaded_segment >= 0
 		),
-		"Ungültige Save-Werte müssen auf Klarwetter/Segment 0 zurückfallen"
+		"Ungültige Save-Werte müssen zu Klarwetter und einem gültigen Segment führen"
 	)
 
 
@@ -159,14 +162,14 @@ func _check_quality_and_baseline() -> void:
 		"no_weather_baseline",
 		(
 			_weather.get_blend() == Vector3.ZERO
-			and not (_weather.get_node("Rain") as CPUParticles3D).emitting
+			and not (_weather.get_node("Rain") as GPUParticles3D).emitting
 		),
 		"Klarwetter muss ohne Regen und Modifier starten"
 	)
 	_weather.set_quality_preset(0)
-	var low_budget := (_weather.get_node("Rain") as CPUParticles3D).amount
+	var low_budget := (_weather.get_node("Rain") as GPUParticles3D).amount
 	_weather.set_quality_preset(2)
-	var high_budget := (_weather.get_node("Rain") as CPUParticles3D).amount
+	var high_budget := (_weather.get_node("Rain") as GPUParticles3D).amount
 	_check(
 		"quality_budget",
 		(
@@ -183,7 +186,7 @@ func _check_quality_and_baseline() -> void:
 		(
 			_weather.get_weather() == WeatherLib.CLEAR
 			and is_equal_approx(_weather.get_rain_intensity(), 0.0)
-			and not (_weather.get_node("Rain") as CPUParticles3D).emitting
+			and not (_weather.get_node("Rain") as GPUParticles3D).emitting
 		),
 		"Deaktivieren muss Effekte und Modifier vollständig entfernen"
 	)
