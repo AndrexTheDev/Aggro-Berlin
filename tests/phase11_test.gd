@@ -258,11 +258,11 @@ func _check_full_map() -> void:
 	and controller_pan_ok and controller_zoom_ok:
 		print("[P11] Vollkarte Maus-/Controller-Zoom/Pan + Marker-Hit-Test/Clamp OK")
 	else:
-		_fail("Vollkarten-Hit-Test, Cursoranker, Rand-Clamp oder Gamepad-Pan/Zoom fehlerhaft " \
-			+ "(hover=%s anchor=%s pan_clamp=%s zoom_clamp=%s pad_pan=%s pad_zoom=%s " \
-			+ "corner=%s size=%s zoom=%.2f center=%s)" % [
+		var map_diagnostics := "(hover=%s anchor=%s pan_clamp=%s zoom_clamp=%s " \
+			+ "pad_pan=%s pad_zoom=%s corner=%s size=%s zoom=%.2f center=%s)" % [
 			zoom_hover_ok, anchor_ok, pan_clamp_ok, clamp_ok, controller_pan_ok, controller_zoom_ok,
-			clamped_corner, map.size, map._zoom, map._map_center_world])
+			clamped_corner, map.size, map._zoom, map._map_center_world]
+		_fail("Vollkarten-Hit-Test, Cursoranker, Rand-Clamp oder Gamepad-Pan/Zoom fehlerhaft " + map_diagnostics)
 	# Alle 20 Bezirke + 9 Landmarken + 18 POIs sind zeichenbar.
 	# Phase 12 erweitert Landmarken/POIs -> Mindestmengen prüfen.
 	if BerlinMap.DISTRICTS.size() >= 20 and BerlinMap.LANDMARKS.size() >= 9 and BerlinPOI.CATALOG.size() >= 18:
