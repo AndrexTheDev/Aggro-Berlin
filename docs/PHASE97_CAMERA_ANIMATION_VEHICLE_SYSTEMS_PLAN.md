@@ -40,10 +40,11 @@ Kollisions-/Lesbarkeitsprüfung steht weiterhin aus.
 97.4 ist begonnen: Sandbox-PKW erhalten eine prozedurale, lizenzfreie Cockpit-Silhouette
 mit Instrumentenbrett, Lenkrad, Sitzen und Türen; V wechselt während des Fahrens zwischen
 Verfolger- und Cockpitkamera. Das vorhandene Außenmesh wird im Cockpitmodus ausgeblendet,
-damit die Innenansicht nicht durch undurchsichtige Karosserieflächen blockiert wird. Der neue
-Headless-Slice für Rollenfilter und Kamerazustand ist noch zu validieren. Busse, Transporter,
-Sonderfahrzeuge, Motorräder, Boote und Fluggeräte haben noch keine je passende Innenansicht.
-97.5 (lokalisierte Reifen-/Scheibenschäden) bleibt Planung.
+damit die Innenansicht nicht durch undurchsichtige Karosserieflächen blockiert wird. Rollenfilter,
+Kamerazustand und Test-Slice sind im Headless-Workflow erfolgreich (Run 48199702039,
+Commit 34a507f); Sichtfeld-/Clipping- und In-Game-Lesbarkeit müssen manuell geprüft werden.
+Busse, Transporter, Sonderfahrzeuge, Motorräder, Boote und Fluggeräte haben noch keine je
+passende Innenansicht. 97.5 (lokalisierte Reifen-/Scheibenschäden) bleibt Planung.
 
 ## Inkremente und Abnahme
 
