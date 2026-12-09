@@ -42,8 +42,10 @@ Verfolger- und Cockpitkamera. Das vorhandene Außenmesh wird im Cockpitmodus aus
 damit die Innenansicht nicht durch undurchsichtige Karosserieflächen blockiert wird. Rollenfilter,
 Kamerazustand und Test-Slice sind im Headless-Workflow erfolgreich (Run 48199702039,
 Commit 34a507f); Sichtfeld-/Clipping- und In-Game-Lesbarkeit müssen manuell geprüft werden.
-Busse, Transporter, Sonderfahrzeuge, Motorräder, Boote und Fluggeräte haben noch keine je
-passende Innenansicht.
+Motorräder erhalten nun zusätzlich eine prozedurale Fahrer-Cockpitansicht mit Lenkergriffen
+und Tacho; V wechselt mit der Verfolgeransicht. Der neue Headless-Slice ist noch zu validieren.
+Busse, Transporter, Sonderfahrzeuge, Boote und Fluggeräte haben noch keine je passende
+Innenansicht.
 
 97.5 ist begonnen: vier getrennte, dedizierte Hitscan-Hitzonen führen Projektilschaden
 an ein einzelnes Rad. Die Reifenintegrität durchläuft intakt/beschädigt/geplatzt; Radius,

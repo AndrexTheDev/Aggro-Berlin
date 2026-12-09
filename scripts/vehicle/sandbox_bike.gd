@@ -27,6 +27,13 @@ var _driver: PlayerController = null
 var _camera: Camera3D
 var _camera_rig: Node3D
 var _camera_look: VehicleCameraLook
+var _cockpit_root: Node3D
+var _speed_display: Label3D
+var _camera_view: int = 0 # 0 = chase, 1 = rider first person
+var _chase_rig_position := Vector3(0, 0.7, 0)
+var _chase_camera_position := Vector3(0, 1.9, -5.5)
+var _chase_camera_rotation := Vector3.ZERO
+var _cockpit_text_timer := 0.0
 var _front_wheel: VehicleWheel3D
 var _rear_wheel: VehicleWheel3D
 var _last_speed: float = 0.0
@@ -57,6 +64,7 @@ func _ready() -> void:
 	_build_wheels()
 	_build_rider()
 	_build_camera()
+	_build_riding_cockpit()
 	_audio = VehicleAudio.new(self, "engine_bike")   # Phase 87 (Audio)
 
 
@@ -142,19 +150,88 @@ func _build_rider() -> void:
 
 func _build_camera() -> void:
 	_camera_rig = Node3D.new()
-	_camera_rig.position = Vector3(0, 0.7, 0)
+	_camera_rig.position = _chase_rig_position
 	add_child(_camera_rig)
 	_camera = Camera3D.new()
-	_camera.position = Vector3(0, 1.9, -5.5)
+	_camera.position = _chase_camera_position
 	_camera.fov = 72.0
 	_camera.far = 700.0
 	_camera_rig.add_child(_camera)
 	_camera.look_at(_camera_rig.global_position, Vector3.UP)
+	_chase_camera_rotation = _camera.rotation
 	_camera_look = VehicleCameraLook.new()
 	_camera_look.setup(_camera_rig, _camera)
 
 
+func _build_riding_cockpit() -> void:
+	_cockpit_root = Node3D.new()
+	_cockpit_root.name = "RiderCockpit"
+	_cockpit_root.visible = false
+	add_child(_cockpit_root)
+	var housing := MeshInstance3D.new()
+	housing.name = "InstrumentHousing"
+	var housing_mesh := BoxMesh.new()
+	housing_mesh.size = Vector3(0.32, 0.15, 0.1)
+	housing.mesh = housing_mesh
+	housing.material_override = MatLib.get_mat("gunmetal")
+	housing.position = Vector3(0, 1.12, -0.55)
+	_cockpit_root.add_child(housing)
+	var grip_material := MatLib.get_mat("boots")
+	for side in [-1.0, 1.0]:
+		var grip := MeshInstance3D.new()
+		grip.name = "HandlebarGripL" if side < 0.0 else "HandlebarGripR"
+		var grip_mesh := CylinderMesh.new()
+		grip_mesh.top_radius = 0.055
+		grip_mesh.bottom_radius = 0.055
+		grip_mesh.height = 0.24
+		grip.mesh = grip_mesh
+		grip.material_override = grip_material
+		grip.rotation.z = PI * 0.5
+		grip.position = Vector3(side * 0.32, 0.97, -0.85)
+		_cockpit_root.add_child(grip)
+	_speed_display = Label3D.new()
+	_speed_display.name = "SpeedDisplay"
+	_speed_display.text = "0 km/h"
+	_speed_display.font_size = 32
+	_speed_display.pixel_size = 0.002
+	_speed_display.modulate = Color(0.55, 0.95, 1.0)
+	_speed_display.outline_size = 4
+	_speed_display.position = Vector3(0, 1.15, -0.485)
+	_cockpit_root.add_child(_speed_display)
+
+
+func cycle_camera_view() -> int:
+	if _driver == null:
+		return _camera_view
+	_camera_view = 1 - _camera_view
+	_apply_camera_view()
+	return _camera_view
+
+
+func _apply_camera_view() -> void:
+	var cockpit := _camera_view == 1
+	_cockpit_root.visible = cockpit
+	if cockpit:
+		_camera_rig.position = Vector3(0, 1.48, 0.2)
+		_camera.position = Vector3.ZERO
+		_camera.rotation = Vector3(-0.32, 0.0, 0.0)
+	else:
+		_camera_rig.position = _chase_rig_position
+		_camera.position = _chase_camera_position
+		_camera.rotation = _chase_camera_rotation
+	if _camera_look != null:
+		_camera_look.setup(_camera_rig, _camera)
+
+
 func _physics_process(delta: float) -> void:
+	if _driver != null and not Game.input_blocked() and Input.is_action_just_pressed("camera_toggle"):
+		var view := cycle_camera_view()
+		Game.show_hint("Motorrad-Cockpit" if view == 1 else "Motorrad-Verfolgerkamera", 1.5)
+	if _camera_view == 1:
+		_cockpit_text_timer -= delta
+		if _cockpit_text_timer <= 0.0 and _speed_display != null:
+			_cockpit_text_timer = 0.12
+			_speed_display.text = "%d km/h" % int(round(_last_speed * 3.6))
 	_panel_cooldown = maxf(0.0, _panel_cooldown - delta)
 	_last_speed = linear_velocity.length()
 	if _camera_look != null:
@@ -222,11 +299,13 @@ func on_interact(player: Node) -> void:
 	if p == null:
 		return
 	_driver = p
+	_camera_view = 0
+	_apply_camera_view()
 	p.process_mode = Node.PROCESS_MODE_DISABLED
 	p.visible = false
 	_rider.visible = true
 	_camera.make_current()
-	Game.show_hint("Motorrad: WASD/LS fahren | RS Blick | Gas = Wheelie | Space Bremse | E absteigen", 3.5)
+	Game.show_hint("Motorrad: WASD/LS fahren | RS Blick | V Ansicht | Gas = Wheelie | Space Bremse | E absteigen", 3.5)
 
 
 func _exit() -> void:
@@ -234,6 +313,8 @@ func _exit() -> void:
 		return
 	var p := _driver
 	_driver = null
+	_camera_view = 0
+	_apply_camera_view()
 	p.process_mode = Node.PROCESS_MODE_INHERIT
 	p.visible = true
 	_rider.visible = false
