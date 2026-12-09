@@ -40,6 +40,7 @@ def _mesh_object(
     material_ids: list[int] | None = None,
     location: tuple[float, float, float] = (0.0, 0.0, 0.0),
     parent: bpy.types.Object | None = None,
+    merge_doubles: bool = True,
 ) -> bpy.types.Object:
     mesh = bpy.data.meshes.new(f"{name}_Mesh")
     mesh.from_pydata(vertices, [], faces)
@@ -59,7 +60,7 @@ def _mesh_object(
     bm = bmesh.new()
     try:
         bm.from_mesh(mesh)
-        if bm.verts:
+        if bm.verts and merge_doubles:
             bmesh.ops.remove_doubles(bm, verts=list(bm.verts), dist=mesh_utils.EPSILON)
         if bm.faces:
             bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
@@ -234,20 +235,45 @@ def _join_meshes(parent: bpy.types.Object, names: set[str], merged_name: str) ->
     return merged
 
 
-def _join_rotor_blades(rotor: bpy.types.Object, name: str) -> None:
-    blades = [obj for obj in bpy.context.scene.objects if obj.type == "MESH" and obj.parent == rotor]
-    if not blades:
-        raise ValueError(f"{rotor.name}: no rotor blades")
-    bpy.ops.object.select_all(action="DESELECT")
-    for blade in blades:
-        blade.select_set(True)
-    bpy.context.view_layer.objects.active = blades[0]
-    if len(blades) > 1:
-        bpy.ops.object.join()
-    merged = bpy.context.view_layer.objects.active
-    merged.name = name
-    merged.data.name = f"{name}_Mesh"
-    mesh_utils.validate_mesh(merged, require_manifold=True, require_uv=True)
+def _append_rotor_blade(
+    vertices: list[tuple[float, float, float]],
+    faces: list[tuple[int, ...]],
+    angle: float,
+    span: float,
+    width: float,
+    thickness: float,
+    *,
+    tail_axis: bool,
+) -> None:
+    """Append one closed local-pivot blade without welding the hub overlaps."""
+    base = len(vertices)
+    half_span = span * 0.5
+    for radius, tangent, depth in (
+        (0.0, -width * 0.5, -thickness * 0.5),
+        (half_span, -width * 0.5, -thickness * 0.5),
+        (half_span, width * 0.5, -thickness * 0.5),
+        (0.0, width * 0.5, -thickness * 0.5),
+        (0.0, -width * 0.5, thickness * 0.5),
+        (half_span, -width * 0.5, thickness * 0.5),
+        (half_span, width * 0.5, thickness * 0.5),
+        (0.0, width * 0.5, thickness * 0.5),
+    ):
+        radial_u = radius * math.cos(angle) - tangent * math.sin(angle)
+        radial_v = radius * math.sin(angle) + tangent * math.cos(angle)
+        if tail_axis:
+            vertices.append((depth, radial_u, radial_v))
+        else:
+            vertices.append((radial_u, radial_v, depth))
+    faces.extend(
+        (
+            (base + 0, base + 1, base + 2, base + 3),
+            (base + 4, base + 7, base + 6, base + 5),
+            (base + 0, base + 4, base + 5, base + 1),
+            (base + 1, base + 5, base + 6, base + 2),
+            (base + 2, base + 6, base + 7, base + 3),
+            (base + 3, base + 7, base + 4, base + 0),
+        )
+    )
 
 
 def _materials(prefix: str, *, police: bool = False) -> dict[str, bpy.types.Material]:
@@ -292,17 +318,26 @@ def _rotor(name: str, hub: tuple[float, float, float], material: bpy.types.Mater
     rotor.location = hub
     rotor.parent = parent
     bpy.context.scene.collection.objects.link(rotor)
-    for index in range(4 if not tail_axis else 2):
-        angle = (index * (1.57079632679 if not tail_axis else 3.14159265359))
-        if not tail_axis:
-            blade = _box(f"{name}_Blade{index + 1}", (span, width, 0.07), (0.0, 0.0, 0.0), material, rotor)
-            blade.rotation_euler[2] = angle
-            mesh_utils.apply_transforms(blade, location=False)
-        else:
-            blade = _box(f"{name}_Blade{index + 1}", (width, span, 0.07), (0.0, 0.0, 0.0), material, rotor)
-            blade.rotation_euler[0] = angle
-            mesh_utils.apply_transforms(blade, location=False)
-    _join_rotor_blades(rotor, f"{name}_Blades")
+    vertices: list[tuple[float, float, float]] = []
+    faces: list[tuple[int, ...]] = []
+    for index in range(4):
+        _append_rotor_blade(
+            vertices,
+            faces,
+            index * math.pi * 0.5,
+            span,
+            width,
+            0.07,
+            tail_axis=tail_axis,
+        )
+    _mesh_object(
+        f"{name}_Blades",
+        vertices,
+        faces,
+        [material],
+        parent=rotor,
+        merge_doubles=False,
+    )
     return rotor
 
 
