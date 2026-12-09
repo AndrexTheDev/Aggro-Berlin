@@ -10,14 +10,23 @@ func _ready() -> void:
 	var sources: Array = skin.get("surface_sources", [])
 	var source_has_windows := false
 	for source in sources:
-		source_has_windows = source_has_windows or str(source).to_lower().contains("window")
-	_check("skin_window_metadata", source_has_windows, "skin merge should preserve source mesh names for window surfaces")
+		source_has_windows = source_has_windows or str(source).to_lower().contains("__glass_pane__")
+	_check("skin_window_metadata", source_has_windows, "skin merge should classify named or atlas-mapped glass as separate pane surfaces")
+	var road_roles := ["sedan", "police", "taxi", "suv", "sport", "ambulance", "firetruck", "garbage_truck", "delivery", "delivery_flat", "hatchback_sports", "suv_luxury", "sedan_sports", "truck", "truck_flat", "van", "race", "race_future"]
+	for role in road_roles:
+		var role_skin := SkinLib.get_vehicle_skin(role)
+		var role_sources: Array = role_skin.get("surface_sources", [])
+		var pane_count := 0
+		for source in role_sources:
+			if str(source).to_lower().contains("__glass_pane__"):
+				pane_count += 1
+		_check("atlas_glass_coverage_%s" % role, pane_count >= 1, "every road-vehicle skin must expose its actual glass triangles as separate pane surfaces")
 	var car := SandboxVehicle.new()
 	car.vehicle_id = "personal"
 	car.position = Vector3(300.0, 0.8, 300.0)
 	add_child(car)
 	await get_tree().physics_frame
-	_check("six_independent_panes", car._window_hit_zones.size() == 6 and car._window_visuals.size() == 6, "passenger car should build six separate panes and hit zones")
+	_check("independent_actual_panes", car._window_hit_zones.size() >= 4 and car._window_hit_zones.size() == car._window_visuals.size(), "passenger car should build independently hittable pane meshes from its source geometry")
 	_check("opaque_window_surface_removed", car._chassis_mi.mesh.get_surface_count() < (skin["mesh"] as ArrayMesh).get_surface_count(), "opaque combined window surfaces should be removed so a broken pane becomes an opening")
 	for i in car._window_hit_zones.size():
 		_check("window_part_type_%d" % i, car._window_hit_zones[i].get_meta("vehicle_part_type", "") == "window", "window Area must route to glass damage rather than tire damage")
@@ -30,23 +39,44 @@ func _ready() -> void:
 	_check("window_repair", car.get_window_state(0) == SandboxVehicle.WindowState.INTACT and car._window_visuals[0].visible and car._window_hit_zones[0].collision_layer == SandboxVehicle.TIRE_HIT_LAYER, "repair API should restore the pane, hit zone, and health")
 	var upgrades := car.get_upgrade_data()
 	_check("window_damage_transient", not upgrades.has("window_health") and not upgrades.has("window_states"), "window damage should remain transient, not contaminate tuning saves")
+	var atlas_car := SandboxVehicle.new()
+	atlas_car.vehicle_id = "van"
+	atlas_car.position = Vector3(320.0, 0.8, 300.0)
+	add_child(atlas_car)
+	await get_tree().physics_frame
+	_check("atlas_vehicle_actual_panes", atlas_car._window_hit_zones.size() >= 4, "UV-classified atlas glass should become localized real pane geometry on a van")
+	_check("atlas_pane_hit_zone", not atlas_car._window_hit_zones.is_empty() and _ray_hits_zone(atlas_car, 0), "an atlas-derived pane must be independently hitscan-queryable")
+	if not atlas_car._window_hit_zones.is_empty():
+		var atlas_center := atlas_car._window_hit_zones[0].global_position
+		_check("atlas_pane_breaks", atlas_car.damage_window(0, 30.0, atlas_center, Vector3.FORWARD) and atlas_car.get_window_state(0) == SandboxVehicle.WindowState.BROKEN and not atlas_car._window_visuals[0].visible, "destroying an atlas pane must remove its actual source triangles rather than leave an opaque body behind")
+		_check("atlas_neighbor_intact", atlas_car.get_window_state(1) == SandboxVehicle.WindowState.INTACT, "breaking one atlas pane must not destroy adjacent glass")
+		atlas_car.repair_windows()
+		_check("atlas_pane_repair", atlas_car.get_window_state(0) == SandboxVehicle.WindowState.INTACT and atlas_car._window_visuals[0].visible, "repair must restore the original atlas-derived pane")
 	if _failures.is_empty():
 		print("[P101] PASS — Separate glass panes, crack/break/opening states and repair")
 	else:
 		print("[P101] FAIL — %d errors: %s" % [_failures.size(), "; ".join(_failures)])
 	car.queue_free()
+	atlas_car.queue_free()
 	get_tree().quit(0 if _failures.is_empty() else 1)
 
 
 func _ray_hits_zone(car: SandboxVehicle, index: int) -> bool:
 	var zone := car._window_hit_zones[index]
-	var outward := Vector3(0, 0, 1)
-	match index:
-		1: outward = Vector3(0, 0, -1)
-		2, 4: outward = Vector3(-1, 0, 0)
-		3, 5: outward = Vector3(1, 0, 0)
+	var shape_node := zone.get_child(0) as CollisionShape3D
+	var pane_shape := shape_node.shape as BoxShape3D
+	var size := pane_shape.size
+	var outward := Vector3.RIGHT
+	var distance := size.x
+	if size.y < distance:
+		outward = Vector3.UP
+		distance = size.y
+	if size.z < distance:
+		outward = Vector3.BACK
+		distance = size.z
 	var center := zone.global_position
-	var query := PhysicsRayQueryParameters3D.create(center + outward, center - outward, SandboxVehicle.TIRE_HIT_LAYER)
+	var ray_distance := maxf(distance, 0.1)
+	var query := PhysicsRayQueryParameters3D.create(center + outward * ray_distance, center - outward * ray_distance, SandboxVehicle.TIRE_HIT_LAYER)
 	query.collide_with_areas = true
 	query.collide_with_bodies = false
 	var hit: Dictionary = car.get_world_3d().direct_space_state.intersect_ray(query)

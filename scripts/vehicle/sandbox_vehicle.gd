@@ -227,7 +227,7 @@ func _build_chassis() -> void:
 		var surface_sources: Array = skin.get("surface_sources", [])
 		for i in surface_sources.size():
 			var surface_name := str(surface_sources[i]).to_lower()
-			if surface_name.contains("window") or surface_name.contains("glass"):
+			if surface_name.contains("__glass_pane__"):
 				window_surface_indices.append(i)
 		_skinned = true
 	else:
@@ -324,7 +324,7 @@ func _build_tire_hit_zones() -> void:
 
 func _build_breakable_windows(surface_indices: Array[int]) -> void:
 	var source_mesh := _chassis_mi.mesh as ArrayMesh
-	if source_mesh == null:
+	if source_mesh == null or surface_indices.is_empty():
 		return
 	var removed := {}
 	for surface_index in surface_indices:
@@ -337,52 +337,48 @@ func _build_breakable_windows(surface_indices: Array[int]) -> void:
 		shell.add_surface_from_arrays(source_mesh.surface_get_primitive_type(surface_index), source_mesh.surface_get_arrays(surface_index))
 		shell.surface_set_material(new_surface, source_mesh.surface_get_material(surface_index))
 	_chassis_mi.mesh = shell
-	var bounds := source_mesh.get_aabb()
-	var roof_y := bounds.position.y + bounds.size.y
-	var top_y := roof_y - 0.12
-	var bottom_y := roof_y - 0.43
-	var specs: Array[Dictionary] = [
-		{"name": "Windshield", "points": [Vector3(-0.58, bottom_y, 0.86), Vector3(0.58, bottom_y, 0.86), Vector3(0.54, top_y, 0.48), Vector3(-0.54, top_y, 0.48)], "center": Vector3(0, roof_y - 0.27, 0.66), "size": Vector3(1.08, 0.48, 0.2)},
-		{"name": "RearWindow", "points": [Vector3(-0.55, bottom_y, -1.22), Vector3(0.55, bottom_y, -1.22), Vector3(0.51, top_y, -0.96), Vector3(-0.51, top_y, -0.96)], "center": Vector3(0, roof_y - 0.27, -1.08), "size": Vector3(1.02, 0.46, 0.2)},
-		{"name": "WindowLeftFront", "points": [Vector3(-0.77, bottom_y, -0.03), Vector3(-0.77, bottom_y, 0.42), Vector3(-0.77, top_y, 0.38), Vector3(-0.77, top_y, -0.03)], "center": Vector3(-0.75, roof_y - 0.27, 0.19), "size": Vector3(0.2, 0.42, 0.48)},
-		{"name": "WindowRightFront", "points": [Vector3(0.77, bottom_y, -0.03), Vector3(0.77, bottom_y, 0.42), Vector3(0.77, top_y, 0.38), Vector3(0.77, top_y, -0.03)], "center": Vector3(0.75, roof_y - 0.27, 0.19), "size": Vector3(0.2, 0.42, 0.48)},
-		{"name": "WindowLeftRear", "points": [Vector3(-0.77, bottom_y, -0.67), Vector3(-0.77, bottom_y, -0.25), Vector3(-0.77, top_y, -0.25), Vector3(-0.77, top_y, -0.64)], "center": Vector3(-0.75, roof_y - 0.27, -0.46), "size": Vector3(0.2, 0.42, 0.46)},
-		{"name": "WindowRightRear", "points": [Vector3(0.77, bottom_y, -0.67), Vector3(0.77, bottom_y, -0.25), Vector3(0.77, top_y, -0.25), Vector3(0.77, top_y, -0.64)], "center": Vector3(0.75, roof_y - 0.27, -0.46), "size": Vector3(0.2, 0.42, 0.46)},
-	]
 	var glass := StandardMaterial3D.new()
 	glass.albedo_color = Color(0.10, 0.19, 0.22, 0.42)
 	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass.roughness = 0.18
 	glass.metallic = 0.12
 	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
-	for spec_index in specs.size():
-		var spec: Dictionary = specs[spec_index]
+	for source_index in surface_indices:
+		var pane_mesh := ArrayMesh.new()
+		pane_mesh.add_surface_from_arrays(source_mesh.surface_get_primitive_type(source_index), source_mesh.surface_get_arrays(source_index))
+		var pane_bounds := pane_mesh.get_aabb()
+		if pane_bounds.size.length_squared() < 0.0001:
+			continue
+		var pane_name := "WindowPane_%d" % _window_visuals.size()
 		var pane := MeshInstance3D.new()
-		pane.name = str(spec["name"])
-		pane.mesh = _build_glass_quad(spec["points"])
+		pane.name = pane_name
+		pane.mesh = pane_mesh
 		pane.material_override = glass
 		pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(pane)
 		_window_visuals.append(pane)
-		# Crack meshes are lazy: undamaged traffic cars allocate no crack visuals.
 		_window_crack_visuals.append(null)
+		var size := pane_bounds.size
+		size.x = maxf(size.x, 0.10)
+		size.y = maxf(size.y, 0.10)
+		size.z = maxf(size.z, 0.10)
 		var zone := Area3D.new()
-		zone.name = "%sHitZone" % str(spec["name"])
-		zone.set_meta("vehicle_part_index", spec_index)
+		zone.name = "%sHitZone" % pane_name
+		zone.set_meta("vehicle_part_index", _window_hit_zones.size())
 		zone.set_meta("vehicle_part_type", "window")
 		zone.collision_layer = TIRE_HIT_LAYER
 		zone.collision_mask = 0
 		zone.monitoring = false
 		zone.monitorable = true
-		zone.position = spec["center"]
+		zone.position = pane_bounds.position + pane_bounds.size * 0.5
 		var shape_node := CollisionShape3D.new()
 		var shape := BoxShape3D.new()
-		shape.size = spec["size"]
+		shape.size = size
 		shape_node.shape = shape
 		zone.add_child(shape_node)
 		add_child(zone)
 		_window_hit_zones.append(zone)
-		_window_hit_sizes.append(spec["size"])
+		_window_hit_sizes.append(size)
 		window_health.append(WINDOW_MAX_HEALTH)
 		window_states.append(WindowState.INTACT)
 
