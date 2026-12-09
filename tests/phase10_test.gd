@@ -182,6 +182,10 @@ func _check_transit() -> void:
 	if entry_transition != _player.is_interaction_locked():
 		_fail("U8-Einstiegsanimation und Eingabe-Lock nicht synchron")
 		return
+	_transit.alight()
+	if not _transit.is_riding() or not Game.transit_riding:
+		_fail("Sofortiges Aussteigen unterbrach den U8-Einstiegsübergang")
+		return
 	_transit._advance_player_transition(0.6)
 	if _player.is_interaction_locked():
 		_fail("U8-Einstiegs-Lock wurde nicht beendet")

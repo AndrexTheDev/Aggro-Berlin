@@ -451,6 +451,9 @@ func board(id: String) -> void:
 func alight() -> void:
 	if _riding == "":
 		return
+	if _transition_remaining > 0.0:
+		Game.show_hint("Einstieg läuft — gleich kannst du aussteigen.", 1.2)
+		return
 	var t: Dictionary = _trains[_riding]
 	if bool(t["moving"]):
 		Game.show_hint("Nur am Halt aussteigen!", 1.2)

@@ -256,6 +256,10 @@ func _check_bus_board() -> void:
 	if transition_started != _player.is_interaction_locked():
 		_fail("Bus-Einstieganimation und Eingabe-Lock müssen gemeinsam starten")
 		return
+	_bus.alight()
+	if not _bus.is_riding() or not Game.transit_riding:
+		_fail("Sofortiges Aussteigen unterbrach den Bus-Einstiegsübergang")
+		return
 	_bus._advance_player_transition(0.6)
 	if _player.is_interaction_locked():
 		_fail("Bus-Einstieg ließ den Spieler dauerhaft gesperrt")
