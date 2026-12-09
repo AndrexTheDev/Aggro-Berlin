@@ -6,17 +6,28 @@ const AIRCRAFT_ASSETS := [
 		"path": "res://assets/models/generated/vehicles/small_aircraft_lod0.glb",
 		"name": "small_aircraft",
 		"rotors": false,
+		"min_triangles": 200,
+		"max_triangles": 5000,
 	},
 	{
 		"path": "res://assets/models/generated/vehicles/helicopter_lod0.glb",
 		"name": "helicopter",
 		"rotors": true,
+		"min_triangles": 200,
+		"max_triangles": 5000,
 	},
 	{
 		"path": "res://assets/models/generated/vehicles/police_helicopter_lod0.glb",
 		"name": "police_helicopter",
 		"rotors": true,
+		"min_triangles": 200,
+		"max_triangles": 5000,
 	},
+]
+const STREET_FURNITURE_ASSETS := [
+	{"path": "res://assets/models/generated/props/street_bench_lod0.glb", "name": "street_bench"},
+	{"path": "res://assets/models/generated/props/street_bin_lod0.glb", "name": "street_bin"},
+	{"path": "res://assets/models/generated/props/street_bollard_lod0.glb", "name": "street_bollard"},
 ]
 
 
@@ -28,9 +39,12 @@ func _run() -> void:
 	if not _check_scene(SMOKE_GLB, "smoke", false, 1, 1000, false):
 		return
 	for asset in AIRCRAFT_ASSETS:
-		if not _check_scene(asset["path"], asset["name"], asset["rotors"], 200, 5000, true):
+		if not _check_scene(asset["path"], asset["name"], asset["rotors"], asset["min_triangles"], asset["max_triangles"], true):
 			return
-	print("GODOT_GLB_IMPORT_OK smoke=1 aircraft=3")
+	for asset in STREET_FURNITURE_ASSETS:
+		if not _check_scene(asset["path"], asset["name"], false, 12, 1500, true):
+			return
+	print("GODOT_GLB_IMPORT_OK smoke=1 aircraft=3 street_furniture=3")
 	quit(0)
 
 

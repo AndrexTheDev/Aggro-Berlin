@@ -65,6 +65,19 @@ jobs:
             summary="$(tail -n 45 "$RUNNER_TEMP/aircraft-build.log" | paste -sd ' ' - | sed 's/%/%25/g')"
             echo "::error title=Aircraft build log::$summary"
           fi
+      - name: Build and audit street furniture batch
+        run: |
+          set -o pipefail
+          python tools/blender/scripts/build_street_furniture_batch.py \
+            --output-dir assets/models/generated/props 2>&1 \
+            | tee "$RUNNER_TEMP/street-furniture-build.log"
+      - name: Report street furniture build failure details
+        if: failure()
+        run: |
+          if [ -f "$RUNNER_TEMP/street-furniture-build.log" ]; then
+            summary="$(tail -n 45 "$RUNNER_TEMP/street-furniture-build.log" | paste -sd ' ' - | sed 's/%/%25/g')"
+            echo "::error title=Street furniture build log::$summary"
+          fi
       - name: Cache Godot 4.7.2
         id: godot-cache
         uses: actions/cache@v4
@@ -100,13 +113,15 @@ jobs:
             echo "::error title=Godot import test log::$summary"
           fi
       - name: Upload generated aircraft batch for review
-        if: always() && hashFiles('assets/models/generated/vehicles/*.glb') != ''
+        if: always() && (hashFiles('assets/models/generated/vehicles/*.glb') != '' || hashFiles('assets/models/generated/props/*.glb') != '')
         uses: actions/upload-artifact@v4
         with:
           name: blender-aircraft-batch
           path: |
             assets/models/generated/vehicles/*.glb
             assets/models/generated/vehicles/*.blend
+            assets/models/generated/props/*.glb
+            assets/models/generated/props/*.blend
           if-no-files-found: warn
           retention-days: 7
       - name: Remove temporary smoke GLB
