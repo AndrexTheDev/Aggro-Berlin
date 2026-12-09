@@ -165,7 +165,10 @@ func get_loot_skin(name: String, target_w: float) -> Dictionary:
 ## eigener Cache-Namensraum, damit Möbelbreiten nicht mit Container-Skins
 ## kollidieren. Breite (X) wird auf target_w skaliert, Fußpunkt auf y = 0.
 func get_furniture_skin(name: String, target_w: float) -> Dictionary:
-	var id := "furn/" + name
+	# A furniture source may be reused at several designed widths (for example
+	# sofas in station halls and larger airport lounges); normalized meshes at
+	# different widths must not collide in the shared cache.
+	var id := "furn/%s@%s" % [name, str(target_w)]
 	if _cache.has(id):
 		return _cache[id]
 	var raw := _load_merged("loot/" + name, false, "")
