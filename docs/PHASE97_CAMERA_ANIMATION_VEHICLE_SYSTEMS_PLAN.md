@@ -49,8 +49,9 @@ passende Innenansicht.
 an ein einzelnes Rad. Die Reifenintegrität durchläuft intakt/beschädigt/geplatzt; Radius,
 Reibung, Lenkzug und Antrieb reagieren radlokal, bestehende Nagelstreifen platzen weiterhin
 alle Räder und Reparatur/Bulletproof-Upgrade bleiben kompatibel. Schaden ist transient und
-wird nicht in Tuningdaten gespeichert. Headless-Test und Regressionen stehen noch aus;
-zerstörbare Scheiben, Glas-/Innenraumauswirkung und manuelle Fahr-/Treffer-QA bleiben offen.
+wird nicht in Tuningdaten gespeichert. Der Headless-Test samt bestehender Regressionen ist
+erfolgreich (Run 48201337661, Commit 1755acc). Zerstörbare Scheiben, Glas-/Innenraumauswirkung
+und manuelle Fahr-/Treffer-QA bleiben offen.
 
 ## Inkremente und Abnahme
 
