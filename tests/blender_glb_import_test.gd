@@ -35,12 +35,16 @@ func _run() -> void:
 
 
 func _check_scene(path: String, label: String, require_rotors: bool, min_triangles: int, max_triangles: int, check_ground_pivot: bool) -> bool:
-	var packed := ResourceLoader.load(path, "PackedScene") as PackedScene
-	if packed == null:
-		return _fail("Godot did not import %s as a PackedScene: %s" % [label, path])
-	var instance := packed.instantiate()
+	# Load from the source GLB directly so this isolated CI test does not depend
+	# on the editor's per-machine .godot/imported cache being pre-populated.
+	var document := GLTFDocument.new()
+	var state := GLTFState.new()
+	var load_error := document.append_from_file(path, state)
+	if load_error != OK:
+		return _fail("Godot GLTFDocument could not load %s (%s): %s" % [label, path, error_string(load_error)])
+	var instance := document.generate_scene(state)
 	if instance == null:
-		return _fail("Could not instantiate %s" % label)
+		return _fail("Godot GLTFDocument could not instantiate %s: %s" % [label, path])
 	root.add_child(instance)
 	var mesh_nodes := instance.find_children("*", "MeshInstance3D", true, false)
 	if mesh_nodes.is_empty():
