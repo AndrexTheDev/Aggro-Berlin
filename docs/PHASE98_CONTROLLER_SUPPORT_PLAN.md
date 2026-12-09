@@ -27,26 +27,23 @@ abgeschlossen.
   Events und Keyboard-/Mouse-Regression ab. `ui_cancel` schließt jetzt auch Pause/Werkbank/Schnellreise/
   Cutscene über den zuständigen Besitzer; Telefon/Karte/Tuning/Missionsmenü verarbeiten Cancel
   selbst. KiezFon, Pause und Missionsmenü erhalten jetzt Startfokus; LB/RB wechseln KiezFon-
-  und Pausetabs. Fahrzeugkameras sind jetzt source-seitig mit Right-Stick-Look ergänzt (Headless-
-  Validierung noch offen); der Utility-Radial hat jetzt erste Foot-/Fahrzeugkontexte, aber
+  und Pausetabs. Fahrzeugkameras sind jetzt source-seitig mit Right-Stick-Look ergänzt; der vollständige
+  Headless-Workflow inkl. Vehicle-Phasen ist auf dem aktuellen Branch-Head erfolgreich. Der
+  Utility-Radial hat erste Foot-/Fahrzeugkontexte, aber
   seltene Trail-/Status-/Inventaraktionen, unbekannte Geräte-Rebinding und Fokuspfade übriger
   Menüs bleiben offen.
 - Beim Baseline-Audit waren `ui_accept` (Enter/Keypad-Enter/Space) und `ui_cancel` (Esc)
-  projektseitig ohne Joypad. Der erste Code-Inkrement ergänzt A/B, behält die Tastatur-Events
-  aber bei. Godot-4.7.2-Quelle `core/input/input_map.cpp` bestätigt: unveränderte
+  projektseitig ohne Joypad; A/B sind ergänzt und die Tastatur-Events bleiben erhalten.
+  Godot-4.7.2-Quelle `core/input/input_map.cpp` bestätigt: unveränderte
   `ui_left/right/up/down` besitzen Pfeiltasten, D-Pad und linken Stick; `ui_select` besitzt
-  Y/Space; `ui_focus_next/prev` nur Tab/Shift-Tab. Damit gibt es Engine-Default-Richtungs-
-  Navigation und nun Accept/Cancel-Buttons, aber noch keinen getesteten Startfokus oder
-  vollständigen Menüpfad.
-- Die ursprünglichen 40 Projektaktionen sind: `move_forward`, `move_back`, `move_left`, `move_right`,
-  `jump`, `sprint`, `crouch`, `interact`, `landing_gear`, `cover`, `grenade`, `aim`,
-  `target_switch`, `throw`, `rotate_hold`, `kick`, `camera_toggle`, `hold_near`, `hold_far`,
-  `pause`, `perf_hud`, `reload`, `mission_menu`, `weapon_wheel`, `gang_recruit`, `phone`,
-  `full_map`, `hydraulic`, `surrender`, `pee`, `pour_fuel`, `pour_alcohol`, `ignite`,
-  `dual_wield`, `lasso`, `radio_next`, `horn`, `special_ability`, `ui_accept`, `ui_cancel`.
-  Der erste Code-Inkrement ergänzt `look_left`, `look_right`, `look_up`, `look_down`, also
-  aktuell 44 Projektaktionen. Die Baseline-Liste dient als Prüfliste; die Neuzugänge sind keine
-  abgeschlossene Zuordnung aller Controller-Funktionen.
+  Y/Space; `ui_focus_next/prev` nur Tab/Shift-Tab. Startfokus und Remap-Durchlauf sind für
+  Pause/KiezFon/Missionsmenü getestet; Loot besitzt zusätzlich eine Stack-/Bereichsauswahl.
+  Vollständige Fokus- und Bedienpfade für alle verschachtelten Menüs/Slider bleiben offen.
+- **Aktueller InputMap-Stand:** `project.godot` deklariert 63 Aktionen. Die Remap-Auswahl
+  umfasst alle 60 spielrelevanten Gameplay-Aktionen; native `ui_*`-Navigation und Debug-
+  Aktion `perf_hud` bleiben ausgeschlossen. Die 14 Werkbank-Aktionen plus drei Verbrauchs-
+  Aktionen ergänzen die zuvor erfassten Bewegungs-, Kampf-, Kamera- und Fahrzeugaktionen.
+  Phase 11 prüft Umfang und UI-Auswahl; die vollständige Konfliktmatrix über Kontexte bleibt offen.
 - Call-site-Stichprobe bestätigt bereits relevante Mehrfachverwendungen: `throw` wird für
   Wurfobjekt, Feuerwehr-Sprühstrahl, Abschleppwinde und weitere Fahrzeugaktionen gelesen;
   `interact` deckt Greifen, Ein-/Aussteigen, Transit und zufällige Events ab; `sprint`,
@@ -64,37 +61,38 @@ abgeschlossen.
   auslösen könnte; Open/Keyboard-Toggle läuft nun über `_unhandled_input`, Richtungs-Gamepad-
   Events schließen das Telefon nicht, `ui_cancel` schließt es. Das Missionsmenü akzeptiert
   ebenfalls `ui_cancel` und lässt Joypad-Richtungsereignisse im geöffneten Menü navigieren.
-  Diese Änderungen sind geparst, aber noch nicht durch Godot-Headless verifiziert.
+  Diese Pfade sind im aktuellen vollständigen Godot-Headless-Workflow enthalten und bestanden.
 - Die Eingabe-Audit-Runde fand zuerst Funktionen außerhalb der damaligen InputMap. Werkbank-
   Aktionen sind inzwischen als 14 rebindbare Aktionen erfasst; D-Pad/A/B und rechter Stick
   decken Slot-/Modulnavigation, Bestätigung, Abbruch und Inspektion ab. Verband, Schmerzmittel
   und Vorrat sind nun ebenfalls rebindbare InputMap-Aktionen (`N`, `B`, `M`), statt mit
   Alkohol/Zündung/Lasso auf T/Z/I zu kollidieren. `M` ist bewusst kontextabhängig: in der
   Werkbank baut es den Manipulator, außerhalb davon nimmt es eine Substanz aus dem Vorrat; die
-  Werkbank blockiert die normale Spielereingabe. `loot_grid_view.gd` benötigt weiterhin R oder
-  Mausrad zum Drehen von Beute sowie Maus-Drag-and-drop. F5/F9 in `game.gd` sind Save-/Load-
+  Werkbank blockiert die normale Spielereingabe. Loot-Stack-Drehen ist nun über X/R und den
+  vorhandenen `reload`-Actionpfad erreichbar; freies Maus-Drag-and-drop/Platzieren bleibt offen.
+  F5/F9 in `game.gd` sind Save-/Load-
   Debugfunktionen und bleiben separat als Debug-only bewertet.
 - Direkte Mauspfade bleiben bei Spieler-/Fahrzeug-/Werkbank-Look, Karten-Ziehen/Scrollen und
   Loot-Grid-Drag-and-drop. Die Karte besitzt Stick-/Trigger-Navigation; das Loot-Menü nutzt
   jetzt `ui_*`, `interact` und `reload` für Stack-Auswahl, Inventarwechsel, Transfer,
   Benutzen, Drehen und Abbruch. Freies Raster-Platzieren ohne Maus und weitere mausbasierte
   Menüs bleiben als Paritätslücken offen.
-- In `scripts/ui/` und `scripts/core/game.gd` wurden keine expliziten `focus_mode`,
-  `focus_neighbor_*` oder `grab_focus()`-Pfade gefunden. Godot-Quelle zeigt, dass `Control`
-  standardmäßig `FOCUS_NONE` hat, `BaseButton` im Konstruktor aber `FOCUS_ALL` setzt; Buttons
-  sind also grundsätzlich per D-Pad navigierbar, während Panels/Labels nicht fokussieren.
-  Dynamische Menüs setzen keinen geprüften Startfokus und automatische Nachbarwahl wurde für
-  verschachtelte Listen/Tabs/Slider nicht zur Laufzeit getestet. D-Pad-Unterstützung ist daher
-  teilweise vom Engine-Default vorhanden, aber End-to-End-Menünavigation weiterhin offen.
+- Der Fokus-Audit hat seither konkrete Pfade ergänzt: Pause-Tabs/Rebind-Steuerung, Startfokus
+  im KiezFon und Missionsmenü, Kartenfokus sowie das eigene Loot-Grid-Stackhighlight. Phase 11
+  und Phase 73 decken diese Ausschnitte headless ab. Buttons bleiben über Godots `FOCUS_ALL`
+  grundsätzlich navigierbar; Panels/Labels nicht. Vollständige Rundläufe durch verschachtelte
+  Listen, alle Tabs/Slider, Fensterwechsel und jedes dynamische Menü brauchen weiterhin
+  End-to-End- und manuelle Controller-Prüfung.
 - Spielerbewegung und On-Foot-Kamera verwenden nun zusätzlich linken/rechten Stick; gehaltenes
   Waffenrad wählt mit dem rechten Stick. Vollkarte kann bei Fokus mit linkem Stick/D-Pad verschoben,
   LT/RT gezoomt und mit Y zentriert werden; Öffnen der Schnellkarte setzt Kartenfokus. Synthetische
   Phase-11-Prüfungen decken Panning/Zoom und den gemeinsamen VehicleCameraLook-Helfer synthetisch
   ab. Der rechte Stick ist nun auch in Auto/SUV/Truck, Motorrad, Tram, Boot, Flugzeug und Heli an
   deren eigenen Kamera-Rigs angeschlossen; der Panzer nutzt denselben Look-Speed separat für seine
-  vorhandene Maus-/Turmkamera und hat in Phase 22 einen synthetischen Axis-Aktions-Test. Diese
-  neuen Änderungen sind noch nicht per Godot-Headless auf dem Workspace-Snapshot ausgeführt.
-  `GamepadService` erkennt nun zuletzt verwendete Eingabequelle, verbundene Geräte, Joypad-Name/GUID
+  vorhandene Maus-/Turmkamera und hat in Phase 22 einen synthetischen Axis-Aktions-Test. Der
+  vollständige Branch-Workflow auf `2690475` bestand ([Run 48421160696](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48421160696)); physische Eingabe und
+  Komfort müssen auf echten Geräten separat geprüft werden. `GamepadService` erkennt zuletzt
+  verwendete Eingabequelle, verbundene Geräte, Joypad-Name/GUID
   und Godots Known-Layout-Status; tatsächliches Hotplug bleibt hardwareseitig ungetestet.
   Controller-Glyphen, unbekannte Geräte-Rebinding und Xbox-360-/One-Hardwareprüfung stehen aus.
 - Ergänzender Fahrzeug-Kamera-Audit (Quellpfade `scripts/vehicle/sandbox_*.gd`):
@@ -109,9 +107,9 @@ abgeschlossen.
   Alle Fahrzeuge besitzen getrennte Eintritts-/Ausstiegs- und Kamerawiederherstellungspfade; die
   generische `sandbox_vehicle`-Abdeckung schließt Spezialklassen nicht automatisch ein. Ein
   gemeinsamer `VehicleCameraLook` kapselt nun die auf Actions basierende Sticklogik und Yaw/Pitch-
-  Grenzen, ohne Fahrzeugsteuerung oder Einstiegspfade zusammenzulegen. Nächste Schritte: Godot-
-  Headless auf einem Snapshot mit den Workspace-Änderungen ausführen, physisch den Komfort prüfen
-  und anschließend die Utility-Radial-Aktionen sowie Restmenüs erweitern statt eines riskanten Rig-Großumbaus.
+  Grenzen, ohne Fahrzeugsteuerung oder Einstiegspfade zusammenzulegen. Die Workspace-Änderungen
+  bestehen den aktuellen Godot-Headless-Workflow; nächste Schritte sind physischer Komforttest,
+  Utility-Radial-Aktionen und weitere mausfreie Menüs statt eines riskanten Rig-Großumbaus.
 - Die Bestandsbelegung ist dicht (u. a. `F` tritt/Fallschirmkontext, `G` Crew,
   `P` Telefon, `N` Karte, `Tab` Waffenrad). Controllerbelegungen sollten deshalb als
   eigene, remappbare Aktionen mit expliziten On-Foot-, Fahrzeug- und Menü-Kontexten
