@@ -22,7 +22,7 @@ The smoke test uses `tools/blender/scripts/blender_mesh_utils.py` to create a be
 - `assets/models/generated/` — final `.glb` assets imported by Godot (source scripts and credits remain in the repo).
 - `docs/PROCEDURAL_3D_MIGRATION_INVENTORY.md` — source audit, priorities, target paths, and the first three-asset batch proposal.
 
-The aircraft builder and headless Godot checks pass, but no generated GLB has been visually accepted or wired into gameplay. The street-furniture batch is a new review prototype derived from the in-project `BerlinProps` blockouts; its Blender/Godot runner results are pending. Generated GLBs and `.blend` sources are exposed as short-lived CI artifacts and remain outside the repository until their pipeline and visual/fit reviews are accepted. The smoke GLB remains temporary test geometry.
+The aircraft and street-furniture builders passed the Blender/Godot pipeline on the runner in run `48298455556`; the complete Godot headless matrix passed in run `48298455430`. These checks cover the three aircraft and three street-furniture prototypes, including geometry/UV audits, triangles, bounds, ground pivots, materials, and rotor node names. No generated GLB has yet been visually accepted or wired into gameplay. The street-furniture batch is derived from in-project `BerlinProps` blockouts. Generated GLBs and `.blend` sources are exposed as short-lived CI artifacts and remain outside the repository until visual/fit review and any runtime integration are separately approved. The smoke GLB remains temporary test geometry.
 
 ## Asset build / review protocol
 
