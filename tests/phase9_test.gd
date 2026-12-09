@@ -157,6 +157,19 @@ func _check_builders() -> void:
 					or absf(bed_bounds.position.y) > 0.01
 				):
 					_fail("CC0-Krankenhausbett passt nicht ins Box-Fit (bounds=%s)" % str(bed_bounds))
+		if t == BerlinPOI.Type.FLUGHAFEN:
+			var couches := interior.get_node_or_null("POIAsset_fb_couch") as MultiMeshInstance3D
+			if couches == null or couches.multimesh.instance_count != 3 or couches.multimesh.mesh.get_surface_count() != 1:
+				_fail("Flughafen muss 3 KayKit-Wartesofas in einem Surface-Multimesh zeigen")
+			else:
+				var couch_bounds := couches.multimesh.mesh.get_aabb()
+				if (
+					absf(couch_bounds.size.x - 2.6) > 0.02
+					or absf(couch_bounds.size.y - 1.061) > 0.03
+					or absf(couch_bounds.size.z - 1.387) > 0.03
+					or absf(couch_bounds.position.y) > 0.01
+				):
+					_fail("CC0-Flughafensofa passt nicht ins Box-Fit (bounds=%s)" % str(couch_bounds))
 		interior.free()
 		# Phase 10: Züge baut jetzt das TransitSystem; build_train bleibt valide.
 		if BerlinPOI.is_travel(t) and t != BerlinPOI.Type.FLUGHAFEN:

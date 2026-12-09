@@ -5,7 +5,7 @@ extends RefCounted
 ## ------------------------------------------------------------
 ## Baut aus BerlinPOI-Daten begehbare Orte: Außenhülle mit Tür +
 ## Leuchtschild, dazu typgerechte Innenräume (Regale, Theken,
-## Zellen, Bahnsteige, Gates, Betten) — 100 % Code, keine Assets.
+## Zellen, Bahnsteige, Gates) aus Code und ausgewählten lizenzierten GLBs.
 ## ------------------------------------------------------------
 ## PERFORMANCE (Muster: building-generator MIT, 1 Material/Mesh):
 ##  * Statische Möbel werden pro Material in EIN Mesh gemergt
@@ -211,7 +211,7 @@ static func build_interior(p: Dictionary) -> Node3D:
 			loot = [_spot("cabinet", -11.1, 6.9), _spot("medbox", 11.0, 7.2), _spot("medbox", 9.9, 7.2),
 				_spot("fridge", -11.3, 0.0, PI * 0.5)]
 		BerlinPOI.Type.FLUGHAFEN:
-			keeper = _flughafen(buckets, size)
+			keeper = _flughafen(buckets, size, root)
 			spots = [Vector3(-12.0, 0, 2.0), Vector3(-4.0, 0, 4.0), Vector3(6.0, 0, 2.0), Vector3(14.0, 0, 4.0)]
 			loot = [_spot("locker", 29.2, -6.0, -PI * 0.5), _spot("locker", 29.2, -5.0, -PI * 0.5),
 				_spot("locker", 29.2, -4.3, -PI * 0.5), _spot("crate", 27.5, -12.5),
@@ -578,7 +578,7 @@ static func _krankenhaus(b: Dictionary, size: Vector3, root: Node3D) -> Vector3:
 
 
 ## BER: Check-in-Reihe, Security-Gates, Gate-Schild, Duty-Free-Regal, Bänke.
-static func _flughafen(b: Dictionary, size: Vector3) -> Vector3:
+static func _flughafen(b: Dictionary, size: Vector3, root: Node3D) -> Vector3:
 	var checkin := Vector3(-size.x * 0.3, 0, -size.z * 0.5 + 3.0)
 	for i in 4:
 		var x := checkin.x + float(i) * 3.5
@@ -590,11 +590,20 @@ static func _flughafen(b: Dictionary, size: Vector3) -> Vector3:
 		_box(b, "metal", Transform3D(Basis(), Vector3(x - 0.7, 1.2, 0)), Vector3(0.2, 2.4, 0.6))
 		_box(b, "metal", Transform3D(Basis(), Vector3(x + 0.7, 1.2, 0)), Vector3(0.2, 2.4, 0.6))
 		_box(b, "metal", Transform3D(Basis(), Vector3(x, 2.5, 0)), Vector3(1.6, 0.2, 0.6))
-	# Duty-Free-Regal rechts + Wartebänke.
+	# Duty-Free-Regal rechts + Wartesofas aus KayKit Furniture Bits.
 	_shelf(b, Vector3(size.x * 0.35, 0, 2.0), 4.0, 2.0, 0.6)
-	for i in 3:
-		var x := -8.0 + float(i) * 8.0
-		_box(b, "metal", Transform3D(Basis(), Vector3(x, 0.45, size.z * 0.5 - 3.0)), Vector3(3.0, 0.1, 0.6))
+	var couch_skin := SkinLib.get_furniture_skin("fb_couch", 2.6)
+	if not couch_skin.is_empty():
+		var couch_transforms: Array[Transform3D] = []
+		for i in 3:
+			var x := -8.0 + float(i) * 8.0
+			couch_transforms.append(Transform3D(Basis(), Vector3(x, 0.0, size.z * 0.5 - 3.0)))
+		_add_poi_multimesh(root, "fb_couch", couch_skin["mesh"], couch_transforms)
+	else:
+		# Kompatibler visueller Fallback, falls die Quelldatei fehlt.
+		for i in 3:
+			var x := -8.0 + float(i) * 8.0
+			_box(b, "metal", Transform3D(Basis(), Vector3(x, 0.45, size.z * 0.5 - 3.0)), Vector3(3.0, 0.1, 0.6))
 	# Gate-Schild (dunkle Tafel).
 	_box(b, "poi_dark", Transform3D(Basis(), Vector3(0, size.y - 2.5, size.z * 0.5 - 1.0)), Vector3(8.0, 1.4, 0.15))
 	return checkin
