@@ -60,9 +60,9 @@ Cockpit durch höhere Augenanker sowie Radio-/Gangbedienelemente ergänzt. Die H
 liefen im vollständigen Godot-4.7.2-Workflow erfolgreich (Run 48269080536, Commit
 39dd139). Der Rhino-Panzer erhält nun einen Crewraum mit Periskopoptik und Fahrgriffen;
 V wechselt zur bisherigen Richt-/Verfolgerkamera und blendet Wanne sowie Turm im Innenmodus
-aus. `phase108_test` ist registriert, Headless-Ausführung steht noch aus. Manuelle Sicht-,
-Clipping- und In-Game-Lesbarkeit bleiben offen; weitere Sonderfahrzeuge benötigen passende
-Cockpits.
+aus. `phase108_test` und die vollständigen Godot-4.7.2-Headless-Regressionen liefen
+in Run 48272712189 auf Commit `b0e6a38` erfolgreich. Manuelle Sicht-, Clipping- und In-Game-
+Lesbarkeit bleiben offen; weitere Sonderfahrzeuge benötigen passende Cockpits.
 
 97.5 ist begonnen: vier getrennte, dedizierte Hitscan-Hitzonen führen Projektilschaden
 an ein einzelnes Rad. Die Reifenintegrität durchläuft intakt/beschädigt/geplatzt; Radius,
