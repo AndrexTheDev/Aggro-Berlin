@@ -102,10 +102,14 @@ abrufbar; daraus wird **nicht** geschlossen, dass dort keine passenden Assets
 existieren. Neue Quellen müssen mit Lizenz-Primärnachweis vor Übernahme geprüft
 werden.
 
-Blender ist in dieser Umgebung nicht installiert; es gibt weder `blender` noch
-`bpy`. Daher wurden keine Blender-Skripte ausgeführt oder gebackenen Modelle
-behauptet. Ein späterer Blender-Asset-Build soll Quelldaten, Script, Blender-
-Version, Exportoptionen, Lizenz und erzeugte GLB gemeinsam dokumentieren.
+Ein klassisches `blender`-Executable ist in dieser Umgebung nicht installiert.
+Das offizielle PyPI-Modul `bpy==4.5.17` (Python 3.11, Linux x86-64) wurde
+isoliert installiert, sein Import scheitert hier aber aktuell an der fehlenden
+Systembibliothek `libXrender.so.1`. Es wurden deshalb noch keine Blender-Skripte
+ausgeführt und keine Blender-Modelle erzeugt. Vorgehen, Pin und Smoke-Test sind
+in [`HEADLESS_BLENDER_PIPELINE.md`](HEADLESS_BLENDER_PIPELINE.md) dokumentiert.
+Ein Asset-Build muss Quelle, Script, Blender-Version, Exportoptionen, Lizenz
+und erzeugte GLB gemeinsam dokumentieren.
 
 ## Verbindliche Asset-Abnahme
 

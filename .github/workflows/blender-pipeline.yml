@@ -1,0 +1,41 @@
+name: Blender Asset Pipeline Smoke
+
+on:
+  push:
+    paths:
+      - 'tools/blender/**'
+      - 'docs/HEADLESS_BLENDER_PIPELINE.md'
+      - '.github/workflows/blender-pipeline.yml'
+  pull_request:
+    paths:
+      - 'tools/blender/**'
+      - 'docs/HEADLESS_BLENDER_PIPELINE.md'
+      - '.github/workflows/blender-pipeline.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bpy-glb-smoke:
+    name: bpy import, save .blend, export GLB
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: tools/blender/requirements.txt
+      - name: Install Blender runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            libgl1 libice6 libsm6 libxfixes3 libxi6 libxkbcommon0 \
+            libxrender1 libxxf86vm1
+      - name: Install pinned Blender Python module
+        run: python -m pip install -r tools/blender/requirements.txt
+      - name: Run headless save/export smoke test
+        run: python tools/blender/smoke_test.py

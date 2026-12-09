@@ -1,0 +1,41 @@
+# Headless Blender pipeline for game assets
+
+## Purpose and tool choice
+
+Use Blender as an **offline authoring/build tool**, not as a game runtime dependency. Blender is free software; its official Python API documents `bpy` as an importable Python module intended for automation, conversion, and pipeline work. The official Blender 4.5 API documentation says the module is mostly equivalent to background mode (`blender -b`), with differences: command-line arguments are not available through the module, the module starts with the default scene unless reset, one `.blend` can be edited at a time, and reloading `bpy` is unsupported. Run independent asset builds in separate processes and explicitly reset the scene at the beginning of each build.
+
+The version selected for this project is **Blender/bpy 4.5.17**, pinned in `tools/blender/requirements.txt`. The package is the official Blender Python module published on PyPI; the PyPI release identifies GPL-3.0 as the module's license. It targets CPython 3.11 on Linux x86-64 (the tested sandbox's Python ABI) and is a large wheel (~373 MB). Install it in an isolated environment; do not bundle the authoring module with the game. Use a platform-matched Python and host runtime libraries. In this Debian 12 sandbox, installation succeeded, but importing `bpy` is currently blocked by the absent system library `libXrender.so.1`. The package itself is therefore installed only in a temporary external environment; no project asset has yet been built with it.
+
+## Reproduce the first runtime test
+
+```sh
+python3.11 -m venv .venv-blender
+.venv-blender/bin/python -m pip install -r tools/blender/requirements.txt
+.venv-blender/bin/python tools/blender/smoke_test.py
+```
+
+The smoke test uses the Blender Python API to create a mesh with a Principled BSDF material, save a `.blend` source, export a binary glTF 2.0 (`.glb`), and validate the GLB header and scene/material/mesh records. Outputs are temporary and do not alter game assets. It must pass on the Linux asset-build runner before any Blender-generated model is accepted. Install any missing host-level Blender shared libraries on the runner image rather than silently skipping the test.
+
+## Asset build / review protocol
+
+For each proposed model:
+
+1. **Search before modeling.** Inspect project assets and free, suitably licensed catalogues first. Prefer an existing asset if its silhouette, scale, style, topology, and license fit. Do not replace a detailed prop with primitive geometry; do not create a new asset that has no actual in-game use.
+2. **Record the source and scope.** Save the source `.blend`, deterministic Python build script, exact Blender version, command, parameters/seed, exported GLB, and asset credits/license in the repo. Keep downloaded source packages and temporary render outputs out of Git unless required by the asset's provenance/redistribution terms.
+3. **Model for the game.** Establish a metric scale, game pivot, forward/up axes, collision/LOD plan, and target camera distance before detailing. Use reusable modules and shared materials where appropriate. Apply transforms and normals; avoid unapplied scale, unsupported material graphs, unnecessary modifiers, cameras/lights, and hidden construction meshes in the export.
+4. **Export deliberately.** The Blender glTF 2.0 exporter supports meshes, Principled BSDF metal/rough materials, textures, animation, cameras/lights, and documented extensions. glTF triangulates quads/ngons, may duplicate vertices at UV/flat-shading seams, and requires PNG/JPEG texture images. Bake procedural/shader-only looks to compatible texture maps or simplify them to exportable Principled inputs. Keep texture dependencies packed/embedded in GLB when the asset pipeline requires a single file.
+5. **Validate the result.** Inspect GLB container and counts (mesh primitives, triangles, materials, textures, external URIs), bounds, axis, pivot, and packed resources. Import in the project's exact Godot version; test in a real representative scene and camera distance; review lighting, readability, clipping, collision and draw-call/memory cost. Headless validation is not a substitute for visual acceptance or an in-game screenshot.
+6. **Keep runtime procedural logic separate.** Use authored meshes for detailed, camera-near hero props and vehicle/cockpit pieces when no suitable free asset fits. Leave low-salience repetition, simple variable city massing, and behavior/animation procedural only where that is a deliberate quality/performance choice.
+
+External asset license and Blender's own software license are separate. Record the asset creator/source/license and redistribution conditions; do not infer that a GLB is GPL merely because the authoring tool is GPL, nor that a free download is redistributable without restrictions.
+
+## Current first-asset decision
+
+The repository includes KayKit Furniture Bits `fb_bed_single_A.glb` and `fb_bed_double_A.glb` (see `assets/models/loot/CREDITS.md`). Inspection shows one mesh and one material each, with 474 and 540 triangles respectively. They are generic beds and are not currently referenced as a hospital prop in the project, so no hospital-specific Blender replacement is justified yet. Select a concrete in-game use and test whether the existing licensed asset fits before authoring a replacement.
+
+## Research references
+
+- Blender 4.5 Python API, [Blender as a Python Module](https://docs.blender.org/api/4.5/info_advanced_blender_as_bpy.html): official pip module, background-mode equivalence and limitations.
+- Blender 4.5 Manual, [Command Line Arguments](https://docs.blender.org/manual/en/4.5/advanced/command_line/arguments.html): `-b` background operation and command-line Python execution.
+- Blender 4.5 Manual, [glTF 2.0](https://docs.blender.org/manual/en/4.5/addons/import_export/scene_gltf2.html): export features, material support and geometry/texture behavior.
+- [PyPI bpy 4.5.17](https://pypi.org/project/bpy/4.5.17/): version, supported Python/platform packages, wheel and package license metadata.

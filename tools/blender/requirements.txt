@@ -1,0 +1,3 @@
+# Blender Python module used only for offline asset authoring and export.
+# Keep this exact version paired with the Blender 4.5 LTS API.
+bpy==4.5.17
