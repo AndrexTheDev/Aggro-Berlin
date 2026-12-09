@@ -349,6 +349,19 @@ func is_driven() -> bool:
 
 
 func _exit_tree() -> void:
+	if _driver != null and is_instance_valid(_driver):
+		var p := _driver
+		_driver = null
+		_camera_view = 0
+		_apply_camera_view()
+		p.global_position = global_position + global_transform.basis.x * 1.6 + Vector3.UP * 0.5
+		p.velocity = Vector3.ZERO
+		p.process_mode = Node.PROCESS_MODE_INHERIT
+		p.visible = true
+		_rider.visible = false
+		var player_camera := p.get_camera()
+		if player_camera != null:
+			player_camera.make_current()
 	if _audio != null:
 		_audio.stop_all()
 

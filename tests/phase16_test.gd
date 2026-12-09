@@ -55,6 +55,7 @@ func _process(_delta: float) -> void:
 		160: _check_bike_wheelie()
 		170: _bike_exit()
 		182: _check_bike_exit()
+		184: _check_bike_teardown()
 		190: _check_bus_lib()
 		195: _check_bus_door_visuals()
 		200: _check_bus_board()
@@ -212,6 +213,24 @@ func _check_bike_exit() -> void:
 # ------------------------------------------------------------
 # BVG-Bus
 # ------------------------------------------------------------
+
+func _check_bike_teardown() -> void:
+	_bike.on_interact(_player)
+	if not _bike.is_driven() or _player.process_mode != Node.PROCESS_MODE_DISABLED or _player.visible:
+		_fail("Motorrad-Teardown-Test konnte den Fahrer nicht binden")
+		return
+	_bike.queue_free()
+	await get_tree().process_frame
+	if (
+		_player.process_mode != Node.PROCESS_MODE_INHERIT
+		or not _player.visible
+		or _player.get_camera() == null
+		or not _player.get_camera().current
+	):
+		_fail("Entferntes Motorrad ließ Spieler verborgen oder ohne Kamera zurück")
+		return
+	_ok("Motorrad-Teardown gibt Fahrer und Spielerkamera frei")
+
 
 func _check_bus_lib() -> void:
 	# Richtungswechsel an den Enden.
