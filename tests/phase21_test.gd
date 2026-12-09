@@ -203,6 +203,8 @@ func _vigilante_exit() -> void:
 	var car := _vig.get_police_car()
 	if car != null and car.is_driven():
 		car._exit()
+		if car.is_exit_transitioning():
+			car._advance_exit_transition(0.6)
 
 
 func _check_vigilante_fail() -> void:
