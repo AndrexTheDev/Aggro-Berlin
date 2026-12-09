@@ -807,15 +807,25 @@ var _controller_cancel_button: Button
 var _controller_binding_status: Label
 var insult_keycode: int = KEY_V
 
-const CONTROLLER_REBIND_ACTIONS: Array[StringName] = [
-	&"interact", &"jump", &"reload", &"weapon_wheel", &"camera_toggle",
-	&"phone", &"full_map", &"pause", &"utility_radial",
-]
 const CONTROLLER_ACTION_LABELS := {
-	"interact": "Interagieren", "jump": "Springen", "reload": "Nachladen",
-	"weapon_wheel": "Waffenrad", "camera_toggle": "Kamera wechseln",
-	"phone": "KiezFon", "full_map": "Vollkarte", "pause": "Pause",
-	"utility_radial": "Aktionsradial",
+	"insult": "Geste provozieren",
+	"move_forward": "Vorwärts", "move_back": "Rückwärts",
+	"move_left": "Links bewegen", "move_right": "Rechts bewegen",
+	"jump": "Springen", "sprint": "Sprint", "crouch": "Ducken",
+	"interact": "Interagieren", "landing_gear": "Fahrwerk", "cover": "Deckung",
+	"grenade": "Granate", "aim": "Zielen", "target_switch": "Ziel wechseln",
+	"throw": "Werfen", "rotate_hold": "Objekt drehen", "kick": "Tritt",
+	"camera_toggle": "Kamera wechseln", "hold_near": "Objekt heranziehen",
+	"hold_far": "Objekt entfernen", "pause": "Pause", "reload": "Nachladen",
+	"mission_menu": "Aufträge", "weapon_wheel": "Waffenrad",
+	"utility_radial": "Aktionsradial", "gang_recruit": "Crew rekrutieren",
+	"phone": "KiezFon", "full_map": "Vollkarte", "hydraulic": "Hydraulik",
+	"surrender": "Ergeben", "pee": "Wasser lassen", "pour_fuel": "Benzin ausgießen",
+	"pour_alcohol": "Alkohol ausgießen", "ignite": "Entzünden",
+	"dual_wield": "Zwei Waffen", "lasso": "Lasso", "radio_next": "Radiosender",
+	"horn": "Hupe", "special_ability": "Spezialfähigkeit",
+	"look_left": "Kamera links", "look_right": "Kamera rechts",
+	"look_up": "Kamera hoch", "look_down": "Kamera runter",
 }
 var _crosshair: Control
 var _save_timer: float = 0.0
@@ -941,15 +951,26 @@ func _focus_pause_tab() -> void:
 		_pause_resume.grab_focus()
 
 
+func _controller_rebindable_actions() -> Array[StringName]:
+	var actions: Array[StringName] = []
+	for action_variant in InputMap.get_actions():
+		var action := StringName(action_variant)
+		var action_name := String(action)
+		# Preserve native menu navigation and keep debug-only toggles out of player settings.
+		if action_name.begins_with("ui_") or action == &"perf_hud":
+			continue
+		actions.append(action)
+	actions.sort()
+	return actions
+
+
 func _build_controller_rebind_controls(parent: VBoxContainer) -> void:
 	var label := Label.new()
 	label.text = "Controller-Belegung (Taste/Achse auswählen)"
 	parent.add_child(label)
 	_controller_action_option = OptionButton.new()
 	_controller_action_option.focus_mode = Control.FOCUS_ALL
-	for action in CONTROLLER_REBIND_ACTIONS:
-		if not InputMap.has_action(action):
-			continue
+	for action in _controller_rebindable_actions():
 		_controller_action_option.add_item(str(CONTROLLER_ACTION_LABELS.get(String(action), String(action))))
 		_controller_action_option.set_item_metadata(
 			_controller_action_option.get_item_count() - 1, action)
