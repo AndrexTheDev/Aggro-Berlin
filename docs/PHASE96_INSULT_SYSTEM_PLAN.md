@@ -14,9 +14,10 @@ NPC-Textvarianten, NPC-Cooldowns sowie erste zivile/Fraktions-/Polizeireaktionen
 implementiert und mit `tests/phase96_test.gd` abgedeckt. Das ist ausdrücklich noch kein
 Abschluss der Phase: Third-Person nutzt vorerst den vorhandenen Point-Clip und liefert dort
 noch keine geprüfte Mittelfinger-Silhouette. Ein separates prozedurales Finger-Overlay für
-First-Person wurde in Phase 97 ergänzt; Headless-Validierung und manuelle Bildprüfung stehen
-noch aus. Sichtlinien-/Reaktionsmatrix, Untertitel-/Audiooptionen und manuelle Lesbarkeit
-bleiben ebenfalls offen.
+First-Person wurde in Phase 97 ergänzt; der Headless-Workflow für den aktuellen Gameplay-Stand
+ist erfolgreich (Run 48198670030, Commit f105d13). Manuelle Bildprüfung und präzise
+Third-Person-Fingerpose bleiben offen. Sichtlinien-/Reaktionsmatrix und Untertitel-/Audiooptionen
+sind ebenfalls noch nicht vollständig.
 
 ## Bestandsfund und Integrationspunkte
 
