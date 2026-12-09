@@ -46,11 +46,14 @@ corresponding transitions are requested. This remains a first procedural pass, n
 visual-quality or GTA-V-parity claim. The full Godot 4.7.2 headless workflow passed on
 commit `524652f` (run [48326837720](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48326837720)),
 including script compilation and `phase91_test` in slice `v`, now also covering one-shot
-completion and overlay release. Renderer review has not yet been performed, so pose
-continuity and foot sliding remain open.
+completion and overlay release. A dedicated renderer-capture path is now in place: run [48329043942](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48329043942)
+produced the `phase91-locomotion-transition-captures` artifact (10 front/side PNGs using
+software OpenGL). The artifact is available for visual review, but I could not fetch its
+image bytes into this sandbox; therefore I have not signed off pose continuity or foot
+sliding. Software rendering is not target-iGPU performance evidence.
 
-Remaining follow-up: review the transitions in the Godot renderer, assess pose continuity
-and foot sliding, then decide whether targeted Blender-authored clips are needed. Turn-in-
+Remaining follow-up: inspect the artifact frames in Godot's renderer workflow, assess pose
+continuity and foot sliding, then decide whether targeted Blender-authored clips are needed. Turn-in-
 place, directional gait, combat/react transitions and NPC-count frame budgets remain open.
 Visual review requires a working Godot renderer; sandbox capture limitations are recorded
 in [`SCREENSHOT_RENDERING.md`](SCREENSHOT_RENDERING.md).
