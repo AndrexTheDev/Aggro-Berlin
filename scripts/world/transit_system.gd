@@ -273,6 +273,8 @@ func _physics_process(delta: float) -> void:
 	_advance_player_transition(delta)
 	if _player == null or not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player") as PlayerController
+	if _riding != "" and _player != null and _player.is_dead():
+		_release_dead_rider()
 	for id in _trains:
 		var t: Dictionary = _trains[id]
 		var node: Node3D = t["node"]
@@ -414,6 +416,15 @@ func _advance_player_transition(delta: float) -> void:
 	if _transition_remaining <= 0.0:
 		_transition_player.set_interaction_locked(false)
 		_transition_player = null
+
+
+func _release_dead_rider() -> void:
+	_riding = ""
+	Game.transit_riding = false
+	if _player != null and is_instance_valid(_player):
+		var player_camera := _player.get_camera()
+		if player_camera != null:
+			player_camera.make_current()
 
 
 ## Einsteigen (vom TransitDoor via E aufgerufen): Fahrpreis kassieren.

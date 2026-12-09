@@ -60,6 +60,7 @@ func _process(_delta: float) -> void:
 		200: _check_bus_board()
 		210: _check_bus_alight()
 		220: _check_bus_fare_lock()
+		223: _check_bus_death_detach()
 		225: _check_bus_teardown()
 		230: _check_taxi_call()
 		242: _check_taxi_board()
@@ -289,6 +290,26 @@ func _check_bus_fare_lock() -> void:
 		Game.transit_riding = false
 		return
 	_ok("Bus-Fahrpreis-Sperre OK (€0 → kein Einstieg)")
+
+
+func _check_bus_death_detach() -> void:
+	Game.money = 20
+	_bus.force_arrive("M41")
+	_bus.board("M41")
+	if not _bus.is_riding():
+		_fail("Bus-Todestest konnte nicht einsteigen")
+		return
+	var death_position := _player.global_position
+	_player._player_dead = true
+	_bus._physics_process(0.01)
+	_player._player_dead = false
+	if _bus.is_riding() or Game.transit_riding:
+		_fail("Bus hielt die Fahrt trotz Tod aktiv")
+		return
+	if _player.global_position.distance_to(death_position) > 0.01:
+		_fail("Bus koppelte den Spieler nach dem Tod weiter an")
+		return
+	_ok("Bus-Tod löst Fahrt und Kopplung vor dem Respawn")
 
 
 func _check_bus_teardown() -> void:

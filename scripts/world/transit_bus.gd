@@ -152,6 +152,8 @@ func _physics_process(delta: float) -> void:
 	_advance_player_transition(delta)
 	if _player == null or not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player") as PlayerController
+	if _riding != "" and _player != null and _player.is_dead():
+		_release_dead_rider()
 	for id in _buses:
 		var b: Dictionary = _buses[id]
 		var node: Node3D = b["node"]
@@ -181,6 +183,19 @@ func _physics_process(delta: float) -> void:
 		if _hint_timer <= 0.0:
 			_hint_timer = 1.0
 			Game.show_hint("%s → Nächster Halt: %s  ·  [E] Aussteigen" % [_riding, _next_stop_name(_riding)], 1.2)
+
+
+func _release_dead_rider() -> void:
+	var id := _riding
+	if id == "":
+		return
+	_set_ride_view(id, false)
+	_riding = ""
+	Game.transit_riding = false
+	if _player != null and is_instance_valid(_player):
+		var player_camera := _player.get_camera()
+		if player_camera != null:
+			player_camera.make_current()
 
 
 func _arrive(id: String, b: Dictionary) -> void:

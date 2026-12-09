@@ -240,6 +240,22 @@ func _check_transit_teardown() -> void:
 	if not _transit.is_riding() or not Game.transit_riding:
 		_fail("Transit-Teardown-Test konnte nicht einsteigen")
 		return
+	var death_position := _player.global_position
+	_player._player_dead = true
+	_transit._physics_process(0.01)
+	_player._player_dead = false
+	if _transit.is_riding() or Game.transit_riding:
+		_fail("Zug hielt die Fahrt trotz Tod aktiv")
+		return
+	if _player.global_position.distance_to(death_position) > 0.01:
+		_fail("Zug koppelte den Spieler nach dem Tod weiter an")
+		return
+	print("[P10] Tod löst Fahrt und Kopplung vor dem Respawn")
+	_transit.force_arrive("U8")
+	_transit.board("U8")
+	if not _transit.is_riding() or not Game.transit_riding:
+		_fail("Transit-Teardown-Test konnte nach Todestest nicht erneut einsteigen")
+		return
 	_transit.queue_free()
 	await get_tree().process_frame
 	if (
