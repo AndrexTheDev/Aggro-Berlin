@@ -596,6 +596,8 @@ func _apply_camera_view() -> void:
 func _physics_process(delta: float) -> void:
 	if _entry_transition:
 		_advance_entry_transition(delta)
+	if _driver != null and is_instance_valid(_driver) and _driver.is_dead():
+		_exit()
 	if _driver != null and not _entry_transition and not Game.input_blocked() and Input.is_action_just_pressed("camera_toggle"):
 		var view := cycle_camera_view()
 		Game.show_hint("Cockpitkamera" if view == 1 else "Verfolgerkamera", 1.5)
@@ -1249,6 +1251,7 @@ func _exit() -> void:
 	p.process_mode = Node.PROCESS_MODE_INHERIT
 	p.visible = true
 	p.global_position = global_position + global_transform.basis.x * 2.2 + Vector3.UP * 0.5
+	p.velocity = Vector3.ZERO
 	var body_mesh := p.get_body_mesh()
 	if body_mesh != null:
 		if was_entering:

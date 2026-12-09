@@ -219,6 +219,16 @@ func _check_bike_teardown() -> void:
 	if not _bike.is_driven() or _player.process_mode != Node.PROCESS_MODE_DISABLED or _player.visible:
 		_fail("Motorrad-Teardown-Test konnte den Fahrer nicht binden")
 		return
+	_player._player_dead = true
+	_bike._physics_process(1.0 / 60.0)
+	_player._player_dead = false
+	if _bike.is_driven() or _player.process_mode != Node.PROCESS_MODE_INHERIT or not _player.visible:
+		_fail("Motorrad löste Fahrer bei Tod nicht sauber aus")
+		return
+	_bike.on_interact(_player)
+	if not _bike.is_driven():
+		_fail("Motorrad konnte nach Todestest nicht erneut betreten werden")
+		return
 	_bike.queue_free()
 	await get_tree().process_frame
 	if (

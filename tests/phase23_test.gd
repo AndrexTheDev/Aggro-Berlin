@@ -217,6 +217,18 @@ func _check_tram_teardown() -> void:
 	if _player.process_mode != Node.PROCESS_MODE_DISABLED or _player.visible:
 		_fail("Tram-Teardown-Testfahrer wurde vor Entfernung nicht korrekt gebunden")
 		return
+	_player._player_dead = true
+	_tram._physics_process(1.0 / 60.0)
+	_player._player_dead = false
+	if not _player.visible or _player.process_mode != Node.PROCESS_MODE_INHERIT or _tram.is_driven():
+		_fail("Tram löste Fahrer bei Tod nicht sauber aus")
+		return
+	_tram.on_interact(_player)
+	if _tram.is_entry_transitioning():
+		_tram._finish_entry_transition()
+	if not _tram.is_driven():
+		_fail("Tram konnte nach Todestest nicht erneut betreten werden")
+		return
 	_tram.queue_free()
 	await get_tree().process_frame
 	if (

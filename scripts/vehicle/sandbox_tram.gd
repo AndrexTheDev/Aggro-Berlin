@@ -221,6 +221,8 @@ func cycle_camera_view() -> int:
 func _physics_process(delta: float) -> void:
 	if _entry_transition:
 		_advance_entry_transition(delta)
+	if _driver != null and is_instance_valid(_driver) and _driver.is_dead():
+		_exit()
 	if _camera_look != null:
 		_camera_look.update(delta, mode == Mode.PLAYER and _driver != null and not Game.input_blocked())
 	if mode == Mode.PLAYER and _driver != null:
@@ -396,6 +398,7 @@ func _exit() -> void:
 	p.process_mode = Node.PROCESS_MODE_INHERIT
 	p.visible = true
 	p.global_position = global_position + global_transform.basis.x * 2.5 + Vector3.UP * 0.6
+	p.velocity = Vector3.ZERO
 	var body_mesh := p.get_body_mesh()
 	if body_mesh != null:
 		if was_entering:

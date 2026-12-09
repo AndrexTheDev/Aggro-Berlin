@@ -215,6 +215,22 @@ func _check_vehicle_teardown() -> void:
 	if _player.process_mode != Node.PROCESS_MODE_DISABLED or _player.visible:
 		_fail("Teardown-Testfahrer wurde vor Entfernung nicht korrekt gebunden")
 		return
+	_player._player_dead = true
+	transient_vehicle._physics_process(1.0 / 60.0)
+	_player._player_dead = false
+	if (
+		transient_vehicle.is_driven()
+		or _player.process_mode != Node.PROCESS_MODE_INHERIT
+		or not _player.visible
+	):
+		_fail("Fahrzeug löste Fahrer bei Tod nicht sauber aus")
+		return
+	transient_vehicle.on_interact(_player)
+	if transient_vehicle.is_entry_transitioning():
+		transient_vehicle._finish_entry_transition()
+	if not transient_vehicle.is_driven():
+		_fail("Fahrzeug konnte nach Todestest nicht erneut betreten werden")
+		return
 	transient_vehicle.queue_free()
 	await get_tree().process_frame
 	if (

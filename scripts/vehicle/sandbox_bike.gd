@@ -224,6 +224,8 @@ func _apply_camera_view() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _driver != null and is_instance_valid(_driver) and _driver.is_dead():
+		_exit()
 	if _driver != null and not Game.input_blocked() and Input.is_action_just_pressed("camera_toggle"):
 		var view := cycle_camera_view()
 		Game.show_hint("Motorrad-Cockpit" if view == 1 else "Motorrad-Verfolgerkamera", 1.5)
@@ -296,7 +298,7 @@ func on_interact(player: Node) -> void:
 	if _driver != null:
 		return
 	var p := player as PlayerController
-	if p == null:
+	if p == null or p.is_dead() or p.is_interaction_locked() or p.process_mode == Node.PROCESS_MODE_DISABLED:
 		return
 	_driver = p
 	_camera_view = 0
@@ -319,6 +321,7 @@ func _exit() -> void:
 	p.visible = true
 	_rider.visible = false
 	p.global_position = global_position + global_transform.basis.x * 1.6 + Vector3.UP * 0.5
+	p.velocity = Vector3.ZERO
 	p.get_camera().make_current()
 	engine_force = 0.0
 	brake = BRAKE_FORCE
