@@ -106,12 +106,14 @@ Ein klassisches `blender`-Executable ist in dieser Umgebung nicht installiert.
 Das offizielle PyPI-Modul `bpy==4.5.17` (Python 3.11, Linux x86-64) wurde
 isoliert installiert; der Import scheitert nur in der interaktiven Sandbox an
 `libXrender.so.1`. Derselbe gepinnte Build bestand nach Installation der
-Runtime-Bibliotheken den GitHub-Actions-Smoke-Test `48289227616` auf Commit
-`cbc59fa` (bpy-Import, `.blend`-Speicherung und GLB-Export). Es wurden noch keine
-Blender-Modelle für das Spiel erzeugt. Vorgehen, Pin, Smoke-Test und Workflow
-sind in [`HEADLESS_BLENDER_PIPELINE.md`](HEADLESS_BLENDER_PIPELINE.md)
-dokumentiert. Ein Asset-Build muss Quelle, Script, Blender-Version,
-Exportoptionen, Lizenz und erzeugte GLB gemeinsam dokumentieren.
+Runtime-Bibliotheken den Blender-zu-Godot-Smoke-Test `48289800011` auf Commit
+`eab2108` (bpy-Import, `.blend`-Speicherung, GLB-Export, Godot-Import und
+Instanziierung). Der vollständige Godot-Regressionstest `48289799922` bestand
+ebenfalls. Es wurden noch keine Blender-Modelle für das Spiel erzeugt.
+Vorgehen, Pin, Smoke-Test und Workflow sind in
+[`HEADLESS_BLENDER_PIPELINE.md`](HEADLESS_BLENDER_PIPELINE.md) dokumentiert.
+Ein Asset-Build muss Quelle, Script, Blender-Version, Exportoptionen, Lizenz
+und erzeugte GLB gemeinsam dokumentieren.
 
 ## Verbindliche Asset-Abnahme
 

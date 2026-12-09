@@ -14,7 +14,7 @@ python3.11 -m venv .venv-blender
 .venv-blender/bin/python tools/blender/smoke_test.py
 ```
 
-The smoke test uses the Blender Python API to create a mesh with a Principled BSDF material, save a `.blend` source, export a binary glTF 2.0 (`.glb`), and validate the GLB header and scene/material/mesh records. By default, outputs are temporary; `--output-glb PATH` keeps a validated GLB at a caller-selected path for an engine import test. GitHub Actions runs the pinned authoring step, imports the exported GLB into the project with Godot 4.7.2, and instantiates the imported scene to verify its mesh surface and material. Blender's `.blend`/GLB smoke test passed on Ubuntu 24.04 in run `48289227616` for commit `cbc59fa`; the expanded Godot import check is pending its first runner execution. The interactive sandbox still cannot import `bpy` because its system image lacks `libXrender.so.1`.
+The smoke test uses the Blender Python API to create a mesh with a Principled BSDF material, save a `.blend` source, export a binary glTF 2.0 (`.glb`), and validate the GLB header and scene/material/mesh records. By default, outputs are temporary; `--output-glb PATH` keeps a validated GLB at a caller-selected path for an engine import test. GitHub Actions runs the pinned authoring step, imports the exported GLB into the project with Godot 4.7.2, and instantiates the imported scene to verify its mesh surface and material. The complete Blender-to-Godot path passed on Ubuntu 24.04 in run `48289800011` for commit `eab2108`. The regular Godot regression workflow also passed on that commit (run `48289799922`). The interactive sandbox still cannot import `bpy` because its system image lacks `libXrender.so.1`.
 
 ## Asset build / review protocol
 
