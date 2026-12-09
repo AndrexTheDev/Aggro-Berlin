@@ -357,7 +357,9 @@ def _build_helicopter(output: Path, *, police: bool) -> None:
         _box(f"SkidRail_{'L' if side < 0 else 'R'}", (0.12, 4.25, 0.12), (side * 0.88, 0.0, 0.06), mats["dark"], root)
         _box(f"SkidStrutFront_{'L' if side < 0 else 'R'}", (0.11, 0.12, 1.12), (side * 0.88, -1.25, 0.65), mats["dark"], root)
         _box(f"SkidStrutRear_{'L' if side < 0 else 'R'}", (0.11, 0.12, 1.12), (side * 0.88, 1.20, 0.65), mats["dark"], root)
-    _rotor("MainRotorPivot", (0.0, 0.0, 2.72), mats["dark"], root, span=9.5, width=0.28)
+    # Keep the swept rotor inside the 10 m longitudinal fit envelope when
+    # combined with the rearward tail boom and tail rotor.
+    _rotor("MainRotorPivot", (0.0, 0.0, 2.72), mats["dark"], root, span=6.5, width=0.28)
     _rotor("TailRotorPivot", (0.42, 5.88, 1.72), mats["dark"], root, span=1.6, width=0.18, tail_axis=True)
     if police:
         _box("SearchlightHousing", (0.40, 0.42, 0.28), (0.0, -2.35, 0.82), mats["dark"], root)
