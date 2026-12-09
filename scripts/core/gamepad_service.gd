@@ -155,6 +155,38 @@ func has_custom_joypad_binding(action: StringName) -> bool:
 	return _binding_config.has_section_key("bindings", String(action))
 
 
+func joypad_binding_summary(action: StringName) -> String:
+	var labels: Array[String] = []
+	for event in _get_joypad_events(action):
+		if event is InputEventJoypadButton:
+			labels.append(_joypad_button_name((event as InputEventJoypadButton).button_index))
+		elif event is InputEventJoypadMotion:
+			var motion := event as InputEventJoypadMotion
+			labels.append("%s %s" % [_joypad_axis_name(motion.axis), "−" if motion.axis_value < 0.0 else "+"])
+	return " / ".join(labels) if not labels.is_empty() else "Nicht belegt"
+
+
+func _joypad_button_name(button_index: int) -> String:
+	var names := {
+		JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y",
+		JOY_BUTTON_BACK: "View", JOY_BUTTON_START: "Menu",
+		JOY_BUTTON_LEFT_STICK: "LS drücken", JOY_BUTTON_RIGHT_STICK: "RS drücken",
+		JOY_BUTTON_LEFT_SHOULDER: "LB", JOY_BUTTON_RIGHT_SHOULDER: "RB",
+		JOY_BUTTON_DPAD_UP: "D-Pad ↑", JOY_BUTTON_DPAD_DOWN: "D-Pad ↓",
+		JOY_BUTTON_DPAD_LEFT: "D-Pad ←", JOY_BUTTON_DPAD_RIGHT: "D-Pad →",
+	}
+	return str(names.get(button_index, "Taste %d" % button_index))
+
+
+func _joypad_axis_name(axis: int) -> String:
+	var names := {
+		JOY_AXIS_LEFT_X: "Linker Stick X", JOY_AXIS_LEFT_Y: "Linker Stick Y",
+		JOY_AXIS_RIGHT_X: "Rechter Stick X", JOY_AXIS_RIGHT_Y: "Rechter Stick Y",
+		JOY_AXIS_TRIGGER_LEFT: "LT", JOY_AXIS_TRIGGER_RIGHT: "RT",
+	}
+	return str(names.get(axis, "Achse %d" % axis))
+
+
 func _normalize_joypad_event(event: InputEvent) -> InputEvent:
 	if event is InputEventJoypadButton:
 		var button := event.duplicate() as InputEventJoypadButton

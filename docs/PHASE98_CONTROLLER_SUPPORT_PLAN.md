@@ -251,8 +251,10 @@ Joypad-Button oder ausreichend ausgelenkte Achse kann für eine bestehende Input
 aufgenommen werden, nur deren bisherige Joypad-Events werden ersetzt und Tastatur/Maus
 bleiben erhalten. Der Override wird versioniert in `user://controller_bindings.cfg` gespeichert;
 Reset stellt die beim Start erfasste Projektbelegung wieder her. Synthetische Checks decken
-Button, Axis, Drift-Schwelle, Persistenz und Reset in Phase 11 ab. Eine Rebind-Oberfläche,
-Konflikt-/Aktionsauswahl und physische Hotplug-/Xbox-Tests fehlen weiterhin.
+Button, Axis, Drift-Schwelle, Persistenz und Reset in Phase 11 ab. Im Pause-Menü gibt es nun
+eine fokussierbare Auswahl für neun zentrale Aktionen mit Aufnahme-, Status- und Resetpfad;
+Phase 11 prüft den UI-Durchlauf. Die vollständige Aktionsliste, Konfliktwarnungen, physische
+Hotplug-/Xbox-Tests und Geräte-Glyphen fehlen weiterhin.
 
 - Xbox-360-/Xbox-One-Layouts als Presets mit Godot-InputMap-Aktionen; vorhandene
   Tastatur-/Mausbindungen unverändert erhalten. Standardisierte Button-/Axis-Enums nur für

@@ -499,6 +499,47 @@ func _check_pause_menu() -> void:
 		print("[P11] Einstellungen OK (Maus-/Controller-Empfindlichkeit + Kamera-Y)")
 	else:
 		_fail("Einstellungen-Roundtrip für Maus/Controller/Kamera-Y falsch")
+	# Controller-Remap muss über das fokussierbare Pause-Einstellungsmenü
+	# erreichbar sein und eine einzelne echte Joypad-Eingabe übernehmen.
+	tabs.current_tab = 2
+	Game._focus_pause_tab()
+	var settings_page := tabs.get_tab_control(2)
+	var settings_focus := get_viewport().gui_get_focus_owner()
+	var controller_ui_ok := settings_page is ScrollContainer \
+		and settings_focus != null and settings_page.is_ancestor_of(settings_focus) \
+		and Game._controller_action_option != null \
+		and Game._controller_rebind_button != null and Game._controller_reset_button != null
+	var interact_index := -1
+	if controller_ui_ok:
+		for idx in Game._controller_action_option.get_item_count():
+			if StringName(str(Game._controller_action_option.get_item_metadata(idx))) == &"interact":
+				interact_index = idx
+		Game._controller_action_option.select(interact_index)
+		Game._refresh_controller_rebind_controls()
+		controller_ui_ok = interact_index >= 0 \
+			and Game._controller_action_option.get_focus_mode() != Control.FOCUS_NONE
+		Game._on_controller_rebind_pressed()
+		controller_ui_ok = controller_ui_ok and Game._controller_cancel_button.visible \
+			and Gamepad._awaiting_rebind_action == &"interact"
+		var captured_button := InputEventJoypadButton.new()
+		captured_button.device = 5
+		captured_button.button_index = JOY_BUTTON_B
+		captured_button.pressed = true
+		Gamepad._input(captured_button)
+		controller_ui_ok = controller_ui_ok and Gamepad.has_custom_joypad_binding(&"interact") \
+			and Gamepad.joypad_binding_summary(&"interact").contains("B") \
+			and not Game._controller_cancel_button.visible
+		Game._on_controller_rebind_reset_pressed()
+		var interact_keyboard_kept := false
+		for event in InputMap.action_get_events(&"interact"):
+			if event is InputEventKey:
+				interact_keyboard_kept = true
+		controller_ui_ok = controller_ui_ok and not Gamepad.has_custom_joypad_binding(&"interact") \
+			and interact_keyboard_kept
+	if controller_ui_ok:
+		print("[P11] Controller-Einstellungen: Fokus, Buttonaufnahme, Status und Default-Reset OK")
+	else:
+		_fail("Controller-Rebinding ist im Pausenmenü nicht erreichbar oder Keyboard/Reset fehlerhaft")
 	Game.apply_settings({"mouse_sensitivity": 0.0022, "controller_sensitivity": 1.0, "invert_y": false})
 	var cancel := InputEventAction.new()
 	cancel.action = "ui_cancel"
