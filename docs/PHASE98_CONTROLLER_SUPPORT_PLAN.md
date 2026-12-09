@@ -257,8 +257,11 @@ eine fokussierbare Auswahl für alle 43 projektseitigen Gameplay-InputMap-Aktion
 sind über die UI erreichbar; Phase 11 prüft die Abdeckung und den UI-Durchlauf. Die Statuszeile
 warnt vor exakt gleichen Joypad-Tasten oder gleichgerichteten Achsen anderer Gameplay-Aktionen;
 `ui_*`-Aktionen werden als kontextabhängige Alias-Belegungen nicht als Konflikt gewertet.
-Direkte Tastaturpfade außerhalb InputMap, die vollständige Konflikt-/Chord-Matrix über alle
-Kontexte, physische Hotplug-/Xbox-Tests und Geräte-Glyphen fehlen weiterhin.
+Die zuvor fest codierten Werkbank-Tasten sind jetzt InputMap-Aktionen und über die Remap-UI
+änderbar; D-Pad navigiert Slot/Modul, A bestätigt, B schließt und der rechte Stick inspiziert.
+Weitere direkte Pfade (u. a. Rausch-/Verband-/Schmerzmittel-Aktionen und einzelne Loot-Maus-
+Gesten), die vollständige Konflikt-/Chord-Matrix über Kontexte, physische Hotplug-/Xbox-Tests
+und Geräte-Glyphen fehlen weiterhin.
 
 - Xbox-360-/Xbox-One-Layouts als Presets mit Godot-InputMap-Aktionen; vorhandene
   Tastatur-/Mausbindungen unverändert erhalten. Standardisierte Button-/Axis-Enums nur für

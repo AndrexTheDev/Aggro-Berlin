@@ -545,6 +545,8 @@ func _check_pause_menu() -> void:
 		and rebindable_actions.has(&"insult") and rebindable_actions.has(&"grenade") \
 		and rebindable_actions.has(&"landing_gear") and rebindable_actions.has(&"special_ability") \
 		and rebindable_actions.has(&"look_left") \
+		and rebindable_actions.has(&"workbench_slot_7") \
+		and rebindable_actions.has(&"workbench_manipulator") \
 		and not rebindable_actions.has(&"perf_hud") \
 		and not rebindable_actions.has(&"ui_accept") and not rebindable_actions.has(&"ui_cancel")
 	var controller_ui_ok := settings_page is ScrollContainer \

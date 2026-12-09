@@ -826,6 +826,17 @@ const CONTROLLER_ACTION_LABELS := {
 	"horn": "Hupe", "special_ability": "Spezialfähigkeit",
 	"look_left": "Kamera links", "look_right": "Kamera rechts",
 	"look_up": "Kamera hoch", "look_down": "Kamera runter",
+	"workbench_slot_1": "Werkbank: Slot 1", "workbench_slot_2": "Werkbank: Slot 2",
+	"workbench_slot_3": "Werkbank: Slot 3", "workbench_slot_4": "Werkbank: Slot 4",
+	"workbench_slot_5": "Werkbank: Slot 5", "workbench_slot_6": "Werkbank: Slot 6",
+	"workbench_slot_7": "Werkbank: Slot 7",
+	"workbench_module_previous": "Werkbank: Vorheriges Modul",
+	"workbench_module_next": "Werkbank: Nächstes Modul",
+	"workbench_craft": "Werkbank: Modul bauen",
+	"workbench_tune_up": "Werkbank: Tuning erhöhen",
+	"workbench_tune_down": "Werkbank: Tuning verringern",
+	"workbench_disassemble": "Werkbank: Zerlegung",
+	"workbench_manipulator": "Werkbank: Manipulator bauen",
 }
 var _crosshair: Control
 var _save_timer: float = 0.0

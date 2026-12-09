@@ -54,6 +54,7 @@ func _check_foundation() -> void:
 		_fail("Keine Startwaffe ausgerüstet")
 		return
 	print("[P3] Startwaffe OK: ", _ws.get_weapon().display_name)
+	_check_workbench_input_actions()
 	if _ws._fp_weapon != null and _ws._tp_weapon != null:
 		print("[P3] FP/TP-Waffe identisch assembliert OK")
 	else:
@@ -76,6 +77,32 @@ func _check_foundation() -> void:
 		_fail("Assembler unvollständig")
 
 
+func _check_workbench_input_actions() -> void:
+	var actions: Array[StringName] = [
+		&"workbench_slot_1", &"workbench_slot_2", &"workbench_slot_3",
+		&"workbench_slot_4", &"workbench_slot_5", &"workbench_slot_6",
+		&"workbench_slot_7", &"workbench_module_previous", &"workbench_module_next",
+		&"workbench_craft", &"workbench_tune_up", &"workbench_tune_down",
+		&"workbench_disassemble", &"workbench_manipulator",
+	]
+	var valid := true
+	for action in actions:
+		if not InputMap.has_action(action):
+			valid = false
+			_fail("Werkbank-InputMap-Aktion fehlt: %s" % action)
+			continue
+		var has_key_binding := false
+		for event in InputMap.action_get_events(action):
+			if event is InputEventKey:
+				has_key_binding = true
+				break
+		if not has_key_binding:
+			valid = false
+			_fail("Werkbank-Aktion ohne Standard-Tastaturbelegung: %s" % action)
+	if valid:
+		print("[P3] Werkbank-Aktionen liegen vollständig in der remappbaren InputMap")
+
+
 func _check_workbench_craft() -> void:
 	if _bench == null:
 		return
@@ -84,6 +111,16 @@ func _check_workbench_craft() -> void:
 		print("[P3] Werkbank-Modus OK (Spieler eingefroren, Kamera aktiv)")
 	else:
 		_fail("Werkbank nicht aktiv")
+	var slot_events := InputMap.action_get_events(&"workbench_slot_4")
+	if not slot_events.is_empty() and slot_events[0] is InputEventKey:
+		var slot_key := (slot_events[0] as InputEventKey).duplicate() as InputEventKey
+		slot_key.pressed = true
+		if _bench._handle_action_event(slot_key) and _bench._slot == 3:
+			print("[P3] Werkbank-Slot wird über InputMap-Event ausgewählt")
+		else:
+			_fail("Werkbank-Slot-InputMap-Event wird nicht verarbeitet")
+	else:
+		_fail("Werkbank-Slot 4 besitzt kein Tastatur-Event")
 	var scrap_before := int(Game.components.get("barrel_scrap", 0))
 	_bench.select_slot(1)   # BARREL
 	_bench.cycle_module(1)  # -1 -> 0 (short)
