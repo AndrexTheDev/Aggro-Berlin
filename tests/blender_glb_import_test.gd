@@ -29,6 +29,11 @@ const STREET_FURNITURE_ASSETS := [
 	{"path": "res://assets/models/generated/props/street_bin_lod0.glb", "name": "street_bin"},
 	{"path": "res://assets/models/generated/props/street_bollard_lod0.glb", "name": "street_bollard"},
 ]
+const BERLIN_FACADE_ASSETS := [
+	{"path": "res://assets/models/generated/environment/berlin_altbau_window_bay_lod0.glb", "name": "berlin_altbau_window_bay"},
+	{"path": "res://assets/models/generated/environment/berlin_altbau_balcony_lod0.glb", "name": "berlin_altbau_balcony"},
+	{"path": "res://assets/models/generated/environment/berlin_plattenbau_loggia_lod0.glb", "name": "berlin_plattenbau_loggia"},
+]
 
 
 func _initialize() -> void:
@@ -44,7 +49,10 @@ func _run() -> void:
 	for asset in STREET_FURNITURE_ASSETS:
 		if not _check_scene(asset["path"], asset["name"], false, 12, 1500, true):
 			return
-	print("GODOT_GLB_IMPORT_OK smoke=1 aircraft=3 street_furniture=3")
+	for asset in BERLIN_FACADE_ASSETS:
+		if not _check_scene(asset["path"], asset["name"], false, 12, 1800, false):
+			return
+	print("GODOT_GLB_IMPORT_OK smoke=1 aircraft=3 street_furniture=3 berlin_facade=3")
 	quit(0)
 
 
