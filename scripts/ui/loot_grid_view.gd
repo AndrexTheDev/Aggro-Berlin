@@ -27,6 +27,10 @@ var take_cap: Callable = Callable()
 var _hover: int = -1
 var _selected_index: int = -1
 var _hover_cell := Vector2i(-1, -1)
+var _placement_cursor := Vector2i(-1, -1)
+var _placement_id: String = ""
+var _placement_rot: bool = false
+var _placement_valid: bool = false
 
 static var _drag_active: bool = false
 static var _drag_rot: bool = false
@@ -49,6 +53,14 @@ func set_grid(g: GridInventory) -> void:
 
 func selected_index() -> int:
 	return _selected_index
+
+
+func set_placement_preview(active: bool, cursor: Vector2i = Vector2i(-1, -1), id: String = "", rot: bool = false, valid: bool = false) -> void:
+	_placement_cursor = cursor if active else Vector2i(-1, -1)
+	_placement_id = id if active else ""
+	_placement_rot = rot
+	_placement_valid = valid
+	queue_redraw()
 
 
 func select_stack(index: int) -> bool:
@@ -170,6 +182,12 @@ func _draw() -> void:
 		var ok := grid.fits(_hover_cell.x, _hover_cell.y, _drag_id, _drag_rot, _hover)
 		var dr := Rect2(float(_hover_cell.x) * cell + 1.0, float(_hover_cell.y) * cell + 1.0, float(dd.x) * cell - 2.0, float(dd.y) * cell - 2.0)
 		draw_rect(dr, Color(0.3, 1.0, 0.45, 0.28) if ok else Color(1.0, 0.3, 0.3, 0.28), true)
+	if _placement_cursor.x >= 0 and not _placement_id.is_empty():
+		var pd := GridInventory.dims(_placement_id, _placement_rot)
+		var pr := Rect2(float(_placement_cursor.x) * cell + 1.0, float(_placement_cursor.y) * cell + 1.0, float(pd.x) * cell - 2.0, float(pd.y) * cell - 2.0)
+		var placement_color := Color(0.25, 1.0, 0.55, 0.38) if _placement_valid else Color(1.0, 0.25, 0.25, 0.34)
+		draw_rect(pr, placement_color, true)
+		draw_rect(pr, placement_color.lightened(0.35), false, 3.0)
 
 
 # ------------------------------------------------------------

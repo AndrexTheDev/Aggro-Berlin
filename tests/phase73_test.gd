@@ -271,6 +271,19 @@ func _check_grid() -> void:
 	if cap_src.transfer_auto(0, cap_dst, 0) != 0 or cap_src.transfer(0, cap_dst, 0, 0, false, 0) != 0:
 		_fail("Raster: max_count 0 verschiebt trotzdem")
 		return
+	# Controller-Zielzelle: blockierte Zelle darf nicht still auf eine andere
+	# Position ausweichen; gültige Position übernimmt exakt die Koordinate.
+	var place_src := GridInventory.new(4, 2)
+	var place_dst := GridInventory.new(4, 3)
+	place_src.add("barrel_scrap", 1)
+	place_dst.add("bandage", 1)
+	if place_src.transfer_at(0, place_dst, 0, 0, false) != 0 or place_src.count_of("barrel_scrap") != 1:
+		_fail("Raster: gezielter Transfer weicht bei blockierter Zelle aus")
+		return
+	if place_src.transfer_at(0, place_dst, 2, 1, false) != 1 or place_dst.stacks.size() != 2 \
+			or int(place_dst.stacks[1]["x"]) != 2 or int(place_dst.stacks[1]["y"]) != 1:
+		_fail("Raster: gezielter Transfer landet nicht an der gewählten Zelle")
+		return
 	# Suche: erst verdeckt, dann aufgedeckt
 	var k := GridInventory.new(5, 4)
 	if k.from_counts({"cash": 50, "scrap_metal": 3, "jewelry": 1}, false) != 0 or k.hidden_count() != 3:
@@ -666,6 +679,44 @@ func _check_menu() -> void:
 			or crate.grid.count_of("bandage") != 0 \
 			or Game.loot_pockets().count_of("bandage") + Game.loot_backpack().count_of("bandage") != bandages_before + 1:
 		_fail("A/UI-Accept verschiebt den ausgewählten Loot-Stapel nicht")
+		return
+	# Y startet gezieltes Platzieren; D-Pad bewegt die Vorschau zellweise,
+	# A legt exakt an der gewählten Koordinate ab und B bricht nur den Modus ab.
+	Game.components = {}
+	Game.loot_sync(true)
+	crate.grid.clear()
+	crate.grid.add("weapon_ak", 1, true)
+	_loot._menu._refresh()
+	_loot._menu._left.select_first_available()
+	_loot._menu._focused_view_index = 0
+	if not _loot._menu._handle_navigation_action(&"interact") \
+			or _loot._menu._placement_from != _loot._menu._left \
+			or _loot._menu._focused_view() != _loot._menu._pockets:
+		_fail("Y startet den mausfreien Platziermodus nicht")
+		return
+	for _step in 2:
+		_loot._menu._handle_navigation_action(&"ui_right")
+		_loot._menu._handle_navigation_action(&"ui_down")
+	if _loot._menu._placement_cursor != Vector2i(2, 2) \
+			or not _loot._menu._placement_can_place(_loot._menu._pockets):
+		_fail("D-Pad bewegt die Platzierung nicht auf die gültige Zielzelle")
+		return
+	if not _loot._menu._handle_navigation_action(&"ui_accept") \
+			or crate.grid.count_of("weapon_ak") != 0 \
+			or Game.loot_pockets().stacks.size() != 1 \
+			or int(Game.loot_pockets().stacks[0]["x"]) != 2 \
+			or int(Game.loot_pockets().stacks[0]["y"]) != 2:
+		_fail("A platziert den Loot-Stapel nicht exakt an der ausgewählten Zelle")
+		return
+	crate.grid.add("bandage", 1, true)
+	_loot._menu._refresh()
+	_loot._menu._left.select_first_available()
+	_loot._menu._focused_view_index = 0
+	if not _loot._menu._handle_navigation_action(&"interact") \
+			or not _loot._menu._handle_navigation_action(&"ui_cancel") \
+			or _loot._menu._placement_from != null or not _loot.is_menu_open() \
+			or crate.grid.count_of("bandage") != 1:
+		_fail("B bricht den Platziermodus ab, ohne Stapel oder Menü zu verändern")
 		return
 	if not _loot._menu._handle_navigation_action(&"ui_right") \
 			or _loot._menu._focused_view() != _loot._menu._pockets:

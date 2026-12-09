@@ -35,7 +35,7 @@ nach Tagen, Beutel am Boden).
 | Datei | Rolle |
 |---|---|
 | `scripts/loot/loot_lib.gd` (neu) | Reine Daten/Mathe: 28 Items, 3 Rucksäcke, 14 Container, Loot-Tabellen, Orts-Zusätze, Leichen-/Zerstörungs-Beute, Würfel |
-| `scripts/loot/grid_inventory.gd` (neu) | `GridInventory` (RefCounted): Stapel, `fits`/`find_space`, `add`/`remove`, `move`/`rotate`, `transfer`/`transfer_auto` (mit `max_count`), Suche, Persistenz |
+| `scripts/loot/grid_inventory.gd` (neu) | `GridInventory` (RefCounted): Stapel, `fits`/`find_space`, `add`/`remove`, `move`/`rotate`, `transfer`/`transfer_auto`/`transfer_at` (mit `max_count`), Suche, Persistenz |
 | `scripts/loot/loot_container.gd` (neu) | `LootContainer` (StaticBody3D, Layer 32, Gruppe `loot_container`): Regal, Schrank, Spind, Kühlschrank, Tresor, Beutel |
 | `scripts/loot/loot_crate.gd` (neu) | `LootCrate` (extends `Destructible`, Layer 1\|32, Gruppe `loot_crate`): feste, zerstörbare Kiste/Fass/Palette |
 | `scripts/loot/corpse_loot_point.gd` (neu) | `CorpseLootPoint` (Layer 32, Gruppe `corpse_loot`): E-Punkt an einer NPC-Leiche |
@@ -103,8 +103,9 @@ sind O(#Stapel), es gibt keine Frame-Arbeit.
 - **Packen:** `add` füllt zuerst gleiche *gesehene* Stapel, legt dann neue an und liefert die
   tatsächlich aufgenommene Stückzahl. `auto_pack` packt dicht (große Teile zuerst) und
   verwirft die alte Anordnung, wenn nicht alles passt.
-- **Bewegen:** `move`/`rotate` innerhalb des Rasters, `transfer` (Zielzelle) und
-  `transfer_auto` (erster freier Platz) zwischen Rastern; `max_count` begrenzt die Stückzahl
+- **Bewegen:** `move`/`rotate` innerhalb des Rasters, `transfer` (Zielzelle), `transfer_at`
+  (exakte Controller-Zielzelle ohne stilles Auto-Packen) und `transfer_auto` (erster freier Platz)
+  zwischen Rastern; `max_count` begrenzt die Stückzahl
   (Traglast im Menü), der Rest bleibt im Quellstapel.
 - **Suche:** `from_counts(counts, seen = false)` legt verdeckte Stapel an, `reveal_next`
   liefert die Suchzeit des nächsten Stapels, `reveal_all` deckt alles auf.
@@ -170,9 +171,12 @@ Links der Behälter (Kiste, Regal, Leiche, Beutel), rechts Taschen und Rucksack.
   ausrüsten, Rucksack anlegen.
 - **Bargeld** wird bei jeder Raster-Änderung aus dem Raster entfernt und `Game.money` gutgeschrieben.
 - **Controller-Bedienung:** D-Pad wählt Stapel bzw. wechselt zwischen Behälter, Taschen und Rucksack;
-  A verschiebt, Y benutzt, X/R dreht den markierten Stapel und B schließt. Maus-Drag-and-drop
-  zum freien Platzieren bleibt zusätzlich verfügbar; Transfer und Rotation verwenden dieselben
-  `LootMenu`-/`GridInventory`-Pfade wie Mausaktionen.
+  A verschiebt automatisch, Y startet beim Behälter-Stapel den mausfreien Zielzellenmodus (D-Pad
+  bewegt, A legt exakt ab, X/R dreht die Vorschau, B bricht den Modus ab) und benutzt Items auf
+  der Spielerseite. Maus-Drag-and-drop bleibt unverändert. `GridInventory.transfer_at` lehnt
+  blockierte Zellen ab, statt wie automatisches Transfer-Packungen an eine andere Position
+  auszuweichen. Phase 73 prüft Modellkoordinaten und den Controllerpfad headless; reale Geräte-
+  und Usability-Abnahme bleibt separat offen.
 
 ## 8. Andockpunkte
 

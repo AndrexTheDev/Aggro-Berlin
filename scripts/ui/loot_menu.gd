@@ -32,6 +32,11 @@ var _search_t: float = 0.0
 var _hover_view: LootGridView = null
 var _hover_index: int = -1
 var _focused_view_index: int = 0
+var _placement_from: LootGridView = null
+var _placement_index: int = -1
+var _placement_id: String = ""
+var _placement_rot: bool = false
+var _placement_cursor := Vector2i(-1, -1)
 ## Phase 83: Waffenfach (nur bei Quellen mit rack_info, z. B. Kofferraum).
 var _rack: LootRackRow = null
 
@@ -86,7 +91,7 @@ func _ready() -> void:
 	rv.add_child(_pack)
 	_weight = _label("", Color(0.6, 0.9, 0.7), 13)
 	rv.add_child(_weight)
-	_info = _label("D-Pad: Stapel/Inventar · A: verschieben · Y: benutzen · X/R: drehen · B: schließen\nMaus: klicken/ziehen · Mausrad: drehen", Color(0.8, 0.8, 0.85), 13)
+	_info = _label("D-Pad: Stapel/Inventar · A: schnell verschieben · Y: Quelle platzieren / Item benutzen · X/R: drehen · B: schließen\nMaus: klicken/ziehen · Mausrad: drehen", Color(0.8, 0.8, 0.85), 13)
 	_info.custom_minimum_size = Vector2(330, 96)
 	rv.add_child(_info)
 	var row := HBoxContainer.new()
@@ -156,6 +161,7 @@ func open_source(grid: GridInventory, title: String, source: Node) -> void:
 func close() -> void:
 	if not _open:
 		return
+	_clear_placement()
 	_open = false
 	Game.travel_menu_active = false
 	Game.loot_end_edit()
@@ -164,6 +170,7 @@ func close() -> void:
 
 
 func _exit_tree() -> void:
+	_clear_placement()
 	Game.loot_end_edit()
 
 
@@ -231,6 +238,8 @@ func _focus_grid(step: int) -> void:
 
 
 func _handle_navigation_action(action: StringName) -> bool:
+	if _placement_from != null:
+		return _handle_placement_action(action)
 	if action == &"ui_cancel":
 		close()
 		return true
@@ -259,7 +268,7 @@ func _handle_navigation_action(action: StringName) -> bool:
 		if view.player_side and index >= 0:
 			_on_use(index, view)
 		else:
-			Game.show_hint("Zum Benutzen erst in Taschen/Rucksack verschieben", 1.6)
+			_begin_placement(view, index)
 		return true
 	if action == &"reload":
 		if index >= 0 and view.rotate_selected():
@@ -269,8 +278,166 @@ func _handle_navigation_action(action: StringName) -> bool:
 	return false
 
 
+func _begin_placement(from: LootGridView, index: int) -> void:
+	if from == null or from.player_side or from.grid == null or index < 0 or index >= from.grid.stacks.size():
+		Game.show_hint("Zum Platzieren erst einen Behälter-Stapel markieren", 1.5)
+		return
+	var stack: Dictionary = from.grid.stacks[index]
+	if not bool(stack.get("seen", false)):
+		return
+	var id := str(stack["id"])
+	if _take_cap(id) == 0:
+		Game.show_hint("Traglast voll — zuerst Platz oder Traglast schaffen", 1.8)
+		return
+	_placement_from = from
+	_placement_index = index
+	_placement_id = id
+	_placement_rot = bool(stack["rot"])
+	var views := _active_views()
+	_focused_view_index = -1
+	for i in views.size():
+		if views[i].player_side:
+			_focused_view_index = i
+			break
+	if _focused_view_index < 0:
+		_clear_placement()
+		return
+	var target := _focused_view()
+	var first := target.grid.find_space(id) if target != null and target.grid != null else Vector3i(-1, -1, -1)
+	if first.x >= 0:
+		_placement_cursor = Vector2i(first.x, first.y)
+		_placement_rot = first.z == 1
+	else:
+		_placement_cursor = Vector2i.ZERO
+	_update_placement_preview()
+
+
+func _handle_placement_action(action: StringName) -> bool:
+	if action == &"ui_cancel" or action == &"interact":
+		_cancel_placement()
+		return true
+	if action == &"ui_accept":
+		_place_at_cursor()
+		return true
+	if action == &"ui_left":
+		_move_placement_cursor(-1, 0)
+		return true
+	if action == &"ui_right":
+		_move_placement_cursor(1, 0)
+		return true
+	if action == &"ui_up":
+		_move_placement_cursor(0, -1)
+		return true
+	if action == &"ui_down":
+		_move_placement_cursor(0, 1)
+		return true
+	if action == &"reload":
+		var item_size := LootLib.size_of(_placement_id)
+		if item_size.x != item_size.y:
+			_placement_rot = not _placement_rot
+			_update_placement_preview()
+		return true
+	return false
+
+
+func _move_placement_cursor(dx: int, dy: int) -> void:
+	var view := _focused_view()
+	if view == null or view.grid == null:
+		return
+	var next := _placement_cursor + Vector2i(dx, dy)
+	if next.x >= 0 and next.x < view.grid.cols and next.y >= 0 and next.y < view.grid.rows:
+		_placement_cursor = next
+		_update_placement_preview()
+		return
+	if dx == 0:
+		return
+	var views := _active_views()
+	var current := views.find(view)
+	var candidate := current + dx
+	while candidate >= 0 and candidate < views.size():
+		var next_view := views[candidate]
+		if next_view.player_side and next_view.grid != null:
+			_focused_view_index = candidate
+			_placement_cursor = Vector2i(0 if dx > 0 else next_view.grid.cols - 1, clampi(_placement_cursor.y, 0, next_view.grid.rows - 1))
+			_update_placement_preview()
+			return
+		candidate += dx
+
+
+func _placement_can_place(target: LootGridView) -> bool:
+	if _placement_from == null or _placement_from.grid == null or target == null \
+			or not target.player_side or target.grid == null \
+			or _placement_index < 0 or _placement_index >= _placement_from.grid.stacks.size():
+		return false
+	var source: Dictionary = _placement_from.grid.stacks[_placement_index]
+	var cap := _take_cap(_placement_id)
+	if cap == 0:
+		return false
+	if target.grid.fits(_placement_cursor.x, _placement_cursor.y, _placement_id, _placement_rot):
+		return true
+	var target_index := target.grid.stack_at(_placement_cursor.x, _placement_cursor.y)
+	if target_index < 0:
+		return false
+	var occupied: Dictionary = target.grid.stacks[target_index]
+	if str(occupied.get("id", "")) != _placement_id or not bool(occupied.get("seen", false)):
+		return false
+	var available := int(source.get("count", 0))
+	if cap >= 0:
+		available = mini(available, cap)
+	return available > 0 and int(occupied.get("count", 0)) < LootLib.stack_of(_placement_id)
+
+
+func _update_placement_preview() -> void:
+	var target := _focused_view()
+	for view in [_left, _pockets, _pack]:
+		if view != null:
+			view.set_placement_preview(false)
+	if target != null:
+		target.set_placement_preview(true, _placement_cursor, _placement_id, _placement_rot, _placement_can_place(target))
+		var valid_text := "gültige Zielzelle" if _placement_can_place(target) else "Ziel blockiert"
+		_info.text = "%s · %d,%d · %s\nD-Pad: Zelle/Inventar · A: ablegen · X/R: drehen · B: abbrechen" % [LootLib.name_of(_placement_id), _placement_cursor.x + 1, _placement_cursor.y + 1, valid_text]
+
+
+func _place_at_cursor() -> void:
+	var target := _focused_view()
+	if not _placement_can_place(target):
+		Game.show_hint("Zielzelle blockiert — Position oder Drehung ändern", 1.5)
+		return
+	var cap := _take_cap(_placement_id)
+	var moved := _placement_from.grid.transfer_at(_placement_index, target.grid, _placement_cursor.x, _placement_cursor.y, _placement_rot, cap)
+	if moved <= 0:
+		Game.show_hint("Stapel passt nicht an diese Zielzelle", 1.5)
+		return
+	_clear_placement()
+	_commit()
+
+
+func _cancel_placement() -> void:
+	if _placement_from == null:
+		return
+	var from := _placement_from
+	_clear_placement()
+	var views := _active_views()
+	var source_view_index := views.find(from)
+	if source_view_index >= 0:
+		_focused_view_index = source_view_index
+		_on_hover(from.selected_index(), from)
+	Game.show_hint("Platzieren abgebrochen", 1.0)
+
+
+func _clear_placement() -> void:
+	for view in [_left, _pockets, _pack]:
+		if view != null:
+			view.set_placement_preview(false)
+	_placement_from = null
+	_placement_index = -1
+	_placement_id = ""
+	_placement_cursor = Vector2i(-1, -1)
+
+
 func _sync() -> void:
 	if _open and (not Game.travel_menu_active or Game.paused):
+		_clear_placement()
 		_open = false   # von außen geschlossen (Esc, Pause)
 		Game.loot_end_edit()
 	if _root != null and _root.visible != _open:
@@ -347,7 +514,7 @@ func _on_hover(index: int, view: LootGridView) -> void:
 		_focused_view_index = view_index
 	var g := view.grid
 	if g == null or index < 0 or index >= g.stacks.size():
-		_info.text = "D-Pad: Stapel/Inventar · A: verschieben · Y: benutzen · X/R: drehen · B: schließen\nMaus: klicken/ziehen · Mausrad: drehen"
+		_info.text = "D-Pad: Stapel/Inventar · A: schnell verschieben · Y: Quelle platzieren / Item benutzen · X/R: drehen · B: schließen\nMaus: klicken/ziehen · Mausrad: drehen"
 		return
 	var s: Dictionary = g.stacks[index]
 	var id := str(s["id"])
@@ -360,9 +527,12 @@ func _on_hover(index: int, view: LootGridView) -> void:
 	var value := LootLib.value_of(id)
 	if value > 0:
 		txt += " · Marktwert € %d" % value
-	txt += "\nA: verschieben · X/R: drehen"
-	if view.player_side and _is_usable(id):
-		txt += " · Y/Rechtsklick: benutzen"
+	if view.player_side:
+		txt += "\nA: verschieben · X/R: drehen"
+		if _is_usable(id):
+			txt += " · Y/Rechtsklick: benutzen"
+	else:
+		txt += "\nA: automatisch nehmen · Y: Zielzelle wählen · X/R: drehen"
 	txt += "\n" + LootLib.describe(id)
 	_info.text = txt
 
