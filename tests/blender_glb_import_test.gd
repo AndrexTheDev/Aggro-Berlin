@@ -1,6 +1,6 @@
 extends SceneTree
 
-const SMOKE_GLB := "res://tests/blender_pipeline_smoke.glb"
+const SMOKE_GLB := "res://assets/models/generated/ci/blender_pipeline_smoke.glb"
 const AIRCRAFT_ASSETS := [
 	{
 		"path": "res://assets/models/generated/vehicles/small_aircraft_lod0.glb",

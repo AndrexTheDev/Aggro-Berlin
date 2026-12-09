@@ -50,7 +50,8 @@ jobs:
       - name: Export headless smoke GLB
         run: |
           python tools/blender/smoke_test.py --output-glb "$RUNNER_TEMP/blender-smoke.glb"
-          cp "$RUNNER_TEMP/blender-smoke.glb" tests/blender_pipeline_smoke.glb
+          mkdir -p assets/models/generated/ci
+          cp "$RUNNER_TEMP/blender-smoke.glb" assets/models/generated/ci/blender_pipeline_smoke.glb
       - name: Build and audit first aircraft batch
         run: |
           set -o pipefail
@@ -110,4 +111,4 @@ jobs:
           retention-days: 7
       - name: Remove temporary smoke GLB
         if: always()
-        run: rm -f tests/blender_pipeline_smoke.glb
+        run: rm -f assets/models/generated/ci/blender_pipeline_smoke.glb
