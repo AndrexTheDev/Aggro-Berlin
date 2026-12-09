@@ -170,6 +170,14 @@ func _check_builders() -> void:
 					or absf(couch_bounds.position.y) > 0.01
 				):
 					_fail("CC0-Flughafensofa passt nicht ins Box-Fit (bounds=%s)" % str(couch_bounds))
+		if t == BerlinPOI.Type.BAHNHOF or t == BerlinPOI.Type.UBAHNHOF:
+			var station_couches := interior.get_node_or_null("POIAsset_fb_couch") as MultiMeshInstance3D
+			if (
+				station_couches == null
+				or station_couches.multimesh.instance_count != 3
+				or station_couches.multimesh.mesh.get_surface_count() != 1
+			):
+				_fail("Bahnsteig Typ %d muss 3 gebündelte KayKit-Wartesofas zeigen" % t)
 		if t == BerlinPOI.Type.IMMOBILIEN and not PropertyLib.is_hideout(str(p["id"])):
 			var table := interior.get_node_or_null("POIAsset_fb_table_medium_long") as MultiMeshInstance3D
 			var chairs := interior.get_node_or_null("POIAsset_fb_chair_A") as MultiMeshInstance3D

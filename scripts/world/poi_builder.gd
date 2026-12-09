@@ -211,13 +211,13 @@ static func build_interior(p: Dictionary) -> Node3D:
 			loot = [_spot("locker", 8.3, 0.5, -PI * 0.5), _spot("locker", 8.3, 1.4, -PI * 0.5),
 				_spot("cabinet", 3.0, 6.3), _spot("safe", -2.0, 6.2)]
 		BerlinPOI.Type.BAHNHOF:
-			keeper = _bahnhof(buckets, size, false)
+			keeper = _bahnhof(buckets, size, false, root)
 			spots = [Vector3(-8.0, 0, 0.0), Vector3(0.0, 0, 1.0), Vector3(8.0, 0, 0.0)]
 			loot = [_spot("locker", -19.2, -4.0, PI * 0.5), _spot("locker", -19.2, -3.0, PI * 0.5),
 				_spot("locker", -19.2, -2.0, PI * 0.5), _spot("crate", 18.5, -9.5),
 				_spot("crate_small", 17.2, -10.3), _spot("shelf", 17.5, -3.0, PI * 0.5)]
 		BerlinPOI.Type.UBAHNHOF:
-			keeper = _bahnhof(buckets, size, true)
+			keeper = _bahnhof(buckets, size, true, root)
 			spots = [Vector3(-6.0, 0, 0.0), Vector3(0.0, 0, 0.5), Vector3(6.0, 0, 0.0)]
 			loot = [_spot("locker", 11.2, -1.5, -PI * 0.5), _spot("locker", 11.2, -0.6, -PI * 0.5),
 				_spot("crate", 10.5, -5.0), _spot("shelf", -11.2, 0.8, PI * 0.5)]
@@ -535,7 +535,7 @@ static func _waffenladen(b: Dictionary, size: Vector3, root: Node3D) -> Vector3:
 
 
 ## Bahnhof/U-Bahn: Bahnsteigkante + Gleisbett hinten, Bänke, Tafel, Ticketschalter.
-static func _bahnhof(b: Dictionary, size: Vector3, is_ubahn: bool) -> Vector3:
+static func _bahnhof(b: Dictionary, size: Vector3, is_ubahn: bool, root: Node3D) -> Vector3:
 	var counter := Vector3(-size.x * 0.35, 0, -size.z * 0.5 + 1.6)
 	_box(b, "wood", Transform3D(Basis(), counter + Vector3(0, 0.6, 0)), Vector3(2.6, 1.2, 0.9))
 	_box(b, "poi_dark", Transform3D(Basis(), counter + Vector3(0.6, 1.35, 0)), Vector3(0.5, 0.35, 0.4))
@@ -546,12 +546,21 @@ static func _bahnhof(b: Dictionary, size: Vector3, is_ubahn: bool) -> Vector3:
 	# Schienen (2 Metallstreifen).
 	_box(b, "metal", Transform3D(Basis(), Vector3(0, 0.1, track_z - 0.7)), Vector3(size.x * 0.95, 0.08, 0.1))
 	_box(b, "metal", Transform3D(Basis(), Vector3(0, 0.1, track_z + 0.7)), Vector3(size.x * 0.95, 0.08, 0.1))
-	# Bänke auf dem Bahnsteig.
-	for i in 3:
-		var x := -size.x * 0.25 + float(i) * size.x * 0.25
-		_box(b, "wood", Transform3D(Basis(), Vector3(x, 0.45, 0.5)), Vector3(2.0, 0.1, 0.5))
-		_box(b, "metal", Transform3D(Basis(), Vector3(x - 0.8, 0.22, 0.5)), Vector3(0.1, 0.44, 0.4))
-		_box(b, "metal", Transform3D(Basis(), Vector3(x + 0.8, 0.22, 0.5)), Vector3(0.1, 0.44, 0.4))
+	# Drei statische Wartesofas; je Bahnhofstyp ein gebündeltes MultiMesh.
+	var couch_skin := SkinLib.get_furniture_skin("fb_couch", 2.0)
+	if not couch_skin.is_empty():
+		var couch_transforms: Array[Transform3D] = []
+		for i in 3:
+			var x := -size.x * 0.25 + float(i) * size.x * 0.25
+			couch_transforms.append(Transform3D(Basis(), Vector3(x, 0.0, 0.5)))
+		_add_poi_multimesh(root, "fb_couch", couch_skin["mesh"], couch_transforms)
+	else:
+		# Bisherige Bank-Boxen als Fallback, falls das Asset nicht ladbar ist.
+		for i in 3:
+			var x := -size.x * 0.25 + float(i) * size.x * 0.25
+			_box(b, "wood", Transform3D(Basis(), Vector3(x, 0.45, 0.5)), Vector3(2.0, 0.1, 0.5))
+			_box(b, "metal", Transform3D(Basis(), Vector3(x - 0.8, 0.22, 0.5)), Vector3(0.1, 0.44, 0.4))
+			_box(b, "metal", Transform3D(Basis(), Vector3(x + 0.8, 0.22, 0.5)), Vector3(0.1, 0.44, 0.4))
 	# Abfahrtstafel (dunkel) über dem Bahnsteig.
 	_box(b, "poi_dark", Transform3D(Basis(), Vector3(0, size.y - 1.6, track_z - 1.6)), Vector3(6.0, 1.2, 0.15))
 	# U-Bahn: weiße Kachel-Innenwände (BVG-Untergrund-Look).
