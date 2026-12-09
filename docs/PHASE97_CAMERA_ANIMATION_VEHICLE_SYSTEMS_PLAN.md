@@ -72,11 +72,14 @@ Tuning-Persistenz. Nagelstreifen, Reparatur und Bulletproof-Upgrades bleiben kom
 
 Scheibengeometrie wird aus benannten `Windows`-Nodes oder, bei den Quaternius-Atlas-Skins,
 aus der Glass-Palette-UV-Insel separiert. Die extrahierten Dreiecke werden aus der opaken
-Karosserie entfernt und je zusammenhängender Scheibenfläche als eigenes Mesh mit Hitzone
-geführt — kein lediglich aufgeklebtes Overlay. `phase101_test` prüft Panelextraktion für alle
-18 Straßen-Skins und den Bruch-/Reparaturpfad an einem Atlas-Van. Headless-Regressionen auf
-Commit `e5fecda` sind in Run `48279016084` erfolgreich. Manuelle Sicht-/Clipping- sowie
-Fahr-/Treffer-QA und Messung der Import-/Runtimekosten bleiben offen.
+Karosserie entfernt und je Scheibenfläche separat hittable gemacht — kein bloßes Overlay.
+Intakte Glasflächen werden pro Auto zu einer Mesh-Oberfläche kombiniert; ein Bruch baut nur
+die verbleibenden Flächen neu auf. `phase101_test` prüft die Extraktion aller 18 Straßen-
+Skins, maximal 12 Paneelgruppen pro Skin, den einzelnen Glas-Draw-Surface sowie den
+Bruch-/Reparaturpfad am Atlas-Van. `phase100_test`/`phase101_test` prüfen auch Garage-Snapshot
+und Load: Tuning bleibt erhalten, Reifen- und Glasschaden bleibt transient. Der vollständige
+Godot-4.7.2-Workflow auf Commit `8d4864b` (Run `48282055308`) ist erfolgreich. Manuelle
+Sicht-/Clipping-/Fahrtreffer-QA und ein Profiling auf Zielhardware bleiben offen.
 
 ## Inkremente und Abnahme
 
@@ -91,12 +94,12 @@ Fahr-/Treffer-QA und Messung der Import-/Runtimekosten bleiben offen.
 - Reifen-Regression `phase100_test` deckt den Übergang burst→removed, reduzierte
   Radphysik, Repair und Nicht-Persistenz bei Tuning-Load ab (Run `48276320455`, Commit
   `dc43e09`, erfolgreich).
-- Der Atlas-Glasslice schließt die zuvor festgestellte Abdeckungslücke technisch für
-  18/18 Straßen-Skins: UV-Palette-Triangles werden separiert und `phase101_test`
-  prüft die Klassifikation für jeden Skin sowie einen echten Van-Bruchpfad. Der
-  vollständige Godot-4.7.2-Workflow auf Commit `e5fecda` (Run `48279016084`) ist
-  erfolgreich. Offen bleiben manuelle Sicht-/Clipping-/Fahrtreffer-QA, Messung der
-  Import-/Runtimekosten sowie Bulletproof- und Save/Load-Kombinationen im Spielbetrieb.
+- Atlas-Glasslice: 18/18 Straßen-Skins, geclippte Opak-Hülle, lokalisierte Hitzonen und
+  eine kombinierte Glasoberfläche pro Auto. `phase101_test` deckt zusätzlich Garage-Snapshot/
+  Load mit transienten Reifen-/Glasschäden ab; `phase100_test` prüft weiter Bulletproof,
+  Reifenreparatur und Nagelstreifen. Vollständiger Godot-4.7.2-Workflow auf `8d4864b`,
+  Run `48282055308`: erfolgreich. Offen bleiben manuelle Sicht-/Clipping-/Fahrtreffer-QA
+  und Profiling auf Zielhardware.
 
 ### 97.1 — Spieler-Kamera
 
