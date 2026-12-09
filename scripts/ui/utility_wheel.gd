@@ -95,9 +95,45 @@ func _open() -> void:
 	_selection = -1
 	Game.utility_radial_active = true
 	_layer.visible = true
-	_center_label.text = "Aktion wählen · RS bewegen · RT bestätigen · B abbrechen"
-	Game.show_hint("Utility-Radial: D-Pad unten halten · RS wählen · RT bestätigen · B abbrechen", 2.0)
+	_center_label.text = "Aktion wählen · %s wählen · %s bestätigen · %s abbrechen" % [
+		_selection_control_label(), _joypad_label(&"throw", "RT"), _joypad_label(&"ui_cancel", "B"),
+	]
+	Game.show_hint("Utility-Radial: " + _controller_hint(), 2.0)
 	_canvas.queue_redraw()
+
+
+func _joypad_label(action: StringName, fallback: String) -> String:
+	if Gamepad == null:
+		return fallback
+	return Gamepad.joypad_action_label(action, fallback)
+
+
+func _selection_control_label() -> String:
+	if Gamepad == null:
+		return "Stick"
+	var action_names: Array[StringName] = [&"look_left", &"look_right", &"look_up", &"look_down"]
+	var labels: Array[String] = []
+	var all_right_stick := true
+	var has_binding := false
+	for action in action_names:
+		var label := Gamepad.joypad_binding_summary(action)
+		if label == "Nicht belegt":
+			all_right_stick = false
+			continue
+		has_binding = true
+		all_right_stick = all_right_stick and label.begins_with("Rechter Stick")
+		if not labels.has(label):
+			labels.append(label)
+	if has_binding and all_right_stick:
+		return "RS"
+	return "Look: " + (", ".join(labels) if not labels.is_empty() else "Stick")
+
+
+func _controller_hint() -> String:
+	return "%s halten · %s wählen · %s bestätigen · %s abbrechen" % [
+		_joypad_label(&"utility_radial", "D-Pad ↓"), _selection_control_label(),
+		_joypad_label(&"throw", "RT"), _joypad_label(&"ui_cancel", "B"),
+	]
 
 
 func _available_actions() -> Array[Dictionary]:
@@ -137,7 +173,9 @@ func _update_selection() -> void:
 		return
 	_selection = next
 	var item := _items[_selection]
-	_center_label.text = "%s · RT bestätigen · B abbrechen" % str(item["label"])
+	_center_label.text = "%s · %s bestätigen · %s abbrechen" % [
+		str(item["label"]), _joypad_label(&"throw", "RT"), _joypad_label(&"ui_cancel", "B"),
+	]
 	_canvas.queue_redraw()
 
 

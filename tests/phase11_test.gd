@@ -457,6 +457,23 @@ func _check_joypad_conflicts() -> void:
 func _check_utility_wheel() -> void:
 	var available := _utility_wheel._available_actions()
 	var actions := _utility_wheel.get_available_actions()
+	var original_radial_events: Array[InputEvent] = []
+	for input_event in InputMap.action_get_events(&"utility_radial"):
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			original_radial_events.append((input_event as InputEvent).duplicate())
+	for input_event in InputMap.action_get_events(&"utility_radial").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"utility_radial", input_event)
+	var radial_event := InputEventJoypadButton.new()
+	radial_event.button_index = JOY_BUTTON_LEFT_SHOULDER
+	radial_event.pressed = true
+	InputMap.action_add_event(&"utility_radial", radial_event)
+	var prompt_updates := _utility_wheel._controller_hint().contains("LB halten")
+	for input_event in InputMap.action_get_events(&"utility_radial").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"utility_radial", input_event)
+	for input_event in original_radial_events:
+		InputMap.action_add_event(&"utility_radial", input_event)
 	_utility_cam_before = _player.cam_mode
 	_utility_wheel._open()
 	var modal_ok := _utility_wheel.is_active() and Game.input_blocked()
@@ -476,10 +493,10 @@ func _check_utility_wheel() -> void:
 	for item in available:
 		has_camera_action = has_camera_action or str(item["action"]) == "camera_toggle"
 	var list_ok := not available.is_empty() and actions.is_empty() and has_camera_action
-	if list_ok and modal_ok and selection_ok and close_ok and cancel_ok and disconnect_ok:
-		print("[P11] Utility-Radial: Kontext, Confirm, B-Abbruch und Disconnect-Recovery OK")
+	if list_ok and modal_ok and selection_ok and close_ok and cancel_ok and disconnect_ok and prompt_updates:
+		print("[P11] Utility-Radial: Kontext, Confirm, Abbruch, Disconnect-Recovery und Rebind-Prompt OK")
 	else:
-		_fail("Utility-Radial-Kontext, Modal-Blocker, Confirm, Abbruch oder Disconnect-Reset fehlerhaft")
+		_fail("Utility-Radial-Kontext, Modal-Blocker, Confirm, Abbruch, Disconnect-Reset oder Prompt fehlerhaft")
 
 
 func _check_utility_wheel_dispatch() -> void:
