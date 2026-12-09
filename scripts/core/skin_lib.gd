@@ -583,7 +583,7 @@ func _find_glass_triangle_groups(vertices: PackedVector3Array, uvs: PackedVector
 		var stack: Array[int] = [first]
 		var component: Array[int] = []
 		while not stack.is_empty():
-			var current := stack.pop_back()
+			var current: int = stack.pop_back()
 			component.append(current)
 			for vertex_index in triangles[current]:
 				var point: Vector3 = vertices[vertex_index]
