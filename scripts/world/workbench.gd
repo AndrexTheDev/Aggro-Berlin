@@ -12,9 +12,9 @@ extends StaticBody3D
 ##  * Craften verbraucht Komponenten aus Game.components (Daten, kein Node).
 ## ------------------------------------------------------------
 ## Bedienung (im Werkbank-Modus):
-##  Maus = 360°-Inspektion | Rad = Zoom | 1-7 = Slot | Q/E = Modul wählen
-##  F = einbauen/craften | T/G = Tuning +/- | Tab = Zerlegung | M = Manipulator
-##  Esc = verlassen & Waffe ausrüsten
+##  Maus/rechter Stick = Inspektion | Rad = Zoom | 1-7 = Slot
+##  D-Pad = Slot/Modul | A = bauen | B = verlassen
+##  T/G = Tuning +/- | Tab = Zerlegung | M = Manipulator
 ## ============================================================
 
 var _player: PlayerController = null
@@ -82,7 +82,7 @@ func activate(player: PlayerController) -> void:
 	_auto_rotate = true
 	_rebuild_preview()
 	_update_hud()
-	Game.show_hint("Werkbank — Maus: drehen | 1-7: Slot | Q/E: Modul | F: bauen | Esc: fertig", 4.0)
+	Game.show_hint("Werkbank — Maus/RS: drehen | D-Pad: Slot/Modul | A: bauen | B: fertig | 1-7, T/G, Tab, M: weitere Funktionen", 5.0)
 
 
 func deactivate() -> void:
@@ -107,6 +107,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		deactivate()
 		get_viewport().set_input_as_handled()
 		return
+	if _handle_action_event(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var m := event as InputEventMouseMotion
 		_yaw -= m.relative.x * 0.006
@@ -119,27 +122,53 @@ func _unhandled_input(event: InputEvent) -> void:
 			_cam_dist = clampf(_cam_dist - 0.15, 0.7, 3.0)
 		elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_cam_dist = clampf(_cam_dist + 0.15, 0.7, 3.0)
-	elif event is InputEventKey and event.pressed and not event.echo:
-		var k := event as InputEventKey
-		match k.keycode:
-			KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7:
-				select_slot(k.keycode - KEY_1)
-			KEY_Q:
-				cycle_module(-1)
-			KEY_E:
-				cycle_module(1)
-			KEY_F:
-				craft_current()
-			KEY_T:
-				tune(0.1)
-			KEY_G:
-				tune(-0.1)
-			KEY_TAB:
-				toggle_disassemble()
-			KEY_M:
-				craft_manipulator()
-			KEY_ESCAPE:
-				deactivate()
+
+
+func _handle_action_event(event: InputEvent) -> bool:
+	# Preserve direct number-key slot selection, but route it through InputMap
+	# so the keys remain rebindable and controller mappings can be added.
+	for slot_index in range(7):
+		if event.is_action_pressed(StringName("workbench_slot_%d" % (slot_index + 1))):
+			select_slot(slot_index)
+			return true
+	# Standard UI actions supply keyboard arrows and D-pad navigation consistently.
+	if event.is_action_pressed("ui_up"):
+		select_slot(_slot - 1)
+		return true
+	if event.is_action_pressed("ui_down"):
+		select_slot(_slot + 1)
+		return true
+	if event.is_action_pressed("ui_left"):
+		cycle_module(-1)
+		return true
+	if event.is_action_pressed("ui_right"):
+		cycle_module(1)
+		return true
+	if event.is_action_pressed("ui_accept"):
+		craft_current()
+		return true
+	if event.is_action_pressed("workbench_module_previous"):
+		cycle_module(-1)
+		return true
+	if event.is_action_pressed("workbench_module_next"):
+		cycle_module(1)
+		return true
+	if event.is_action_pressed("workbench_craft"):
+		craft_current()
+		return true
+	if event.is_action_pressed("workbench_tune_up"):
+		tune(0.1)
+		return true
+	if event.is_action_pressed("workbench_tune_down"):
+		tune(-0.1)
+		return true
+	if event.is_action_pressed("workbench_disassemble"):
+		toggle_disassemble()
+		return true
+	if event.is_action_pressed("workbench_manipulator"):
+		craft_manipulator()
+		return true
+	return false
 
 
 func _process(delta: float) -> void:
@@ -153,6 +182,12 @@ func _process(delta: float) -> void:
 	_idle_timer += delta
 	if _idle_timer > 2.0:
 		_auto_rotate = true
+	var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+	if look.length() > 0.12:
+		_yaw -= look.x * delta * 2.2
+		_pitch = clampf(_pitch - look.y * delta * 2.2, -1.2, 1.2)
+		_auto_rotate = false
+		_idle_timer = 0.0
 	if _auto_rotate:
 		_yaw += delta * 0.5
 	_preview_pivot.rotation = Vector3(_pitch, _yaw, 0)
