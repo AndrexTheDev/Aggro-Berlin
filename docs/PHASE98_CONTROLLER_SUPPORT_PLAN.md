@@ -98,7 +98,7 @@ abgeschlossen.
   ab. Der rechte Stick ist nun auch in Auto/SUV/Truck, Motorrad, Tram, Boot, Flugzeug und Heli an
   deren eigenen Kamera-Rigs angeschlossen; der Panzer nutzt denselben Look-Speed separat für seine
   vorhandene Maus-/Turmkamera und hat in Phase 22 einen synthetischen Axis-Aktions-Test. Der
-  vollständige Branch-Workflow auf `646450e` bestand ([Run 48424933585](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48424933585)); physische Eingabe und
+  vollständige Branch-Workflow auf `878f276` bestand ([Run 48428786175](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48428786175)); physische Eingabe und
   Komfort müssen auf echten Geräten separat geprüft werden. `GamepadService` erkennt zuletzt
   verwendete Eingabequelle, verbundene Geräte, Joypad-Name/GUID
   und Godots Known-Layout-Status; tatsächliches Hotplug bleibt hardwareseitig ungetestet.
