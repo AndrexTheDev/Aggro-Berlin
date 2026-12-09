@@ -226,7 +226,7 @@ func _check_vehicle_teardown() -> void:
 	):
 		_fail("Entferntes Fahrzeug ließ Spieler verborgen, gesperrt oder ohne Kamera zurück")
 		return
-	_ok("Fahrzeug-Teardown gibt Fahrer und Spielerkamera frei")
+	print("[P5] Fahrzeug-Teardown gibt Fahrer und Spielerkamera frei")
 
 
 func _finish() -> void:
