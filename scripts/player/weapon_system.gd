@@ -339,6 +339,17 @@ func _shoot(w: WeaponResource, muzzle: Marker3D, spread_mul: float) -> void:
 	var tire_hit := space.intersect_ray(_tire_ray_query)
 	if not tire_hit.is_empty() and (hit.is_empty() or from.distance_to(tire_hit["position"]) < from.distance_to(hit["position"])):
 		hit = tire_hit
+	# Eine gebrochene Scheibe ist ein echtes Loch: den Fahrzeug-Body am
+	# Eintrittspunkt für diesen Schuss ausnehmen und die Sichtlinie fortsetzen.
+	if not hit.is_empty():
+		var shell := hit.get("collider") as SandboxVehicle
+		if shell != null and shell.is_broken_window_opening(hit["position"]):
+			_exclude.append(shell.get_rid())
+			_ray_query.from = hit["position"] + dir * 0.04
+			var through_hit: Dictionary = space.intersect_ray(_ray_query)
+			_exclude.pop_back()
+			_ray_query.from = from
+			hit = through_hit
 	# Phase 38: Schuss-Sound je Waffentyp (HL2: Weapon-Firing-Event).
 	Sound.play_shot(SoundLib.shot_kind_for(str(w.display_name)), from)
 	if muzzle != null:
@@ -357,8 +368,15 @@ func _shoot(w: WeaponResource, muzzle: Marker3D, spread_mul: float) -> void:
 		var area := collider as Area3D
 		var vehicle := area.get_parent() as SandboxVehicle
 		if vehicle != null:
-			vehicle_part_hit = true
-			vehicle.damage_tire(int(area.get_meta("vehicle_part_index")), dmg)
+			var part_index := int(area.get_meta("vehicle_part_index"))
+			var part_normal: Vector3 = hit.get("normal", Vector3.UP)
+			match str(area.get_meta("vehicle_part_type", "tire")):
+				"window":
+					vehicle_part_hit = true
+					vehicle.damage_window(part_index, dmg, hit["position"], part_normal)
+				"tire":
+					vehicle_part_hit = true
+					vehicle.damage_tire(part_index, dmg)
 	if collider is Node and collider.has_method("apply_damage"):
 		# Phase 71: Spielerschaden markieren (Kiez-Ruf), nur für NPCs.
 		var is_npc := (collider as Node).is_in_group("npc")

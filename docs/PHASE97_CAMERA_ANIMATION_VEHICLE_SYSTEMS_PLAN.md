@@ -49,9 +49,12 @@ passende Innenansicht.
 an ein einzelnes Rad. Die Reifenintegrität durchläuft intakt/beschädigt/geplatzt; Radius,
 Reibung, Lenkzug und Antrieb reagieren radlokal, bestehende Nagelstreifen platzen weiterhin
 alle Räder und Reparatur/Bulletproof-Upgrade bleiben kompatibel. Schaden ist transient und
-wird nicht in Tuningdaten gespeichert. Der Headless-Test samt bestehender Regressionen ist
-erfolgreich (Run 48201337661, Commit 1755acc). Zerstörbare Scheiben, Glas-/Innenraumauswirkung
-und manuelle Fahr-/Treffer-QA bleiben offen.
+wird nicht in Tuningdaten gespeichert. Headless-Test und bestehende Regressionen sind
+bereits erfolgreich (Run 48201337661, Commit 1755acc). Für Skins mit eigener `Windows`-
+Oberfläche folgt jetzt ein begrenzter Glasslice: separate Windschutz-/Heck-/Seitenscheiben,
+lokaler Risszustand, Bruchloch und Projektil-Durchgang. Quaternius-Texturatlas-Fahrzeuge ohne
+separates Fenstermesh bleiben unvollständig; der neue Headless-Test sowie manuelle Fahr-/Treffer-
+QA stehen noch aus.
 
 ## Inkremente und Abnahme
 

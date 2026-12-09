@@ -417,7 +417,7 @@ func _get_normalized(id: String, target: Vector3, base_y: float, uniform: bool, 
 	var center := aabb.position + sz * 0.5
 	var ty := (base_y - aabb.position.y * s.y) if not center_y else (-center.y * s.y)
 	var out := SkinUtil.bake_transform(mesh, s, Vector3(-center.x * s.x, ty, -center.z * s.z))
-	var data := {"mesh": out}
+	var data := {"mesh": out, "surface_sources": raw.get("surface_sources", [])}
 	_cache[id] = data
 	return data
 
@@ -438,6 +438,7 @@ func _load_merged(id: String, human: bool, finish: String = "") -> Dictionary:
 	if root == null:
 		return {}
 	var mesh := ArrayMesh.new()
+	var surface_sources: Array[String] = []
 	var stack: Array = [[root, Transform3D()]]
 	while not stack.is_empty():
 		var item: Array = stack.pop_back()
@@ -477,6 +478,7 @@ func _load_merged(id: String, human: bool, finish: String = "") -> Dictionary:
 					surf[Mesh.ARRAY_INDEX] = idx
 				var si := mesh.get_surface_count()
 				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surf)
+				surface_sources.append(mi.name)
 				var sm := m.surface_get_material(s)
 				if sm is StandardMaterial3D:
 					var c: StandardMaterial3D = (sm as StandardMaterial3D).duplicate()
@@ -496,4 +498,4 @@ func _load_merged(id: String, human: bool, finish: String = "") -> Dictionary:
 	if mesh.get_surface_count() == 0:
 		return {}
 	_loaded += 1
-	return {"mesh": mesh, "material": null}
+	return {"mesh": mesh, "material": null, "surface_sources": surface_sources}

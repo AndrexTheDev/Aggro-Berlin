@@ -38,6 +38,8 @@ const TIRE_HIT_LAYER := 64 # dedizierte Hitscan-Zone, getrennt von Welt-/Interak
 const TIRE_MAX_HEALTH := 40.0
 const TIRE_DAMAGED_HEALTH := 20.0
 const TIRE_BASE_RADIUS := 0.35
+const WINDOW_MAX_HEALTH := 30.0
+const WINDOW_CRACKED_HEALTH := 15.0
 ## Phase 87 (Audio): KI-Fahrzeuge klingen nur in Kameranähe (Loop-Budget).
 const AI_AUDIO_RANGE := 45.0
 const AI_SIREN_RANGE := 140.0
@@ -61,6 +63,7 @@ var _panel_index: int = 0
 # Phase 6: KI-Fahrmodi — Verkehr (Spurfolge) und Polizei-Verfolgung.
 enum DriveMode { PLAYER, TRAFFIC, POLICE }
 enum TireState { INTACT, DAMAGED, BURST }
+enum WindowState { INTACT, CRACKED, BROKEN }
 var drive_mode: DriveMode = DriveMode.PLAYER
 ## Phase 84: Abschleppseil — true, solange der Wagen am Seil hängt.
 var towed: bool = false
@@ -84,6 +87,13 @@ var tires_burst: bool = false # Kompatibilitäts-Getter: true, sobald ein Rad ge
 var tire_health: Array[float] = [TIRE_MAX_HEALTH, TIRE_MAX_HEALTH, TIRE_MAX_HEALTH, TIRE_MAX_HEALTH]
 var tire_states: Array[int] = [TireState.INTACT, TireState.INTACT, TireState.INTACT, TireState.INTACT]
 var _tire_hit_zones: Array[Area3D] = []
+var window_health: Array[float] = []
+var window_states: Array[int] = []
+var _window_hit_zones: Array[Area3D] = []
+var _window_hit_sizes: Array[Vector3] = []
+var _window_visuals: Array[MeshInstance3D] = []
+var _window_crack_visuals: Array[MeshInstance3D] = []
+var _window_crack_material: StandardMaterial3D = null
 ## Phase 24: Panzerfeste Reifen (Bulletproof Tires) — immun gegen Projektil/Spike.
 var tires_bulletproof: bool = false
 ## Phase 25: Low-Grip-Reifen (Drift) + Reifenrauch-Farbe ("" = aus).
@@ -211,14 +221,22 @@ func _build_chassis() -> void:
 	elif vehicle_id.contains("sport") or vehicle_id.contains("flitzer"):
 		role = "sport"
 	var skin: Dictionary = SkinLib.get_vehicle_skin(role) if has_node("/root/SkinLib") else {}
+	var window_surface_indices: Array[int] = []
 	if not skin.is_empty():
 		mi.mesh = skin["mesh"]
+		var surface_sources: Array = skin.get("surface_sources", [])
+		for i in surface_sources.size():
+			var surface_name := str(surface_sources[i]).to_lower()
+			if surface_name.contains("window") or surface_name.contains("glass"):
+				window_surface_indices.append(i)
 		_skinned = true
 	else:
 		mi.mesh = st.commit()
 		mi.material_override = MatLib.get_mat("police" if is_police_car else "metal")
 	add_child(mi)
 	_chassis_mi = mi
+	if not window_surface_indices.is_empty():
+		_build_breakable_windows(window_surface_indices)
 	_apply_paint()
 	if is_police_car and not _skinned:
 		# Blaues Lichtdach (1 kleines Mesh, geteiltes Polizei-Material).
@@ -289,6 +307,7 @@ func _build_tire_hit_zones() -> void:
 		var zone := Area3D.new()
 		zone.name = "TireHitZone_%d" % i
 		zone.set_meta("vehicle_part_index", i)
+		zone.set_meta("vehicle_part_type", "tire")
 		zone.collision_layer = TIRE_HIT_LAYER
 		zone.collision_mask = 0
 		zone.monitoring = false
@@ -301,6 +320,133 @@ func _build_tire_hit_zones() -> void:
 		zone.add_child(shape_node)
 		add_child(zone)
 		_tire_hit_zones.append(zone)
+
+
+func _build_breakable_windows(surface_indices: Array[int]) -> void:
+	var source_mesh := _chassis_mi.mesh as ArrayMesh
+	if source_mesh == null:
+		return
+	var removed := {}
+	for surface_index in surface_indices:
+		removed[surface_index] = true
+	var shell := ArrayMesh.new()
+	for surface_index in source_mesh.get_surface_count():
+		if removed.has(surface_index):
+			continue
+		var new_surface := shell.get_surface_count()
+		shell.add_surface_from_arrays(source_mesh.surface_get_primitive_type(surface_index), source_mesh.surface_get_arrays(surface_index))
+		shell.surface_set_material(new_surface, source_mesh.surface_get_material(surface_index))
+	_chassis_mi.mesh = shell
+	var bounds := source_mesh.get_aabb()
+	var roof_y := bounds.position.y + bounds.size.y
+	var top_y := roof_y - 0.12
+	var bottom_y := roof_y - 0.43
+	var specs: Array[Dictionary] = [
+		{"name": "Windshield", "points": [Vector3(-0.58, bottom_y, 0.86), Vector3(0.58, bottom_y, 0.86), Vector3(0.54, top_y, 0.48), Vector3(-0.54, top_y, 0.48)], "center": Vector3(0, roof_y - 0.27, 0.66), "size": Vector3(1.08, 0.48, 0.2)},
+		{"name": "RearWindow", "points": [Vector3(-0.55, bottom_y, -1.22), Vector3(0.55, bottom_y, -1.22), Vector3(0.51, top_y, -0.96), Vector3(-0.51, top_y, -0.96)], "center": Vector3(0, roof_y - 0.27, -1.08), "size": Vector3(1.02, 0.46, 0.2)},
+		{"name": "WindowLeftFront", "points": [Vector3(-0.77, bottom_y, -0.03), Vector3(-0.77, bottom_y, 0.42), Vector3(-0.77, top_y, 0.38), Vector3(-0.77, top_y, -0.03)], "center": Vector3(-0.75, roof_y - 0.27, 0.19), "size": Vector3(0.2, 0.42, 0.48)},
+		{"name": "WindowRightFront", "points": [Vector3(0.77, bottom_y, -0.03), Vector3(0.77, bottom_y, 0.42), Vector3(0.77, top_y, 0.38), Vector3(0.77, top_y, -0.03)], "center": Vector3(0.75, roof_y - 0.27, 0.19), "size": Vector3(0.2, 0.42, 0.48)},
+		{"name": "WindowLeftRear", "points": [Vector3(-0.77, bottom_y, -0.67), Vector3(-0.77, bottom_y, -0.25), Vector3(-0.77, top_y, -0.25), Vector3(-0.77, top_y, -0.64)], "center": Vector3(-0.75, roof_y - 0.27, -0.46), "size": Vector3(0.2, 0.42, 0.46)},
+		{"name": "WindowRightRear", "points": [Vector3(0.77, bottom_y, -0.67), Vector3(0.77, bottom_y, -0.25), Vector3(0.77, top_y, -0.25), Vector3(0.77, top_y, -0.64)], "center": Vector3(0.75, roof_y - 0.27, -0.46), "size": Vector3(0.2, 0.42, 0.46)},
+	]
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.10, 0.19, 0.22, 0.42)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = 0.18
+	glass.metallic = 0.12
+	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for spec_index in specs.size():
+		var spec: Dictionary = specs[spec_index]
+		var pane := MeshInstance3D.new()
+		pane.name = str(spec["name"])
+		pane.mesh = _build_glass_quad(spec["points"])
+		pane.material_override = glass
+		pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(pane)
+		_window_visuals.append(pane)
+		# Crack meshes are lazy: undamaged traffic cars allocate no crack visuals.
+		_window_crack_visuals.append(null)
+		var zone := Area3D.new()
+		zone.name = "%sHitZone" % str(spec["name"])
+		zone.set_meta("vehicle_part_index", spec_index)
+		zone.set_meta("vehicle_part_type", "window")
+		zone.collision_layer = TIRE_HIT_LAYER
+		zone.collision_mask = 0
+		zone.monitoring = false
+		zone.monitorable = true
+		zone.position = spec["center"]
+		var shape_node := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = spec["size"]
+		shape_node.shape = shape
+		zone.add_child(shape_node)
+		add_child(zone)
+		_window_hit_zones.append(zone)
+		_window_hit_sizes.append(spec["size"])
+		window_health.append(WINDOW_MAX_HEALTH)
+		window_states.append(WindowState.INTACT)
+
+
+func _build_glass_quad(points: Array) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var p0: Vector3 = points[0]
+	var p1: Vector3 = points[1]
+	var p2: Vector3 = points[2]
+	var n := (p1 - p0).cross(p2 - p0).normalized()
+	var order := [0, 1, 2, 0, 2, 3]
+	var uv := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
+	for i in order.size():
+		var vertex_index: int = order[i]
+		st.set_normal(n)
+		st.set_uv(uv[vertex_index])
+		st.add_vertex(points[vertex_index])
+	return st.commit()
+
+
+func _ensure_window_crack_visual(index: int) -> MeshInstance3D:
+	var crack := _window_crack_visuals[index]
+	if crack != null:
+		return crack
+	if _window_crack_material == null:
+		_window_crack_material = StandardMaterial3D.new()
+		_window_crack_material.albedo_color = Color(0.72, 0.88, 0.92, 0.85)
+		_window_crack_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_window_crack_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_window_crack_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	crack = MeshInstance3D.new()
+	crack.name = "%sCracks" % _window_visuals[index].name
+	crack.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	crack.material_override = _window_crack_material
+	add_child(crack)
+	_window_crack_visuals[index] = crack
+	return crack
+
+
+func _build_crack_mesh(world_position: Vector3, world_normal: Vector3) -> ArrayMesh:
+	var normal := global_transform.basis.inverse() * world_normal.normalized()
+	if normal.length_squared() < 0.001:
+		normal = Vector3.FORWARD
+	normal = normal.normalized()
+	var tangent := normal.cross(Vector3.UP)
+	if tangent.length_squared() < 0.01:
+		tangent = normal.cross(Vector3.RIGHT)
+	tangent = tangent.normalized()
+	var bitangent := normal.cross(tangent).normalized()
+	var center := to_local(world_position) + normal * 0.004
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_LINES)
+	for spoke in 8:
+		var angle := TAU * float(spoke) / 8.0
+		var direction := tangent * cos(angle) + bitangent * sin(angle)
+		var end := center + direction * 0.22
+		st.add_vertex(center)
+		st.add_vertex(end)
+		var branch_origin := center + direction * 0.12
+		var branch_dir := (direction * 0.28 + bitangent * (0.72 if spoke % 2 == 0 else -0.72)).normalized()
+		st.add_vertex(branch_origin)
+		st.add_vertex(branch_origin + branch_dir * 0.09)
+	return st.commit()
 
 
 func _build_camera() -> void:
@@ -697,6 +843,52 @@ func get_burst_tire_count() -> int:
 
 func has_burst_tires() -> bool:
 	return get_burst_tire_count() > 0
+
+
+func damage_window(index: int, damage: float, hit_position: Vector3, hit_normal: Vector3) -> bool:
+	if index < 0 or index >= window_states.size() or damage <= 0.0 or window_states[index] == WindowState.BROKEN:
+		return false
+	window_health[index] = maxf(0.0, window_health[index] - damage)
+	if window_health[index] <= 0.0:
+		window_states[index] = WindowState.BROKEN
+		_window_visuals[index].visible = false
+		if _window_crack_visuals[index] != null:
+			_window_crack_visuals[index].visible = false
+		_window_hit_zones[index].collision_layer = 0
+		if has_node("/root/Destruction"):
+			get_node("/root/Destruction").spawn_debris_at(hit_position, "glass", 3)
+	elif window_health[index] <= WINDOW_CRACKED_HEALTH:
+		window_states[index] = WindowState.CRACKED
+		var crack := _ensure_window_crack_visual(index)
+		crack.mesh = _build_crack_mesh(hit_position, hit_normal)
+		crack.visible = true
+	return true
+
+
+func repair_windows() -> void:
+	for i in window_states.size():
+		window_health[i] = WINDOW_MAX_HEALTH
+		window_states[i] = WindowState.INTACT
+		_window_visuals[i].visible = true
+		if _window_crack_visuals[i] != null:
+			_window_crack_visuals[i].queue_free()
+			_window_crack_visuals[i] = null
+		_window_hit_zones[i].collision_layer = TIRE_HIT_LAYER
+
+
+func is_broken_window_opening(world_position: Vector3) -> bool:
+	for i in window_states.size():
+		if window_states[i] != WindowState.BROKEN:
+			continue
+		var local := _window_hit_zones[i].to_local(world_position)
+		var half := _window_hit_sizes[i] * 0.5 + Vector3(0.06, 0.06, 0.06)
+		if absf(local.x) <= half.x and absf(local.y) <= half.y and absf(local.z) <= half.z:
+			return true
+	return false
+
+
+func get_window_state(index: int) -> int:
+	return window_states[index] if index >= 0 and index < window_states.size() else -1
 
 
 ## Phase 24: Panzerfeste Reifen (Tuning-Upgrade, immun gegen Nagelstreifen).
