@@ -4,9 +4,8 @@ extends Control
 ## LootGridView — Raster-Ansicht eines GridInventory (Phase 73)
 ## ------------------------------------------------------------
 ## Zeichnet Zellen + Stapel (Icon, Kategoriefarbe, Stückzahl), verdeckte
-## Stapel als "?". Drag & Drop zwischen Rastern (Tag & Drop), R oder
-## Mausrad dreht den Stapel um 90°, Linksklick verschiebt schnell in das
-## andere Raster, Rechtsklick benutzt (Spieler-Seite).
+## Stapel als "?". Maus-Drag & Drop bleibt erhalten; Controller-Auswahl
+## markiert Stapel und nutzt dieselben Transfer-/Benutz-/Rotationspfade.
 ##
 ## PERFORMANCE: _draw läuft nur bei queue_redraw (Änderung/Hover/Drag),
 ## keine Knoten pro Zelle.
@@ -26,6 +25,7 @@ var cell: float = 46.0
 var take_cap: Callable = Callable()
 
 var _hover: int = -1
+var _selected_index: int = -1
 var _hover_cell := Vector2i(-1, -1)
 
 static var _drag_active: bool = false
@@ -39,7 +39,62 @@ func set_grid(g: GridInventory) -> void:
 	_hover = -1
 	if g != null:
 		custom_minimum_size = Vector2(float(g.cols) * cell + 2.0, float(g.rows) * cell + 2.0)
+		if _selected_index < 0 or _selected_index >= g.stacks.size() \
+				or not bool(g.stacks[_selected_index].get("seen", false)):
+			_selected_index = -1
+	else:
+		_selected_index = -1
 	queue_redraw()
+
+
+func selected_index() -> int:
+	return _selected_index
+
+
+func select_stack(index: int) -> bool:
+	if grid == null or index < 0 or index >= grid.stacks.size() \
+			or not bool(grid.stacks[index].get("seen", false)):
+		return false
+	_selected_index = index
+	_hover = index
+	hover_changed.emit(index)
+	queue_redraw()
+	return true
+
+
+func select_first_available(reverse: bool = false) -> bool:
+	if grid == null:
+		return false
+	if _selected_index >= 0 and _selected_index < grid.stacks.size() \
+			and bool(grid.stacks[_selected_index].get("seen", false)):
+		return true
+	for offset in grid.stacks.size():
+		var index := grid.stacks.size() - 1 - offset if reverse else offset
+		if select_stack(index):
+			return true
+	return false
+
+
+func move_selection(step: int) -> bool:
+	if grid == null or grid.stacks.is_empty() or step == 0:
+		return false
+	if _selected_index < 0 or _selected_index >= grid.stacks.size() \
+			or not bool(grid.stacks[_selected_index].get("seen", false)):
+		return select_first_available(step < 0)
+	var start := _selected_index
+	for offset in range(1, grid.stacks.size() + 1):
+		var index := posmod(start + step * offset, grid.stacks.size())
+		if bool(grid.stacks[index].get("seen", false)):
+			return select_stack(index)
+	return false
+
+
+func rotate_selected() -> bool:
+	if grid == null or not grid.rotate(_selected_index):
+		return false
+	queue_redraw()
+	changed.emit()
+	return true
 
 
 func _process(_delta: float) -> void:
@@ -102,6 +157,10 @@ func _draw() -> void:
 			if LootLib.cat_of(id) == "geld":
 				label = "€%d" % n
 			draw_string(font, Vector2(r.position.x + 4.0, r.position.y + r.size.y - 5.0), label, HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 6.0, fs, Color(1, 1, 1))
+	if _selected_index >= 0 and _selected_index < grid.stacks.size():
+		var selected: Dictionary = grid.stacks[_selected_index]
+		var selected_dims := GridInventory.dims(str(selected["id"]), bool(selected["rot"]))
+		draw_rect(Rect2(float(int(selected["x"])) * cell + 1.0, float(int(selected["y"])) * cell + 1.0, float(selected_dims.x) * cell - 2.0, float(selected_dims.y) * cell - 2.0), Color(0.35, 0.8, 1.0, 0.95), false, 3.0)
 	if _hover >= 0 and _hover < grid.stacks.size():
 		var hs: Dictionary = grid.stacks[_hover]
 		var hd := GridInventory.dims(str(hs["id"]), bool(hs["rot"]))
@@ -125,6 +184,7 @@ func _gui_input(event: InputEvent) -> void:
 		var idx := grid.stack_at(c.x, c.y) if _inside(c) else -1
 		if idx != _hover:
 			_hover = idx
+			_selected_index = idx if idx >= 0 and bool(grid.stacks[idx].get("seen", false)) else -1
 			hover_changed.emit(idx)
 			queue_redraw()
 	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
@@ -135,6 +195,7 @@ func _gui_input(event: InputEvent) -> void:
 		var idx := grid.stack_at(c.x, c.y)
 		if idx < 0 or not bool(grid.stacks[idx]["seen"]):
 			return
+		select_stack(idx)
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			quick_requested.emit(idx)
 		elif mb.button_index == MOUSE_BUTTON_RIGHT:
@@ -155,8 +216,8 @@ func _input(event: InputEvent) -> void:
 	if not _drag_active:
 		return
 	var toggle := false
-	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo:
-		toggle = (event as InputEventKey).keycode == KEY_R
+	if event.is_action_pressed("reload"):
+		toggle = true
 	elif event is InputEventMouseButton and (event as InputEventMouseButton).pressed:
 		var b := (event as InputEventMouseButton).button_index
 		toggle = b == MOUSE_BUTTON_WHEEL_UP or b == MOUSE_BUTTON_WHEEL_DOWN

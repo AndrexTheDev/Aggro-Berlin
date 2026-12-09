@@ -31,6 +31,7 @@ var _loose_btn: Button = null
 var _search_t: float = 0.0
 var _hover_view: LootGridView = null
 var _hover_index: int = -1
+var _focused_view_index: int = 0
 ## Phase 83: Waffenfach (nur bei Quellen mit rack_info, z. B. Kofferraum).
 var _rack: LootRackRow = null
 
@@ -85,7 +86,7 @@ func _ready() -> void:
 	rv.add_child(_pack)
 	_weight = _label("", Color(0.6, 0.9, 0.7), 13)
 	rv.add_child(_weight)
-	_info = _label("Linksklick: verschieben · Ziehen: ablegen · R/Mausrad: drehen · Rechtsklick: benutzen", Color(0.8, 0.8, 0.85), 13)
+	_info = _label("D-Pad: Stapel/Inventar · A: verschieben · Y: benutzen · X/R: drehen · B: schließen\nMaus: klicken/ziehen · Mausrad: drehen", Color(0.8, 0.8, 0.85), 13)
 	_info.custom_minimum_size = Vector2(330, 96)
 	rv.add_child(_info)
 	var row := HBoxContainer.new()
@@ -145,6 +146,7 @@ func open_source(grid: GridInventory, title: String, source: Node) -> void:
 	_search_t = 0.0
 	_hover_view = null
 	_hover_index = -1
+	_focused_view_index = 0
 	Game.travel_menu_active = true
 	Game.loot_begin_edit()   # Raster wird direkt bearbeitet — kein Neuaufbau
 	_refresh()
@@ -182,6 +184,89 @@ func _process(delta: float) -> void:
 			_search_t += t
 			_left.queue_redraw()
 		_update_status()
+	if _focused_view_index == 0:
+		_left.select_first_available()
+
+
+func _input(event: InputEvent) -> void:
+	if not _open:
+		return
+	for action in [&"ui_cancel", &"ui_left", &"ui_right", &"ui_up", &"ui_down", &"ui_accept", &"interact", &"reload"]:
+		if not event.is_action_pressed(action):
+			continue
+		# While mouse drag-and-drop is active, R/X still toggles the drag rotation
+		# in LootGridView rather than rotating the keyboard selection.
+		if action == &"reload" and LootGridView._drag_active:
+			return
+		if _handle_navigation_action(action):
+			get_viewport().set_input_as_handled()
+			return
+
+
+func _active_views() -> Array[LootGridView]:
+	var views: Array[LootGridView] = [_left, _pockets]
+	if _pack.visible:
+		views.append(_pack)
+	return views
+
+
+func _focused_view() -> LootGridView:
+	var views := _active_views()
+	if views.is_empty():
+		return null
+	_focused_view_index = clampi(_focused_view_index, 0, views.size() - 1)
+	return views[_focused_view_index]
+
+
+func _focus_grid(step: int) -> void:
+	var views := _active_views()
+	if views.is_empty():
+		return
+	_focused_view_index = posmod(_focused_view_index + step, views.size())
+	var view := views[_focused_view_index]
+	if view.select_first_available():
+		_on_hover(view.selected_index(), view)
+	else:
+		_on_hover(-1, view)
+
+
+func _handle_navigation_action(action: StringName) -> bool:
+	if action == &"ui_cancel":
+		close()
+		return true
+	if action == &"ui_left":
+		_focus_grid(-1)
+		return true
+	if action == &"ui_right":
+		_focus_grid(1)
+		return true
+	var view := _focused_view()
+	if view == null:
+		return false
+	if action == &"ui_up":
+		view.move_selection(-1)
+		return true
+	if action == &"ui_down":
+		view.move_selection(1)
+		return true
+	var index := view.selected_index()
+	if action == &"ui_accept":
+		if index >= 0:
+			_on_quick(index, view)
+			view.select_first_available()
+		return true
+	if action == &"interact":
+		if view.player_side and index >= 0:
+			_on_use(index, view)
+		else:
+			Game.show_hint("Zum Benutzen erst in Taschen/Rucksack verschieben", 1.6)
+		return true
+	if action == &"reload":
+		if index >= 0 and view.rotate_selected():
+			return true
+		Game.show_hint("Dieser Stapel lässt sich nicht drehen", 1.2)
+		return true
+	return false
 
 
 func _sync() -> void:
@@ -228,6 +313,10 @@ func _refresh() -> void:
 	_loose_btn.visible = over > 0
 	_loose_btn.text = "Lose ablegen (%d)" % over
 	_weight.add_theme_color_override("font_color", Color(1.0, 0.45, 0.35) if over > 0 else Color(0.6, 0.9, 0.7))
+	var focused := _focused_view()
+	if focused != null:
+		focused.select_first_available()
+		_on_hover(focused.selected_index(), focused)
 	_update_status()
 	# Phase 83: Waffenfach der Quelle (Kofferraum) anzeigen.
 	_rack.refresh(_source)
@@ -252,9 +341,13 @@ func _update_status() -> void:
 func _on_hover(index: int, view: LootGridView) -> void:
 	_hover_view = view
 	_hover_index = index
+	var views := _active_views()
+	var view_index := views.find(view)
+	if view_index >= 0:
+		_focused_view_index = view_index
 	var g := view.grid
 	if g == null or index < 0 or index >= g.stacks.size():
-		_info.text = "Linksklick: verschieben · Ziehen: ablegen · R/Mausrad: drehen · Rechtsklick: benutzen"
+		_info.text = "D-Pad: Stapel/Inventar · A: verschieben · Y: benutzen · X/R: drehen · B: schließen\nMaus: klicken/ziehen · Mausrad: drehen"
 		return
 	var s: Dictionary = g.stacks[index]
 	var id := str(s["id"])
@@ -267,8 +360,9 @@ func _on_hover(index: int, view: LootGridView) -> void:
 	var value := LootLib.value_of(id)
 	if value > 0:
 		txt += " · Marktwert € %d" % value
+	txt += "\nA: verschieben · X/R: drehen"
 	if view.player_side and _is_usable(id):
-		txt += "\nRechtsklick: benutzen"
+		txt += " · Y/Rechtsklick: benutzen"
 	txt += "\n" + LootLib.describe(id)
 	_info.text = txt
 

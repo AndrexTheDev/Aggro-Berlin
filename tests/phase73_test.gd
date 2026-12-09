@@ -646,7 +646,34 @@ func _check_menu() -> void:
 	if crate.grid.count_of("copper") != 2 or copper != 3:
 		_fail("Traglast wird beim Nehmen nicht teilweise ausgeschöpft (%d Kupfer)" % copper)
 		return
-	_loot._menu.close()
+	# Controllerbedienung nutzt dieselben Transfer-/Rotationspfade wie Maus.
+	crate.grid.clear()
+	if crate.grid.add("weapon_ak", 1, true) != 1:
+		_fail("Testwaffe passt nicht in das Loot-Raster")
+		return
+	_loot._menu._refresh()
+	_loot._menu._focused_view_index = 0
+	if not _loot._menu._handle_navigation_action(&"reload") \
+			or not bool(crate.grid.stacks[0]["rot"]):
+		_fail("X/R rotiert den ausgewählten Loot-Stapel nicht")
+		return
+	crate.grid.clear()
+	crate.grid.add("bandage", 1, true)
+	_loot._menu._refresh()
+	_loot._menu._focused_view_index = 0
+	var bandages_before := Game.loot_pockets().count_of("bandage") + Game.loot_backpack().count_of("bandage")
+	if not _loot._menu._handle_navigation_action(&"ui_accept") \
+			or crate.grid.count_of("bandage") != 0 \
+			or Game.loot_pockets().count_of("bandage") + Game.loot_backpack().count_of("bandage") != bandages_before + 1:
+		_fail("A/UI-Accept verschiebt den ausgewählten Loot-Stapel nicht")
+		return
+	if not _loot._menu._handle_navigation_action(&"ui_right") \
+			or _loot._menu._focused_view() != _loot._menu._pockets:
+		_fail("D-Pad rechts wechselt nicht zum Taschenraster")
+		return
+	if not _loot._menu._handle_navigation_action(&"ui_cancel"):
+		_fail("B/ui_cancel wurde vom Loot-Menü nicht angenommen")
+		return
 	if _loot.is_menu_open() or Game.travel_menu_active:
 		_fail("Loot-Menü schließt nicht")
 		return

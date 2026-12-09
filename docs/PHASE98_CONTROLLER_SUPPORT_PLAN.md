@@ -74,10 +74,11 @@ abgeschlossen.
   Werkbank blockiert die normale Spielereingabe. `loot_grid_view.gd` benötigt weiterhin R oder
   Mausrad zum Drehen von Beute sowie Maus-Drag-and-drop. F5/F9 in `game.gd` sind Save-/Load-
   Debugfunktionen und bleiben separat als Debug-only bewertet.
-- Inputs außerhalb der InputMap umfassen außerdem Mauslook (Spieler/Fahrzeuge/Werkbank),
-  Karten-Ziehen/Scrollen und Loot-Grid-Auswahl. Für volle Gamepad-Parität brauchen sie
-  explizite Stick-/Fokus-/Auswahlpfade; bloßes Hinzufügen von Joypad-Events zu `project.godot`
-  deckt diese UI- und Maus-Event-Handler nicht ab.
+- Direkte Mauspfade bleiben bei Spieler-/Fahrzeug-/Werkbank-Look, Karten-Ziehen/Scrollen und
+  Loot-Grid-Drag-and-drop. Die Karte besitzt Stick-/Trigger-Navigation; das Loot-Menü nutzt
+  jetzt `ui_*`, `interact` und `reload` für Stack-Auswahl, Inventarwechsel, Transfer,
+  Benutzen, Drehen und Abbruch. Freies Raster-Platzieren ohne Maus und weitere mausbasierte
+  Menüs bleiben als Paritätslücken offen.
 - In `scripts/ui/` und `scripts/core/game.gd` wurden keine expliziten `focus_mode`,
   `focus_neighbor_*` oder `grab_focus()`-Pfade gefunden. Godot-Quelle zeigt, dass `Control`
   standardmäßig `FOCUS_NONE` hat, `BaseButton` im Konstruktor aber `FOCUS_ALL` setzt; Buttons
@@ -226,7 +227,7 @@ vollständigen InputMap-Aktionsliste und der zusätzlich gefundenen Direkt-Taste
 | `pour_fuel`, `pour_alcohol`, `ignite` | Aktionsradial bzw. RT halten/loslassen bei aktivem Trail-Setup | Reihenfolge und Halte-/Zündzustand als sichtbare Interaktionsschritte |
 | `perf_hud` | nur optionales Debug-Menü / Debug-Shortcut | kein Pflichtspielpfad |
 | Workbench: Slots 1–7, Q/E, F, T/G, Tab, M | Eigene rebindbare InputMap-Aktionen; D-Pad/A/B und rechter Stick bedienen die Grundpfade | weitere Funktionen via Pause-Menü-Remap; vollständige mausfreie Abnahme offen |
-| Beute: R/Mausrad drehen, Maus-Drag-and-drop | linkes Stick-Fokus-Raster, A aufnehmen/ablegen, Y drehen, B abbrechen | belegte/ungültige Felder, Stack-Mengen und Fokus explizit anzeigen |
+| Beute: R/Mausrad drehen, Maus-Drag-and-drop | D-Pad: Stapel/Inventar, A verschieben, Y benutzen, X/R drehen, B schließen | implementierte Auswahl/Transferpfade; freies Zell-Platzieren und Mauslosigkeit vollständig abnehmen |
 | Body: N/B; Intox: M | Rebindbare Aktionen statt direkter Tastaturabfrage | Joypad-Belegung frei remappbar; nur bei gültigem Bestand/Zustand ausführen |
 
 Damit ist jede derzeit deklarierte Aktion vorläufig einem Pfad zugeordnet; es ist **noch keine
@@ -260,8 +261,9 @@ warnt vor exakt gleichen Joypad-Tasten oder gleichgerichteten Achsen anderer Gam
 `ui_*`-Aktionen werden als kontextabhängige Alias-Belegungen nicht als Konflikt gewertet.
 Die zuvor fest codierten Werkbank-Tasten sind jetzt InputMap-Aktionen und über die Remap-UI
 änderbar; D-Pad navigiert Slot/Modul, A bestätigt, B schließt und der rechte Stick inspiziert.
-Weitere direkte Pfade (vor allem Loot-Mausgesten), die vollständige Konflikt-/Chord-Matrix
-über Kontexte, physische Hotplug-/Xbox-Tests und Geräte-Glyphen fehlen weiterhin.
+Offen bleiben freies Loot-Grid-Platzieren ohne Maus, weitere mausbasierte Menüs, die
+vollständige Konflikt-/Chord-Matrix über Kontexte, physische Hotplug-/Xbox-Tests und
+Geräte-Glyphen.
 
 - Xbox-360-/Xbox-One-Layouts als Presets mit Godot-InputMap-Aktionen; vorhandene
   Tastatur-/Mausbindungen unverändert erhalten. Standardisierte Button-/Axis-Enums nur für

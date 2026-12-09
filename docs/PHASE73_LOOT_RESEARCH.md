@@ -169,6 +169,10 @@ Links der Behälter (Kiste, Regal, Leiche, Beutel), rechts Taschen und Rucksack.
   Schokolade (+20/+10 HP), Munitionspack (Magazin füllen), Schutzweste (Rüstung 100), Waffe
   ausrüsten, Rucksack anlegen.
 - **Bargeld** wird bei jeder Raster-Änderung aus dem Raster entfernt und `Game.money` gutgeschrieben.
+- **Controller-Bedienung:** D-Pad wählt Stapel bzw. wechselt zwischen Behälter, Taschen und Rucksack;
+  A verschiebt, Y benutzt, X/R dreht den markierten Stapel und B schließt. Maus-Drag-and-drop
+  zum freien Platzieren bleibt zusätzlich verfügbar; Transfer und Rotation verwenden dieselben
+  `LootMenu`-/`GridInventory`-Pfade wie Mausaktionen.
 
 ## 8. Andockpunkte
 
