@@ -1,6 +1,18 @@
 # Inventar: prozedurale Godot-Geometrie → Blender-GLB
 
-Stand: 2026-12-04. Das ist die Baseline für die schrittweise Migration; in diesem Audit wurde **noch kein Gameplay-Modell ersetzt**. Als separate POI-Innenraum-Verbesserung nutzt das Krankenhaus inzwischen vier Instanzen des vorhandenen CC0-KayKit-Bettes statt prozeduraler Bett-Boxen; der Flughafen und der Flugplatz ersetzen ihre prozeduralen Wartebänke durch KayKit-Sofas; Fern- und U-Bahn bündeln jeweils drei Bahnsteigsofas aus demselben Asset; das Immobilienbüro nutzt einen KayKit-Besprechungstisch mit vier Stühlen statt prozeduraler Boxmöbel; der Supermarkt setzt seine drei Regalreihen aus 84 gestapelten KayKit-Regalmodulen zusammen. Jedes Modell wird in einem MultiMesh gebündelt; Funktionalität und Kollisionen bleiben in Godot. Phase 9 prüft Instanzzahl, Surface-Zahl und normalisierte Mesh-Grenzen. Die CI-Validierung ist strukturell, nicht als visuelle Abnahme gedacht.
+Stand: 2026-12-04. Das ist die Baseline für die schrittweise Migration; in diesem Audit wurde **noch kein Gameplay-Modell ersetzt**. Als separate POI-Innenraum-Verbesserungen verwenden Krankenhaus und Polizeistation KayKit-Einzelbetten, die Werkstatt einen KayKit-Schrank, und Flughafen/Flugplatz sowie Fern- und U-Bahn KayKit-Sofas; das Immobilienbüro nutzt einen KayKit-Besprechungstisch mit vier Stühlen. Spätis, Supermarkt, Tankstelle und Apotheke setzen ihre Regale aus gestapelten KayKit-Regalmodulen zusammen. Wiederholte Möbel werden nach Modell und Maßstab gebündelt; Funktionalität, Positionierung und Kollisionen bleiben in Godot. Phase 9 prüft Instanzzahl, Surface-Zahl und normalisierte Mesh-Grenzen. Die CI-Validierung ist strukturell, nicht als visuelle Abnahme gedacht.
+
+### POI-Möbelmigration — vorhandene CC0-Modelle
+
+| POI | Asset-Nutzung | Bündelung und technische Checks |
+|---|---|---|
+| Späti | Drei Rückwandregale plus zwei um 90° gedrehte Seitenregale aus gestapelten `fb_shelf_A_big`-Modulen (25 Instanzen; 2,2 m breit) | Ein-Surface-MultiMesh; Phase 9 prüft Anzahl, Surface-Zahl und Bodenpivot. |
+| Polizeistation | Zwei `fb_bed_single_A`-Pritschen, 1,12 m breit | Ein-Surface-MultiMesh; Phase 9 prüft Instanzzahl und Bounds; Gitter, Raumhülle, ServicePoint und Gameplay bleiben unverändert in Godot. |
+| Werkstatt | Ein `fb_cabinet_small`-Werkzeugschrank, 1,2 m breit | Ein-Surface-MultiMesh; Phase 9 prüft Instanzzahl und Bodenpivot; Hebebühne, Werkbank und Werkstatt-Logik bleiben in Godot. |
+| Tankstelle | Vier Regalspalten mit je fünf gestapelten `fb_shelf_A_big`-Modulen (20 Instanzen; 1,8 m breit) | Ein-Surface-MultiMesh; Phase 9 prüft Anzahl, Surface-Zahl und Modulbreite. |
+| Apotheke | Drei Regalspalten mit je fünf gestapelten `fb_shelf_A_big`-Modulen (15 Instanzen; 2,2 m breit) | Ein-Surface-MultiMesh; Phase 9 prüft Anzahl, Surface-Zahl und Modulbreite. |
+
+Alle Modelle sind bereits vorhandene, in `assets/models/loot/CREDITS.md` als CC0 dokumentierte KayKit-Assets; es wurden dafür keine neuen Modelle erstellt. Bei fehlender oder nicht ladbarer Datei bleiben die prozeduralen Möbel-Fallbacks erhalten. Das ist ein Asset-/Strukturtest, keine visuelle Abnahme. Die Hüllen-Kollisionen, Interaktionen und Runtime-Platzierung verbleiben bei Godot.
 
 ## Audit-Methode und Abgrenzung
 
