@@ -43,9 +43,10 @@ A later pipeline increment adds four short, non-looping Godot overlays to the sh
 the imported native leg/foot locomotion, movement thresholds, root motion and gameplay
 remain authoritative. The phase test now checks that these clips exist and that the
 corresponding transitions are requested. This remains a first procedural pass, not a
-visual-quality or GTA-V-parity claim. Godot runtime tests and renderer review have not yet
-been run for this increment in the current environment; the installed GDScript grammar
-parser passes the changed scripts, but it cannot replace the engine test.
+visual-quality or GTA-V-parity claim. The full Godot 4.7.2 headless workflow passed on
+commit `ebe8165` (run [48322831866](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48322831866)),
+including script compilation and `phase91_test` in slice `v`. Renderer review has not yet
+been performed, so pose continuity and foot sliding remain open.
 
 Remaining follow-up: review the transitions in the Godot renderer, assess pose continuity
 and foot sliding, then decide whether targeted Blender-authored clips are needed. Turn-in-
