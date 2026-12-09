@@ -161,6 +161,7 @@ var _mantle_dur: float = MANTLE_TIME
 # Phase 5: Spieler-Gesundheit (Polizei/NPC-Angriffe), Respawn bei Tod.
 var health: float = 100.0
 var _player_dead: bool = false
+var _interaction_locked: bool = false
 var _last_insult_time_msec: int = -10000
 ## Phase 56: Spieler-Tod mit physikalischem Leichen-Ragdoll (GLB-Skelett-Drive).
 var _death_ragdoll: Ragdoll = null
@@ -246,7 +247,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if Game.input_blocked():
+	if _interaction_locked or Game.input_blocked():
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		# Kamera-Look aus, solange ein Objekt per RMB gedreht wird (HL2-Prinzip).
@@ -325,6 +326,10 @@ func _apply_controller_look(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _interaction_locked:
+		velocity = Vector3.ZERO
+		move_and_slide()
+		return
 	if Game.input_blocked():
 		return   # Menüs/Overlay/Cutscene/Fahrt: keine Bewegung hinter der UI.
 	if _player_dead:
@@ -1328,3 +1333,13 @@ func _respawn() -> void:
 
 func is_dead() -> bool:
 	return _player_dead
+
+
+func set_interaction_locked(locked: bool) -> void:
+	_interaction_locked = locked
+	if locked:
+		velocity = Vector3.ZERO
+
+
+func is_interaction_locked() -> bool:
+	return _interaction_locked

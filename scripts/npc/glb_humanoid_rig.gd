@@ -356,6 +356,17 @@ func play_clip(name: String, blend: float = 0.15, restart: bool = false) -> bool
 	return true
 
 
+func play_clip_at_speed(name: String, speed: float, blend: float = 0.15) -> bool:
+	var safe_speed := maxf(speed, 0.0)
+	if _anim_library != null and _anim_library.has_clip(name):
+		return _anim_library.play(name, blend, safe_speed, 1.0, true)
+	if _anim == null or not _anim.has_animation(name):
+		return false
+	_anim.play(name, blend, safe_speed)
+	_current_anim = name
+	return true
+
+
 func stop_pose_clip(blend: float = 0.18) -> void:
 	if _anim_library != null:
 		_anim_library.stop(blend)

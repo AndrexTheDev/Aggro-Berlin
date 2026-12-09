@@ -45,6 +45,9 @@ const AI_AUDIO_RANGE := 45.0
 const AI_SIREN_RANGE := 140.0
 
 var _driver: PlayerController = null
+var _entry_transition := false
+var _entry_elapsed := 0.0
+const ENTRY_TRANSITION_DURATION := 0.52
 var _camera: Camera3D
 var _camera_rig: Node3D
 var _camera_look: VehicleCameraLook
@@ -591,7 +594,9 @@ func _apply_camera_view() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _driver != null and not Game.input_blocked() and Input.is_action_just_pressed("camera_toggle"):
+	if _entry_transition:
+		_advance_entry_transition(delta)
+	if _driver != null and not _entry_transition and not Game.input_blocked() and Input.is_action_just_pressed("camera_toggle"):
 		var view := cycle_camera_view()
 		Game.show_hint("Cockpitkamera" if view == 1 else "Verfolgerkamera", 1.5)
 	_panel_cooldown = maxf(0.0, _panel_cooldown - delta)
@@ -630,8 +635,65 @@ func _physics_process(delta: float) -> void:
 	steering *= steer_scale
 
 
+func _advance_entry_transition(delta: float) -> void:
+	if _driver == null or not is_instance_valid(_driver) or _driver.is_dead():
+		_cancel_entry_transition()
+		return
+	_entry_elapsed += delta
+	if _entry_elapsed >= ENTRY_TRANSITION_DURATION:
+		_finish_entry_transition()
+
+
+func _finish_entry_transition() -> void:
+	if not _entry_transition or _driver == null or not is_instance_valid(_driver):
+		return
+	_entry_transition = false
+	_entry_elapsed = 0.0
+	var p := _driver
+	p.set_interaction_locked(false)
+	p.process_mode = Node.PROCESS_MODE_DISABLED
+	p.visible = false
+	_camera.make_current()
+	Game.show_hint("Fahrzeug: WASD/LS fahren | RS Blick | V Ansicht | Space Handbremse | H Hupe | E aussteigen | U Radio", 3.5)
+	if _audio != null:
+		_audio.base_pitch = _engine_pitch_for(vehicle_id)
+		_audio.door(true)
+	if has_node("/root/Radio"):
+		get_node("/root/Radio").call("on_enter_vehicle", self)
+
+
+func _cancel_entry_transition() -> void:
+	if not _entry_transition:
+		return
+	_entry_transition = false
+	_entry_elapsed = 0.0
+	var p := _driver
+	_driver = null
+	_camera_view = 0
+	_apply_camera_view()
+	if p != null and is_instance_valid(p):
+		p.set_interaction_locked(false)
+		p.process_mode = Node.PROCESS_MODE_INHERIT
+		p.visible = true
+		var body_mesh := p.get_body_mesh()
+		if body_mesh != null:
+			body_mesh.cancel_action_animation()
+		p.get_camera().make_current()
+
+
+func is_entry_transitioning() -> bool:
+	return _entry_transition
+
+
 ## Spieler-Steuerung (WASD + Handbremse/Drift + E Ausstieg).
 func _drive_player() -> void:
+	if _entry_transition:
+		engine_force = 0.0
+		brake = BRAKE_FORCE
+		steering = 0.0
+		if not Game.input_blocked() and Input.is_action_just_pressed("interact"):
+			_exit()
+		return
 	if _driver == null or Game.input_blocked():
 		engine_force = 0.0
 		brake = 2.0
@@ -1151,7 +1213,7 @@ func on_interact(player: Node) -> void:
 	if _driver != null:
 		return
 	var p := player as PlayerController
-	if p == null:
+	if p == null or p.is_dead() or p.is_interaction_locked() or p.process_mode == Node.PROCESS_MODE_DISABLED:
 		return
 	# Phase 28: eingezogenen Wagen besteigen = klauen → 2★ (GTA-Regel).
 	if is_impounded:
@@ -1161,41 +1223,50 @@ func on_interact(player: Node) -> void:
 	_driver = p
 	_camera_view = 0
 	_apply_camera_view()
-	p.process_mode = Node.PROCESS_MODE_DISABLED
-	p.visible = false
-	_camera.make_current()
-	Game.show_hint("Fahrzeug: WASD/LS fahren | RS Blick | V Ansicht | Space Handbremse | H Hupe | E aussteigen | U Radio", 3.5)
-	# Phase 87 (Audio): Tür auf, Motor läuft los.
-	if _audio != null:
-		_audio.base_pitch = _engine_pitch_for(vehicle_id)
-		_audio.door(true)
-	# Phase 86: Autoradio läuft los (Senderwechsel mit U).
-	if has_node("/root/Radio"):
-		get_node("/root/Radio").call("on_enter_vehicle", self)
+	_entry_elapsed = 0.0
+	_entry_transition = true
+	p.set_interaction_locked(true)
+	var body_mesh := p.get_body_mesh()
+	if body_mesh == null or not body_mesh.play_vehicle_transition(true):
+		# Procedural rigs without the GLB action clip retain the old immediate
+		# transition rather than leaving the player locked in an unavailable pose.
+		_finish_entry_transition()
+	else:
+		Game.show_hint("Einsteigen… [E] abbrechen", ENTRY_TRANSITION_DURATION + 0.3)
 
 
 func _exit() -> void:
 	if _driver == null:
 		return
 	var p := _driver
+	var was_entering := _entry_transition
+	_entry_transition = false
+	_entry_elapsed = 0.0
 	_driver = null
 	_camera_view = 0
 	_apply_camera_view()
+	p.set_interaction_locked(false)
 	p.process_mode = Node.PROCESS_MODE_INHERIT
 	p.visible = true
 	p.global_position = global_position + global_transform.basis.x * 2.2 + Vector3.UP * 0.5
+	var body_mesh := p.get_body_mesh()
+	if body_mesh != null:
+		if was_entering:
+			body_mesh.cancel_action_animation()
+		body_mesh.play_vehicle_transition(false)
 	p.get_camera().make_current()
 	engine_force = 0.0
 	brake = BRAKE_FORCE
 	_last_throttle = 0.0
 	_skid_active = false
-	Game.show_hint("Ausgestiegen", 1.0)
-	# Phase 87 (Audio): Tür zu, Motor aus.
-	if _audio != null:
-		_audio.door(false)
-		_audio.tick(0.0, false, 0.0, 0.0)
-	if has_node("/root/Radio"):
-		get_node("/root/Radio").call("on_exit_vehicle", self)
+	Game.show_hint("Einstieg abgebrochen" if was_entering else "Ausgestiegen", 1.0)
+	# Phase 87 (Audio): nur eine abgeschlossene Fahrt hat eine Tür zu schließen.
+	if not was_entering:
+		if _audio != null:
+			_audio.door(false)
+			_audio.tick(0.0, false, 0.0, 0.0)
+		if has_node("/root/Radio"):
+			get_node("/root/Radio").call("on_exit_vehicle", self)
 
 
 func _on_body_entered(body: Node) -> void:
@@ -1331,6 +1402,8 @@ func get_audio() -> VehicleAudio:
 
 
 func _exit_tree() -> void:
+	if _entry_transition:
+		_cancel_entry_transition()
 	if _audio != null:
 		_audio.stop_all()
 

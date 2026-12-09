@@ -764,6 +764,7 @@ clip("drive_bike", "vehicle", [(0, "drive_bike_1"), (2.0, "drive_bike_1_2"), (4.
 clip("sit_passenger", "vehicle", [(0, "sit_passenger_1"), (3.0, "sit_passenger_1_2"),
                                   (6.0, "sit_passenger_1")], loop=True)
 clip("enter_car", "vehicle", [(0, "stand"), (0.3, "enter_car_1"), (0.6, "enter_car_2"), (0.9, "drive_1")])
+clip("exit_car", "vehicle", [(0, "drive_1"), (0.3, "enter_car_2"), (0.6, "enter_car_1"), (0.9, "stand")])
 
 # --- Alltag / Arbeit -------------------------------------------------
 clip("sweep", "ambient", [(0, "sweep_1"), (0.8, "sweep_2"), (1.6, "sweep_3"), (2.4, "sweep_1")], loop=True)
