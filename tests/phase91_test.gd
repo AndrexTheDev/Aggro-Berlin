@@ -81,6 +81,18 @@ func _check_locomotion_transition_clips() -> void:
 	_step(0.60, GLBHumanoidRig.LocomotionMode.WALK, GLBHumanoidRig.ANIM_WALK, "transition_walk_again")
 	_step(0.30, GLBHumanoidRig.LocomotionMode.IDLE, GLBHumanoidRig.ANIM_IDLE, "transition_stop_walk")
 	_check("transition_plays_stop_walk", _rig.get_pose_clip() == "stop_walk", _rig.get_pose_clip())
+	_step(0.60, GLBHumanoidRig.LocomotionMode.WALK, GLBHumanoidRig.ANIM_WALK, "transition_lifecycle_start")
+	var transition_library := _rig._anim_library
+	transition_library.tick(0.50)
+	var clip_finished := transition_library.is_finished()
+	_rig.update_locomotion(1.0 / 60.0, 0.60)
+	transition_library.tick(0.20)
+	_check(
+		"transition_one_shot_releases_overlay",
+		clip_finished and not transition_library.is_active(),
+		"finished=%s active=%s weight=%.3f"
+			% [clip_finished, transition_library.is_active(), transition_library.get_clip_weight()]
+	)
 	var action_started := _rig.play_clip("wave")
 	_step(0.60, GLBHumanoidRig.LocomotionMode.WALK, GLBHumanoidRig.ANIM_WALK, "action_during_locomotion")
 	_check(
