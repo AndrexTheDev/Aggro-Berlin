@@ -536,6 +536,12 @@ func _process(delta: float) -> void:
 ## Wechselt Sichtbarkeit: Ego = Kopf aus (wirft weiter Schatten!), Viewmodel an.
 func _apply_cam_mode() -> void:
 	var first := cam_mode == CamMode.FIRST_PERSON
+	# A viewmodel does not tick in third person; cancel now instead of freezing
+	# an action halfway and resuming it when the player returns to first person.
+	if _body_mesh != null:
+		_body_mesh.cancel_action_animation()
+	elif _viewmodel != null:
+		_viewmodel.cancel_action()
 	_body_mesh.set_first_person(first)
 	_viewmodel.visible = first
 	if _weapon_system != null:

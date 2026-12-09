@@ -154,12 +154,14 @@ func play_traversal_animation(action: String, duration: float) -> bool:
 func cancel_action_animation() -> void:
 	_action_clip_time = -1.0
 	_action_clip_duration = 0.0
-	if _player != null and _player.is_first_person():
+	# Stop both presentation paths unconditionally: camera switches can happen
+	# while an old third-person clip is hidden or while the first-person VM is paused.
+	if _rig != null:
+		_rig.stop_pose_clip(0.14)
+	if _player != null and is_instance_valid(_player):
 		var vm := _player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D/Viewmodel") as Viewmodel
 		if vm != null:
 			vm.cancel_action()
-	elif _rig != null:
-		_rig.stop_pose_clip(0.14)
 
 
 ## Für Phase-2-Spieler-Tod (später): Zugriff auf das Rig.
