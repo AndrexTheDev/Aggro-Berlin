@@ -22,6 +22,7 @@ signal action_event(clip_name: String, event_name: String)
 const DRINK_ANIM_DURATION := 2.35
 const SMOKE_ANIM_DURATION := 1.9
 const MELEE_ANIM_DURATION := 0.52
+const GESTURE_ANIM_DURATION := 1.6
 
 
 func _ready() -> void:
@@ -124,6 +125,12 @@ func play_melee_animation(id: String, combo_index: int) -> bool:
 
 func play_kick_animation(combo_index: int) -> bool:
 	return _play_player_action(kick_clip_for(combo_index), 0.70)
+
+
+## Eigener kurzer, einhändiger Provokationsgestus; der Rig-Clip ist eine
+## armgestützte Point-Geste. Keine fremden Animations-/Audioassets.
+func play_gesture_animation() -> bool:
+	return _play_player_action("point", GESTURE_ANIM_DURATION)
 
 
 ## Für Phase-2-Spieler-Tod (später): Zugriff auf das Rig.

@@ -1,0 +1,77 @@
+extends Node
+## Phase 96 slice 1: dedicated remappable input, authored dialogue, and
+## available rig gesture clip. NPC reaction state integration follows below.
+
+var _failures: Array[String] = []
+
+
+func _ready() -> void:
+	await get_tree().process_frame
+	_check("insult_action_registered", InputMap.has_action("insult"), "InputMap action insult missing")
+	if InputMap.has_action("insult"):
+		var events := InputMap.action_get_events("insult")
+		var has_key := false
+		var has_pad := false
+		for event in events:
+			has_key = has_key or (event is InputEventKey and (event as InputEventKey).physical_keycode == KEY_V)
+			has_pad = has_pad or (event is InputEventJoypadButton and (event as InputEventJoypadButton).button_index == JOY_BUTTON_RIGHT_STICK)
+		_check("keyboard_default", has_key, "default gesture key should be V and remain rebindable through InputMap")
+		_check("gamepad_default", has_pad, "right-stick button default should be available")
+	_check("gesture_clip", AnimPoseLib.CLIPS.has("point"), "procedural rig gesture clip point missing")
+	var line_a := TauntDialogue.player_line(412)
+	var line_b := TauntDialogue.player_line(412)
+	_check("player_line_seed", line_a == line_b and not line_a.is_empty(), "same seed should return a readable authored line")
+	_check("civilian_reply", TauntDialogue.npc_reply("zivilist", 55) in TauntDialogue.CIVILIAN_REPLIES, "civilian response should be selected from authored dialogue")
+	_check("gang_reply", TauntDialogue.npc_reply("gangster", 55) in TauntDialogue.GANG_REPLIES, "gang response should differ by context")
+	_check("police_reply", TauntDialogue.npc_reply("polizei", 55) in TauntDialogue.POLICE_REPLIES, "police response should be a warning")
+	Game.set_insult_keycode(KEY_B)
+	var remapped := false
+	for event in InputMap.action_get_events("insult"):
+		if event is InputEventKey and (event as InputEventKey).physical_keycode == KEY_B:
+			remapped = true
+	_check("runtime_rebind", remapped, "settings setter should update the live InputMap binding")
+	Game.set_insult_keycode(KEY_V)
+	await _check_npc_reactions()
+	if _failures.is_empty():
+		print("[P96] PASS — Remappable insult input, gesture clip and dialogue variants")
+	else:
+		print("[P96] FAIL — %d errors: %s" % [_failures.size(), str(_failures)])
+	get_tree().quit(0 if _failures.is_empty() else 1)
+
+
+func _check_npc_reactions() -> void:
+	var source := Node3D.new()
+	source.name = "InsultTestPlayer"
+	source.add_to_group("player")
+	add_child(source)
+	var civilian := NpcAI.new()
+	civilian.name = "InsultTestCivilian"
+	add_child(civilian)
+	var gang := NpcAI.new()
+	gang.name = "InsultTestGang"
+	gang.is_gang = true
+	gang.position = Vector3(2.0, 0.0, 0.0)
+	add_child(gang)
+	var police := NpcAI.new()
+	police.name = "InsultTestPolice"
+	police.is_police = true
+	police.position = Vector3(-2.0, 0.0, 0.0)
+	add_child(police)
+	await get_tree().process_frame
+	var civilian_reacted := civilian.on_insult(source)
+	var gang_reacted := gang.on_insult(source)
+	var police_reacted := police.on_insult(source)
+	_check("civilian_tier", civilian_reacted and civilian.state == NpcAI.State.ALLTAG and civilian._bubble.visible, "civilian should give a de-escalating readable response")
+	_check("gang_tier", gang_reacted and gang.provoked and gang.state == NpcAI.State.ANGRIFF, "gang should escalate to pursuit")
+	_check("police_tier", police_reacted and police.state == NpcAI.State.ALLTAG and police._bubble.visible, "police should warn without wanted level")
+	source.queue_free()
+	civilian.queue_free()
+	gang.queue_free()
+	police.queue_free()
+
+
+func _check(label: String, condition: bool, detail: String) -> void:
+	if condition:
+		return
+	_failures.append("%s: %s" % [label, detail])
+	print("[P96] FAIL: %s — %s" % [label, detail])

@@ -193,6 +193,7 @@ func get_settings() -> Dictionary:
 		"mouse_sensitivity": mouse_sensitivity,
 		"controller_sensitivity": controller_sensitivity,
 		"invert_y": invert_y,
+		"insult_keycode": insult_keycode,
 		"graphics": gfx.duplicate(),
 	}
 
@@ -201,9 +202,29 @@ func apply_settings(d: Dictionary) -> void:
 	mouse_sensitivity = clampf(float(d.get("mouse_sensitivity", 0.0022)), 0.0005, 0.006)
 	controller_sensitivity = clampf(float(d.get("controller_sensitivity", 1.0)), 0.25, 3.0)
 	invert_y = bool(d.get("invert_y", false))
+	set_insult_keycode(int(d.get("insult_keycode", KEY_V)))
 	# Phase 78: Grafik-Block (fehlt in alten Spielständen -> Standardwerte).
 	gfx = GraphicsSettings.sanitize(d.get("graphics", {}))
 	apply_graphics()
+
+
+## Ändert nur die Tastaturbelegung; der Gamepad-Button bleibt als zweite
+## Belegung erhalten. Das macht die Aktion sowohl im Menü als auch in
+## Benutzerkonfigurationen remappbar und speichert den Wert im Spielstand.
+func set_insult_keycode(keycode: int) -> void:
+	if keycode <= KEY_NONE or keycode == KEY_ESCAPE:
+		keycode = KEY_V
+	insult_keycode = keycode
+	if not InputMap.has_action("insult"):
+		InputMap.add_action("insult")
+	for event in InputMap.action_get_events("insult"):
+		if event is InputEventKey:
+			InputMap.action_erase_event("insult", event)
+	var key_event := InputEventKey.new()
+	key_event.physical_keycode = insult_keycode
+	InputMap.action_add_event("insult", key_event)
+	if _insult_rebind_button != null:
+		_insult_rebind_button.text = "Geste umbelegen: %s" % OS.get_keycode_string(insult_keycode)
 
 
 ## Phase 78: Grafik-Einstellungen auf Viewport, Sonne, Umgebungen, Kamera
@@ -777,6 +798,9 @@ var _full_map: BerlinFullMap
 var _sens_slider: HSlider
 var _controller_sens_slider: HSlider
 var _invert_check: CheckBox
+var _insult_rebind_button: Button
+var _awaiting_insult_rebind: bool = false
+var insult_keycode: int = KEY_V
 var _crosshair: Control
 var _save_timer: float = 0.0
 var _district_timer: float = 0.0
@@ -821,6 +845,21 @@ func _notification(what: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _awaiting_insult_rebind and event is InputEventKey:
+		var rebind_key := event as InputEventKey
+		if rebind_key.pressed and not rebind_key.echo:
+			_awaiting_insult_rebind = false
+			if rebind_key.keycode != KEY_ESCAPE:
+				var new_key := int(rebind_key.physical_keycode if rebind_key.physical_keycode > 0 else rebind_key.keycode)
+				set_insult_keycode(new_key)
+				if _insult_rebind_button != null:
+					_insult_rebind_button.text = "Geste umbelegen: %s" % OS.get_keycode_string(insult_keycode)
+				save_game()
+				show_hint("Geste: %s" % OS.get_keycode_string(insult_keycode), 1.5)
+			elif _insult_rebind_button != null:
+				_insult_rebind_button.text = "Geste umbelegen: %s" % OS.get_keycode_string(insult_keycode)
+			get_viewport().set_input_as_handled()
+			return
 	if paused and _pause_tabs != null and event is InputEventJoypadButton:
 		if event.is_action_pressed("weapon_wheel"):
 			_pause_tabs.current_tab = (_pause_tabs.current_tab + 1) % _pause_tabs.get_tab_count()
@@ -2208,6 +2247,14 @@ func _build_pause_menu() -> void:
 	_invert_check.button_pressed = invert_y
 	_invert_check.toggled.connect(func(on: bool) -> void: invert_y = on)
 	set_tab.add_child(_invert_check)
+	_insult_rebind_button = Button.new()
+	_insult_rebind_button.focus_mode = Control.FOCUS_ALL
+	_insult_rebind_button.pressed.connect(func() -> void:
+		_awaiting_insult_rebind = true
+		_insult_rebind_button.text = "Geste umbelegen: Taste drücken …"
+		show_hint("Neue Taste für die Geste drücken (Esc bricht ab)", 3.0))
+	set_tab.add_child(_insult_rebind_button)
+	set_insult_keycode(insult_keycode)
 	# Phase 14: Ziel-Assist-Stärke.
 	var assist_label := Label.new()
 	assist_label.text = "Ziel-Assist"

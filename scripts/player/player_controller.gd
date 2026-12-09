@@ -150,6 +150,7 @@ var _mantle_dur: float = MANTLE_TIME
 # Phase 5: Spieler-Gesundheit (Polizei/NPC-Angriffe), Respawn bei Tod.
 var health: float = 100.0
 var _player_dead: bool = false
+var _last_insult_time_msec: int = -10000
 ## Phase 56: Spieler-Tod mit physikalischem Leichen-Ragdoll (GLB-Skelett-Drive).
 var _death_ragdoll: Ragdoll = null
 var _pre_death_cam_mode: CamMode = CamMode.FIRST_PERSON
@@ -253,6 +254,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("camera_toggle"):
 		cam_mode = CamMode.THIRD_PERSON if cam_mode == CamMode.FIRST_PERSON else CamMode.FIRST_PERSON
 		_apply_cam_mode()
+	elif event.is_action_pressed("insult"):
+		_try_insult()
 	elif event.is_action_pressed("kick"):
 		# Kontext-Regel: F ist am Boden der Tritt, in der Luft der
 		# Fallschirm (GTA5-Belegung). Kein Doppelbelegen einer Taste.
@@ -269,6 +272,32 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("crouch"):
 		if not _in_water:
 			_toggle_crouch()
+
+
+## Phase 96: gezielte Geste auf das anvisierte NPC-Ziel. Die InputMap-Aktion
+## "insult" ist absichtlich separat, damit Tastatur-/Pad-Belegung remappbar ist.
+func _try_insult() -> bool:
+	if _player_dead or _in_water or _parachute.is_airborne():
+		return false
+	var now := Time.get_ticks_msec()
+	if now - _last_insult_time_msec < 1200:
+		return false
+	_last_insult_time_msec = now
+	Game.show_hint(TauntDialogue.player_line(now), 1.8)
+	var body_mesh := _body_mesh as PlayerBodyMesh
+	if body_mesh != null:
+		body_mesh.play_gesture_animation()
+	var from := _camera.global_position
+	var to := from + (-_camera.global_transform.basis.z) * 18.0
+	var query := PhysicsRayQueryParameters3D.create(from, to, 8, [get_rid()])
+	query.collide_with_areas = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return true
+	var target := hit.get("collider") as NpcAI
+	if target != null and is_instance_valid(target):
+		target.on_insult(self)
+	return true
 
 
 func _apply_controller_look(delta: float) -> void:
