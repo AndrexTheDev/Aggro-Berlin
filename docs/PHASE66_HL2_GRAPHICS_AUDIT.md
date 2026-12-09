@@ -1,10 +1,10 @@
 # Phase 66 — HL2-Grafik-Mindestniveau-Audit (iGPU-Budget)
 
-Stand: 2026-12-07 · Branch `arena/d40fa17d-aggro-berlin` · Vorgänger: Phase 53 (HL2-Look-Maßnahmen, gemerged-Phase-Serie #4), Phase 64 (Lipsync), Phase 65 (Gore-Overhaul).
+Stand: 2026-12-04 · Branch `arena/d40fa17d-aggro-berlin` · Vorgänger: Phase 53 (HL2-Look-Maßnahmen, gemerged-Phase-Serie #4), Phase 64 (Lipsync), Phase 65 (Gore-Overhaul).
 
 **Frage des Audits:** Erreicht das Spiel das grafische Mindestniveau von Half-Life 2 (2004, Source-Engine) — *unter dem iGPU-Gesetz* (Intel UHD / AMD Vega, 8 GB DDR4, 60 FPS, 720p, GL Compatibility)?
 
-**Antwort: Ja — und in einzelnen Bereichen (PBR-Materialien, animierte Gesichter, prozedurale Gore) darüber.** Zwei echte Lücken wurden gefunden und geschlossen bzw. dokumentiert (§4, §6). Ein Punkt ist nicht erfüllt und wird hier nicht schöngeredet: die Draw-Call-Grenze (§6.1).
+**Technischer Feature-Abgleich: Die meisten gelisteten HL2-Bausteine sind vorhanden; daraus folgt noch kein visuell nachgewiesenes HL2-Mindestniveau.** Dieser Audit dokumentiert Renderer-/Material-/Effektfunktionen, aber keine repräsentative In-Game-Bildprüfung der Asset-Detailqualität, Proportionen, Beleuchtung, Clipping oder Lesbarkeit. Die Draw-Call-Orientierung wird außerdem überschritten (§6.1). Bis eine repräsentative Screenshot-/In-Game-Abnahme bestanden ist, bleibt „HL2-Mindestniveau erreicht“ eine offene Qualitätsannahme, keine bestätigte Bildqualitätsaussage.
 
 ## 1) Harte Grenzen (iGPU-Gesetz, unangetastet)
 
@@ -61,7 +61,7 @@ Quelle: Valve, "Shading in Valve's Source Engine" (2006), [Source Engine Feature
 | + | Schattenqualität | 2 Cascades, 2048², `blend_splits=false`, weicher Filter „Very Low" | ✅ erfüllt (iGPU-Grenze) | `project.godot` |
 | − | Radiosity-Normal-Mapping auf Charakteren | GLB-Gesichter ohne AO/Lightmap-Baking; Lese-Hilfe über PBR-Normal + Face-Blendshapes | ⚠️ Restschuld (mit §6.2) | — |
 
-**Mindestniveau erreicht? Ja.** Kein HL2-2004-Kernfeature fehlt undokumentiert; die zwei offenen Punkte (Lightmaps, Wasser-Reflexion) sind bewusste, budgetverträgliche Abweichungen und in §6/§7 aufgeführt.
+**Technische Feature-Abdeckung? Überwiegend ja; visuelle Mindestqualität nicht abgenommen.** Kein HL2-2004-Kernfeature fehlt undokumentiert; Lightmaps, Wasserreflexion, Draw-Call-Orientierung und Asset-Detail-/Bildqualität bleiben offen bzw. begründet eingeschränkt. Die qualitative Freigabe erfordert repräsentative In-Game-Aufnahmen.
 
 ## 4) In diesem Audit geschlossene Lücke
 
@@ -160,4 +160,4 @@ Lokal galt: *kein* godot/gdlint im Repo-Sandbox — Verifikation läuft ausschli
 
 ## 9) Zusammenfassung für den Nutzer
 
-**HL2-Mindestniveau: erreicht**, unter dem iGPU-Gesetz, gemessen an Glow/Nebel/Grading/Decals/PBR/Aniso/MSAA/Shadow-Maps/Emissive. In Teilen darüber (animierte Gesichter, prozedurale Gore, volle PBR). Die zwei offenen Renderer-Punkte (Lightmaps, Wasser-Reflexion) und die Draw-Call-Grenze sind dokumentiert statt kaschiert. Feel (Bildruhe, Bloom-Stärke, City-Intent) entscheidet der Nutzer im Spieltest.
+**HL2-Mindestniveau: visuell noch nicht bestätigt.** Technische Bausteine wie Glow/Nebel/Grading/Decals/PBR/Aniso/MSAA/Shadow-Maps/Emission sind dokumentiert; animierte Gesichter und Gore sind zusätzliche Systeme. Lightmaps, Wasserreflexion, die überschrittene Draw-Call-Orientierung und die sichtbare Asset-Detailqualität bleiben offen. Die Entscheidung erfordert In-Game-Aufnahmen und Spieltest; Code-/Headless-Audits allein können sie nicht treffen.

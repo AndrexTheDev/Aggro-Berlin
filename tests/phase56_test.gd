@@ -46,6 +46,7 @@ func _process(_delta: float) -> void:
 		_check_physics()
 	elif _frame == 190:
 		_check_respawn()
+		_check_third_person_death_cancels_hidden_viewmodel()
 		_finish()
 
 
@@ -69,7 +70,7 @@ func _check_death_state() -> void:
 	if not _player.is_dead():
 		_fail("is_dead == false nach Treffer")
 		return
-	if _player.cam_mode != PlayerController.CamMode.THIRD_PERSON:
+	if _player.cam_mode != PlayerController.CamMode.THIRD_PERSON_STANDARD:
 		_fail("Kamera springt nicht auf Third-Person (cam_mode=%d)" % int(_player.cam_mode))
 	else:
 		_ok("Death-Cam: Third-Person OK")
@@ -159,6 +160,30 @@ func _check_respawn() -> void:
 				_fail("Pose-Overrides nicht gelöst (Kopf %.2f m von Ruhepose)" % pose.origin.distance_to(rest.origin))
 			else:
 				_ok("Respawn: Pose-Overrides gelöst (IDLE steuert wieder)")
+
+
+func _check_third_person_death_cancels_hidden_viewmodel() -> void:
+	if _player == null or _player.is_dead():
+		_fail("Second death-cancel check needs the respawned player")
+		return
+	_player.cam_mode = PlayerController.CamMode.THIRD_PERSON_STANDARD
+	_player._apply_cam_mode()
+	var viewmodel := _player.get_node("CameraPivot/SpringArm3D/Camera3D/Viewmodel") as Viewmodel
+	if not viewmodel.play_gesture():
+		_fail("Could not seed a hidden first-person gesture before third-person death")
+		return
+	var hit := _player.global_position + Vector3.UP * 1.1
+	_player.apply_damage(500.0, hit, Vector3(0, 0, 1), "bullet", false)
+	if not _player.is_dead():
+		_fail("Second lethal hit did not enter third-person death path")
+		return
+	var digits_hidden := true
+	for digit in viewmodel._gesture_digits:
+		digits_hidden = digits_hidden and not digit.visible
+	if not viewmodel._action_kind.is_empty() or not digits_hidden:
+		_fail("Third-person death left an invisible/frozen viewmodel action active")
+	else:
+		_ok("Third-person death cancels hidden viewmodel action")
 
 
 func _finish() -> void:

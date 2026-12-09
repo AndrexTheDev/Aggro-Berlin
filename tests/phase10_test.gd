@@ -37,6 +37,7 @@ func _process(_delta: float) -> void:
 		30: _check_hud()
 		40: _check_weapon_wheel()
 		50: _check_transit()
+		55: _check_transit_teardown()
 		60: _check_gang()
 		70: _check_persistence()
 		80: _finish()
@@ -176,8 +177,31 @@ func _check_transit() -> void:
 		_fail("Einsteigen falsch (riding=%s money=%d)" % [_transit.is_riding(), Game.money])
 		return
 	print("[P10] Einsteigen OK (U8, −€4, Fahrt-Flag)")
-	# Fahrt: Zug bewegen, Spieler wird gekoppelt.
+	var player_body := _player.get_body_mesh()
+	var entry_transition := player_body != null and player_body.is_vehicle_transition_active()
+	if entry_transition != _player.is_interaction_locked():
+		_fail("U8-Einstiegsanimation und Eingabe-Lock nicht synchron")
+		return
+	_transit.alight()
+	if not _transit.is_riding() or not Game.transit_riding:
+		_fail("Sofortiges Aussteigen unterbrach den U8-Einstiegsübergang")
+		return
+	_transit._advance_player_transition(0.6)
+	if _player.is_interaction_locked():
+		_fail("U8-Einstiegs-Lock wurde nicht beendet")
+		return
+	# Train's four double-leaf doors per side share the route stop state.
 	var train := _transit.get_train("U8")
+	var train_door := train.get_node_or_null("TransitDoor") as TransitDoor
+	if train_door == null:
+		_fail("U8 TransitDoor-Node fehlt")
+		return
+	if train_door.get_panel_instance_count() != 16 or not train_door.is_open():
+		_fail("U8-Schiebetüren nicht bereit (panels=%d open=%s ratio=%.2f)" % [
+			train_door.get_panel_instance_count(), train_door.is_open(), train_door.get_open_ratio(),
+		])
+		return
+	# Fahrt: Zug bewegen, Spieler wird gekoppelt.
 	train.global_position = Vector3(200, 0.1, 300)
 	_transit._physics_process(0.1)
 	var coupled := _player.global_position.distance_to(train.global_position) < 3.0
@@ -188,6 +212,19 @@ func _check_transit() -> void:
 		print("[P10] Fahrt + Aussteigen OK (Spieler gekoppelt, am Halt raus)")
 	else:
 		_fail("Fahrt/Aussteigen falsch (coupled=%s riding=%s)" % [coupled, _transit.is_riding()])
+	var exit_transition := player_body != null and player_body.is_vehicle_transition_active()
+	if exit_transition != _player.is_interaction_locked():
+		_fail("U8-Ausstiegsanimation und Eingabe-Lock nicht synchron")
+		return
+	_transit._advance_player_transition(0.6)
+	if _player.is_interaction_locked():
+		_fail("U8-Ausstiegs-Lock wurde nicht beendet")
+		return
+	# Abfahrt schließt die visuelle Tür und entzieht den Interaktions-Layer sofort.
+	_transit.depart("U8")
+	if train_door.is_open() or train_door.collision_layer != 0:
+		_fail("U8-Tür-Interlock muss beim Abfahren sofort schließen")
+	_transit.force_arrive("U8")
 	# Zu wenig Geld → kein Einsteigen.
 	Game.money = 0
 	_transit.force_arrive("U8")
@@ -198,6 +235,43 @@ func _check_transit() -> void:
 		_fail("Fahrpreis-Sperre fehlt")
 		Game.transit_riding = false
 	Game.money = 500
+
+
+func _check_transit_teardown() -> void:
+	Game.money = 100
+	_transit.force_arrive("U8")
+	_transit.board("U8")
+	if not _transit.is_riding() or not Game.transit_riding:
+		_fail("Transit-Teardown-Test konnte nicht einsteigen")
+		return
+	var death_position := _player.global_position
+	_player._player_dead = true
+	_transit._physics_process(0.01)
+	_player._player_dead = false
+	if _transit.is_riding() or Game.transit_riding:
+		_fail("Zug hielt die Fahrt trotz Tod aktiv")
+		return
+	if _player.global_position.distance_to(death_position) > 0.01:
+		_fail("Zug koppelte den Spieler nach dem Tod weiter an")
+		return
+	print("[P10] Tod löst Fahrt und Kopplung vor dem Respawn")
+	_transit.force_arrive("U8")
+	_transit.board("U8")
+	if not _transit.is_riding() or not Game.transit_riding:
+		_fail("Transit-Teardown-Test konnte nach Todestest nicht erneut einsteigen")
+		return
+	_transit.queue_free()
+	await get_tree().process_frame
+	if (
+		Game.transit_riding
+		or _player.is_interaction_locked()
+		or not _player.visible
+		or _player.process_mode != Node.PROCESS_MODE_INHERIT
+	):
+		_fail("Transit-Teardown hinterließ Player im gesperrten/unsichtbaren Zustand")
+		return
+	_transit = null
+	print("[P10] Transit-Teardown OK (Spieler und Fahrt-Flag wiederhergestellt)")
 
 
 func _check_gang() -> void:

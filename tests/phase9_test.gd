@@ -119,12 +119,170 @@ func _check_builders() -> void:
 		var spots: Array = interior.get_meta("life_spots", [])
 		if spots.size() < 2:
 			_fail("Zu wenig Life-Spots Typ %d" % t)
-		var meshes := 0
+		var draw_surfaces := 0
 		for ch in interior.get_children():
-			if ch is MeshInstance3D:
-				meshes += 1
-		if meshes > 12:
-			_fail("Mesh-Budget Typ %d überschritten (%d)" % [t, meshes])
+			if ch is MeshInstance3D and (ch as MeshInstance3D).mesh != null:
+				draw_surfaces += (ch as MeshInstance3D).mesh.get_surface_count()
+			elif ch is MultiMeshInstance3D and (ch as MultiMeshInstance3D).multimesh != null \
+					and (ch as MultiMeshInstance3D).multimesh.mesh != null:
+				draw_surfaces += (ch as MultiMeshInstance3D).multimesh.mesh.get_surface_count()
+		if draw_surfaces > 12:
+			_fail("Draw-Surface-Budget Typ %d überschritten (%d)" % [t, draw_surfaces])
+		if t == BerlinPOI.Type.SPAETI:
+			var spaeti_shelves := interior.get_node_or_null("POIAsset_fb_shelf_A_big") as MultiMeshInstance3D
+			if spaeti_shelves == null or spaeti_shelves.multimesh.instance_count != 25 or spaeti_shelves.multimesh.mesh.get_surface_count() != 1:
+				_fail("Späti muss 25 KayKit-Regalmodule in einem Surface-Multimesh zeigen")
+			else:
+				var spaeti_shelf_bounds := spaeti_shelves.multimesh.mesh.get_aabb()
+				if absf(spaeti_shelf_bounds.size.x - 2.2) > 0.02 or absf(spaeti_shelf_bounds.position.y) > 0.01:
+					_fail("Späti-Regal passt nicht in den 2,2-m-Fit (bounds=%s)" % str(spaeti_shelf_bounds))
+		if t == BerlinPOI.Type.SUPERMARKT:
+			var supermarket_shelves := interior.get_node_or_null("POIAsset_fb_shelf_A_big") as MultiMeshInstance3D
+			if supermarket_shelves == null or supermarket_shelves.multimesh.instance_count != 84 or supermarket_shelves.multimesh.mesh.get_surface_count() != 1:
+				_fail("Supermarkt muss 84 modulare KayKit-Regale in einem Surface-Multimesh zeigen")
+			else:
+				var supermarket_shelf_bounds := supermarket_shelves.multimesh.mesh.get_aabb()
+				if (
+					absf(supermarket_shelf_bounds.size.x - 2.0) > 0.02
+					or absf(supermarket_shelf_bounds.size.y - 0.4) > 0.02
+					or absf(supermarket_shelf_bounds.size.z - 0.5) > 0.02
+					or absf(supermarket_shelf_bounds.position.y) > 0.01
+				):
+					_fail("KayKit-Supermarktregal passt nicht in Modul-Box-Fit (bounds=%s)" % str(supermarket_shelf_bounds))
+		if t == BerlinPOI.Type.TANKSTELLE:
+			var gas_station_shelves := interior.get_node_or_null("POIAsset_fb_shelf_A_big") as MultiMeshInstance3D
+			if gas_station_shelves == null or gas_station_shelves.multimesh.instance_count != 20 or gas_station_shelves.multimesh.mesh.get_surface_count() != 1:
+				_fail("Tankstelle muss 20 KayKit-Regalmodule in einem Surface-Multimesh zeigen")
+			else:
+				var gas_shelf_bounds := gas_station_shelves.multimesh.mesh.get_aabb()
+				if (
+					absf(gas_shelf_bounds.size.x - 1.8) > 0.02
+					or absf(gas_shelf_bounds.size.y - 0.36) > 0.02
+					or absf(gas_shelf_bounds.size.z - 0.45) > 0.02
+					or absf(gas_shelf_bounds.position.y) > 0.01
+				):
+					_fail("Tankstellen-Regal passt nicht in den 1,8-m-Fit (bounds=%s)" % str(gas_shelf_bounds))
+		if t == BerlinPOI.Type.APOTHEKE:
+			var pharmacy_shelves := interior.get_node_or_null("POIAsset_fb_shelf_A_big") as MultiMeshInstance3D
+			if pharmacy_shelves == null or pharmacy_shelves.multimesh.instance_count != 15 or pharmacy_shelves.multimesh.mesh.get_surface_count() != 1:
+				_fail("Apotheke muss 15 KayKit-Regalmodule in einem Surface-Multimesh zeigen")
+			else:
+				var pharmacy_shelf_bounds := pharmacy_shelves.multimesh.mesh.get_aabb()
+				if (
+					absf(pharmacy_shelf_bounds.size.x - 2.2) > 0.02
+					or absf(pharmacy_shelf_bounds.size.y - 0.44) > 0.02
+					or absf(pharmacy_shelf_bounds.size.z - 0.55) > 0.02
+					or absf(pharmacy_shelf_bounds.position.y) > 0.01
+				):
+					_fail("Apotheken-Regal passt nicht in den 2,2-m-Fit (bounds=%s)" % str(pharmacy_shelf_bounds))
+		if t == BerlinPOI.Type.POLIZEI:
+			var cell_beds := interior.get_node_or_null("POIAsset_fb_bed_single_A") as MultiMeshInstance3D
+			if cell_beds == null or cell_beds.multimesh.instance_count != 2 or cell_beds.multimesh.mesh.get_surface_count() != 1:
+				_fail("Polizeizellen müssen 2 KayKit-Einzelbetten in einem Surface-Multimesh zeigen")
+			else:
+				var cell_bed_bounds := cell_beds.multimesh.mesh.get_aabb()
+				if (
+					absf(cell_bed_bounds.size.x - 1.12) > 0.02
+					or absf(cell_bed_bounds.size.y - 0.70) > 0.02
+					or absf(cell_bed_bounds.size.z - 2.10) > 0.03
+					or absf(cell_bed_bounds.position.y) > 0.01
+				):
+					_fail("Polizeibett passt nicht in den Box-Fit (bounds=%s)" % str(cell_bed_bounds))
+		if t == BerlinPOI.Type.WERKSTATT:
+			var cabinet := interior.get_node_or_null("POIAsset_fb_cabinet_small") as MultiMeshInstance3D
+			if cabinet == null or cabinet.multimesh.instance_count != 1 or cabinet.multimesh.mesh.get_surface_count() != 1:
+				_fail("Werkstatt muss einen KayKit-Werkzeugschrank in einem Surface-Multimesh zeigen")
+			else:
+				var cabinet_bounds := cabinet.multimesh.mesh.get_aabb()
+				if (
+					absf(cabinet_bounds.size.x - 1.2) > 0.02
+					or absf(cabinet_bounds.size.y - 1.2) > 0.02
+					or absf(cabinet_bounds.position.y) > 0.01
+				):
+					_fail("KayKit-Werkstattschrank passt nicht in den 1,2-m-Fit (bounds=%s)" % str(cabinet_bounds))
+		if t == BerlinPOI.Type.DOENER:
+			var tables := interior.get_node_or_null("POIAsset_fb_table_small") as MultiMeshInstance3D
+			var stools := interior.get_node_or_null("POIAsset_fb_chair_stool") as MultiMeshInstance3D
+			if tables == null or stools == null:
+				_fail("Döner-Gastraum muss vorhandene CC0-Tisch-/Hocker-Assets instanzieren")
+			else:
+				if tables.multimesh.instance_count != 3 or tables.multimesh.mesh.get_surface_count() != 1:
+					_fail("Döner-Tisch-Multimesh muss 3 Modelle in 1 Surface bündeln")
+				if stools.multimesh.instance_count != 6 or stools.multimesh.mesh.get_surface_count() != 1:
+					_fail("Döner-Hocker-Multimesh muss 6 Modelle in 1 Surface bündeln")
+		if t == BerlinPOI.Type.WAFFENLADEN:
+			var display := interior.get_node_or_null("POIAsset_rifle_display") as MultiMeshInstance3D
+			if display == null:
+				_fail("Waffenladen muss lizenzierte Waffenmodelle in den Verkaufsregalen zeigen")
+			elif display.multimesh.instance_count != 8 or display.multimesh.mesh.get_surface_count() != 4:
+				_fail("Waffenregal muss 8 echte Gewehre in einem vier-Surface-Multimesh zeigen")
+		if t == BerlinPOI.Type.KRANKENHAUS:
+			var beds := interior.get_node_or_null("POIAsset_fb_bed_single_A") as MultiMeshInstance3D
+			if beds == null or beds.multimesh.instance_count != 4 or beds.multimesh.mesh.get_surface_count() != 1:
+				_fail("Krankenhaus muss 4 vorhandene CC0-Einzelbetten in einem Surface-Multimesh zeigen")
+			else:
+				var bed_bounds := beds.multimesh.mesh.get_aabb()
+				if (
+					absf(bed_bounds.size.x - 1.12) > 0.02
+					or absf(bed_bounds.size.y - 0.70) > 0.02
+					or absf(bed_bounds.size.z - 2.10) > 0.03
+					or absf(bed_bounds.position.y) > 0.01
+				):
+					_fail("CC0-Krankenhausbett passt nicht ins Box-Fit (bounds=%s)" % str(bed_bounds))
+		if t == BerlinPOI.Type.FLUGHAFEN:
+			var couches := interior.get_node_or_null("POIAsset_fb_couch") as MultiMeshInstance3D
+			if couches == null or couches.multimesh.instance_count != 3 or couches.multimesh.mesh.get_surface_count() != 1:
+				_fail("Flughafen muss 3 KayKit-Wartesofas in einem Surface-Multimesh zeigen")
+			else:
+				var couch_bounds := couches.multimesh.mesh.get_aabb()
+				if (
+					absf(couch_bounds.size.x - 2.6) > 0.02
+					or absf(couch_bounds.size.y - 1.061) > 0.03
+					or absf(couch_bounds.size.z - 1.387) > 0.03
+					or absf(couch_bounds.position.y) > 0.01
+				):
+					_fail("CC0-Flughafensofa passt nicht ins Box-Fit (bounds=%s)" % str(couch_bounds))
+		if t == BerlinPOI.Type.BAHNHOF or t == BerlinPOI.Type.UBAHNHOF:
+			var station_couches := interior.get_node_or_null("POIAsset_fb_couch") as MultiMeshInstance3D
+			if (
+				station_couches == null
+				or station_couches.multimesh.instance_count != 3
+				or station_couches.multimesh.mesh.get_surface_count() != 1
+			):
+				_fail("Bahnsteig Typ %d muss 3 gebündelte KayKit-Wartesofas zeigen" % t)
+			else:
+				var station_bounds := station_couches.multimesh.mesh.get_aabb()
+				if absf(station_bounds.size.x - 2.0) > 0.02 or absf(station_bounds.position.y) > 0.01:
+					_fail("Bahnsteigsofa passt nicht in 2-m-Box-Fit (bounds=%s)" % str(station_bounds))
+		if t == BerlinPOI.Type.FLUGPLATZ:
+			var field_couches := interior.get_node_or_null("POIAsset_fb_couch") as MultiMeshInstance3D
+			if (
+				field_couches == null
+				or field_couches.multimesh.instance_count != 3
+				or field_couches.multimesh.mesh.get_surface_count() != 1
+			):
+				_fail("Flugplatz-Terminal muss 3 gebündelte KayKit-Wartesofas zeigen")
+			elif absf(field_couches.multimesh.mesh.get_aabb().size.x - 2.0) > 0.02:
+				_fail("Flugplatzsofa passt nicht in 2-m-Box-Fit")
+		if t == BerlinPOI.Type.IMMOBILIEN and not PropertyLib.is_hideout(str(p["id"])):
+			var table := interior.get_node_or_null("POIAsset_fb_table_medium_long") as MultiMeshInstance3D
+			var chairs := interior.get_node_or_null("POIAsset_fb_chair_A") as MultiMeshInstance3D
+			if table == null or table.multimesh.instance_count != 1 or table.multimesh.mesh.get_surface_count() != 1:
+				_fail("Immobilienbüro muss einen KayKit-Besprechungstisch bündeln")
+			if chairs == null or chairs.multimesh.instance_count != 4 or chairs.multimesh.mesh.get_surface_count() != 1:
+				_fail("Immobilienbüro muss vier KayKit-Stühle in einem Surface-Multimesh zeigen")
+			if table != null and chairs != null:
+				var table_bounds := table.multimesh.mesh.get_aabb()
+				var chair_bounds := chairs.multimesh.mesh.get_aabb()
+				if (
+					absf(table_bounds.size.x - 2.4) > 0.02
+					or absf(table_bounds.size.y - 0.8) > 0.02
+					or absf(table_bounds.size.z - 1.6) > 0.03
+					or absf(chair_bounds.size.x - 0.62) > 0.02
+					or absf(table_bounds.position.y) > 0.01
+					or absf(chair_bounds.position.y) > 0.01
+				):
+					_fail("KayKit-Büromöbel passen nicht in die Maßvorgaben (Tisch=%s Stuhl=%s)" % [str(table_bounds), str(chair_bounds)])
 		interior.free()
 		# Phase 10: Züge baut jetzt das TransitSystem; build_train bleibt valide.
 		if BerlinPOI.is_travel(t) and t != BerlinPOI.Type.FLUGHAFEN:

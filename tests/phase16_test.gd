@@ -55,10 +55,14 @@ func _process(_delta: float) -> void:
 		160: _check_bike_wheelie()
 		170: _bike_exit()
 		182: _check_bike_exit()
+		184: _check_bike_teardown()
 		190: _check_bus_lib()
+		195: _check_bus_door_visuals()
 		200: _check_bus_board()
 		210: _check_bus_alight()
 		220: _check_bus_fare_lock()
+		223: _check_bus_death_detach()
+		225: _check_bus_teardown()
 		230: _check_taxi_call()
 		242: _check_taxi_board()
 		250: _check_taxi_broke()
@@ -143,18 +147,32 @@ func _bike_enter() -> void:
 	_bike.sleeping = false
 	_bike.rotation = Vector3.ZERO
 	_bike.on_interact(_player)
+	if _bike.is_entry_transitioning():
+		if not _player.is_interaction_locked() or not _player.visible:
+			_fail("Motorrad-Einstieg muss Spieler sichtbar und Eingabe gesperrt halten")
+			return
+		_bike._exit()
+		if _bike.is_driven() or _player.is_interaction_locked() or not _player.visible:
+			_fail("Abbruch des Motorradeinstiegs hat Spielerzustand nicht zurückgesetzt")
+			return
+		_bike.on_interact(_player)
 
 
 func _check_bike_enter() -> void:
 	if not _bike.is_driven():
 		_fail("Motorrad nicht bestiegen")
 		return
+	if _bike.is_entry_transitioning():
+		if not _player.is_interaction_locked() or not _player.visible or _bike._rider.visible:
+			_fail("Motorrad-Einstiegsübergang zeigt nicht Spieler statt Fahrer")
+			return
+		_bike._advance_entry_transition(0.6)
 	if _player.process_mode != Node.PROCESS_MODE_DISABLED or _player.visible:
-		_fail("Spieler beim Fahren nicht deaktiviert")
+		_fail("Spieler nach Einstieg nicht deaktiviert")
 		return
 	if not _bike._rider.visible:
 		_fail("Fahrer-Mesh nicht sichtbar")
-	_ok("Motorrad-Einstieg OK (Fahrer sichtbar, Spieler deaktiviert)")
+	_ok("Motorrad-Einstieg OK (Übergang, Abbruch, Fahrer sichtbar)")
 
 
 func _bike_throttle() -> void:
@@ -203,12 +221,52 @@ func _check_bike_exit() -> void:
 	if _player.process_mode == Node.PROCESS_MODE_DISABLED or not _player.visible:
 		_fail("Spieler nach Ausstieg nicht reaktiviert")
 		return
-	_ok("Motorrad-Ausstieg OK (Spieler zurück)")
+	if _bike.is_exit_transitioning() != _player.is_interaction_locked():
+		_fail("Motorrad-Ausstiegsanimation und Eingabe-Lock nicht synchron")
+		return
+	if _bike.is_exit_transitioning():
+		_bike._advance_exit_transition(0.6)
+	if _player.is_interaction_locked():
+		_fail("Motorrad-Ausstiegs-Lock wurde nicht freigegeben")
+		return
+	_ok("Motorrad-Ausstieg OK (Übergang und zeitbegrenzter Eingabe-Lock)")
 
 
 # ------------------------------------------------------------
 # BVG-Bus
 # ------------------------------------------------------------
+
+func _check_bike_teardown() -> void:
+	_bike.on_interact(_player)
+	if _bike.is_entry_transitioning():
+		_bike._advance_entry_transition(0.6)
+	if not _bike.is_driven() or _player.process_mode != Node.PROCESS_MODE_DISABLED or _player.visible:
+		_fail("Motorrad-Teardown-Test konnte den Fahrer nicht binden")
+		return
+	_player._player_dead = true
+	_bike._physics_process(1.0 / 60.0)
+	_player._player_dead = false
+	if _bike.is_driven() or _player.process_mode != Node.PROCESS_MODE_INHERIT or not _player.visible:
+		_fail("Motorrad löste Fahrer bei Tod nicht sauber aus")
+		return
+	_bike.on_interact(_player)
+	if _bike.is_entry_transitioning():
+		_bike._advance_entry_transition(0.6)
+	if not _bike.is_driven():
+		_fail("Motorrad konnte nach Todestest nicht erneut betreten werden")
+		return
+	_bike.queue_free()
+	await get_tree().process_frame
+	if (
+		_player.process_mode != Node.PROCESS_MODE_INHERIT
+		or not _player.visible
+		or _player.get_camera() == null
+		or not _player.get_camera().current
+	):
+		_fail("Entferntes Motorrad ließ Spieler verborgen oder ohne Kamera zurück")
+		return
+	_ok("Motorrad-Teardown gibt Fahrer und Spielerkamera frei")
+
 
 func _check_bus_lib() -> void:
 	# Richtungswechsel an den Enden.
@@ -223,6 +281,24 @@ func _check_bus_lib() -> void:
 	_ok("Bus-Mathe OK (Richtungswechsel, Fahrpreis, Tür-Interlock)")
 
 
+func _check_bus_door_visuals() -> void:
+	var bus_state: Dictionary = _bus._buses["M41"]
+	var door := bus_state["door"] as TransitDoor
+	if door.get_panel_instance_count() != 4 or not door.is_open() or door.get_open_ratio() < 0.99:
+		_fail("Bus-Schiebetüren initial offen/Panelzahl falsch")
+		return
+	door.set_open(false)
+	var closing_started := door.is_animating() and not door.is_open() and door.collision_layer == 0
+	door.set_open(false, false)
+	var closed_instantly := door.get_open_ratio() < 0.01
+	door.set_open(true)
+	var opening_started := door.is_animating() and door.is_open() and door.collision_layer == 32
+	if not closing_started or not closed_instantly or not opening_started:
+		_fail("Bus-Tür-Tween und Interlock müssen bei Richtungswechsel reagieren")
+		return
+	_ok("Bus-Schiebetüren visualisiert (4 Leaf-Instanzen), Öffnen/Schließen getweened")
+
+
 func _check_bus_board() -> void:
 	Game.money = 100
 	_bus.force_arrive("M41")
@@ -230,7 +306,20 @@ func _check_bus_board() -> void:
 	if not _bus.is_riding() or not Game.transit_riding or Game.money != 98:
 		_fail("Bus-Einstieg falsch (riding=%s money=%d)" % [_bus.is_riding(), Game.money])
 		return
-	_ok("Bus-Einstieg OK (M41, −€2, Fahrt-Flag)")
+	var body_mesh := _player.get_body_mesh()
+	var transition_started := body_mesh != null and body_mesh.is_vehicle_transition_active()
+	if transition_started != _player.is_interaction_locked():
+		_fail("Bus-Einstieganimation und Eingabe-Lock müssen gemeinsam starten")
+		return
+	_bus.alight()
+	if not _bus.is_riding() or not Game.transit_riding:
+		_fail("Sofortiges Aussteigen unterbrach den Bus-Einstiegsübergang")
+		return
+	_bus._advance_player_transition(0.6)
+	if _player.is_interaction_locked():
+		_fail("Bus-Einstieg ließ den Spieler dauerhaft gesperrt")
+		return
+	_ok("Bus-Einstieg OK (M41, −€2, Fahrt-Flag, Übergang löst Eingabe-Lock)")
 
 
 func _check_bus_alight() -> void:
@@ -239,7 +328,16 @@ func _check_bus_alight() -> void:
 	if _bus.is_riding() or Game.transit_riding:
 		_fail("Bus-Ausstieg fehlgeschlagen")
 		return
-	_ok("Bus-Ausstieg OK (am Halt raus, Fahrt-Flag aus)")
+	var body_mesh := _player.get_body_mesh()
+	var transition_started := body_mesh != null and body_mesh.is_vehicle_transition_active()
+	if transition_started != _player.is_interaction_locked():
+		_fail("Bus-Ausstiegsanimation und Eingabe-Lock müssen gemeinsam starten")
+		return
+	_bus._advance_player_transition(0.6)
+	if _player.is_interaction_locked():
+		_fail("Bus-Ausstieg ließ den Spieler dauerhaft gesperrt")
+		return
+	_ok("Bus-Ausstieg OK (am Halt raus, Übergang löst Eingabe-Lock)")
 
 
 func _check_bus_fare_lock() -> void:
@@ -251,6 +349,47 @@ func _check_bus_fare_lock() -> void:
 		Game.transit_riding = false
 		return
 	_ok("Bus-Fahrpreis-Sperre OK (€0 → kein Einstieg)")
+
+
+func _check_bus_death_detach() -> void:
+	Game.money = 20
+	_bus.force_arrive("M41")
+	_bus.board("M41")
+	if not _bus.is_riding():
+		_fail("Bus-Todestest konnte nicht einsteigen")
+		return
+	var death_position := _player.global_position
+	_player._player_dead = true
+	_bus._physics_process(0.01)
+	_player._player_dead = false
+	if _bus.is_riding() or Game.transit_riding:
+		_fail("Bus hielt die Fahrt trotz Tod aktiv")
+		return
+	if _player.global_position.distance_to(death_position) > 0.01:
+		_fail("Bus koppelte den Spieler nach dem Tod weiter an")
+		return
+	_ok("Bus-Tod löst Fahrt und Kopplung vor dem Respawn")
+
+
+func _check_bus_teardown() -> void:
+	Game.money = 20
+	_bus.force_arrive("M41")
+	_bus.board("M41")
+	if not _bus.is_riding() or not Game.transit_riding:
+		_fail("Bus-Teardown-Test konnte nicht einsteigen")
+		return
+	_bus.queue_free()
+	await get_tree().process_frame
+	if (
+		Game.transit_riding
+		or _player.is_interaction_locked()
+		or not _player.visible
+		or _player.process_mode != Node.PROCESS_MODE_INHERIT
+	):
+		_fail("Bus-Teardown hinterließ Spieler im gesperrten/unsichtbaren Zustand")
+		return
+	_bus = null
+	_ok("Bus-Teardown stellt Spieler und Fahrt-Flag wieder her")
 
 
 # ------------------------------------------------------------

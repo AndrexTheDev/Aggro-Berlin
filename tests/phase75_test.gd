@@ -222,7 +222,7 @@ func _swing_setup() -> void:
 	_player.global_position = TRACK
 	_player.rotation.y = 0.0
 	_ws.unequip()
-	_player.cam_mode = PlayerController.CamMode.THIRD_PERSON
+	_player.cam_mode = PlayerController.CamMode.THIRD_PERSON_STANDARD
 	_player._apply_cam_mode()
 	_victim = _spawn_npc(TRACK + Vector3(0, 0, -1.2))
 	_victim.health = 1000.0
@@ -292,7 +292,7 @@ func _kick_setup() -> void:
 	_clear_npcs()
 	_player.global_position = TRACK
 	_player.rotation.y = 0.0
-	_player.cam_mode = PlayerController.CamMode.THIRD_PERSON
+	_player.cam_mode = PlayerController.CamMode.THIRD_PERSON_STANDARD
 	_player._apply_cam_mode()
 	_victim = _spawn_npc(TRACK + Vector3(0, 0, -1.2))
 	_victim.health = 1000.0

@@ -12,9 +12,10 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_check_locomotion_thresholds()
+	_check_locomotion_transition_clips()
 	_check_sitting_threshold()
 	if _failures.is_empty():
-		print("[P91] PASS — Idle/Walk/Run-Schwellen und Sitz-Unterbrechung stabil")
+		print("[P91] PASS — Locomotion-Schwellen, Uebergangsclips und Sitz-Unterbrechung stabil")
 	else:
 		print("[P91] FAIL — %d Fehler: %s" % [_failures.size(), str(_failures)])
 	get_tree().quit(0 if _failures.is_empty() else 1)
@@ -58,6 +59,47 @@ func _check_locomotion_thresholds() -> void:
 		0.36, GLBHumanoidRig.LocomotionMode.WALK, GLBHumanoidRig.ANIM_WALK, "walk_exit_hysteresis"
 	)
 	_step(0.30, GLBHumanoidRig.LocomotionMode.IDLE, GLBHumanoidRig.ANIM_IDLE, "walk_to_idle")
+
+
+func _check_locomotion_transition_clips() -> void:
+	var library := _rig._anim_library
+	_check(
+		"transition_catalogue",
+		library != null
+			and library.has_clip("start_walk")
+			and library.has_clip("stop_walk")
+			and library.has_clip("start_run")
+			and library.has_clip("stop_run"),
+		"Alle vier Shared-Rig-Lokomotionsuebergaenge muessen vorhanden sein"
+	)
+	_step(0.60, GLBHumanoidRig.LocomotionMode.WALK, GLBHumanoidRig.ANIM_WALK, "transition_start_walk")
+	_check("transition_plays_start_walk", _rig.get_pose_clip() == "start_walk", _rig.get_pose_clip())
+	_step(3.70, GLBHumanoidRig.LocomotionMode.RUN, GLBHumanoidRig.ANIM_RUN, "transition_start_run")
+	_check("transition_plays_start_run", _rig.get_pose_clip() == "start_run", _rig.get_pose_clip())
+	_step(0.30, GLBHumanoidRig.LocomotionMode.IDLE, GLBHumanoidRig.ANIM_IDLE, "transition_stop_run")
+	_check("transition_plays_stop_run", _rig.get_pose_clip() == "stop_run", _rig.get_pose_clip())
+	_step(0.60, GLBHumanoidRig.LocomotionMode.WALK, GLBHumanoidRig.ANIM_WALK, "transition_walk_again")
+	_step(0.30, GLBHumanoidRig.LocomotionMode.IDLE, GLBHumanoidRig.ANIM_IDLE, "transition_stop_walk")
+	_check("transition_plays_stop_walk", _rig.get_pose_clip() == "stop_walk", _rig.get_pose_clip())
+	_step(0.60, GLBHumanoidRig.LocomotionMode.WALK, GLBHumanoidRig.ANIM_WALK, "transition_lifecycle_start")
+	var transition_library := _rig._anim_library
+	transition_library.tick(0.50)
+	var clip_finished := transition_library.is_finished()
+	_rig.update_locomotion(1.0 / 60.0, 0.60)
+	transition_library.tick(0.20)
+	_check(
+		"transition_one_shot_releases_overlay",
+		clip_finished and not transition_library.is_active(),
+		"finished=%s active=%s weight=%.3f"
+			% [clip_finished, transition_library.is_active(), transition_library.get_clip_weight()]
+	)
+	var action_started := _rig.play_clip("wave")
+	_step(0.60, GLBHumanoidRig.LocomotionMode.WALK, GLBHumanoidRig.ANIM_WALK, "action_during_locomotion")
+	_check(
+		"transition_preserves_explicit_action",
+		action_started and _rig.get_pose_clip() == "wave",
+		_rig.get_pose_clip()
+	)
 
 
 func _check_sitting_threshold() -> void:

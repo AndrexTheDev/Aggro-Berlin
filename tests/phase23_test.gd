@@ -45,31 +45,32 @@ func _process(_delta: float) -> void:
 		60: _tram_ai()
 		70: _check_tram_ai()
 		80: _tram_drive()
-		110: _check_tram_drive()
-		120: _check_tram_indestructible()
-		130: _check_police_math()
-		140: _roadblock3()
-		150: _check_roadblock3()
-		160: _roadblock_clear_mid()
-		170: _roadblock5()
-		180: _check_roadblock5()
-		190: _spike_burst()
-		200: _check_spike()
-		210: _roadblock_clear()
-		220: _check_clear()
-		230: _check_tow_math()
-		240: _tow_start()
-		250: _check_tow_start()
-		260: _tow_hook()
-		275: _check_tow_hook()
-		280: _tow_deliver()
-		295: _check_tow_deliver()
-		300: _tow_fail()
-		310: _check_tow_fail()
-		320: _check_persistence()
-		330: _check_wanted_decay()
-		340: _check_world_integration()
-		350: _finish()
+		130: _check_tram_drive()
+		135: _check_tram_indestructible()
+		140: _check_tram_teardown()
+		145: _check_police_math()
+		155: _roadblock3()
+		165: _check_roadblock3()
+		175: _roadblock_clear_mid()
+		185: _roadblock5()
+		195: _check_roadblock5()
+		205: _spike_burst()
+		215: _check_spike()
+		225: _roadblock_clear()
+		235: _check_clear()
+		245: _check_tow_math()
+		255: _tow_start()
+		265: _check_tow_start()
+		275: _tow_hook()
+		290: _check_tow_hook()
+		295: _tow_deliver()
+		310: _check_tow_deliver()
+		315: _tow_fail()
+		325: _check_tow_fail()
+		335: _check_persistence()
+		345: _check_wanted_decay()
+		355: _check_world_integration()
+		365: _finish()
 
 
 func _setup() -> void:
@@ -163,6 +164,15 @@ func _check_tram_ai() -> void:
 func _tram_drive() -> void:
 	_tram.set_s(200.0)
 	_tram.on_interact(_player)
+	if _tram.is_entry_transitioning():
+		if not _player.is_interaction_locked() or not _player.visible:
+			_fail("Tram-Einstieg muss Eingabe sperren und Animation sichtbar halten")
+			return
+		_tram._exit()
+		if _tram.is_driven() or _player.is_interaction_locked() or not _player.visible:
+			_fail("Tram-Einstiegsabbruch hat Spielerzustand nicht zurückgesetzt")
+			return
+		_tram.on_interact(_player)
 	Input.action_press("move_forward")
 
 
@@ -171,14 +181,71 @@ func _check_tram_drive() -> void:
 	if not _tram.is_driven():
 		_fail("Tram nicht bestiegen")
 		return
+	if _tram.is_entry_transitioning() or _player.process_mode != Node.PROCESS_MODE_DISABLED or _player.visible:
+		_fail("Tram-Einstieg wurde nicht sauber abgeschlossen")
+		return
 	if _tram.get_speed() <= 0.0 or absf(_tram.get_s() - 200.0) < 0.05:
 		_fail("Spieler-Tram fährt nicht (v=%.2f, s=%.1f)" % [_tram.get_speed(), _tram.get_s()])
 		return
 	_tram._exit()
-	if _tram.is_driven() or _tram.mode != SandboxTram.Mode.AI:
-		_fail("Ausstieg gibt Tram nicht an KI zurück")
+	var body_mesh := _player.get_body_mesh()
+	var exit_anim_ok := (
+		body_mesh == null
+		or not body_mesh.is_vehicle_transition_active()
+		or body_mesh.get_rig().get_pose_clip() == "exit_car"
+	)
+	if (
+		_tram.is_driven()
+		or _tram.mode != SandboxTram.Mode.AI
+		or _player.process_mode != Node.PROCESS_MODE_INHERIT
+		or _tram.is_exit_transitioning() != _player.is_interaction_locked()
+		or not _player.visible
+		or not exit_anim_ok
+	):
+		_fail("Ausstieg gibt Tram/Spielerzustand nicht sauber an KI zurück")
 		return
-	_ok("Tram-Fahren OK (W Gas entlang Schiene, E Ausstieg → KI übernimmt)")
+	if _tram.is_exit_transitioning():
+		_tram._advance_exit_transition(0.6)
+	if _player.is_interaction_locked():
+		_fail("Tram-Ausstiegs-Lock wurde nicht freigegeben")
+		return
+	_ok("Tram-Fahren OK (Übergang, zeitbegrenzter Lock, danach KI übernimmt)")
+
+
+func _check_tram_teardown() -> void:
+	_tram.on_interact(_player)
+	if not _tram.is_driven():
+		_fail("Tram-Teardown-Test konnte Spieler nicht übernehmen")
+		return
+	if _tram.is_entry_transitioning():
+		_tram._finish_entry_transition()
+	if _player.process_mode != Node.PROCESS_MODE_DISABLED or _player.visible:
+		_fail("Tram-Teardown-Testfahrer wurde vor Entfernung nicht korrekt gebunden")
+		return
+	_player._player_dead = true
+	_tram._physics_process(1.0 / 60.0)
+	_player._player_dead = false
+	if not _player.visible or _player.process_mode != Node.PROCESS_MODE_INHERIT or _tram.is_driven():
+		_fail("Tram löste Fahrer bei Tod nicht sauber aus")
+		return
+	_tram.on_interact(_player)
+	if _tram.is_entry_transitioning():
+		_tram._finish_entry_transition()
+	if not _tram.is_driven():
+		_fail("Tram konnte nach Todestest nicht erneut betreten werden")
+		return
+	_tram.queue_free()
+	await get_tree().process_frame
+	if (
+		_player.process_mode != Node.PROCESS_MODE_INHERIT
+		or not _player.visible
+		or _player.is_interaction_locked()
+		or _player.get_camera() == null
+		or not _player.get_camera().current
+	):
+		_fail("Entfernte Tram ließ Spieler/Steuerung in inkonsistentem Zustand zurück")
+		return
+	_ok("Tram-Teardown gibt Fahrer frei und übergibt Fahrmodus zurück an KI")
 
 
 func _check_tram_indestructible() -> void:

@@ -165,7 +165,10 @@ func get_loot_skin(name: String, target_w: float) -> Dictionary:
 ## eigener Cache-Namensraum, damit Möbelbreiten nicht mit Container-Skins
 ## kollidieren. Breite (X) wird auf target_w skaliert, Fußpunkt auf y = 0.
 func get_furniture_skin(name: String, target_w: float) -> Dictionary:
-	var id := "furn/" + name
+	# A furniture source may be reused at several designed widths (for example
+	# sofas in station halls and larger airport lounges); normalized meshes at
+	# different widths must not collide in the shared cache.
+	var id := "furn/%s@%s" % [name, str(target_w)]
 	if _cache.has(id):
 		return _cache[id]
 	var raw := _load_merged("loot/" + name, false, "")
@@ -417,7 +420,7 @@ func _get_normalized(id: String, target: Vector3, base_y: float, uniform: bool, 
 	var center := aabb.position + sz * 0.5
 	var ty := (base_y - aabb.position.y * s.y) if not center_y else (-center.y * s.y)
 	var out := SkinUtil.bake_transform(mesh, s, Vector3(-center.x * s.x, ty, -center.z * s.z))
-	var data := {"mesh": out}
+	var data := {"mesh": out, "surface_sources": raw.get("surface_sources", [])}
 	_cache[id] = data
 	return data
 
@@ -438,6 +441,7 @@ func _load_merged(id: String, human: bool, finish: String = "") -> Dictionary:
 	if root == null:
 		return {}
 	var mesh := ArrayMesh.new()
+	var surface_sources: Array[String] = []
 	var stack: Array = [[root, Transform3D()]]
 	while not stack.is_empty():
 		var item: Array = stack.pop_back()
@@ -467,33 +471,150 @@ func _load_merged(id: String, human: bool, finish: String = "") -> Dictionary:
 				nn.resize(verts.size())
 				for i in verts.size():
 					nn[i] = (basis * norms[i]).normalized() if has_norm else Vector3.UP
-				var surf := []
-				surf.resize(Mesh.ARRAY_MAX)
-				surf[Mesh.ARRAY_VERTEX] = nv
-				surf[Mesh.ARRAY_NORMAL] = nn
-				if has_uv:
-					surf[Mesh.ARRAY_TEX_UV] = uvs
-				if idx.size() > 0:
-					surf[Mesh.ARRAY_INDEX] = idx
-				var si := mesh.get_surface_count()
-				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surf)
+				var source_indices := idx
+				if source_indices.is_empty():
+					source_indices = PackedInt32Array()
+					for vertex_index in verts.size():
+						source_indices.append(vertex_index)
 				var sm := m.surface_get_material(s)
-				if sm is StandardMaterial3D:
-					var c: StandardMaterial3D = (sm as StandardMaterial3D).duplicate()
-					match finish:
-						"vehicle":
-							c.metallic = 0.45
-							c.roughness = 0.35
-						"weapon":
-							c.metallic = 0.70
-							c.roughness = 0.30
-						_:
-							pass
-					mesh.surface_set_material(si, c)
-				elif sm != null:
-					mesh.surface_set_material(si, sm)
+				var source_name := mi.name.to_lower()
+				var named_glass := source_name.contains("window") or source_name.contains("glass")
+				# Quaternius vehicle atlases use the blue glass palette cell at UV
+				# (0,3). Split those triangles out instead of overlaying fake panes
+				# over an opaque body shell.
+				var atlas_glass := finish == "vehicle" and sm is StandardMaterial3D and (sm as StandardMaterial3D).albedo_texture != null
+				var pane_groups := _find_glass_triangle_groups(nv, uvs, source_indices, has_uv, named_glass, atlas_glass)
+				var base_arrays := []
+				base_arrays.resize(Mesh.ARRAY_MAX)
+				base_arrays[Mesh.ARRAY_VERTEX] = nv
+				base_arrays[Mesh.ARRAY_NORMAL] = nn
+				if has_uv:
+					base_arrays[Mesh.ARRAY_TEX_UV] = uvs
+				if not pane_groups.is_empty():
+					var pane_triangles := {}
+					for group in pane_groups:
+						for triangle_offset in range(0, group.size() - 2, 3):
+							pane_triangles[_triangle_index_key(group[triangle_offset], group[triangle_offset + 1], group[triangle_offset + 2])] = true
+					var opaque_indices := PackedInt32Array()
+					for triangle_offset in range(0, source_indices.size() - 2, 3):
+						var a := source_indices[triangle_offset]
+						var b := source_indices[triangle_offset + 1]
+						var c := source_indices[triangle_offset + 2]
+						if not pane_triangles.has(_triangle_index_key(a, b, c)):
+							opaque_indices.append_array(PackedInt32Array([a, b, c]))
+					if not opaque_indices.is_empty():
+						var opaque_arrays := base_arrays.duplicate()
+						opaque_arrays[Mesh.ARRAY_INDEX] = opaque_indices
+						_add_merged_surface(mesh, opaque_arrays, sm, mi.name, finish, surface_sources)
+					for pane_index in pane_groups.size():
+						var pane_arrays := _compact_surface_arrays(nv, nn, uvs, pane_groups[pane_index], has_uv)
+						var pane_name := "__glass_pane__%s_%d" % [mi.name, pane_index]
+						_add_merged_surface(mesh, pane_arrays, sm, pane_name, finish, surface_sources)
+				else:
+					base_arrays[Mesh.ARRAY_INDEX] = source_indices
+					_add_merged_surface(mesh, base_arrays, sm, mi.name, finish, surface_sources)
 	root.free()
 	if mesh.get_surface_count() == 0:
 		return {}
 	_loaded += 1
-	return {"mesh": mesh, "material": null}
+	return {"mesh": mesh, "material": null, "surface_sources": surface_sources}
+
+
+func _triangle_index_key(a: int, b: int, c: int) -> String:
+	var indices := [a, b, c]
+	indices.sort()
+	return "%d|%d|%d" % [indices[0], indices[1], indices[2]]
+
+
+func _add_merged_surface(mesh: ArrayMesh, arrays: Array, source_material: Material, source_name: String, finish: String, surface_sources: Array[String]) -> void:
+	var surface_index := mesh.get_surface_count()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	surface_sources.append(source_name)
+	if source_material is StandardMaterial3D:
+		var material_copy := (source_material as StandardMaterial3D).duplicate() as StandardMaterial3D
+		match finish:
+			"vehicle":
+				material_copy.metallic = 0.45
+				material_copy.roughness = 0.35
+			"weapon":
+				material_copy.metallic = 0.70
+				material_copy.roughness = 0.30
+			_:
+				pass
+		mesh.surface_set_material(surface_index, material_copy)
+	elif source_material != null:
+		mesh.surface_set_material(surface_index, source_material)
+
+
+func _find_glass_triangle_groups(vertices: PackedVector3Array, uvs: PackedVector2Array, indices: PackedInt32Array, has_uv: bool, named_glass: bool, atlas_glass: bool) -> Array:
+	var triangles: Array[PackedInt32Array] = []
+	for offset in range(0, indices.size() - 2, 3):
+		var triangle := PackedInt32Array([indices[offset], indices[offset + 1], indices[offset + 2]])
+		var is_glass := named_glass
+		if not is_glass and atlas_glass and has_uv:
+			is_glass = true
+			for vertex_index in triangle:
+				var uv := uvs[vertex_index]
+				if uv.x < 0.0 or uv.x >= 0.25 or uv.y < 0.75 or uv.y > 1.0:
+					is_glass = false
+					break
+		if is_glass:
+			triangles.append(triangle)
+	if triangles.is_empty():
+		return []
+	# Duplicate GLTF vertices at UV/material seams still belong to one pane;
+	# connect triangles by quantized positions rather than vertex indices.
+	var triangles_by_position := {}
+	for triangle_index in triangles.size():
+		for vertex_index in triangles[triangle_index]:
+			var point: Vector3 = vertices[vertex_index]
+			var key := Vector3i(roundi(point.x * 10000.0), roundi(point.y * 10000.0), roundi(point.z * 10000.0))
+			if not triangles_by_position.has(key):
+				triangles_by_position[key] = []
+			triangles_by_position[key].append(triangle_index)
+	var unseen := {}
+	for triangle_index in triangles.size():
+		unseen[triangle_index] = true
+	var groups: Array = []
+	while not unseen.is_empty():
+		var first := -1
+		for triangle_index in triangles.size():
+			if unseen.has(triangle_index):
+				first = triangle_index
+				break
+		unseen.erase(first)
+		var stack: Array[int] = [first]
+		var component: Array[int] = []
+		while not stack.is_empty():
+			var current: int = stack.pop_back()
+			component.append(current)
+			for vertex_index in triangles[current]:
+				var point: Vector3 = vertices[vertex_index]
+				var key := Vector3i(roundi(point.x * 10000.0), roundi(point.y * 10000.0), roundi(point.z * 10000.0))
+				for neighbor in triangles_by_position[key]:
+					if unseen.has(neighbor):
+						unseen.erase(neighbor)
+						stack.append(neighbor)
+		var component_indices := PackedInt32Array()
+		for triangle_index in component:
+			component_indices.append_array(triangles[triangle_index])
+		groups.append(component_indices)
+	return groups
+
+
+func _compact_surface_arrays(vertices: PackedVector3Array, normals: PackedVector3Array, uvs: PackedVector2Array, indices: PackedInt32Array, has_uv: bool) -> Array:
+	var compact_vertices := PackedVector3Array()
+	var compact_normals := PackedVector3Array()
+	var compact_uvs := PackedVector2Array()
+	for vertex_index in indices:
+		compact_vertices.append(vertices[vertex_index])
+		compact_normals.append(normals[vertex_index])
+		if has_uv:
+			compact_uvs.append(uvs[vertex_index])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = compact_vertices
+	arrays[Mesh.ARRAY_NORMAL] = compact_normals
+	if has_uv:
+		arrays[Mesh.ARRAY_TEX_UV] = compact_uvs
+	return arrays

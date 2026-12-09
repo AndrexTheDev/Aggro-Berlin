@@ -36,10 +36,24 @@ validation, audit and performance jobs. Run the focused test locally with:
 godot --headless --path . res://tests/phase91_test.tscn
 ```
 
-## Follow-up needed for the broader animation request
+## Follow-up: first start/stop overlay batch (engine verification pending)
 
-This is a stability improvement, not a complete animation-set rewrite. Further work should
-audit actual motion by archetype and add/test start-stop, turn-in-place, directional gait,
-foot planting, combat/react transitions and NPC-count frame budgets. Visual review requires
-a working Godot renderer; the sandbox capture limitations are recorded in
-[`SCREENSHOT_RENDERING.md`](SCREENSHOT_RENDERING.md).
+A later pipeline increment adds four short, non-looping Godot overlays to the shared rig:
+`start_walk`, `stop_walk`, `start_run` and `stop_run`. They affect only the upper-body mask;
+the imported native leg/foot locomotion, movement thresholds, root motion and gameplay
+remain authoritative. The phase test now checks that these clips exist and that the
+corresponding transitions are requested. This remains a first procedural pass, not a
+visual-quality or GTA-V-parity claim. The full Godot 4.7.2 headless workflow passed on
+commit `524652f` (run [48326837720](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48326837720)),
+including script compilation and `phase91_test` in slice `v`, now also covering one-shot
+completion and overlay release. A dedicated renderer-capture path is now in place: run [48329043942](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48329043942)
+produced the `phase91-locomotion-transition-captures` artifact (10 front/side PNGs using
+software OpenGL). The artifact is available for visual review, but I could not fetch its
+image bytes into this sandbox; therefore I have not signed off pose continuity or foot
+sliding. Software rendering is not target-iGPU performance evidence.
+
+Remaining follow-up: inspect the artifact frames in Godot's renderer workflow, assess pose
+continuity and foot sliding, then decide whether targeted Blender-authored clips are needed. Turn-in-
+place, directional gait, combat/react transitions and NPC-count frame budgets remain open.
+Visual review requires a working Godot renderer; sandbox capture limitations are recorded
+in [`SCREENSHOT_RENDERING.md`](SCREENSHOT_RENDERING.md).

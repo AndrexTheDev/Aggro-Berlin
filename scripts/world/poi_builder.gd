@@ -5,7 +5,7 @@ extends RefCounted
 ## ------------------------------------------------------------
 ## Baut aus BerlinPOI-Daten begehbare Orte: Außenhülle mit Tür +
 ## Leuchtschild, dazu typgerechte Innenräume (Regale, Theken,
-## Zellen, Bahnsteige, Gates, Betten) — 100 % Code, keine Assets.
+## Zellen, Bahnsteige, Gates) aus Code und ausgewählten lizenzierten GLBs.
 ## ------------------------------------------------------------
 ## PERFORMANCE (Muster: building-generator MIT, 1 Material/Mesh):
 ##  * Statische Möbel werden pro Material in EIN Mesh gemergt
@@ -41,15 +41,31 @@ static func _reederei(buckets: Dictionary, size: Vector3) -> Vector3:
 
 ## Immobilienbüro (Phase 15): Makler-Tresen, "For Sale"-Tafel, Besprechungs-
 ## tisch mit Objekt-Modellen. Kauf läuft über das PropertySystem am Schild.
-static func _immobilien(buckets: Dictionary, size: Vector3) -> Vector3:
+static func _immobilien(buckets: Dictionary, size: Vector3, root: Node3D) -> Vector3:
 	var kz := -size.z * 0.5 + 1.6
 	_box(buckets, "wood", Transform3D(Basis(), Vector3(0, 0.55, kz)), Vector3(4.0, 1.1, 1.0))
 	_box(buckets, "poi_green", Transform3D(Basis(), Vector3(0, 2.2, kz - 0.6)), Vector3(3.6, 1.3, 0.15))
-	_box(buckets, "wood", Transform3D(Basis(), Vector3(0, 0.5, 2.0)), Vector3(2.4, 0.1, 1.2))
-	for x in [-1.0, 1.0]:
-		_box(buckets, "poi_dark", Transform3D(Basis(), Vector3(x, 0.3, 2.0)), Vector3(0.5, 0.6, 0.5))
-	_box(buckets, "poi_white", Transform3D(Basis(), Vector3(-0.6, 0.75, 2.0)), Vector3(0.4, 0.4, 0.4))
-	_box(buckets, "poi_red", Transform3D(Basis(), Vector3(0.6, 0.75, 2.0)), Vector3(0.4, 0.4, 0.4))
+	# Besprechungstisch und vier Stühle aus vorhandenen KayKit-Möbel-GLBs.
+	var table_skin := SkinLib.get_furniture_skin("fb_table_medium_long", 2.4)
+	var chair_skin := SkinLib.get_furniture_skin("fb_chair_A", 0.62)
+	if not table_skin.is_empty() and not chair_skin.is_empty():
+		var table_transforms: Array[Transform3D] = [Transform3D(Basis(), Vector3(0, 0.0, 2.0))]
+		var chair_transforms: Array[Transform3D] = []
+		for x in [-0.65, 0.65]:
+			chair_transforms.append(Transform3D(Basis(), Vector3(x, 0.0, 0.82)))
+			chair_transforms.append(Transform3D(Basis(Vector3.UP, PI), Vector3(x, 0.0, 3.18)))
+		_add_poi_multimesh(root, "fb_table_medium_long", table_skin["mesh"], table_transforms)
+		_add_poi_multimesh(root, "fb_chair_A", chair_skin["mesh"], chair_transforms)
+		# Zwei kleine Objektmodelle auf der Tischplatte.
+		_box(buckets, "poi_white", Transform3D(Basis(), Vector3(-0.6, 1.0, 2.0)), Vector3(0.4, 0.4, 0.4))
+		_box(buckets, "poi_red", Transform3D(Basis(), Vector3(0.6, 1.0, 2.0)), Vector3(0.4, 0.4, 0.4))
+	else:
+		# Bisherige Boxmöblierung als Fallback bei fehlenden Quellmodellen.
+		_box(buckets, "wood", Transform3D(Basis(), Vector3(0, 0.5, 2.0)), Vector3(2.4, 0.1, 1.2))
+		for x in [-1.0, 1.0]:
+			_box(buckets, "poi_dark", Transform3D(Basis(), Vector3(x, 0.3, 2.0)), Vector3(0.5, 0.6, 0.5))
+		_box(buckets, "poi_white", Transform3D(Basis(), Vector3(-0.6, 0.75, 2.0)), Vector3(0.4, 0.4, 0.4))
+		_box(buckets, "poi_red", Transform3D(Basis(), Vector3(0.6, 0.75, 2.0)), Vector3(0.4, 0.4, 0.4))
 	return Vector3(0, 0, kz + 1.2)
 
 
@@ -67,12 +83,20 @@ static func _versteck(buckets: Dictionary, size: Vector3) -> Vector3:
 
 ## Flugplatz-Terminal (Phase 15): Check-in-Tresen, Abflugtafel, Wartebänke,
 ## Gepäck. Die Startbahn selbst liegt draußen (Airfield-Node).
-static func _flugplatz(buckets: Dictionary, size: Vector3) -> Vector3:
+static func _flugplatz(buckets: Dictionary, size: Vector3, root: Node3D) -> Vector3:
 	var kz := -size.z * 0.5 + 1.6
 	_box(buckets, "metal", Transform3D(Basis(), Vector3(0, 0.55, kz)), Vector3(6.0, 1.1, 1.0))
 	_box(buckets, "poi_dark", Transform3D(Basis(), Vector3(0, 2.4, kz - 0.6)), Vector3(5.0, 1.2, 0.15))
-	for x in [-5.0, 0.0, 5.0]:
-		_box(buckets, "poi_blue", Transform3D(Basis(), Vector3(x, 0.4, 3.0)), Vector3(2.0, 0.5, 0.6))
+	# Drei Wartesitze aus dem KayKit-Sofa; als statische Wiederholung gebündelt.
+	var couch_skin := SkinLib.get_furniture_skin("fb_couch", 2.0)
+	if not couch_skin.is_empty():
+		var couch_transforms: Array[Transform3D] = []
+		for x in [-5.0, 0.0, 5.0]:
+			couch_transforms.append(Transform3D(Basis(), Vector3(x, 0.0, 3.0)))
+		_add_poi_multimesh(root, "fb_couch", couch_skin["mesh"], couch_transforms)
+	else:
+		for x in [-5.0, 0.0, 5.0]:
+			_box(buckets, "poi_blue", Transform3D(Basis(), Vector3(x, 0.4, 3.0)), Vector3(2.0, 0.5, 0.6))
 	_box(buckets, "poi_red", Transform3D(Basis(), Vector3(-3.0, 0.3, 1.0)), Vector3(0.6, 0.6, 0.4))
 	_box(buckets, "poi_yellow", Transform3D(Basis(), Vector3(3.0, 0.3, 1.0)), Vector3(0.6, 0.6, 0.4))
 	return Vector3(0, 0, kz + 1.2)
@@ -176,49 +200,49 @@ static func build_interior(p: Dictionary) -> Node3D:
 	var loot: Array = []
 	match type:
 		BerlinPOI.Type.SPAETI:
-			keeper = _spaeti(buckets, size)
+			keeper = _spaeti(buckets, size, root)
 			spots = [Vector3(-2.0, 0, -1.0), Vector3(1.0, 0, 1.5), Vector3(-1.5, 0, 2.0)]
 			loot = [_spot("crate_small", -3.6, -3.0), _spot("cabinet", 3.9, -3.2)]
 		BerlinPOI.Type.DOENER:
-			keeper = _doener(buckets, size)
+			keeper = _doener(buckets, size, root)
 			spots = [Vector3(-3.0, 0, -1.5), Vector3(0.0, 0, -2.0), Vector3(3.0, 0, -1.0)]
 			loot = [_spot("fridge", -5.3, 0.5, PI * 0.5), _spot("crate_small", 5.2, -3.3), _spot("cabinet", -5.0, -3.4)]
 		BerlinPOI.Type.SUPERMARKT:
-			keeper = _supermarkt(buckets, size)
+			keeper = _supermarkt(buckets, size, root)
 			spots = [Vector3(-5.0, 0, 0.0), Vector3(0.0, 0, 2.0), Vector3(5.0, 0, -1.0)]
 			loot = [_spot("crate", 9.8, -6.5), _spot("crate_small", 9.9, -5.2),
 				_spot("shelf", 9.9, 0.0, PI * 0.5), _spot("cabinet", -9.9, 1.0, PI * 0.5)]
 		BerlinPOI.Type.POLIZEI:
-			keeper = _polizei(buckets, size)
+			keeper = _polizei(buckets, size, root)
 			spots = [Vector3(-4.0, 0, -2.0), Vector3(4.0, 0, -2.0)]
 			police_life = true
 			loot = [_spot("locker", 8.3, 0.5, -PI * 0.5), _spot("locker", 8.3, 1.4, -PI * 0.5),
 				_spot("cabinet", 3.0, 6.3), _spot("safe", -2.0, 6.2)]
 		BerlinPOI.Type.BAHNHOF:
-			keeper = _bahnhof(buckets, size, false)
+			keeper = _bahnhof(buckets, size, false, root)
 			spots = [Vector3(-8.0, 0, 0.0), Vector3(0.0, 0, 1.0), Vector3(8.0, 0, 0.0)]
 			loot = [_spot("locker", -19.2, -4.0, PI * 0.5), _spot("locker", -19.2, -3.0, PI * 0.5),
 				_spot("locker", -19.2, -2.0, PI * 0.5), _spot("crate", 18.5, -9.5),
 				_spot("crate_small", 17.2, -10.3), _spot("shelf", 17.5, -3.0, PI * 0.5)]
 		BerlinPOI.Type.UBAHNHOF:
-			keeper = _bahnhof(buckets, size, true)
+			keeper = _bahnhof(buckets, size, true, root)
 			spots = [Vector3(-6.0, 0, 0.0), Vector3(0.0, 0, 0.5), Vector3(6.0, 0, 0.0)]
 			loot = [_spot("locker", 11.2, -1.5, -PI * 0.5), _spot("locker", 11.2, -0.6, -PI * 0.5),
 				_spot("crate", 10.5, -5.0), _spot("shelf", -11.2, 0.8, PI * 0.5)]
 		BerlinPOI.Type.KRANKENHAUS:
-			keeper = _krankenhaus(buckets, size)
+			keeper = _krankenhaus(buckets, size, root)
 			spots = [Vector3(-6.0, 0, 0.0), Vector3(6.0, 0, 0.0)]
 			loot = [_spot("cabinet", -11.1, 6.9), _spot("medbox", 11.0, 7.2), _spot("medbox", 9.9, 7.2),
 				_spot("fridge", -11.3, 0.0, PI * 0.5)]
 		BerlinPOI.Type.FLUGHAFEN:
-			keeper = _flughafen(buckets, size)
+			keeper = _flughafen(buckets, size, root)
 			spots = [Vector3(-12.0, 0, 2.0), Vector3(-4.0, 0, 4.0), Vector3(6.0, 0, 2.0), Vector3(14.0, 0, 4.0)]
 			loot = [_spot("locker", 29.2, -6.0, -PI * 0.5), _spot("locker", 29.2, -5.0, -PI * 0.5),
 				_spot("locker", 29.2, -4.3, -PI * 0.5), _spot("crate", 27.5, -12.5),
 				_spot("crate", 26.2, -12.8), _spot("crate_small", 25.0, -12.6),
 				_spot("shelf", -29.0, 6.0, PI * 0.5), _spot("cabinet", -29.0, 8.5, PI * 0.5)]
 		BerlinPOI.Type.WERKSTATT:
-			keeper = _werkstatt(buckets, size)
+			keeper = _werkstatt(buckets, size, root)
 			spots = [Vector3(-4.0, 0, 1.0), Vector3(4.0, 0, 2.0)]
 			loot = [_spot("toolbox", size.x * 0.5 - 3.4, -size.z * 0.5 + 4.0),
 				_spot("crate", -size.x * 0.5 + 2.5, 1.5), _spot("barrel", -size.x * 0.5 + 2.2, -3.5),
@@ -236,7 +260,7 @@ static func build_interior(p: Dictionary) -> Node3D:
 				keeper = _versteck(buckets, size)
 				loot = [_spot("crate_small", -size.x * 0.5 + 0.8, -size.z * 0.5 + 0.8)]
 			else:
-				keeper = _immobilien(buckets, size)
+				keeper = _immobilien(buckets, size, root)
 				spots = [Vector3(-3.0, 0, 1.0), Vector3(3.0, 0, 1.5), Vector3(0.0, 0, 2.5)]
 				loot = [_spot("cabinet", -size.x * 0.5 + 0.9, size.z * 0.5 - 0.6),
 					_spot("crate_small", size.x * 0.5 - 0.7, size.z * 0.5 - 0.7)]
@@ -244,13 +268,13 @@ static func build_interior(p: Dictionary) -> Node3D:
 					loot.append(_spot("shelf", size.x * 0.5 - 0.6, 0.0, PI * 0.5))
 					loot.append(_spot("crate", -size.x * 0.5 + 1.0, 0.0))
 		BerlinPOI.Type.FLUGPLATZ:
-			keeper = _flugplatz(buckets, size)
+			keeper = _flugplatz(buckets, size, root)
 			spots = [Vector3(-6.0, 0, 2.0), Vector3(0.0, 0, 3.0), Vector3(6.0, 0, 2.0)]
 			loot = [_spot("locker", size.x * 0.5 - 0.8, 5.0, -PI * 0.5),
 				_spot("locker", size.x * 0.5 - 0.8, 6.0, -PI * 0.5),
 				_spot("crate", -size.x * 0.5 + 1.0, 6.5), _spot("shelf", 0.0, size.z * 0.5 - 0.7)]
 		BerlinPOI.Type.WAFFENLADEN:
-			keeper = _waffenladen(buckets, size)
+			keeper = _waffenladen(buckets, size, root)
 			spots = [Vector3(-3.0, 0, 1.0), Vector3(3.0, 0, 1.0)]
 			loot = [_spot("locker", 5.0, 5.2), _spot("locker", 4.2, 5.2), _spot("safe", -5.0, 5.2),
 				_spot("cabinet", -4.0, 5.3)]
@@ -267,12 +291,12 @@ static func build_interior(p: Dictionary) -> Node3D:
 				_spot("barrel", -1.6, 8.0), _spot("barrel", -2.6, 8.0), _spot("crate_small", -10.8, 7.6),
 				_spot("toolbox", 5.5, -7.6), _spot("shelf", -11.2, 0.5, PI * 0.5)]
 		BerlinPOI.Type.TANKSTELLE:
-			keeper = _tankstelle(buckets, size)
+			keeper = _tankstelle(buckets, size, root)
 			spots = [Vector3(-2.0, 0, -1.5), Vector3(2.5, 0, -2.5)]
 			loot = [_spot("shelf", -6.9, 0.5, PI * 0.5), _spot("fridge", 6.9, -1.5, -PI * 0.5),
 				_spot("crate", 6.5, 4.5), _spot("toolbox", 5.5, 5.3), _spot("barrel", -6.5, 5.0)]
 		BerlinPOI.Type.APOTHEKE:
-			keeper = _apotheke(buckets, size)
+			keeper = _apotheke(buckets, size, root)
 			spots = [Vector3(-2.0, 0, -1.5), Vector3(2.0, 0, -2.5)]
 			loot = [_spot("medbox", 3.2, 3.9), _spot("medbox", 4.0, 3.9), _spot("cabinet", 5.05, 3.8),
 				_spot("fridge", 5.3, -1.0, -PI * 0.5), _spot("safe", -5.2, -3.4)]
@@ -339,9 +363,8 @@ static func build_train(is_ubahn: bool) -> Node3D:
 	var dark := SurfaceTool.new()
 	dark.begin(Mesh.PRIMITIVE_TRIANGLES)
 	WorldStreamer._append_box(dark, Transform3D(Basis(), Vector3(0, 2.2, -1.32)), Vector3(len * 0.9, 1.0, 0.06))
-	for i in 4:
-		var x := -len * 0.35 + float(i) * len * 0.23
-		WorldStreamer._append_box(dark, Transform3D(Basis(), Vector3(x, 1.4, -1.34)), Vector3(1.2, 2.2, 0.05))
+	# Train door leaves are separate TransitDoor MultiMeshes so stops can open
+	# them; keep only the continuous window band in this static surface.
 	var dmi := MeshInstance3D.new()
 	dmi.mesh = dark.commit()
 	dmi.material_override = MatLib.get_mat("poi_dark")
@@ -355,15 +378,29 @@ static func build_train(is_ubahn: bool) -> Node3D:
 # ------------------------------------------------------------
 
 ## Späti: Theke rechts, Regale hinten/links, Kühlschrank, Neonröhre.
-static func _spaeti(b: Dictionary, size: Vector3) -> Vector3:
+static func _spaeti(b: Dictionary, size: Vector3, root: Node3D) -> Vector3:
 	var counter := Vector3(size.x * 0.25, 0, -size.z * 0.15)
 	_box(b, "wood", Transform3D(Basis(), counter + Vector3(0, 0.55, 0)), Vector3(3.0, 1.1, 0.8))
 	_box(b, "poi_dark", Transform3D(Basis(), counter + Vector3(0.8, 1.25, 0)), Vector3(0.5, 0.35, 0.4))   # Kasse
-	# Regale an Rückwand (+Z) und linker Wand.
-	for i in 3:
-		var x := -size.x * 0.3 + float(i) * size.x * 0.22
-		_shelf(b, Vector3(x, 0, size.z * 0.5 - 0.7), 2.2, 2.0, 0.5)
-	_shelf(b, Vector3(-size.x * 0.5 + 0.7, 0, 0), 0.5, 2.0, size.z * 0.6)
+	# Rückwand und linke Wand aus fünf KayKit-Ebenen; die beiden Seitenmodule
+	# sind um 90 Grad gedreht und teilen dasselbe maßangepasste Mesh.
+	var shelf_skin := SkinLib.get_furniture_skin("fb_shelf_A_big", 2.2)
+	if not shelf_skin.is_empty():
+		var shelf_transforms: Array[Transform3D] = []
+		for i in 3:
+			var x := -size.x * 0.3 + float(i) * size.x * 0.22
+			for level in 5:
+				shelf_transforms.append(Transform3D(Basis(), Vector3(x, float(level) * 0.44, size.z * 0.5 - 0.7)))
+		for i in 2:
+			var z := -1.1 + float(i) * 2.2
+			for level in 5:
+				shelf_transforms.append(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-size.x * 0.5 + 0.7, float(level) * 0.44, z)))
+		_add_poi_multimesh(root, "fb_shelf_A_big", shelf_skin["mesh"], shelf_transforms)
+	else:
+		for i in 3:
+			var x := -size.x * 0.3 + float(i) * size.x * 0.22
+			_shelf(b, Vector3(x, 0, size.z * 0.5 - 0.7), 2.2, 2.0, 0.5)
+		_shelf(b, Vector3(-size.x * 0.5 + 0.7, 0, 0), 0.5, 2.0, size.z * 0.6)
 	# Kühlschrank (weißer Korpus + Glasfront) rechts.
 	_box(b, "poi_white", Transform3D(Basis(), Vector3(size.x * 0.5 - 0.8, 1.1, size.z * 0.2)), Vector3(0.9, 2.2, 2.4))
 	_box(b, "glass", Transform3D(Basis(), Vector3(size.x * 0.5 - 1.3, 1.1, size.z * 0.2)), Vector3(0.06, 1.8, 2.0))
@@ -376,7 +413,7 @@ static func _spaeti(b: Dictionary, size: Vector3) -> Vector3:
 
 
 ## Dönerladen: Theke + Spieß hinten, Menüttafel, 3 Tische vorne.
-static func _doener(b: Dictionary, size: Vector3) -> Vector3:
+static func _doener(b: Dictionary, size: Vector3, root: Node3D) -> Vector3:
 	var counter := Vector3(0, 0, size.z * 0.5 - 1.6)
 	_box(b, "metal", Transform3D(Basis(), counter + Vector3(0, 0.55, 0)), Vector3(size.x * 0.6, 1.1, 0.9))
 	_box(b, "poi_white", Transform3D(Basis(), counter + Vector3(0, 1.15, 0)), Vector3(size.x * 0.6, 0.1, 1.0))
@@ -389,32 +426,77 @@ static func _doener(b: Dictionary, size: Vector3) -> Vector3:
 	_bucket(b, "accent").append_from(spit, 0, Transform3D(Basis(), counter + Vector3(-1.5, 1.9, 0.6)))
 	_box(b, "metal", Transform3D(Basis(), counter + Vector3(-1.5, 1.2, 0.6)), Vector3(0.1, 2.4, 0.1))   # Spießstange
 	# Menütafel (dunkel) + Grillplatte.
-	_box(b, "poi_dark", Transform3D(Basis(), counter + Vector3(1.8, 2.4, 0.8)), Vector3(2.4, 1.2, 0.1))
-	_box(b, "poi_dark", Transform3D(Basis(), counter + Vector3(1.5, 1.2, 0.2)), Vector3(1.2, 0.08, 0.7))
-	# Tische + Bänke im Gastraum (Richtung Tür).
-	for i in 3:
-		var x := -size.x * 0.3 + float(i) * size.x * 0.3
-		_box(b, "wood", Transform3D(Basis(), Vector3(x, 0.75, -size.z * 0.2)), Vector3(1.2, 0.08, 0.8))
-		_box(b, "metal", Transform3D(Basis(), Vector3(x, 0.37, -size.z * 0.2)), Vector3(0.12, 0.74, 0.12))
-		_box(b, "wood", Transform3D(Basis(), Vector3(x, 0.45, -size.z * 0.2 - 0.8)), Vector3(1.2, 0.08, 0.35))
+	_box(b, "poi_dark", Transform3D(Basis(), Vector3(1.8, 2.4, counter.z + 0.8)), Vector3(2.4, 1.2, 0.1))
+	_box(b, "poi_dark", Transform3D(Basis(), Vector3(1.5, 1.2, counter.z + 0.2)), Vector3(1.2, 0.08, 0.7))
+	# Die Gastraum-Tische/-Stühle sind statische Wiederholobjekte: echte,
+	# bereits lizenzierte KayKit-GLBs als zwei Multimeshes statt neun Boxen.
+	# Das spart Modell-Bastelei und hält den Mehrbedarf bei zwei Draw Calls.
+	var table_skin := SkinLib.get_furniture_skin("fb_table_small", 1.2)
+	var stool_skin := SkinLib.get_furniture_skin("fb_chair_stool", 0.45)
+	if not table_skin.is_empty() and not stool_skin.is_empty():
+		var table_transforms: Array[Transform3D] = []
+		var stool_transforms: Array[Transform3D] = []
+		for i in 3:
+			var x := -size.x * 0.3 + float(i) * size.x * 0.3
+			var table_z := -size.z * 0.2
+			table_transforms.append(Transform3D(Basis(), Vector3(x, 0.0, table_z)))
+			for side in [-1.0, 1.0]:
+				stool_transforms.append(Transform3D(Basis(), Vector3(x + side * 0.42, 0.0, table_z - 0.72)))
+		_add_poi_multimesh(root, "fb_table_small", table_skin["mesh"], table_transforms)
+		_add_poi_multimesh(root, "fb_chair_stool", stool_skin["mesh"], stool_transforms)
+	else:
+		# Lizenzierte Asset-Datei fehlt/ist nicht ladbar: kompatibler LOD-Fallback.
+		for i in 3:
+			var x := -size.x * 0.3 + float(i) * size.x * 0.3
+			_box(b, "wood", Transform3D(Basis(), Vector3(x, 0.75, -size.z * 0.2)), Vector3(1.2, 0.08, 0.8))
+			_box(b, "metal", Transform3D(Basis(), Vector3(x, 0.37, -size.z * 0.2)), Vector3(0.12, 0.74, 0.12))
+			_box(b, "wood", Transform3D(Basis(), Vector3(x, 0.45, -size.z * 0.2 - 0.8)), Vector3(1.2, 0.08, 0.35))
 	return counter
 
 
+static func _add_poi_multimesh(root: Node3D, model_name: String, mesh: Mesh, transforms: Array[Transform3D]) -> void:
+	if mesh == null or transforms.is_empty():
+		return
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = mesh
+	multimesh.instance_count = transforms.size()
+	for i in transforms.size():
+		multimesh.set_instance_transform(i, transforms[i])
+	var instance := MultiMeshInstance3D.new()
+	instance.name = "POIAsset_%s" % model_name
+	instance.multimesh = multimesh
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(instance)
+
+
 ## Supermarkt: 3 Regalreihen, Kühlwand hinten, 2 Kassen vorne.
-static func _supermarkt(b: Dictionary, size: Vector3) -> Vector3:
+static func _supermarkt(b: Dictionary, size: Vector3, root: Node3D) -> Vector3:
 	var checkout := Vector3(-size.x * 0.25, 0, -size.z * 0.5 + 1.8)
 	for k in 2:
 		var x := checkout.x + float(k) * 3.0
 		_box(b, "metal", Transform3D(Basis(), Vector3(x, 0.5, checkout.z)), Vector3(2.2, 1.0, 0.8))
 		_box(b, "poi_dark", Transform3D(Basis(), Vector3(x + 0.7, 1.2, checkout.z)), Vector3(0.5, 0.35, 0.4))
-	# Regalreihen (mit Waren-Blöcken in Typfarben obendrauf).
+	# Modulregale aus KayKit Furniture Bits; sieben 2-m-Segmente je Reihe,
+	# vier Ebenen übereinander, alle 84 Wiederholungen in einem MultiMesh.
+	var shelf_skin := SkinLib.get_furniture_skin("fb_shelf_A_big", 2.0)
+	var shelf_transforms: Array[Transform3D] = []
 	for row in 3:
 		var z := -size.z * 0.15 + float(row) * size.z * 0.22
-		_shelf(b, Vector3(0, 0, z), size.x * 0.7, 1.8, 0.7)
+		if not shelf_skin.is_empty():
+			for segment in 7:
+				var x := -6.0 + float(segment) * 2.0
+				for level in 4:
+					shelf_transforms.append(Transform3D(Basis(), Vector3(x, float(level) * 0.43, z)))
+		else:
+			_shelf(b, Vector3(0, 0, z), size.x * 0.7, 1.8, 0.7)
+		# Waren-Blöcke bleiben kleine prozedurale Deko, gebündelt nach Material.
 		for i in 6:
 			var x := -size.x * 0.3 + float(i) * size.x * 0.12
 			var ware: String = ["poi_red", "poi_yellow", "poi_green"][i % 3]
 			_box(b, ware, Transform3D(Basis(), Vector3(x, 1.95, z)), Vector3(0.5, 0.3, 0.4))
+	if not shelf_skin.is_empty():
+		_add_poi_multimesh(root, "fb_shelf_A_big", shelf_skin["mesh"], shelf_transforms)
 	# Kühlwand an der Rückseite.
 	_box(b, "poi_white", Transform3D(Basis(), Vector3(0, 1.2, size.z * 0.5 - 0.7)), Vector3(size.x * 0.8, 2.4, 0.8))
 	_box(b, "glass", Transform3D(Basis(), Vector3(0, 1.2, size.z * 0.5 - 1.15)), Vector3(size.x * 0.75, 1.9, 0.06))
@@ -424,11 +506,13 @@ static func _supermarkt(b: Dictionary, size: Vector3) -> Vector3:
 
 
 ## Polizeistation: Empfangstresen, 2 Zellen mit Gitterstäben, Schreibtische.
-static func _polizei(b: Dictionary, size: Vector3) -> Vector3:
+static func _polizei(b: Dictionary, size: Vector3, root: Node3D) -> Vector3:
 	var desk := Vector3(0, 0, -size.z * 0.15)
 	_box(b, "poi_blue", Transform3D(Basis(), desk + Vector3(0, 0.6, 0)), Vector3(4.0, 1.2, 1.0))
 	_box(b, "poi_white", Transform3D(Basis(), desk + Vector3(0, 1.25, 0)), Vector3(4.0, 0.1, 1.1))
-	# Zellen hinten links/rechts: Gitterstäbe + Pritsche.
+	# Zellen hinten links/rechts: Gitterstäbe + CC0-Einzelbett als Pritsche.
+	var bed_skin := SkinLib.get_furniture_skin("fb_bed_single_A", 1.12)
+	var bed_transforms: Array[Transform3D] = []
 	for side in [-1.0, 1.0]:
 		var cx: float = side * size.x * 0.3
 		var cz := size.z * 0.5 - 2.0
@@ -436,7 +520,12 @@ static func _polizei(b: Dictionary, size: Vector3) -> Vector3:
 			var x: float = cx - 1.5 + float(i) * 0.75
 			_box(b, "metal", Transform3D(Basis(), Vector3(x, 1.3, cz - 1.5)), Vector3(0.08, 2.6, 0.08))
 		_box(b, "metal", Transform3D(Basis(), Vector3(cx, 2.6, cz - 1.5)), Vector3(3.2, 0.1, 0.1))
-		_box(b, "wood", Transform3D(Basis(), Vector3(cx, 0.4, cz)), Vector3(2.0, 0.15, 0.8))   # Pritsche
+		bed_transforms.append(Transform3D(Basis(), Vector3(cx, 0.0, cz)))
+	if not bed_skin.is_empty():
+		_add_poi_multimesh(root, "fb_bed_single_A", bed_skin["mesh"], bed_transforms)
+	else:
+		for transform in bed_transforms:
+			_box(b, "wood", Transform3D(Basis(), transform.origin + Vector3(0, 0.4, 0)), Vector3(2.0, 0.15, 0.8))
 	# Schreibtische + Aktenschränke links.
 	_box(b, "wood", Transform3D(Basis(), Vector3(-size.x * 0.3, 0.75, 0.5)), Vector3(1.6, 0.08, 0.9))
 	_box(b, "metal", Transform3D(Basis(), Vector3(-size.x * 0.5 + 0.8, 1.0, 0)), Vector3(0.8, 2.0, 1.6))
@@ -447,17 +536,33 @@ static func _polizei(b: Dictionary, size: Vector3) -> Vector3:
 
 ## Phase 31: Ammu-Nation — Verkaufstresen + Waffenregale an den Wänden,
 ## Munitionskisten, Schutzwesten-Ständer. Alles gemergt (wenige Draw Calls).
-static func _waffenladen(b: Dictionary, size: Vector3) -> Vector3:
+static func _waffenladen(b: Dictionary, size: Vector3, root: Node3D) -> Vector3:
 	var desk := Vector3(0, 0, -size.z * 0.2)
 	_box(b, "wood", Transform3D(Basis(), desk + Vector3(0, 0.6, 0)), Vector3(4.5, 1.2, 1.0))
 	_box(b, "poi_dark", Transform3D(Basis(), desk + Vector3(0, 1.25, 0)), Vector3(4.5, 0.1, 1.1))
-	# Waffenregale links/rechts (vertikale Bretter + ausgestellte Waffen).
+	# Waffenregale links/rechts; Regal bleibt Code, ausgestellte Waffen kommen
+	# aus dem bereits lizenzierten Waffen-GLB statt aus dünnen Balken-Quadern.
+	var display_transforms: Array[Transform3D] = []
 	for side in [-1.0, 1.0]:
 		var wx: float = side * (size.x * 0.5 - 0.7)
 		_box(b, "wood", Transform3D(Basis(), Vector3(wx, 1.3, 0)), Vector3(0.3, 2.4, size.z * 0.7))
 		for i in 4:
 			var wz := -size.z * 0.25 + float(i) * size.z * 0.16
-			_box(b, "poi_dark", Transform3D(Basis(), Vector3(wx - side * 0.25, 1.4, wz)), Vector3(0.12, 0.12, 0.9))
+			display_transforms.append(Transform3D(Basis(), Vector3(wx - side * 0.25, 1.4, wz)))
+	var rifle_skin := SkinLib.build_weapon_skin("rifle")
+	var rifle_mesh: Mesh = null
+	if rifle_skin != null:
+		var rifle_visual := rifle_skin.get_node_or_null("Body") as MeshInstance3D
+		if rifle_visual != null:
+			rifle_mesh = rifle_visual.mesh
+	if rifle_mesh != null:
+		_add_poi_multimesh(root, "rifle_display", rifle_mesh, display_transforms)
+	else:
+		# Fallback nur bei fehlendem/ladefehlerhaftem Asset.
+		for transform in display_transforms:
+			_box(b, "poi_dark", transform, Vector3(0.12, 0.12, 0.9))
+	if rifle_skin != null:
+		rifle_skin.free()
 	# Munitionskisten hinter dem Tresen.
 	for i in 3:
 		var bx := -1.5 + float(i) * 1.5
@@ -470,7 +575,7 @@ static func _waffenladen(b: Dictionary, size: Vector3) -> Vector3:
 
 
 ## Bahnhof/U-Bahn: Bahnsteigkante + Gleisbett hinten, Bänke, Tafel, Ticketschalter.
-static func _bahnhof(b: Dictionary, size: Vector3, is_ubahn: bool) -> Vector3:
+static func _bahnhof(b: Dictionary, size: Vector3, is_ubahn: bool, root: Node3D) -> Vector3:
 	var counter := Vector3(-size.x * 0.35, 0, -size.z * 0.5 + 1.6)
 	_box(b, "wood", Transform3D(Basis(), counter + Vector3(0, 0.6, 0)), Vector3(2.6, 1.2, 0.9))
 	_box(b, "poi_dark", Transform3D(Basis(), counter + Vector3(0.6, 1.35, 0)), Vector3(0.5, 0.35, 0.4))
@@ -481,12 +586,21 @@ static func _bahnhof(b: Dictionary, size: Vector3, is_ubahn: bool) -> Vector3:
 	# Schienen (2 Metallstreifen).
 	_box(b, "metal", Transform3D(Basis(), Vector3(0, 0.1, track_z - 0.7)), Vector3(size.x * 0.95, 0.08, 0.1))
 	_box(b, "metal", Transform3D(Basis(), Vector3(0, 0.1, track_z + 0.7)), Vector3(size.x * 0.95, 0.08, 0.1))
-	# Bänke auf dem Bahnsteig.
-	for i in 3:
-		var x := -size.x * 0.25 + float(i) * size.x * 0.25
-		_box(b, "wood", Transform3D(Basis(), Vector3(x, 0.45, 0.5)), Vector3(2.0, 0.1, 0.5))
-		_box(b, "metal", Transform3D(Basis(), Vector3(x - 0.8, 0.22, 0.5)), Vector3(0.1, 0.44, 0.4))
-		_box(b, "metal", Transform3D(Basis(), Vector3(x + 0.8, 0.22, 0.5)), Vector3(0.1, 0.44, 0.4))
+	# Drei statische Wartesofas; je Bahnhofstyp ein gebündeltes MultiMesh.
+	var couch_skin := SkinLib.get_furniture_skin("fb_couch", 2.0)
+	if not couch_skin.is_empty():
+		var couch_transforms: Array[Transform3D] = []
+		for i in 3:
+			var x := -size.x * 0.25 + float(i) * size.x * 0.25
+			couch_transforms.append(Transform3D(Basis(), Vector3(x, 0.0, 0.5)))
+		_add_poi_multimesh(root, "fb_couch", couch_skin["mesh"], couch_transforms)
+	else:
+		# Bisherige Bank-Boxen als Fallback, falls das Asset nicht ladbar ist.
+		for i in 3:
+			var x := -size.x * 0.25 + float(i) * size.x * 0.25
+			_box(b, "wood", Transform3D(Basis(), Vector3(x, 0.45, 0.5)), Vector3(2.0, 0.1, 0.5))
+			_box(b, "metal", Transform3D(Basis(), Vector3(x - 0.8, 0.22, 0.5)), Vector3(0.1, 0.44, 0.4))
+			_box(b, "metal", Transform3D(Basis(), Vector3(x + 0.8, 0.22, 0.5)), Vector3(0.1, 0.44, 0.4))
 	# Abfahrtstafel (dunkel) über dem Bahnsteig.
 	_box(b, "poi_dark", Transform3D(Basis(), Vector3(0, size.y - 1.6, track_z - 1.6)), Vector3(6.0, 1.2, 0.15))
 	# U-Bahn: weiße Kachel-Innenwände (BVG-Untergrund-Look).
@@ -497,27 +611,39 @@ static func _bahnhof(b: Dictionary, size: Vector3, is_ubahn: bool) -> Vector3:
 
 
 ## Charité: Empfang, 4 Betten, rotes Kreuz, Sichtschutz.
-static func _krankenhaus(b: Dictionary, size: Vector3) -> Vector3:
+static func _krankenhaus(b: Dictionary, size: Vector3, root: Node3D) -> Vector3:
 	var desk := Vector3(0, 0, -size.z * 0.5 + 2.0)
 	_box(b, "poi_white", Transform3D(Basis(), desk + Vector3(0, 0.6, 0)), Vector3(3.5, 1.2, 1.0))
 	# Rotes Kreuz an der Rückwand (2 Boxen).
 	_box(b, "poi_red", Transform3D(Basis(), Vector3(0, size.y * 0.6, size.z * 0.5 - WALL_T - 0.1)), Vector3(1.6, 0.5, 0.1))
 	_box(b, "poi_red", Transform3D(Basis(), Vector3(0, size.y * 0.6, size.z * 0.5 - WALL_T - 0.1)), Vector3(0.5, 1.6, 0.1))
-	# Betten links/rechts (Rahmen + Matratze + Kissen).
-	for side in [-1.0, 1.0]:
-		for i in 2:
-			var x: float = side * size.x * 0.3
-			var z := -size.z * 0.1 + float(i) * size.z * 0.3
-			_box(b, "metal", Transform3D(Basis(), Vector3(x, 0.35, z)), Vector3(1.0, 0.3, 2.1))
-			_box(b, "poi_white", Transform3D(Basis(), Vector3(x, 0.6, z)), Vector3(0.95, 0.2, 2.0))
-			_box(b, "poi_white", Transform3D(Basis(), Vector3(x, 0.75, z - 0.8)), Vector3(0.7, 0.12, 0.4))
+	# Vier statische Betten aus dem vorhandenen, CC0-lizenzierten KayKit-GLB.
+	# Der medizinische Ablauf/Kollisionen bleiben unabhängig davon in Godot.
+	var bed_skin := SkinLib.get_furniture_skin("fb_bed_single_A", 1.12)
+	if not bed_skin.is_empty():
+		var bed_transforms: Array[Transform3D] = []
+		for side in [-1.0, 1.0]:
+			for i in 2:
+				var x: float = side * size.x * 0.3
+				var z := -size.z * 0.1 + float(i) * size.z * 0.3
+				bed_transforms.append(Transform3D(Basis(), Vector3(x, 0.0, z)))
+		_add_poi_multimesh(root, "fb_bed_single_A", bed_skin["mesh"], bed_transforms)
+	else:
+		# Kompatibler visueller Fallback, falls die CC0-Quelldatei fehlt.
+		for side in [-1.0, 1.0]:
+			for i in 2:
+				var x: float = side * size.x * 0.3
+				var z := -size.z * 0.1 + float(i) * size.z * 0.3
+				_box(b, "metal", Transform3D(Basis(), Vector3(x, 0.35, z)), Vector3(1.0, 0.3, 2.1))
+				_box(b, "poi_white", Transform3D(Basis(), Vector3(x, 0.6, z)), Vector3(0.95, 0.2, 2.0))
+				_box(b, "poi_white", Transform3D(Basis(), Vector3(x, 0.75, z - 0.8)), Vector3(0.7, 0.12, 0.4))
 	# Sichtschutz (weiße Vorhang-Box zwischen den Betten).
 	_box(b, "poi_white", Transform3D(Basis(), Vector3(0, 1.2, size.z * 0.15)), Vector3(0.08, 2.2, size.z * 0.5))
 	return desk
 
 
 ## BER: Check-in-Reihe, Security-Gates, Gate-Schild, Duty-Free-Regal, Bänke.
-static func _flughafen(b: Dictionary, size: Vector3) -> Vector3:
+static func _flughafen(b: Dictionary, size: Vector3, root: Node3D) -> Vector3:
 	var checkin := Vector3(-size.x * 0.3, 0, -size.z * 0.5 + 3.0)
 	for i in 4:
 		var x := checkin.x + float(i) * 3.5
@@ -529,11 +655,20 @@ static func _flughafen(b: Dictionary, size: Vector3) -> Vector3:
 		_box(b, "metal", Transform3D(Basis(), Vector3(x - 0.7, 1.2, 0)), Vector3(0.2, 2.4, 0.6))
 		_box(b, "metal", Transform3D(Basis(), Vector3(x + 0.7, 1.2, 0)), Vector3(0.2, 2.4, 0.6))
 		_box(b, "metal", Transform3D(Basis(), Vector3(x, 2.5, 0)), Vector3(1.6, 0.2, 0.6))
-	# Duty-Free-Regal rechts + Wartebänke.
+	# Duty-Free-Regal rechts + Wartesofas aus KayKit Furniture Bits.
 	_shelf(b, Vector3(size.x * 0.35, 0, 2.0), 4.0, 2.0, 0.6)
-	for i in 3:
-		var x := -8.0 + float(i) * 8.0
-		_box(b, "metal", Transform3D(Basis(), Vector3(x, 0.45, size.z * 0.5 - 3.0)), Vector3(3.0, 0.1, 0.6))
+	var couch_skin := SkinLib.get_furniture_skin("fb_couch", 2.6)
+	if not couch_skin.is_empty():
+		var couch_transforms: Array[Transform3D] = []
+		for i in 3:
+			var x := -8.0 + float(i) * 8.0
+			couch_transforms.append(Transform3D(Basis(), Vector3(x, 0.0, size.z * 0.5 - 3.0)))
+		_add_poi_multimesh(root, "fb_couch", couch_skin["mesh"], couch_transforms)
+	else:
+		# Kompatibler visueller Fallback, falls die Quelldatei fehlt.
+		for i in 3:
+			var x := -8.0 + float(i) * 8.0
+			_box(b, "metal", Transform3D(Basis(), Vector3(x, 0.45, size.z * 0.5 - 3.0)), Vector3(3.0, 0.1, 0.6))
 	# Gate-Schild (dunkle Tafel).
 	_box(b, "poi_dark", Transform3D(Basis(), Vector3(0, size.y - 2.5, size.z * 0.5 - 1.0)), Vector3(8.0, 1.4, 0.15))
 	return checkin
@@ -584,7 +719,7 @@ static func _add_airport_extras(body: StaticBody3D, size: Vector3) -> void:
 
 ## Phase 11: Kiez-Customs — Hebebühne, Werkzeugwagen, Reifenstapel,
 ## Lackierkabine und Empfangstresen (alles gemergt, keine Assets).
-static func _werkstatt(b: Dictionary, size: Vector3) -> Vector3:
+static func _werkstatt(b: Dictionary, size: Vector3, root: Node3D) -> Vector3:
 	var desk := Vector3(-size.x * 0.32, 0, -size.z * 0.5 + 2.0)
 	_box(b, "metal", Transform3D(Basis(), desk + Vector3(0, 0.6, 0)), Vector3(3.2, 1.2, 1.0))
 	_box(b, "poi_cyan", Transform3D(Basis(), desk + Vector3(0, 1.25, 0)), Vector3(3.2, 0.1, 1.1))
@@ -594,8 +729,13 @@ static func _werkstatt(b: Dictionary, size: Vector3) -> Vector3:
 			_box(b, "poi_cyan", Transform3D(Basis(), Vector3(sx * 2.2, 1.6, sz * 2.6 + 1.0)), Vector3(0.3, 3.2, 0.3))
 	for sx in [-1.0, 1.0]:
 		_box(b, "metal", Transform3D(Basis(), Vector3(sx * 1.1, 0.55, 1.0)), Vector3(0.7, 0.16, 5.4))
-	# Werkzeugwagen + Werkbank rechts.
-	_box(b, "poi_red", Transform3D(Basis(), Vector3(size.x * 0.34, 0.6, 0.0)), Vector3(1.4, 1.2, 0.8))
+	# Werkzeugwagen als vorhandener KayKit-Schrank; Werkbank bleibt variabel.
+	var tool_cabinet := SkinLib.get_furniture_skin("fb_cabinet_small", 1.2)
+	if not tool_cabinet.is_empty():
+		var cabinet_transforms: Array[Transform3D] = [Transform3D(Basis(), Vector3(size.x * 0.34, 0.0, 0.0))]
+		_add_poi_multimesh(root, "fb_cabinet_small", tool_cabinet["mesh"], cabinet_transforms)
+	else:
+		_box(b, "poi_red", Transform3D(Basis(), Vector3(size.x * 0.34, 0.6, 0.0)), Vector3(1.4, 1.2, 0.8))
 	_box(b, "wood", Transform3D(Basis(), Vector3(size.x * 0.36, 0.9, size.z * 0.3)), Vector3(2.4, 0.12, 1.0))
 	_box(b, "metal", Transform3D(Basis(), Vector3(size.x * 0.36, 0.45, size.z * 0.3)), Vector3(2.2, 0.8, 0.9))
 	# Reifenstapel (4 Ringe aus Boxen, billig) hinten links.
@@ -652,30 +792,51 @@ static func _schrotthandel(b: Dictionary, size: Vector3) -> Vector3:
 
 ## Tankstelle: Shop mit Kassentresen hinten, Zigarettenregal dahinter,
 ## Kaffeeautomat. Regal/Kühlschrank/Kiste = Loot.
-static func _tankstelle(b: Dictionary, size: Vector3) -> Vector3:
+static func _tankstelle(b: Dictionary, size: Vector3, root: Node3D) -> Vector3:
 	var counter := Vector3(0, 0, size.z * 0.5 - 2.6)
 	_box(b, "poi_red", Transform3D(Basis(), counter + Vector3(0, 0.55, 0)), Vector3(5.0, 1.1, 0.9))
 	_box(b, "poi_white", Transform3D(Basis(), counter + Vector3(0, 1.15, 0)), Vector3(5.0, 0.1, 1.0))
 	_box(b, "poi_dark", Transform3D(Basis(), counter + Vector3(-1.4, 1.3, 0)), Vector3(0.5, 0.35, 0.4))   # Kasse
 	_box(b, "poi_dark", Transform3D(Basis(), counter + Vector3(1.5, 1.4, 0.1)), Vector3(0.6, 0.6, 0.5))  # Kaffeeautomat
-	_shelf(b, Vector3(0, 0, size.z * 0.5 - 0.6), size.x * 0.5, 2.0, 0.4)
+	# Vier KayKit-Regalspalten, je fünf Ebenen, als ein MultiMesh.
+	var shelf_skin := SkinLib.get_furniture_skin("fb_shelf_A_big", 1.8)
+	var shelf_transforms: Array[Transform3D] = []
+	var shelf_z := size.z * 0.5 - 0.6
+	if not shelf_skin.is_empty():
+		for segment in 4:
+			var x := -2.7 + float(segment) * 1.8
+			for level in 5:
+				shelf_transforms.append(Transform3D(Basis(), Vector3(x, float(level) * 0.39, shelf_z)))
+		_add_poi_multimesh(root, "fb_shelf_A_big", shelf_skin["mesh"], shelf_transforms)
+	else:
+		_shelf(b, Vector3(0, 0, shelf_z), size.x * 0.5, 2.0, 0.4)
 	var cols: Array[String] = ["poi_yellow", "poi_red", "poi_green", "poi_blue"]
 	for i in 4:
 		var x := -size.x * 0.18 + float(i) * size.x * 0.12
-		_box(b, cols[i], Transform3D(Basis(), Vector3(x, 1.4, size.z * 0.5 - 0.6)), Vector3(0.5, 0.3, 0.3))
+		_box(b, cols[i], Transform3D(Basis(), Vector3(x, 1.4, shelf_z)), Vector3(0.5, 0.3, 0.3))
 	return counter
 
 
 ## Apotheke: HV-Tresen, Arzneiregale an der Rückwand, grünes Kreuz.
 ## Sanitätskästen/Schrank/Kühlschrank/Tresor = Loot.
-static func _apotheke(b: Dictionary, size: Vector3) -> Vector3:
+static func _apotheke(b: Dictionary, size: Vector3, root: Node3D) -> Vector3:
 	var counter := Vector3(0, 0, size.z * 0.5 - 2.9)
 	_box(b, "poi_white", Transform3D(Basis(), counter + Vector3(0, 0.55, 0)), Vector3(4.0, 1.1, 0.9))
 	_box(b, "poi_red", Transform3D(Basis(), counter + Vector3(0, 0.75, -0.46)), Vector3(4.0, 0.2, 0.04))
 	_box(b, "poi_dark", Transform3D(Basis(), counter + Vector3(1.2, 1.3, 0)), Vector3(0.5, 0.35, 0.4))   # Kasse
+	# Drei Regalmodule mit fünf KayKit-Ebenen je Einheit, in einem MultiMesh.
+	var shelf_skin := SkinLib.get_furniture_skin("fb_shelf_A_big", 2.2)
+	var shelf_transforms: Array[Transform3D] = []
+	var shelf_z := size.z * 0.5 - 0.6
 	for i in 3:
 		var x := -size.x * 0.3 + float(i) * size.x * 0.22
-		_shelf(b, Vector3(x, 0, size.z * 0.5 - 0.6), 2.2, 2.0, 0.4)
+		if not shelf_skin.is_empty():
+			for level in 5:
+				shelf_transforms.append(Transform3D(Basis(), Vector3(x, float(level) * 0.44, shelf_z)))
+		else:
+			_shelf(b, Vector3(x, 0, shelf_z), 2.2, 2.0, 0.4)
+	if not shelf_skin.is_empty():
+		_add_poi_multimesh(root, "fb_shelf_A_big", shelf_skin["mesh"], shelf_transforms)
 	_box(b, "poi_green", Transform3D(Basis(), Vector3(0, size.y - 1.0, size.z * 0.5 - WALL_T - 0.1)), Vector3(1.2, 0.35, 0.1))
 	_box(b, "poi_green", Transform3D(Basis(), Vector3(0, size.y - 1.0, size.z * 0.5 - WALL_T - 0.1)), Vector3(0.35, 1.2, 0.1))
 	return counter

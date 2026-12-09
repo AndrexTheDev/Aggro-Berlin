@@ -68,7 +68,7 @@ func _process(_delta: float) -> void:
 	# Nach 130 Frames: Kamera-Umschaltung (V) testen.
 	if _frames == 130 and _player != null:
 		var before: int = _player.cam_mode
-		_player.cam_mode = PlayerController.CamMode.THIRD_PERSON if before == PlayerController.CamMode.FIRST_PERSON else PlayerController.CamMode.FIRST_PERSON
+		_player.cam_mode = PlayerController.next_camera_mode(before)
 		_player._apply_cam_mode()
 		if _player.cam_mode != before:
 			print("[SMOKE] Kamera-Umschaltung OK (modus=%d)" % _player.cam_mode)

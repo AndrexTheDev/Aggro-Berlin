@@ -82,6 +82,10 @@ func play_clip(_name: String, _blend: float = 0.15, _restart: bool = false) -> b
 	return false
 
 
+func play_clip_at_speed(_name: String, _speed: float, _blend: float = 0.15) -> bool:
+	return false
+
+
 func stop_pose_clip(_blend: float = 0.18) -> void:
 	pass
 

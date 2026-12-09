@@ -24,9 +24,21 @@ var mode: Mode = Mode.AI
 var _state: int = 0                # 0 = Fahrt, 1 = Halt (Dwell)
 var _dwell: float = 0.0
 var _driver: PlayerController = null
+var _entry_transition := false
+var _entry_elapsed := 0.0
+var _exit_transition_player: PlayerController = null
+var _exit_transition_remaining := 0.0
+const ENTRY_TRANSITION_DURATION := 0.52
 var _camera: Camera3D = null
 var _camera_rig: Node3D = null
 var _camera_look: VehicleCameraLook = null
+var _chase_camera_rotation := Vector3.ZERO
+var _cockpit_root: Node3D = null
+var _camera_view: int = 0 # 0 = chase, 1 = cab
+var _exterior_visuals: Array[MeshInstance3D] = []
+const CHASE_RIG_POSITION := Vector3(0, 1.0, 2.0)
+const CHASE_CAMERA_POSITION := Vector3(0, 4.0, -18.0)
+const CAB_EYE_POSITION := Vector3(0.0, 2.05, 8.15)
 var _ai_ray: PhysicsRayQueryParameters3D = null
 var _last_station: String = ""
 # Phase 87 (Audio): Motor, Hupe, Türen.
@@ -67,6 +79,7 @@ func _build_model() -> void:
 			mi.position = Vector3(0, 0, z)
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
+			_exterior_visuals.append(mi)
 	else:
 		var body_st := SurfaceTool.new()
 		body_st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -78,6 +91,7 @@ func _build_model() -> void:
 		body.material_override = MatLib.get_mat("poi_yellow")
 		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(body)
+		_exterior_visuals.append(body)
 		var dark_st := SurfaceTool.new()
 		dark_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for i in 3:
@@ -90,6 +104,7 @@ func _build_model() -> void:
 		dark.material_override = MatLib.get_mat("poi_dark")
 		dark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(dark)
+		_exterior_visuals.append(dark)
 	# Stromabnehmer (Kenney-GLB bringt keinen mit): 1 schlankes GLB-Rad-Motiv
 	# wäre falsch — Stromabnehmer bleibt Symbol-Geometrie (kein Fahrzeugteil).
 	var pa_st := SurfaceTool.new()
@@ -101,6 +116,7 @@ func _build_model() -> void:
 	pa.material_override = MatLib.get_mat("gunmetal")
 	pa.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(pa)
+	_exterior_visuals.append(pa)
 	# Kollision: EINE Box direkt am Body.
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
@@ -131,19 +147,85 @@ func _build_model() -> void:
 		add_child(ladder)
 	# Yaw-Mount am bisherigen Look-Ziel; Startansicht bleibt unverändert.
 	_camera_rig = Node3D.new()
-	_camera_rig.position = Vector3(0, 1.0, 2.0)
+	_camera_rig.position = CHASE_RIG_POSITION
 	add_child(_camera_rig)
 	_camera = Camera3D.new()
-	_camera.position = Vector3(0, 4.0, -18.0)
+	_camera.position = CHASE_CAMERA_POSITION
 	_camera.fov = 72.0
 	_camera.far = 700.0
 	_camera_rig.add_child(_camera)
 	_camera.look_at(_camera_rig.global_position, Vector3.UP)
+	_chase_camera_rotation = _camera.rotation
 	_camera_look = VehicleCameraLook.new()
 	_camera_look.setup(_camera_rig, _camera)
+	_build_driver_cab()
+	_apply_camera_view()
+
+
+## Tram-cab geometry for the bidirectional M10; no new external assets.
+func _build_driver_cab() -> void:
+	_cockpit_root = Node3D.new()
+	_cockpit_root.name = "DriverCab"
+	_cockpit_root.position = Vector3(0, 0, 8.15)
+	_cockpit_root.rotation.y = PI
+	_cockpit_root.visible = false
+	add_child(_cockpit_root)
+	var dark := MatLib.get_mat("gunmetal")
+	var signal_color := MatLib.get_mat("poi_yellow")
+	_add_cab_box("DriverDashboard", Vector3(1.8, 0.32, 0.28), Vector3(0, -0.72, -0.52), dark)
+	_add_cab_box("RouteDisplay", Vector3(0.42, 0.16, 0.025), Vector3(0, -0.51, -0.67), signal_color)
+	_add_cab_box("ControlColumn", Vector3(0.075, 0.44, 0.075), Vector3(0, -0.49, -0.38), dark)
+	_add_cab_box("ControlBar", Vector3(0.5, 0.07, 0.08), Vector3(0, -0.28, -0.38), dark)
+	_add_cab_box("BrakeHandle", Vector3(0.08, 0.34, 0.08), Vector3(-0.62, -0.5, -0.3), dark)
+	_add_cab_box("CabWindowHeader", Vector3(1.7, 0.1, 0.1), Vector3(0, 0.82, -1.45), dark)
+	for side in [-1.0, 1.0]:
+		_add_cab_box("CabWindowPillar%s" % ("L" if side < 0.0 else "R"),
+			Vector3(0.09, 1.5, 0.1), Vector3(side * 0.82, 0.12, -1.45), dark)
+
+
+func _add_cab_box(node_name: String, size: Vector3, at: Vector3, material: Material) -> void:
+	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.name = node_name
+	var box := BoxMesh.new()
+	box.size = size
+	mesh_instance.mesh = box
+	mesh_instance.position = at
+	mesh_instance.material_override = material
+	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cockpit_root.add_child(mesh_instance)
+
+
+func _apply_camera_view() -> void:
+	var cab := _camera_view == 1
+	for visual in _exterior_visuals:
+		if is_instance_valid(visual):
+			visual.visible = not cab
+	if _cockpit_root != null:
+		_cockpit_root.visible = cab
+	if _camera_rig != null:
+		_camera_rig.position = CAB_EYE_POSITION if cab else CHASE_RIG_POSITION
+		_camera_rig.rotation = Vector3(0, PI, 0) if cab else Vector3.ZERO
+	if _camera != null:
+		_camera.position = Vector3.ZERO if cab else CHASE_CAMERA_POSITION
+		_camera.rotation = Vector3.ZERO if cab else _chase_camera_rotation
+	if _camera_rig != null and _camera != null and _camera_look != null:
+		_camera_look.setup(_camera_rig, _camera)
+
+
+func cycle_camera_view() -> int:
+	if _driver == null:
+		return _camera_view
+	_camera_view = 1 - _camera_view
+	_apply_camera_view()
+	return _camera_view
 
 
 func _physics_process(delta: float) -> void:
+	_advance_exit_transition(delta)
+	if _entry_transition:
+		_advance_entry_transition(delta)
+	if _driver != null and is_instance_valid(_driver) and _driver.is_dead():
+		_exit()
 	if _camera_look != null:
 		_camera_look.update(delta, mode == Mode.PLAYER and _driver != null and not Game.input_blocked())
 	if mode == Mode.PLAYER and _driver != null:
@@ -205,9 +287,16 @@ func _drive_ai(delta: float) -> void:
 
 ## Spieler: W/S Gas/Bremse entlang der Schiene (kein Lenken nötig).
 func _drive_player(delta: float) -> void:
+	if _entry_transition:
+		speed = maxf(0.0, speed - TramLib.BRAKE * delta)
+		if not Game.input_blocked() and Input.is_action_just_pressed("interact"):
+			_exit()
+		return
 	if Game.input_blocked():
 		speed = maxf(0.0, speed - TramLib.BRAKE * delta)
 		return
+	if Input.is_action_just_pressed("camera_toggle"):
+		cycle_camera_view()
 	var throttle := Input.get_axis("move_back", "move_forward")
 	if throttle > 0.1:
 		speed = minf(TramLib.MAX_SPEED, speed + TramLib.ACCEL * delta)
@@ -231,39 +320,168 @@ func _on_crush_body(body: Node) -> void:
 # Ein-/Ausstieg + Unzerstörbarkeit
 # ------------------------------------------------------------
 
+func _start_exit_transition(p: PlayerController) -> void:
+	var body_mesh := p.get_body_mesh()
+	if body_mesh != null and body_mesh.play_vehicle_transition(false):
+		p.set_interaction_locked(true)
+		_exit_transition_player = p
+		_exit_transition_remaining = ENTRY_TRANSITION_DURATION
+
+
+func _advance_exit_transition(delta: float) -> void:
+	if _exit_transition_remaining <= 0.0:
+		return
+	if _exit_transition_player == null or not is_instance_valid(_exit_transition_player):
+		_exit_transition_player = null
+		_exit_transition_remaining = 0.0
+		return
+	if _exit_transition_player.is_dead():
+		_exit_transition_player.set_interaction_locked(false)
+		var body_mesh := _exit_transition_player.get_body_mesh()
+		if body_mesh != null:
+			body_mesh.cancel_action_animation()
+		_exit_transition_player = null
+		_exit_transition_remaining = 0.0
+		return
+	_exit_transition_remaining = maxf(0.0, _exit_transition_remaining - delta)
+	if _exit_transition_remaining <= 0.0:
+		_exit_transition_player.set_interaction_locked(false)
+		_exit_transition_player = null
+
+
+func _advance_entry_transition(delta: float) -> void:
+	if _driver == null or not is_instance_valid(_driver) or _driver.is_dead():
+		_cancel_entry_transition()
+		return
+	_entry_elapsed += delta
+	if _entry_elapsed >= ENTRY_TRANSITION_DURATION:
+		_finish_entry_transition()
+
+
+func _finish_entry_transition() -> void:
+	if not _entry_transition or _driver == null or not is_instance_valid(_driver):
+		return
+	_entry_transition = false
+	_entry_elapsed = 0.0
+	_driver.set_interaction_locked(false)
+	_driver.process_mode = Node.PROCESS_MODE_DISABLED
+	_driver.visible = false
+	_camera.make_current()
+	Game.show_hint("Tram M10: W/S Gas/Bremse | RS Blick | V Kamera | E aussteigen", 3.5)
+
+
+func _cancel_entry_transition() -> void:
+	if not _entry_transition:
+		return
+	_entry_transition = false
+	_entry_elapsed = 0.0
+	var p := _driver
+	_driver = null
+	mode = Mode.AI
+	_camera_view = 0
+	_apply_camera_view()
+	if p != null and is_instance_valid(p):
+		p.set_interaction_locked(false)
+		p.process_mode = Node.PROCESS_MODE_INHERIT
+		p.visible = true
+		var body_mesh := p.get_body_mesh()
+		if body_mesh != null:
+			body_mesh.cancel_action_animation()
+		p.get_camera().make_current()
+
+
+func is_entry_transitioning() -> bool:
+	return _entry_transition
+
+
+func is_exit_transitioning() -> bool:
+	return _exit_transition_remaining > 0.0
+
+
 func on_interact(player: Node) -> void:
 	if _driver != null:
 		return
 	var p := player as PlayerController
-	if p == null:
+	if p == null or p.is_dead() or p.is_interaction_locked() or p.process_mode == Node.PROCESS_MODE_DISABLED:
 		return
 	_driver = p
 	mode = Mode.PLAYER
 	_state = 0
-	p.process_mode = Node.PROCESS_MODE_DISABLED
-	p.visible = false
-	_camera.make_current()
-	Game.show_hint("Tram M10: W/S Gas/Bremse | RS Blick | E aussteigen", 3.5)
+	_camera_view = 0
+	_apply_camera_view()
+	_entry_elapsed = 0.0
+	_entry_transition = true
+	p.set_interaction_locked(true)
+	var body_mesh := p.get_body_mesh()
+	if body_mesh == null or not body_mesh.play_vehicle_transition(true):
+		_finish_entry_transition()
+	else:
+		Game.show_hint("Tram-Einstieg… [E] abbrechen", ENTRY_TRANSITION_DURATION + 0.3)
 
 
 func _exit() -> void:
 	if _driver == null:
 		return
 	var p := _driver
+	var was_entering := _entry_transition
+	_entry_transition = false
+	_entry_elapsed = 0.0
 	_driver = null
+	_camera_view = 0
+	_apply_camera_view()
 	mode = Mode.AI
+	p.set_interaction_locked(false)
 	p.process_mode = Node.PROCESS_MODE_INHERIT
 	p.visible = true
 	p.global_position = global_position + global_transform.basis.x * 2.5 + Vector3.UP * 0.6
-	p.get_camera().make_current()
-	if _audio != null:
+	p.velocity = Vector3.ZERO
+	var body_mesh := p.get_body_mesh()
+	if was_entering:
+		if body_mesh != null:
+			body_mesh.cancel_action_animation()
+	else:
+		_start_exit_transition(p)
+	var player_camera := p.get_camera()
+	if player_camera != null:
+		player_camera.make_current()
+	if _audio != null and not was_entering:
 		_audio.tick(0.0, false, 0.0, 0.0)
-	Game.show_hint("Tram verlassen — KI fährt die Linie weiter", 1.5)
+	Game.show_hint("Tram-Einstieg abgebrochen" if was_entering else "Tram verlassen — KI fährt die Linie weiter", 1.5)
 
 
 func _exit_tree() -> void:
+	if _entry_transition:
+		_cancel_entry_transition()
+	elif _driver != null:
+		_restore_driver_on_teardown()
+	if _exit_transition_player != null and is_instance_valid(_exit_transition_player):
+		_exit_transition_player.set_interaction_locked(false)
+		var body_mesh := _exit_transition_player.get_body_mesh()
+		if body_mesh != null:
+			body_mesh.cancel_action_animation()
+	_exit_transition_player = null
+	_exit_transition_remaining = 0.0
 	if _audio != null:
 		_audio.stop_all()
+
+
+func _restore_driver_on_teardown() -> void:
+	var p := _driver
+	_driver = null
+	mode = Mode.AI
+	if p == null or not is_instance_valid(p):
+		return
+	p.global_position = global_position + global_transform.basis.x * 2.5 + Vector3.UP * 0.6
+	p.velocity = Vector3.ZERO
+	p.process_mode = Node.PROCESS_MODE_INHERIT
+	p.visible = true
+	p.set_interaction_locked(false)
+	var body_mesh := p.get_body_mesh()
+	if body_mesh != null:
+		body_mesh.cancel_action_animation()
+	var player_camera := p.get_camera()
+	if player_camera != null:
+		player_camera.make_current()
 
 
 ## GTA-Tram ist unzerstörbar — Schaden wirkungslos.

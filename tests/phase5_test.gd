@@ -39,8 +39,10 @@ func _process(_delta: float) -> void:
 		120: _check_police()
 		170: _check_police_damage()
 		180: _check_vehicle_enter()
-		212: _check_vehicle_drive_crash()
-		240: _finish()
+		210: _vehicle_throttle()
+		245: _check_vehicle_drive_crash()
+		250: _check_vehicle_teardown()
+		270: _finish()
 
 
 func _check_wanted_and_pool() -> void:
@@ -135,15 +137,37 @@ func _check_vehicle_enter() -> void:
 	_vehicle.position = Vector3(6, 0.6, 6)
 	_world.add_child(_vehicle)
 	_vehicle.on_interact(_player)
-	if _vehicle.is_driven() and _player.process_mode == Node.PROCESS_MODE_DISABLED:
-		print("[P5] Fahrzeug-Einstieg OK (Spieler deaktiviert)")
-	else:
+	if not _vehicle.is_driven():
 		_fail("Fahrzeug-Einstieg fehlgeschlagen")
+		return
+	if _vehicle.is_entry_transitioning():
+		if not _player.is_interaction_locked() or not _player.visible:
+			_fail("Einstiegsanimation muss Spieler sichtbar und Eingabe gesperrt halten")
+			return
+		# E während des Einstiegs bricht sauber ab und erlaubt einen neuen Versuch.
+		_vehicle._exit()
+		if _vehicle.is_driven() or _player.is_interaction_locked() or not _player.visible:
+			_fail("Abbruch des Einstiegs hat Spieler-/Fahrerzustand nicht zurückgesetzt")
+			return
+		_vehicle.on_interact(_player)
+	if _vehicle.is_entry_transitioning():
+		print("[P5] Fahrzeug-Einstieg blendet enter_car ein; Abbruch/erneuter Einstieg OK")
+	else:
+		print("[P5] Fahrzeug-Einstieg nutzt synchronen Fallback (Clip nicht verfügbar)")
+
+
+func _vehicle_throttle() -> void:
 	Input.action_press("move_forward")
 
 
 func _check_vehicle_drive_crash() -> void:
 	if _vehicle == null:
+		return
+	if _vehicle.is_entry_transitioning():
+		_fail("Einstiegsanimation endete nicht innerhalb des Übergangsfensters")
+		return
+	if _player.process_mode != Node.PROCESS_MODE_DISABLED or _player.visible:
+		_fail("Fahrerzustand wurde nach Einstieg nicht verborgen/deaktiviert")
 		return
 	Input.action_release("move_forward")
 	if _vehicle.get_speed() > 0.2:
@@ -165,10 +189,66 @@ func _check_vehicle_drive_crash() -> void:
 		_fail("Kein Panel bei Crash abgeworfen")
 	# Ausstieg.
 	_vehicle._exit()
-	if not _vehicle.is_driven() and _player.process_mode == Node.PROCESS_MODE_INHERIT:
-		print("[P5] Fahrzeug-Ausstieg OK (Spieler reaktiviert)")
+	var body_mesh := _player.get_body_mesh()
+	var exit_anim_ok := body_mesh == null or not body_mesh.is_vehicle_transition_active() \
+		or body_mesh.get_rig().get_pose_clip() == "exit_car"
+	var exit_lock_matches := _vehicle.is_exit_transitioning() == _player.is_interaction_locked()
+	if not _vehicle.is_driven() and _player.process_mode == Node.PROCESS_MODE_INHERIT \
+		and exit_lock_matches and exit_anim_ok:
+		if _vehicle.is_exit_transitioning():
+			_vehicle._advance_exit_transition(0.6)
+		if _player.is_interaction_locked():
+			_fail("Fahrzeug-Ausstiegs-Lock wurde nicht freigegeben")
+			return
+		print("[P5] Fahrzeug-Ausstieg OK (Übergang und zeitbegrenzter Eingabe-Lock)")
 	else:
-		_fail("Ausstieg fehlgeschlagen")
+		_fail("Ausstieg fehlgeschlagen (clip=%s locked=%s)" % [
+			body_mesh.get_rig().get_pose_clip() if body_mesh != null else "no body mesh",
+			_player.is_interaction_locked(),
+		])
+
+
+func _check_vehicle_teardown() -> void:
+	var transient_vehicle := SandboxVehicle.new()
+	transient_vehicle.position = _player.global_position + Vector3(3.0, 0.6, 0.0)
+	_world.add_child(transient_vehicle)
+	transient_vehicle.on_interact(_player)
+	if not transient_vehicle.is_driven():
+		_fail("Teardown-Testfahrzeug konnte Spieler nicht übernehmen")
+		return
+	if transient_vehicle.is_entry_transitioning():
+		transient_vehicle._finish_entry_transition()
+	if _player.process_mode != Node.PROCESS_MODE_DISABLED or _player.visible:
+		_fail("Teardown-Testfahrer wurde vor Entfernung nicht korrekt gebunden")
+		return
+	_player._player_dead = true
+	transient_vehicle._physics_process(1.0 / 60.0)
+	_player._player_dead = false
+	if (
+		transient_vehicle.is_driven()
+		or _player.process_mode != Node.PROCESS_MODE_INHERIT
+		or not _player.visible
+	):
+		_fail("Fahrzeug löste Fahrer bei Tod nicht sauber aus")
+		return
+	transient_vehicle.on_interact(_player)
+	if transient_vehicle.is_entry_transitioning():
+		transient_vehicle._finish_entry_transition()
+	if not transient_vehicle.is_driven():
+		_fail("Fahrzeug konnte nach Todestest nicht erneut betreten werden")
+		return
+	transient_vehicle.queue_free()
+	await get_tree().process_frame
+	if (
+		_player.process_mode != Node.PROCESS_MODE_INHERIT
+		or not _player.visible
+		or _player.is_interaction_locked()
+		or _player.get_camera() == null
+		or not _player.get_camera().current
+	):
+		_fail("Entferntes Fahrzeug ließ Spieler verborgen, gesperrt oder ohne Kamera zurück")
+		return
+	print("[P5] Fahrzeug-Teardown gibt Fahrer und Spielerkamera frei")
 
 
 func _finish() -> void:

@@ -225,6 +225,8 @@ func _check_fire_fail() -> void:
 	var truck := _fire.get_truck()
 	if truck != null and truck.is_driven():
 		truck._exit()
+		if truck.is_exit_transitioning():
+			truck._advance_exit_transition(0.6)
 	if truck != null:
 		truck.global_position = Vector3(600, 1.0, 600)
 	_player.global_position = Vector3(2, 1.0, 2)

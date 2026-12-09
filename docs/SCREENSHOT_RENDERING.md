@@ -2,19 +2,26 @@
 
 ## Ergebnis dieser Arbeitsrunde
 
-Für einen belastbaren Screenshot des echten Spiels war der lokale Renderweg hier nicht
-verfügbar:
+Ein lokaler In-Game-Renderweg ist weiterhin nicht verfügbar: Im Workspace gibt es kein
+Godot-Binary, keine Display-/Wayland-Session und kein installiertes `Xvfb`. Für die
+NPC-Lokomotionsübergänge wurde deshalb ein gezielter Render-Capture in CI ergänzt:
 
-- Die Projekt-Startszene ist `res://scenes/world/world.tscn`.
-- Im Workspace ist weder `godot`, `godot4` noch ein Godot-Binary vorhanden.
-- Es gibt keine gesetzte Display-/Wayland-Session und kein installiertes `Xvfb`.
-- Die bestehende CI startet Godot 4.7.2 im Headless-Modus für Tests/Validierung; sie
-  erzeugt oder veröffentlicht keine Spiel-Screenshots.
-- `tools/npc_anim_preview.py` ist eine Pillow-Vorschau der prozeduralen Skelettposen,
-  kein Screenshot der 3D-Spielwelt.
+- `tests/phase91_capture.tscn` rendert das echte Shared-Rig-Modell auf einer neutralen
+  Bühne und speichert fünf Zustände (Idle plus vier Übergänge), jeweils Front und Seite.
+- Der optionale Job `animation_visual_capture` im Headless-Workflow nutzt Godot 4.7.2,
+  Xvfb und Software-OpenGL. Er läuft nur bei manuellem `workflow_dispatch`; normale
+  Push-/Headless-Läufe bleiben unverändert.
+- Lauf [48329043942](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48329043942)
+  ist grün und hat das Actions-Artefakt `phase91-locomotion-transition-captures`
+  (10 PNGs, sieben Tage Aufbewahrung) erzeugt. Die Frames sind echte Godot-Renderausgaben,
+  aber eine isolierte Rig-Bühne — keine In-Game-Screenshots aus der Welt.
+- `tools/npc_anim_preview.py` bleibt eine getrennte Pillow-/Strichfigur-Vorschau und kein
+  Renderer-Nachweis.
 
-Daher wurden keine Bilddateien als „In-Game-Screenshots“ ausgegeben. Ein künstlich
-ähnliches Bild wäre kein Beleg des tatsächlichen Spiels.
+Die Capture-Erzeugung ist technisch bestätigt; die Bilder selbst konnten in dieser Sandbox
+wegen des gesperrten GitHub-Artefakt-Downloadhosts nicht in den lokalen Workspace geholt
+und von mir visuell geprüft werden. Damit bleibt die ästhetische Abnahme offen. Ein
+Software-OpenGL-Bild ist außerdem kein Leistungsnachweis für eine iGPU.
 
 ## Geeignete Renderwege
 
@@ -22,17 +29,14 @@ Daher wurden keine Bilddateien als „In-Game-Screenshots“ ausgegeben. Ein kü
    Projekt unter `scenes/world/world.tscn` starten, Szene laden lassen, gewünschte
    Kameraposition einstellen und über das Betriebssystem bzw. eine Godot-Capture-Aktion
    als PNG speichern. Das zeigt den tatsächlich laufenden Renderer und Gameplay-Stand.
-2. **Deterministischer Godot-Capture-Runner:** Eine separate Capture-Szene startet die
-   Spielwelt mit festem Spawn-/Kamerapunkt, wartet mindestens auf Imports, Chunk-Streaming
-   und einen gerenderten Frame, ruft `get_viewport().get_texture().get_image()` auf und
-   speichert PNGs unter `user://` oder einem übergebenen Zielpfad. Vorher muss der Runner
-   in einer GUI-/Offscreen-Render-Session laufen; reines `--headless` garantiert keine
-   sichtbare 3D-Ausgabe.
-3. **CI-Artefakt:** Einen eigenen Screenshot-Job mit Godot 4.7.2, virtuellem Display und
-   explizitem Renderer hinzufügen; Bilder nach dem Capture als Actions-Artefakt
-   veröffentlichen. Das bestehende Headless-Test-Jobset sollte nicht stillschweigend in
-   einen Grafikjob umgewandelt werden. Ein solcher Job ist noch nicht eingerichtet oder
-   verifiziert.
+2. **Gezielter Rig-Capture:** Bereits eingerichtet unter `tests/phase91_capture.tscn`.
+   Das ist eine isolierte Pose-/Übergangsbühne mit zwei festen Kamerawinkeln; es lädt keine
+   offene Spielwelt und prüft weder Chunk-Streaming noch Gameplay-Kamera.
+3. **CI-Artefakt:** Der optionale manuelle Job `animation_visual_capture` im bestehenden
+   Workflow ist eingerichtet und einmal erfolgreich gelaufen. Weil er nur bei manuellem
+   Dispatch startet, werden normale Headless-Push-Läufe nicht in Grafikläufe umgewandelt.
+   Der erste Artefaktlauf ist oben verlinkt; die Bilder warten noch auf menschliche
+   Renderer-Review.
 
 ## Nächster Schritt, wenn Rendering verfügbar ist
 

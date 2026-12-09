@@ -1,0 +1,36 @@
+name: Shared Texture and Material Audit
+
+on:
+  push:
+    branches: [main, "arena/**"]
+    paths:
+      - "assets/textures/**"
+      - "assets/materials/**"
+      - "tools/audit_shared_textures.py"
+      - ".github/workflows/shared-texture-audit.yml"
+  pull_request:
+    paths:
+      - "assets/textures/**"
+      - "assets/materials/**"
+      - "tools/audit_shared_textures.py"
+      - ".github/workflows/shared-texture-audit.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Provenance and resolution budgets
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Audit texture register and image dimensions
+        run: python3 tools/audit_shared_textures.py
+      - name: Check audit script syntax
+        run: python3 -m py_compile tools/audit_shared_textures.py

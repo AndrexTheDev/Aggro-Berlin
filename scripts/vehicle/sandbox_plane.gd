@@ -35,6 +35,11 @@ var _driver: PlayerController = null
 var _camera: Camera3D = null
 var _camera_rig: Node3D = null
 var _camera_look: VehicleCameraLook = null
+var _model_visual: MeshInstance3D = null
+var _cockpit_root: Node3D = null
+var _camera_view: int = 0 # 0 = chase (legacy default), 1 = cockpit
+const CHASE_CAMERA_POSITION := Vector3(0.0, 4.2, 16.0)
+const COCKPIT_EYE_POSITION := Vector3(0.0, 0.52, -1.25)
 var _throttle: float = 0.0
 var _pitch_in: float = 0.0
 var _roll_in: float = 0.0
@@ -85,6 +90,8 @@ func _ready() -> void:
 	_build_mesh()
 	_build_colliders()
 	_build_camera()
+	_build_cockpit()
+	_apply_camera_view()
 	_audio = VehicleAudio.new(self, "engine_plane")   # Phase 87 (Audio)
 	_audio.max_distance = 240.0
 	_ground_ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1 | 4)
@@ -121,11 +128,12 @@ func _build_mesh() -> void:
 			Vector3(0.25, GEAR_HEIGHT, 0.25))
 	WorldStreamer._append_box(st, Transform3D(Basis(), Vector3(0, -GEAR_HEIGHT * 0.6, -FUSELAGE_LENGTH * 0.4)),
 		Vector3(0.22, GEAR_HEIGHT, 0.22))
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = MatLib.get_mat("poi_white")
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+	_model_visual = MeshInstance3D.new()
+	_model_visual.name = "AircraftExterior"
+	_model_visual.mesh = st.commit()
+	_model_visual.material_override = MatLib.get_mat("poi_white")
+	_model_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_model_visual)
 
 
 func _build_colliders() -> void:
@@ -165,12 +173,96 @@ func _build_camera() -> void:
 	_camera_rig = Node3D.new()
 	add_child(_camera_rig)
 	_camera = Camera3D.new()
-	_camera.position = Vector3(0, 4.2, 16.0)
+	_camera.position = CHASE_CAMERA_POSITION
 	_camera.rotation.x = deg_to_rad(-10.0)
 	_camera.far = 4000.0
 	_camera_rig.add_child(_camera)
 	_camera_look = VehicleCameraLook.new()
 	_camera_look.setup(_camera_rig, _camera)
+
+
+## Prozeduraler Kleinflugzeug-Steuerstand, ohne zusätzliche Drittanbieter-Assets.
+func _build_cockpit() -> void:
+	_cockpit_root = Node3D.new()
+	_cockpit_root.name = "AircraftCockpit"
+	_cockpit_root.visible = false
+	add_child(_cockpit_root)
+	var dark := MatLib.get_mat("gunmetal")
+	var trim := MatLib.get_mat("poi_blue")
+	var panel := MeshInstance3D.new()
+	panel.name = "InstrumentPanel"
+	var panel_mesh := BoxMesh.new()
+	panel_mesh.size = Vector3(1.3, 0.3, 0.18)
+	panel.mesh = panel_mesh
+	panel.position = Vector3(0.0, 0.08, -2.12)
+	panel.material_override = dark
+	panel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cockpit_root.add_child(panel)
+	for index in 3:
+		var instrument := MeshInstance3D.new()
+		instrument.name = "FlightInstrument%d" % index
+		var face := CylinderMesh.new()
+		face.top_radius = 0.105
+		face.bottom_radius = 0.105
+		face.height = 0.035
+		face.radial_segments = 16
+		instrument.mesh = face
+		instrument.rotation.x = PI * 0.5
+		instrument.position = Vector3(-0.4 + float(index) * 0.4, 0.12, -2.215)
+		instrument.material_override = trim
+		instrument.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_cockpit_root.add_child(instrument)
+	var yoke := MeshInstance3D.new()
+	yoke.name = "ControlYoke"
+	var yoke_rim := TorusMesh.new()
+	yoke_rim.inner_radius = 0.19
+	yoke_rim.outer_radius = 0.23
+	yoke.mesh = yoke_rim
+	yoke.rotation.x = PI * 0.5
+	yoke.position = Vector3(0.0, 0.02, -1.78)
+	yoke.material_override = dark
+	yoke.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cockpit_root.add_child(yoke)
+	var column := MeshInstance3D.new()
+	column.name = "YokeColumn"
+	var column_mesh := BoxMesh.new()
+	column_mesh.size = Vector3(0.07, 0.07, 0.38)
+	column.mesh = column_mesh
+	column.position = Vector3(0.0, -0.12, -1.98)
+	column.material_override = dark
+	_cockpit_root.add_child(column)
+	var ledge := MeshInstance3D.new()
+	ledge.name = "CockpitCoaming"
+	var ledge_mesh := BoxMesh.new()
+	ledge_mesh.size = Vector3(1.35, 0.11, 0.16)
+	ledge.mesh = ledge_mesh
+	ledge.position = Vector3(0.0, 0.34, -2.16)
+	ledge.material_override = dark
+	_cockpit_root.add_child(ledge)
+
+
+func _apply_camera_view() -> void:
+	var cockpit := _camera_view == 1
+	if _model_visual != null:
+		_model_visual.visible = not cockpit
+	if _cockpit_root != null:
+		_cockpit_root.visible = cockpit
+	if _camera_rig != null:
+		_camera_rig.position = COCKPIT_EYE_POSITION if cockpit else Vector3.ZERO
+	if _camera != null:
+		_camera.position = Vector3.ZERO if cockpit else CHASE_CAMERA_POSITION
+		_camera.rotation = Vector3.ZERO if cockpit else Vector3(deg_to_rad(-10.0), 0.0, 0.0)
+	if _camera_rig != null and _camera != null and _camera_look != null:
+		_camera_rig.rotation = Vector3.ZERO
+		_camera_look.setup(_camera_rig, _camera)
+
+
+func cycle_camera_view() -> int:
+	if _driver == null:
+		return _camera_view
+	_camera_view = 1 - _camera_view
+	_apply_camera_view()
+	return _camera_view
 
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
@@ -299,6 +391,8 @@ func _crash(speed: float) -> void:
 	if _driver != null:
 		var p := _driver
 		_driver = null
+		_camera_view = 0
+		_apply_camera_view()
 		drive_mode = DriveMode.PARKED
 		p.process_mode = Node.PROCESS_MODE_INHERIT
 		p.visible = true
@@ -323,6 +417,8 @@ func on_interact(player: Node) -> void:
 		return
 	_driver = p
 	drive_mode = DriveMode.PLAYER
+	_camera_view = 0
+	_apply_camera_view()
 	p.process_mode = Node.PROCESS_MODE_DISABLED
 	p.visible = false
 	_camera.make_current()
@@ -330,7 +426,7 @@ func on_interact(player: Node) -> void:
 	if p.get_parachute() != null and not p.get_parachute().has_chute:
 		p.get_parachute().has_chute = true
 		_chute_given = true
-	Game.show_hint("Flugzeug: Shift/Strg Gas | W/S Nicken | A/D Rollen | Q/X Gieren | RS Blick | L Fahrwerk | E raus", 5.0)
+	Game.show_hint("Flugzeug: Shift/Strg Gas | W/S Nicken | A/D Rollen | Q/X Gieren | RS Blick | V Kamera | L Fahrwerk | E raus", 5.0)
 
 
 func _exit() -> void:
@@ -338,6 +434,8 @@ func _exit() -> void:
 		return
 	var p := _driver
 	_driver = null
+	_camera_view = 0
+	_apply_camera_view()
 	drive_mode = DriveMode.PARKED
 	p.process_mode = Node.PROCESS_MODE_INHERIT
 	p.visible = true
@@ -385,6 +483,8 @@ func _process(delta: float) -> void:
 		_camera_look.update(delta, drive_mode == DriveMode.PLAYER and _driver != null and not Game.input_blocked())
 	if _driver == null or Game.input_blocked():
 		return
+	if Input.is_action_just_pressed("camera_toggle"):
+		cycle_camera_view()
 	if Input.is_action_just_pressed("interact"):
 		_exit()
 	elif Input.is_action_just_pressed("landing_gear"):

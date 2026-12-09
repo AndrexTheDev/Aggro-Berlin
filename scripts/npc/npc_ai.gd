@@ -87,6 +87,7 @@ var _faction_timer: float = 0.0
 var _look_judged: bool = false
 var _greeted: bool = false
 var _taunt_timer: float = 0.0
+var _insult_cooldown: float = 0.0
 var _band: MeshInstance3D = null
 var _bubble: Label3D = null
 var _bubble_timer: float = 0.0
@@ -285,9 +286,10 @@ func _physics_process(delta: float) -> void:
 		_gravity_move(delta)
 		return
 	_attack_cooldown = maxf(0.0, _attack_cooldown - delta)
+	_insult_cooldown = maxf(0.0, _insult_cooldown - delta)
+	_tick_bubble(delta)
 	# Phase 71: Fraktions-NPCs reagieren 1×/s auf den Spieler (Kiez-Ruf).
 	if faction != "":
-		_tick_bubble(delta)
 		_faction_timer -= delta
 		if _faction_timer <= 0.0:
 			_faction_timer = 1.0
@@ -592,6 +594,7 @@ func set_faction(id: String, district: String) -> void:
 	_look_judged = false
 	_greeted = false
 	_taunt_timer = 0.0
+	_insult_cooldown = 0.0
 	gang_target = null
 	if _bubble != null:
 		_bubble.visible = false
@@ -689,6 +692,45 @@ func _tick_faction() -> void:
 				_greeted = true
 				if fs.get_tier(faction) >= FactionLib.Tier.AKZEPTIERT:
 					_say("warn" if Game.wanted_level >= 1 else "greet")
+
+
+## Kontextreaktion auf die Spieler-Geste. Gewaltereignisse bleiben an
+## bestehende Wanted-/Fraktionsregeln gebunden: Zivilisten kommentieren,
+## Fraktions-/Gang-NPCs werden feindselig, Polizei warnt bzw. verfolgt bei
+## bereits aktivem Wanted-Level. Rückgabe false bedeutet: ignoriert/Cooldown.
+func on_insult(source: Node3D) -> bool:
+	if _dead or in_vehicle or source == null or not is_instance_valid(source) or _insult_cooldown > 0.0:
+		return false
+	if source.global_position.distance_to(global_position) > 18.0:
+		return false
+	_insult_cooldown = 3.0
+	var line_seed := int(get_instance_id()) + int(Time.get_ticks_msec() / 250)
+	if is_police or is_noose:
+		_show_bubble(TauntDialogue.npc_reply("polizei", line_seed), "Warnung")
+		_rig.set_face_expression("anger")
+		_rig.play_clip("talk_angry", 0.16, true)
+		if Game.wanted_level > 0:
+			_threat_pos = source.global_position
+			state = State.ANGRIFF
+		return true
+	if faction != "" or is_gang:
+		provoked = true
+		_threat_pos = source.global_position
+		_rig.set_face_expression("anger")
+		_rig.play_clip("talk_angry", 0.16, true)
+		_show_bubble(TauntDialogue.npc_reply("gangster", line_seed), "Bedrohliche Reaktion")
+		if faction != "":
+			brawl_target = null
+		state = State.ANGRIFF
+		return true
+	# Zivilisten reagieren abgestuft: aus der Nähe eher empört, mit Abstand
+	# eher ein knapper Kommentar. Beide Varianten bleiben deeskalierend.
+	var close := source.global_position.distance_to(global_position) < 4.5
+	var archetype := "empört" if close else "genervt"
+	_show_bubble(TauntDialogue.npc_reply("zivilist", line_seed), archetype)
+	_rig.set_face_expression("anger" if close else "neutral")
+	_rig.play_clip("talk_angry" if close else "shrug", 0.18, true)
+	return true
 
 
 ## Verbündet: folgt dem Spieler, greift Polizei ab 2★ an (wie Gang-FOLLOW).

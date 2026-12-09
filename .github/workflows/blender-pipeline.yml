@@ -1,0 +1,144 @@
+name: Blender Asset Build and Godot Import
+
+on:
+  push:
+    paths:
+      - 'tools/blender/**'
+      - 'tests/blender_glb_import_test.gd'
+      - 'assets/models/generated/**'
+      - 'docs/HEADLESS_BLENDER_PIPELINE.md'
+      - 'docs/PROCEDURAL_3D_MIGRATION_INVENTORY.md'
+      - '.github/workflows/blender-pipeline.yml'
+  pull_request:
+    paths:
+      - 'tools/blender/**'
+      - 'tests/blender_glb_import_test.gd'
+      - 'assets/models/generated/**'
+      - 'docs/HEADLESS_BLENDER_PIPELINE.md'
+      - 'docs/PROCEDURAL_3D_MIGRATION_INVENTORY.md'
+      - '.github/workflows/blender-pipeline.yml'
+  workflow_dispatch:
+
+env:
+  GODOT_VERSION: '4.7.2-stable'
+  GODOT_ZIP: 'Godot_v4.7.2-stable_linux.x86_64.zip'
+
+permissions:
+  contents: read
+
+jobs:
+  bpy-glb-smoke:
+    name: bpy smoke, aircraft build and Godot import
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: tools/blender/requirements.txt
+      - name: Install Blender runtime libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes \
+            libgl1 libice6 libsm6 libxfixes3 libxi6 libxkbcommon0 \
+            libxrender1 libxxf86vm1
+      - name: Install pinned Blender Python module
+        run: python -m pip install -r tools/blender/requirements.txt
+      - name: Export headless smoke GLB
+        run: |
+          python tools/blender/smoke_test.py --output-glb "$RUNNER_TEMP/blender-smoke.glb"
+          mkdir -p assets/models/generated/ci
+          cp "$RUNNER_TEMP/blender-smoke.glb" assets/models/generated/ci/blender_pipeline_smoke.glb
+      - name: Build and audit first aircraft batch
+        run: |
+          set -o pipefail
+          python tools/blender/scripts/build_aircraft_batch.py \
+            --output-dir assets/models/generated/vehicles 2>&1 \
+            | tee "$RUNNER_TEMP/aircraft-build.log"
+      - name: Report aircraft build failure details
+        if: failure()
+        run: |
+          if [ -f "$RUNNER_TEMP/aircraft-build.log" ]; then
+            summary="$(tail -n 45 "$RUNNER_TEMP/aircraft-build.log" | paste -sd ' ' - | sed 's/%/%25/g')"
+            echo "::error title=Aircraft build log::$summary"
+          fi
+      - name: Build and audit street furniture batch
+        run: |
+          set -o pipefail
+          python tools/blender/scripts/build_street_furniture_batch.py \
+            --output-dir assets/models/generated/props 2>&1 \
+            | tee "$RUNNER_TEMP/street-furniture-build.log"
+      - name: Report street furniture build failure details
+        if: failure()
+        run: |
+          if [ -f "$RUNNER_TEMP/street-furniture-build.log" ]; then
+            summary="$(tail -n 45 "$RUNNER_TEMP/street-furniture-build.log" | paste -sd ' ' - | sed 's/%/%25/g')"
+            echo "::error title=Street furniture build log::$summary"
+          fi
+      - name: Build and audit Berlin facade modules
+        run: |
+          set -o pipefail
+          python tools/blender/scripts/build_berlin_facade_modules.py \
+            --output-dir assets/models/generated/environment 2>&1 \
+            | tee "$RUNNER_TEMP/berlin-facade-build.log"
+      - name: Report Berlin facade build failure details
+        if: failure()
+        run: |
+          if [ -f "$RUNNER_TEMP/berlin-facade-build.log" ]; then
+            summary="$(tail -n 45 "$RUNNER_TEMP/berlin-facade-build.log" | paste -sd ' ' - | sed 's/%/%25/g')"
+            echo "::error title=Berlin facade build log::$summary"
+          fi
+      - name: Cache Godot 4.7.2
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/godot
+          key: godot-bin-v2-${{ env.GODOT_VERSION }}-linux-x86_64
+      - name: Download Godot 4.7.2
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/godot"
+          gh release download "$GODOT_VERSION" --repo godotengine/godot \
+            --pattern "$GODOT_ZIP" --dir "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/$GODOT_ZIP" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64"
+      - name: Import test GLB into Godot project
+        run: |
+          "$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64" \
+            --headless --editor --path . --import --quit
+      - name: Load and instantiate the imported GLB
+        run: |
+          set -o pipefail
+          "$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64" \
+            --headless --path . --script res://tests/blender_glb_import_test.gd 2>&1 \
+            | tee "$RUNNER_TEMP/godot-import-test.log"
+      - name: Report Godot import test failure details
+        if: failure()
+        run: |
+          if [ -f "$RUNNER_TEMP/godot-import-test.log" ]; then
+            summary="$(tail -n 45 "$RUNNER_TEMP/godot-import-test.log" | paste -sd ' ' - | sed 's/%/%25/g')"
+            echo "::error title=Godot import test log::$summary"
+          fi
+      - name: Upload generated Blender asset batches for review
+        if: always() && (hashFiles('assets/models/generated/vehicles/*.glb') != '' || hashFiles('assets/models/generated/props/*.glb') != '' || hashFiles('assets/models/generated/environment/*.glb') != '')
+        uses: actions/upload-artifact@v4
+        with:
+          name: blender-asset-batches
+          path: |
+            assets/models/generated/vehicles/*.glb
+            assets/models/generated/vehicles/*.blend
+            assets/models/generated/props/*.glb
+            assets/models/generated/props/*.blend
+            assets/models/generated/environment/*.glb
+            assets/models/generated/environment/*.blend
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Remove temporary smoke GLB
+        if: always()
+        run: rm -f assets/models/generated/ci/blender_pipeline_smoke.glb

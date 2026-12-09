@@ -34,7 +34,9 @@ const BODY_RADIUS := 0.35
 # --- Kamera ---
 const FOV_NORMAL := 75.0
 const FOV_SPRINT := 84.0
-const THIRD_PERSON_DIST := 3.2
+const THIRD_PERSON_DISTANCES := [0.0, 2.15, 3.25, 5.1]
+const THIRD_PERSON_SHOULDER := [0.0, 0.42, 0.48, 0.58]
+const THIRD_PERSON_HEIGHT := [0.0, 0.00, 0.08, 0.24]
 const CAM_SWITCH_SPEED := 10.0
 const CONTROLLER_LOOK_SPEED := 2.2  # radians/second at full stick deflection.
 
@@ -49,8 +51,9 @@ const MANTLE_MIN := 0.7
 const MANTLE_MAX := 2.1
 const MANTLE_TIME := 0.42
 
-enum CamMode { FIRST_PERSON, THIRD_PERSON }
-enum MoveState { NORMAL, MANTLING, SWIMMING }
+enum CamMode { FIRST_PERSON, THIRD_PERSON_CLOSE, THIRD_PERSON_STANDARD, THIRD_PERSON_FAR }
+const CAM_MODE_COUNT := 4
+enum MoveState { NORMAL, MANTLING, SWIMMING, HOOD_SLIDE }
 
 # --- Phase 13: Schwimmen/Tauchen (GTA5-Soll, siehe docs/PHASE13_RESEARCH.md) ---
 const SWIM_SPEED := 2.6
@@ -106,6 +109,14 @@ var _mantle_t: float = 0.0
 var _mantle_from: Vector3 = Vector3.ZERO
 var _mantle_up: Vector3 = Vector3.ZERO
 var _mantle_to: Vector3 = Vector3.ZERO
+# Phase 97.3: kontextsensitive Hauben-Überquerung (fahrzeugrelativer Bogen).
+var _slide_vehicle: SandboxVehicle = null
+var _slide_from_local: Vector3 = Vector3.ZERO
+var _slide_control_local: Vector3 = Vector3.ZERO
+var _slide_to_local: Vector3 = Vector3.ZERO
+var _slide_elapsed: float = 0.0
+var _slide_duration: float = 0.82
+var _slide_saved_collision_mask: int = 0
 
 # Prozeduraler Headbob/Sway.
 var _bob_phase: float = 0.0
@@ -150,6 +161,8 @@ var _mantle_dur: float = MANTLE_TIME
 # Phase 5: Spieler-Gesundheit (Polizei/NPC-Angriffe), Respawn bei Tod.
 var health: float = 100.0
 var _player_dead: bool = false
+var _interaction_locked: bool = false
+var _last_insult_time_msec: int = -10000
 ## Phase 56: Spieler-Tod mit physikalischem Leichen-Ragdoll (GLB-Skelett-Drive).
 var _death_ragdoll: Ragdoll = null
 var _pre_death_cam_mode: CamMode = CamMode.FIRST_PERSON
@@ -234,7 +247,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if Game.input_blocked():
+	if _interaction_locked or Game.input_blocked():
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		# Kamera-Look aus, solange ein Objekt per RMB gedreht wird (HL2-Prinzip).
@@ -251,8 +264,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		_sway_offset.x = clampf(_sway_offset.x - motion.relative.x * 0.0004, -0.03, 0.03)
 		_sway_offset.y = clampf(_sway_offset.y + motion.relative.y * 0.0004, -0.03, 0.03)
 	elif event.is_action_pressed("camera_toggle"):
-		cam_mode = CamMode.THIRD_PERSON if cam_mode == CamMode.FIRST_PERSON else CamMode.FIRST_PERSON
+		cam_mode = next_camera_mode(int(cam_mode))
 		_apply_cam_mode()
+	elif event.is_action_pressed("insult"):
+		_try_insult()
 	elif event.is_action_pressed("kick"):
 		# Kontext-Regel: F ist am Boden der Tritt, in der Luft der
 		# Fallschirm (GTA5-Belegung). Kein Doppelbelegen einer Taste.
@@ -271,6 +286,32 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_crouch()
 
 
+## Phase 96: gezielte Geste auf das anvisierte NPC-Ziel. Die InputMap-Aktion
+## "insult" ist absichtlich separat, damit Tastatur-/Pad-Belegung remappbar ist.
+func _try_insult() -> bool:
+	if _player_dead or _in_water or _parachute.is_airborne():
+		return false
+	var now := Time.get_ticks_msec()
+	if now - _last_insult_time_msec < 1200:
+		return false
+	_last_insult_time_msec = now
+	Game.show_hint(TauntDialogue.player_line(now), 1.8)
+	var body_mesh := _body_mesh as PlayerBodyMesh
+	if body_mesh != null:
+		body_mesh.play_gesture_animation()
+	var from := _camera.global_position
+	var to := from + (-_camera.global_transform.basis.z) * 18.0
+	var query := PhysicsRayQueryParameters3D.create(from, to, 8, [get_rid()])
+	query.collide_with_areas = true
+	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return true
+	var target := hit.get("collider") as NpcAI
+	if target != null and is_instance_valid(target):
+		target.on_insult(self)
+	return true
+
+
 func _apply_controller_look(delta: float) -> void:
 	var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	if look.length_squared() < 0.0001:
@@ -285,6 +326,10 @@ func _apply_controller_look(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _interaction_locked:
+		velocity = Vector3.ZERO
+		move_and_slide()
+		return
 	if Game.input_blocked():
 		return   # Menüs/Overlay/Cutscene/Fahrt: keine Bewegung hinter der UI.
 	if _player_dead:
@@ -295,6 +340,9 @@ func _physics_process(delta: float) -> void:
 	_apply_controller_look(delta)
 	if _move_state == MoveState.MANTLING:
 		_process_mantle(delta)
+		return
+	if _move_state == MoveState.HOOD_SLIDE:
+		_process_hood_slide(delta)
 		return
 	# Phase 13: Wasser hat Vorrang vor der normalen Bewegung.
 	if _update_water_state():
@@ -388,7 +436,9 @@ func _physics_process(delta: float) -> void:
 
 	# --- Sprung (mit Buffer + Coyote) oder Mantling-Versuch ---
 	if _jump_buffer > 0.0:
-		if _coyote > 0.0:
+		if _coyote > 0.0 and _sprinting and _try_start_hood_slide():
+			_jump_buffer = 0.0
+		elif _coyote > 0.0:
 			velocity.y = JUMP_VELOCITY
 			_jump_buffer = 0.0
 			_coyote = 0.0
@@ -451,8 +501,11 @@ func _process(delta: float) -> void:
 
 	# --- Kamera-Position (Ego: Pivot-Augenhöhe + Bob; 3rd: SpringArm) ---
 	var eye_target := EYE_CROUCH if _crouching else EYE_STAND
-	_pivot.position.y = lerpf(_pivot.position.y, eye_target + bob_y + _land_dip, delta * 12.0)
-	_pivot.position.x = lerpf(_pivot.position.x, bob_x, delta * 12.0)
+	var cam_index := clampi(int(cam_mode), 0, CAM_MODE_COUNT - 1)
+	var shoulder_offset := float(THIRD_PERSON_SHOULDER[cam_index])
+	var camera_height := float(THIRD_PERSON_HEIGHT[cam_index])
+	_pivot.position.y = lerpf(_pivot.position.y, eye_target + bob_y + _land_dip + camera_height, delta * 12.0)
+	_pivot.position.x = lerpf(_pivot.position.x, bob_x + shoulder_offset, delta * 12.0)
 
 	# --- Kamera-Shake (Explosionen/Tritte), trauma^2 aus Game ---
 	_shake_time += delta
@@ -468,7 +521,7 @@ func _process(delta: float) -> void:
 			_pivot.rotation.z += sin(_shake_time * 1.1) * sway_amt * 0.02
 
 	# --- Kamera-Distanz weich umschalten ---
-	var dist_target := THIRD_PERSON_DIST if cam_mode == CamMode.THIRD_PERSON else 0.0
+	var dist_target := camera_distance_for_mode(cam_index)
 	_cam_dist = lerpf(_cam_dist, dist_target, delta * CAM_SWITCH_SPEED)
 	_spring.spring_length = _cam_dist
 
@@ -488,6 +541,12 @@ func _process(delta: float) -> void:
 ## Wechselt Sichtbarkeit: Ego = Kopf aus (wirft weiter Schatten!), Viewmodel an.
 func _apply_cam_mode() -> void:
 	var first := cam_mode == CamMode.FIRST_PERSON
+	# A viewmodel does not tick in third person; cancel now instead of freezing
+	# an action halfway and resuming it when the player returns to first person.
+	if _body_mesh != null:
+		_body_mesh.cancel_action_animation()
+	elif _viewmodel != null:
+		_viewmodel.cancel_action()
 	_body_mesh.set_first_person(first)
 	_viewmodel.visible = first
 	if _weapon_system != null:
@@ -766,6 +825,86 @@ func _toggle_crouch() -> void:
 		_collision.position.y = CROUCH_HEIGHT * 0.5
 
 
+## Sprint-Sprung vor einer langsamen/stationären Sandbox-Limousine kann in
+## eine kurze, kollisionsbewahrende Hauben-Überquerung übergehen.
+func _try_start_hood_slide() -> bool:
+	if not is_on_floor() or _in_water or _player_dead or _move_state != MoveState.NORMAL:
+		return false
+	var best: SandboxVehicle = null
+	var best_path: Dictionary = {}
+	var best_distance := INF
+	for node in get_tree().get_nodes_in_group("vehicle"):
+		var vehicle := node as SandboxVehicle
+		if vehicle == null or not is_instance_valid(vehicle):
+			continue
+		var path := vehicle.get_hood_slide_path(self)
+		if path.is_empty():
+			continue
+		var d := global_position.distance_to(vehicle.global_position)
+		if d < best_distance:
+			best = vehicle
+			best_path = path
+			best_distance = d
+	if best == null:
+		return false
+	_slide_vehicle = best
+	_slide_from_local = best_path["from"]
+	_slide_control_local = best_path["control"]
+	_slide_to_local = best_path["to"]
+	_slide_elapsed = 0.0
+	_slide_duration = float(best_path.get("duration", 0.82))
+	_slide_saved_collision_mask = collision_mask
+	# During the bounded traversal, ignore only the supporting vehicle body;
+	# world, props and NPC collisions remain active and can safely abort it.
+	collision_mask = collision_mask & ~16
+	_move_state = MoveState.HOOD_SLIDE
+	_jump_buffer = 0.0
+	_coyote = 0.0
+	velocity = Vector3.ZERO
+	if _body != null:
+		_body.spend(BodyLib.COST_MANTLE)
+	var body_mesh := _body_mesh as PlayerBodyMesh
+	if body_mesh != null:
+		body_mesh.play_traversal_animation("slide", _slide_duration)
+	return true
+
+
+func _process_hood_slide(delta: float) -> void:
+	if _slide_vehicle == null or not is_instance_valid(_slide_vehicle):
+		_finish_hood_slide()
+		return
+	if _slide_vehicle.linear_velocity.length() > 5.0:
+		_finish_hood_slide()
+		return
+	_slide_elapsed += delta
+	var t := clampf(_slide_elapsed / maxf(_slide_duration, 0.1), 0.0, 1.0)
+	var eased := smoothstep(0.0, 1.0, t)
+	var inv := 1.0 - eased
+	var local_pos := _slide_from_local * (inv * inv) \
+		+ _slide_control_local * (2.0 * inv * eased) \
+		+ _slide_to_local * (eased * eased)
+	var target := _slide_vehicle.global_transform * local_pos
+	var motion := target - global_position
+	if motion.length_squared() > 0.000001 and move_and_collide(motion) != null:
+		_finish_hood_slide()
+		return
+	if t >= 1.0:
+		_finish_hood_slide()
+
+
+func _finish_hood_slide() -> void:
+	if _move_state != MoveState.HOOD_SLIDE:
+		return
+	collision_mask = _slide_saved_collision_mask
+	var body_mesh := _body_mesh as PlayerBodyMesh
+	if body_mesh != null:
+		body_mesh.cancel_action_animation()
+	_slide_vehicle = null
+	_slide_elapsed = 0.0
+	_move_state = MoveState.NORMAL
+	velocity = Vector3.ZERO
+
+
 ## Mantling: Front-Raycast trifft Wand, Top-Raycast findet Kante.
 func _try_mantle() -> bool:
 	_mantle_front.force_raycast_update()
@@ -848,6 +987,10 @@ func is_mantling() -> bool:
 	return _move_state == MoveState.MANTLING
 
 
+func is_hood_sliding() -> bool:
+	return _move_state == MoveState.HOOD_SLIDE
+
+
 ## Nahkampf-Tritt: FP sofort, TP am `hit`-Event des Kick-Clips; ein gecachter
 ## Sphere-Query prüft das Trefferfenster einmalig, nie im Dauer-Polling.
 func _try_kick() -> void:
@@ -926,6 +1069,14 @@ func _resolve_kick(melee: float) -> void:
 
 
 ## Vom Grabber aufgerufen: Spieler soll gehaltenes Objekt nicht wegschubsen.
+static func next_camera_mode(mode: int) -> int:
+	return posmod(mode + 1, CAM_MODE_COUNT)
+
+
+static func camera_distance_for_mode(mode: int) -> float:
+	return float(THIRD_PERSON_DISTANCES[clampi(mode, 0, CAM_MODE_COUNT - 1)])
+
+
 func get_camera() -> Camera3D:
 	return _camera
 
@@ -1065,11 +1216,16 @@ func _try_sever_limb(hit_pos: Vector3, dir: Vector3, amount: float, can_dismembe
 ## zieht auf Third-Person (eigenes Leichenbild sehen, GTA-„Wasted"), Blutpfütze
 ## an der Todesstelle. Respawn löst Ragdoll + Pose-Overrides.
 func _enter_death(dir: Vector3, hit_pos: Vector3) -> void:
+	_finish_hood_slide()
+	# Death can happen in third person too, where the viewmodel is hidden and
+	# would otherwise retain a frozen action until a later camera switch.
+	if _body_mesh != null:
+		(_body_mesh as PlayerBodyMesh).cancel_action_animation()
 	_player_dead = true
 	_respawn_timer = 2.0
 	_pre_death_cam_mode = cam_mode
-	if cam_mode != CamMode.THIRD_PERSON:
-		cam_mode = CamMode.THIRD_PERSON
+	if cam_mode == CamMode.FIRST_PERSON:
+		cam_mode = CamMode.THIRD_PERSON_STANDARD
 		_apply_cam_mode()
 	var bm := get_node_or_null("BodyMesh")
 	var rig: HumanoidRig = null
@@ -1177,3 +1333,13 @@ func _respawn() -> void:
 
 func is_dead() -> bool:
 	return _player_dead
+
+
+func set_interaction_locked(locked: bool) -> void:
+	_interaction_locked = locked
+	if locked:
+		velocity = Vector3.ZERO
+
+
+func is_interaction_locked() -> bool:
+	return _interaction_locked

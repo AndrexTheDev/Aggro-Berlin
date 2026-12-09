@@ -261,6 +261,7 @@ func update_locomotion(delta: float, speed: float) -> void:
 	if _dying:
 		_update_death_fall(delta)
 		return
+	var previous_mode := _locomotion_mode
 	if _sitting and speed >= WALK_ENTER_SPEED:
 		set_sitting(false)
 	if _sitting:
@@ -288,6 +289,19 @@ func update_locomotion(delta: float, speed: float) -> void:
 		# Walking/running clears idle-only upper-body gestures; explicit AI/action
 		# clips remain active until their state changes.
 		var current_category: String = _anim_library.get_clip_category(_anim_library.get_clip_name())
+		if current_category == "locomotion_transition" and _anim_library.is_finished():
+			_anim_library.stop(0.16)
+		if previous_mode != _locomotion_mode and current_category in ["idle", "locomotion_transition"]:
+			var transition := ""
+			if _locomotion_mode == LocomotionMode.WALK and previous_mode == LocomotionMode.IDLE:
+				transition = "start_walk"
+			elif _locomotion_mode == LocomotionMode.RUN:
+				transition = "start_run"
+			elif _locomotion_mode == LocomotionMode.IDLE:
+				transition = "stop_run" if previous_mode == LocomotionMode.RUN else "stop_walk"
+			if not transition.is_empty():
+				_anim_library.play(transition, 0.12, 1.0, 0.9)
+				current_category = "locomotion_transition"
 		if _sitting and current_category != "sit":
 			_anim_library.play(_sit_pose_clip, 0.25, 1.0, 0.8)
 		elif _locomotion_mode != LocomotionMode.IDLE and current_category == "idle":
@@ -338,6 +352,17 @@ func play_clip(name: String, blend: float = 0.15, restart: bool = false) -> bool
 	if _anim == null or not _anim.has_animation(name):
 		return false
 	_anim.play(name, blend)
+	_current_anim = name
+	return true
+
+
+func play_clip_at_speed(name: String, speed: float, blend: float = 0.15) -> bool:
+	var safe_speed := maxf(speed, 0.0)
+	if _anim_library != null and _anim_library.has_clip(name):
+		return _anim_library.play(name, blend, safe_speed, 1.0, true)
+	if _anim == null or not _anim.has_animation(name):
+		return false
+	_anim.play(name, blend, safe_speed)
 	_current_anim = name
 	return true
 

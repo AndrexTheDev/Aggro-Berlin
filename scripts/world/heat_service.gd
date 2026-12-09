@@ -165,7 +165,7 @@ func witnesses(pos: Vector3, skip: Object = null) -> Vector2i:
 			continue
 		if npc.global_position.distance_to(pos) > HeatLib.VISION_DAY:
 			continue
-		if bool(npc.get("is_police")):
+		if npc.get("is_police") == true:
 			cops += 1
 		else:
 			civs += 1
@@ -348,7 +348,7 @@ func load_save_data(d: Dictionary) -> void:
 	var raw: Variant = d.get("lkp", [])
 	if raw is Array and (raw as Array).size() == 3:
 		lkp = Vector3(float(raw[0]), float(raw[1]), float(raw[2]))
-	lkp_valid = bool(d.get("lkp_valid", false))
+	lkp_valid = d.get("lkp_valid", false) == true
 	seen = false
 	unseen_s = 999.0
 	_publish()

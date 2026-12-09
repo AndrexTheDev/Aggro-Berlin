@@ -18,10 +18,14 @@ var _player: PlayerController
 var _grabber: PhysicsGrabber
 var _action_clip_time: float = -1.0
 var _action_clip_duration: float = 0.0
+var _vehicle_transition_active := false
+const VEHICLE_TRANSITION_SPEED := 1.8
+const VEHICLE_TRANSITION_DURATION := 0.52
 signal action_event(clip_name: String, event_name: String)
 const DRINK_ANIM_DURATION := 2.35
 const SMOKE_ANIM_DURATION := 1.9
 const MELEE_ANIM_DURATION := 0.52
+const GESTURE_ANIM_DURATION := 1.6
 
 
 func _ready() -> void:
@@ -53,8 +57,10 @@ func set_first_person(first: bool) -> void:
 
 
 func _process(delta: float) -> void:
-	# Nur in Third Person animieren (Ego: Mesh unsichtbar -> 0 Kosten).
-	if _player.is_first_person():
+	# In Ego bleibt das Rig normalerweise still. Während des kurzen Fahrzeug-
+	# Übergangs wird es weiter ausgewertet, damit die Bewegung als Schattenpose
+	# sichtbar bleibt, ohne Viewmodel- oder Gameplay-Pfade umzuschalten.
+	if _player.is_first_person() and not _vehicle_transition_active:
 		return
 	var h_speed := Vector2(_player.velocity.x, _player.velocity.z).length()
 	_rig.update_locomotion(delta, h_speed)
@@ -64,6 +70,7 @@ func _process(delta: float) -> void:
 			_rig.stop_pose_clip(0.16)
 			_action_clip_time = -1.0
 			_action_clip_duration = 0.0
+			_vehicle_transition_active = false
 	# --- Aim-IK: Kopf + Blick folgen der Kamera ---
 	var cam := _player.get_camera()
 	if cam != null:
@@ -101,7 +108,14 @@ static func kick_clip_for(combo_index: int) -> String:
 
 
 func _play_player_action(clip: String, duration: float) -> bool:
-	if _player == null or not is_instance_valid(_player) or _player.is_dead() or _player.is_first_person():
+	if _player == null or not is_instance_valid(_player) or _player.is_dead():
+		return false
+	if _player.is_first_person():
+		var vm := _player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D/Viewmodel") as Viewmodel
+		if vm != null:
+			vm.play_action(clip, duration)
+		# Viewmodel-Aktionen besitzen derzeit keine animierten Hit-Events;
+		# Nahkampf/Durability bleiben daher sofortig wie im bisherigen Ego-Pfad.
 		return false
 	if not _rig.play_clip(clip, 0.12, true):
 		return false
@@ -124,6 +138,55 @@ func play_melee_animation(id: String, combo_index: int) -> bool:
 
 func play_kick_animation(combo_index: int) -> bool:
 	return _play_player_action(kick_clip_for(combo_index), 0.70)
+
+
+## Eigener kurzer, einhändiger Provokationsgestus; der Rig-Clip ist eine
+## armgestützte Point-Geste. Keine fremden Animations-/Audioassets.
+func play_gesture_animation() -> bool:
+	return _play_player_action("point", GESTURE_ANIM_DURATION)
+
+
+## Kurzer Fahrzeugübergang. Entry/Exit teilen sich die vorhandenen Tür-/Sitz-
+## Posen; abgespielt mit 1.8x, damit die Interaktion unter einer Sekunde bleibt.
+func play_vehicle_transition(entering: bool) -> bool:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead() or _rig == null:
+		return false
+	var clip := "enter_car" if entering else "exit_car"
+	if not _rig.play_clip_at_speed(clip, VEHICLE_TRANSITION_SPEED, 0.10):
+		return false
+	_action_clip_time = 0.0
+	_action_clip_duration = VEHICLE_TRANSITION_DURATION
+	_vehicle_transition_active = true
+	return true
+
+
+func is_vehicle_transition_active() -> bool:
+	return _vehicle_transition_active
+
+
+## Kurze traversal/action-Pose; First-Person geht ans Viewmodel, Third-Person
+## nutzt ein vorhandenes Vollkörper-Fall-/Abfangprofil.
+func play_traversal_animation(action: String, duration: float) -> bool:
+	if _player != null and _player.is_first_person():
+		var vm := _player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D/Viewmodel") as Viewmodel
+		if vm != null:
+			vm.play_action(action, duration)
+		return false
+	return _play_player_action("fall", duration)
+
+
+func cancel_action_animation() -> void:
+	_action_clip_time = -1.0
+	_action_clip_duration = 0.0
+	_vehicle_transition_active = false
+	# Stop both presentation paths unconditionally: camera switches can happen
+	# while an old third-person clip is hidden or while the first-person VM is paused.
+	if _rig != null:
+		_rig.stop_pose_clip(0.14)
+	if _player != null and is_instance_valid(_player):
+		var vm := _player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D/Viewmodel") as Viewmodel
+		if vm != null:
+			vm.cancel_action()
 
 
 ## Für Phase-2-Spieler-Tod (später): Zugriff auf das Rig.

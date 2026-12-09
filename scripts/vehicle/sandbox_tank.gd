@@ -17,12 +17,17 @@ extends RigidBody3D
 const BARREL_LEN := 3.0
 const HULL_SIZE := Vector3(3.4, 1.2, 6.2)
 const CONTROLLER_LOOK_SPEED := 2.2
+const CHASE_CAM_MOUNT_POSITION := Vector3(0, 5.4, 10.5)
+const COCKPIT_EYE_POSITION := Vector3(0.0, 1.08, -0.78)
 
 var tank_id: String = ""
 var health: float = TankLib.TANK_HEALTH
 var _driver: PlayerController = null
 var _camera: Camera3D = null
 var _turret: Node3D = null
+var _hull_visual: MeshInstance3D = null
+var _cockpit_root: Node3D = null
+var _camera_view: int = 0 # 0 = chase, 1 = crew compartment
 var _barrel: Node3D = null
 var _reload: float = 0.0
 var _last_speed: float = 0.0
@@ -89,11 +94,12 @@ func _build_model() -> void:
 	WorldStreamer._append_box(st, Transform3D(Basis(), Vector3(0, 0.7, 0)), HULL_SIZE)
 	WorldStreamer._append_box(st, Transform3D(Basis(), Vector3(-1.7, 0.35, 0)), Vector3(0.7, 0.9, 6.4))
 	WorldStreamer._append_box(st, Transform3D(Basis(), Vector3(1.7, 0.35, 0)), Vector3(0.7, 0.9, 6.4))
-	var hull := MeshInstance3D.new()
-	hull.mesh = st.commit()
-	hull.material_override = MatLib.get_mat("police")
-	hull.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(hull)
+	_hull_visual = MeshInstance3D.new()
+	_hull_visual.name = "TankExteriorHull"
+	_hull_visual.mesh = st.commit()
+	_hull_visual.material_override = MatLib.get_mat("police")
+	_hull_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_hull_visual)
 	# Kollision: EINE Box direkt am Body.
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
@@ -132,7 +138,7 @@ func _build_model() -> void:
 	_barrel.add_child(bmi)
 	# Verfolger-Kamera auf Maus-Mount (Maus zielt, Turm folgt — Rhino).
 	_cam_mount = Node3D.new()
-	_cam_mount.position = Vector3(0, 5.4, 10.5)
+	_cam_mount.position = CHASE_CAM_MOUNT_POSITION
 	add_child(_cam_mount)
 	_camera = Camera3D.new()
 	_camera.fov = 78.0
@@ -140,6 +146,63 @@ func _build_model() -> void:
 	_camera.far = 700.0
 	_camera.rotation.x = _cam_pitch
 	_cam_mount.add_child(_camera)
+	_build_crew_compartment()
+	_apply_camera_view()
+
+
+func _build_crew_compartment() -> void:
+	_cockpit_root = Node3D.new()
+	_cockpit_root.name = "CrewCompartment"
+	_cockpit_root.visible = false
+	add_child(_cockpit_root)
+	var dark := MatLib.get_mat("gunmetal")
+	var sight := StandardMaterial3D.new()
+	sight.albedo_color = Color(0.05, 0.14, 0.16)
+	sight.emission_enabled = true
+	sight.emission = Color(0.02, 0.2, 0.22)
+	_add_tank_cab_box("CabinFloor", Vector3(2.5, 0.12, 4.0), Vector3(0, 0.42, 0.1), dark)
+	_add_tank_cab_box("DriverSeat", Vector3(0.72, 0.7, 0.25), Vector3(0, 0.63, 0.25), dark)
+	_add_tank_cab_box("OpticsPanel", Vector3(1.0, 0.25, 0.18), Vector3(0, 0.78, -1.55), dark)
+	_add_tank_cab_box("PeriscopeSight", Vector3(0.42, 0.12, 0.025), Vector3(0, 0.82, -1.66), sight)
+	_add_tank_cab_box("LeftDriveGrip", Vector3(0.08, 0.36, 0.08), Vector3(-0.42, 0.78, -0.5), dark)
+	_add_tank_cab_box("RightDriveGrip", Vector3(0.08, 0.36, 0.08), Vector3(0.42, 0.78, -0.5), dark)
+	_add_tank_cab_box("VisionSlit", Vector3(1.45, 0.1, 0.08), Vector3(0, 1.28, -2.15), dark)
+
+
+func _add_tank_cab_box(node_name: String, size: Vector3, at: Vector3, material: Material) -> void:
+	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.name = node_name
+	var box := BoxMesh.new()
+	box.size = size
+	mesh_instance.mesh = box
+	mesh_instance.position = at
+	mesh_instance.material_override = material
+	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cockpit_root.add_child(mesh_instance)
+
+
+func _apply_camera_view() -> void:
+	var cockpit := _camera_view == 1
+	if _hull_visual != null:
+		_hull_visual.visible = not cockpit
+	if _turret != null:
+		_turret.visible = not cockpit
+	if _cockpit_root != null:
+		_cockpit_root.visible = cockpit
+	if _cam_mount != null:
+		_cam_mount.position = COCKPIT_EYE_POSITION if cockpit else CHASE_CAM_MOUNT_POSITION
+	if _camera != null:
+		_camera.position = Vector3.ZERO
+		_camera.fov = 72.0 if cockpit else 78.0
+		_camera.rotation.x = _cam_pitch
+
+
+func cycle_camera_view() -> int:
+	if _driver == null or _destroyed:
+		return _camera_view
+	_camera_view = 1 - _camera_view
+	_apply_camera_view()
+	return _camera_view
 
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
@@ -192,6 +255,9 @@ func _process(delta: float) -> void:
 	_aim_turret()
 	if Game.input_blocked():
 		return
+	if Input.is_action_just_pressed("camera_toggle"):
+		var view := cycle_camera_view()
+		Game.show_hint("Panzer-Crewraum" if view == 1 else "Verfolgerkamera", 1.2)
 	if Input.is_action_just_pressed("interact"):
 		_exit()
 	elif Input.is_action_just_pressed("throw"):
@@ -333,14 +399,16 @@ func on_interact(player: Node) -> void:
 	if p == null:
 		return
 	_driver = p
+	_camera_view = 0
 	_cam_yaw = 0.0
 	_cam_pitch = -0.22
 	_cam_mount.rotation.y = 0.0
 	_camera.rotation.x = _cam_pitch
+	_apply_camera_view()
 	p.process_mode = Node.PROCESS_MODE_DISABLED
 	p.visible = false
 	_camera.make_current()
-	Game.show_hint("Panzer: WASD/LS fahren | Maus/RS zielen | LMB/RT Kanone | E aussteigen", 4.0)
+	Game.show_hint("Panzer: WASD/LS fahren | Maus/RS zielen | LMB/RT Kanone | V Kamera | E aussteigen", 4.0)
 
 
 func _exit() -> void:
@@ -348,6 +416,8 @@ func _exit() -> void:
 		return
 	var p := _driver
 	_driver = null
+	_camera_view = 0
+	_apply_camera_view()
 	p.process_mode = Node.PROCESS_MODE_INHERIT
 	p.visible = true
 	p.global_position = global_position + global_transform.basis.x * 3.0 + Vector3.UP * 1.0

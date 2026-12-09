@@ -34,15 +34,29 @@ const FLESH_MIN_SPEED := 5.0
 ## engem Kontakt, erlaubt aber das Niedermähen einer Gruppe (GTA).
 const FLESH_PER_VICTIM_GRACE := 1.0
 const FLESH_MAX_TRACKED := 32
+const TIRE_HIT_LAYER := 64 # dedizierte Hitscan-Zone, getrennt von Welt-/Interaktions-Layern
+const TIRE_MAX_HEALTH := 40.0
+const TIRE_DAMAGED_HEALTH := 20.0
+const TIRE_BASE_RADIUS := 0.35
+const WINDOW_MAX_HEALTH := 30.0
+const WINDOW_CRACKED_HEALTH := 15.0
 ## Phase 87 (Audio): KI-Fahrzeuge klingen nur in Kameranähe (Loop-Budget).
 const AI_AUDIO_RANGE := 45.0
 const AI_SIREN_RANGE := 140.0
 
 var _driver: PlayerController = null
+var _entry_transition := false
+var _entry_elapsed := 0.0
+var _exit_transition_player: PlayerController = null
+var _exit_transition_remaining := 0.0
+const ENTRY_TRANSITION_DURATION := 0.52
 var _camera: Camera3D
 var _camera_rig: Node3D
 var _camera_look: VehicleCameraLook
+var _interior_root: Node3D
+var _camera_view: int = 0 # 0 = chase, 1 = cockpit
 var _wheels: Array[VehicleWheel3D] = []
+var _wheel_base_radii: Array[float] = []
 var _rear_wheels: Array[VehicleWheel3D] = []
 var _last_speed: float = 0.0
 var _panel_cooldown: float = 0.0
@@ -53,6 +67,8 @@ var _panel_index: int = 0
 
 # Phase 6: KI-Fahrmodi — Verkehr (Spurfolge) und Polizei-Verfolgung.
 enum DriveMode { PLAYER, TRAFFIC, POLICE }
+enum TireState { INTACT, DAMAGED, BURST, REMOVED }
+enum WindowState { INTACT, CRACKED, BROKEN }
 var drive_mode: DriveMode = DriveMode.PLAYER
 ## Phase 84: Abschleppseil — true, solange der Wagen am Seil hängt.
 var towed: bool = false
@@ -72,8 +88,20 @@ var _skinned: bool = false
 var _paint_originals: Array = []
 var cruise_speed: float = 9.0
 ## Phase 23: Nagelstreifen platzt Reifen → Tempo ×0,45 + Lenk-Zug.
-var tires_burst: bool = false
-## Phase 24: Panzerfeste Reifen (Bulletproof Tires) — immun gegen Spike.
+var tires_burst: bool = false # Kompatibilitäts-Getter: true, sobald ein Rad geplatzt ist
+var tire_health: Array[float] = [TIRE_MAX_HEALTH, TIRE_MAX_HEALTH, TIRE_MAX_HEALTH, TIRE_MAX_HEALTH]
+var tire_states: Array[int] = [TireState.INTACT, TireState.INTACT, TireState.INTACT, TireState.INTACT]
+var _tire_hit_zones: Array[Area3D] = []
+var window_health: Array[float] = []
+var window_states: Array[int] = []
+var _window_hit_zones: Array[Area3D] = []
+var _window_hit_sizes: Array[Vector3] = []
+var _window_visuals: Array[MeshInstance3D] = []
+var _window_pane_meshes: Array[ArrayMesh] = []
+var _combined_window_visual: MeshInstance3D = null
+var _window_crack_visuals: Array[MeshInstance3D] = []
+var _window_crack_material: StandardMaterial3D = null
+## Phase 24: Panzerfeste Reifen (Bulletproof Tires) — immun gegen Projektil/Spike.
 var tires_bulletproof: bool = false
 ## Phase 25: Low-Grip-Reifen (Drift) + Reifenrauch-Farbe ("" = aus).
 var tires_low_grip: bool = false
@@ -127,7 +155,9 @@ func _ready() -> void:
 	_ai_ray.exclude = [get_rid()]
 	_build_chassis()
 	_build_wheels()
+	_build_tire_hit_zones()
 	_build_camera()
+	_build_passenger_interior()
 	# Phase 87 (Audio): Motor-Schleife + Ereignis-Sounds. Der Prüftakt der
 	# KI-Fahrzeuge ist nach Instanz-ID versetzt (keine Lastspitzen).
 	_audio = VehicleAudio.new(self, "engine_car")
@@ -148,6 +178,45 @@ func _ready() -> void:
 	]
 
 
+static func skin_role_for_vehicle_id(id: String, police: bool = false) -> String:
+	if police:
+		return "police"
+	var key := id.to_lower()
+	if key.contains("taxi"):
+		return "taxi"
+	if key.contains("suv_lux"):
+		return "suv_luxury"
+	if key.contains("suv"):
+		return "suv"
+	if key.contains("sedan_sport"):
+		return "sedan_sports"
+	if key.contains("hatchback"):
+		return "hatchback_sports"
+	if key.contains("lfw") or key.contains("firetruck") or key.contains("feuerwehr"):
+		return "firetruck"
+	if key.contains("rtw") or key.contains("ambulance") or key.contains("rettung"):
+		return "ambulance"
+	if key.contains("garbage") or key.contains("muell"):
+		return "garbage_truck"
+	if key.contains("tow") or key.contains("truck_flat"):
+		return "truck_flat"
+	if key.contains("truck") or key.contains("lkw"):
+		return "truck"
+	if key.contains("delivery_flat"):
+		return "delivery_flat"
+	if key.contains("deliver") or key.contains("liefer"):
+		return "delivery"
+	if key.contains("van") or key.contains("transporter"):
+		return "van"
+	if key.contains("race_future"):
+		return "race_future"
+	if key.contains("race") or key.contains("renner"):
+		return "race"
+	if key.contains("sport") or key.contains("flitzer"):
+		return "sport"
+	return "sedan"
+
+
 func _build_chassis() -> void:
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
@@ -162,50 +231,24 @@ func _build_chassis() -> void:
 	var mi := MeshInstance3D.new()
 	# Phase 33: Low-Poly-Karosserie (CC0-GLB) statt 2-Box-Körper; Collider/
 	# Räder/Physik bleiben unverändert. Fallback: prozedurales Mesh.
-	var role := "sedan"
-	if is_police_car:
-		role = "police"
-	elif vehicle_id.contains("taxi"):
-		role = "taxi"
-	elif vehicle_id.contains("suv"):
-		role = "suv"
-	elif vehicle_id.contains("sedan_sport"):
-		role = "sedan_sports"
-	elif vehicle_id.contains("hatchback"):
-		role = "hatchback_sports"
-	elif vehicle_id.contains("suv_lux"):
-		role = "suv_luxury"
-	elif vehicle_id.contains("lfw") or vehicle_id.contains("firetruck") or vehicle_id.contains("feuerwehr"):
-		role = "firetruck"
-	elif vehicle_id.contains("rtw") or vehicle_id.contains("ambulance") or vehicle_id.contains("rettung"):
-		role = "ambulance"
-	elif vehicle_id.contains("garbage") or vehicle_id.contains("muell"):
-		role = "garbage_truck"
-	elif vehicle_id.contains("tow") or vehicle_id.contains("truck_flat"):
-		role = "truck_flat"
-	elif vehicle_id.contains("truck") or vehicle_id.contains("lkw"):
-		role = "truck"
-	elif vehicle_id.contains("delivery_flat"):
-		role = "delivery_flat"
-	elif vehicle_id.contains("deliver") or vehicle_id.contains("liefer"):
-		role = "delivery"
-	elif vehicle_id.contains("van") or vehicle_id.contains("transporter"):
-		role = "van"
-	elif vehicle_id.contains("race_future"):
-		role = "race_future"
-	elif vehicle_id.contains("race") or vehicle_id.contains("renner"):
-		role = "race"
-	elif vehicle_id.contains("sport") or vehicle_id.contains("flitzer"):
-		role = "sport"
+	var role := skin_role_for_vehicle_id(vehicle_id, is_police_car)
 	var skin: Dictionary = SkinLib.get_vehicle_skin(role) if has_node("/root/SkinLib") else {}
+	var window_surface_indices: Array[int] = []
 	if not skin.is_empty():
 		mi.mesh = skin["mesh"]
+		var surface_sources: Array = skin.get("surface_sources", [])
+		for i in surface_sources.size():
+			var surface_name := str(surface_sources[i]).to_lower()
+			if surface_name.contains("__glass_pane__"):
+				window_surface_indices.append(i)
 		_skinned = true
 	else:
 		mi.mesh = st.commit()
 		mi.material_override = MatLib.get_mat("police" if is_police_car else "metal")
 	add_child(mi)
 	_chassis_mi = mi
+	if not window_surface_indices.is_empty():
+		_build_breakable_windows(window_surface_indices)
 	_apply_paint()
 	if is_police_car and not _skinned:
 		# Blaues Lichtdach (1 kleines Mesh, geteiltes Polizei-Material).
@@ -243,6 +286,7 @@ func _build_wheels() -> void:
 		w.use_as_traction = i >= 2
 		add_child(w)
 		_wheels.append(w)
+		_wheel_base_radii.append(w.wheel_radius)
 		if i >= 2:
 			_rear_wheels.append(w)
 		# Rad-Visual: echtes Kenney-Rad-GLB (geteiltes Mesh); Fallback Cylinder.
@@ -270,6 +314,171 @@ func _build_wheels() -> void:
 		_wheel_vis.append(vis)
 
 
+func _build_tire_hit_zones() -> void:
+	for i in _wheels.size():
+		var zone := Area3D.new()
+		zone.name = "TireHitZone_%d" % i
+		zone.set_meta("vehicle_part_index", i)
+		zone.set_meta("vehicle_part_type", "tire")
+		zone.collision_layer = TIRE_HIT_LAYER
+		zone.collision_mask = 0
+		zone.monitoring = false
+		zone.monitorable = true
+		zone.position = _wheels[i].position
+		var shape_node := CollisionShape3D.new()
+		var shape := SphereShape3D.new()
+		shape.radius = 0.32
+		shape_node.shape = shape
+		zone.add_child(shape_node)
+		add_child(zone)
+		_tire_hit_zones.append(zone)
+
+
+func _build_breakable_windows(surface_indices: Array[int]) -> void:
+	var source_mesh := _chassis_mi.mesh as ArrayMesh
+	if source_mesh == null or surface_indices.is_empty():
+		return
+	var removed := {}
+	for surface_index in surface_indices:
+		removed[surface_index] = true
+	var shell := ArrayMesh.new()
+	for surface_index in source_mesh.get_surface_count():
+		if removed.has(surface_index):
+			continue
+		var new_surface := shell.get_surface_count()
+		shell.add_surface_from_arrays(source_mesh.surface_get_primitive_type(surface_index), source_mesh.surface_get_arrays(surface_index))
+		shell.surface_set_material(new_surface, source_mesh.surface_get_material(surface_index))
+	_chassis_mi.mesh = shell
+	var glass := StandardMaterial3D.new()
+	glass.albedo_color = Color(0.10, 0.19, 0.22, 0.42)
+	glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass.roughness = 0.18
+	glass.metallic = 0.12
+	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_combined_window_visual = MeshInstance3D.new()
+	_combined_window_visual.name = "BreakableWindowGlass"
+	_combined_window_visual.material_override = glass
+	_combined_window_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_combined_window_visual)
+	for source_index in surface_indices:
+		var pane_mesh := ArrayMesh.new()
+		pane_mesh.add_surface_from_arrays(source_mesh.surface_get_primitive_type(source_index), source_mesh.surface_get_arrays(source_index))
+		var pane_bounds := pane_mesh.get_aabb()
+		if pane_bounds.size.length_squared() < 0.0001:
+			continue
+		var pane_name := "WindowPane_%d" % _window_visuals.size()
+		_window_pane_meshes.append(pane_mesh)
+		# Lightweight visibility proxy preserves per-pane state without a draw call.
+		var pane_proxy := MeshInstance3D.new()
+		pane_proxy.name = pane_name
+		add_child(pane_proxy)
+		_window_visuals.append(pane_proxy)
+		_window_crack_visuals.append(null)
+		var size := pane_bounds.size
+		size.x = maxf(size.x, 0.10)
+		size.y = maxf(size.y, 0.10)
+		size.z = maxf(size.z, 0.10)
+		var zone := Area3D.new()
+		zone.name = "%sHitZone" % pane_name
+		zone.set_meta("vehicle_part_index", _window_hit_zones.size())
+		zone.set_meta("vehicle_part_type", "window")
+		zone.collision_layer = TIRE_HIT_LAYER
+		zone.collision_mask = 0
+		zone.monitoring = false
+		zone.monitorable = true
+		zone.position = pane_bounds.position + pane_bounds.size * 0.5
+		var shape_node := CollisionShape3D.new()
+		var shape := BoxShape3D.new()
+		shape.size = size
+		shape_node.shape = shape
+		zone.add_child(shape_node)
+		add_child(zone)
+		_window_hit_zones.append(zone)
+		_window_hit_sizes.append(size)
+		window_health.append(WINDOW_MAX_HEALTH)
+		window_states.append(WindowState.INTACT)
+	_rebuild_window_visual_mesh()
+
+
+func _rebuild_window_visual_mesh() -> void:
+	if _combined_window_visual == null:
+		return
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	for i in _window_pane_meshes.size():
+		if i < window_states.size() and window_states[i] == WindowState.BROKEN:
+			continue
+		var pane := _window_pane_meshes[i]
+		if pane.get_surface_count() == 0:
+			continue
+		var arrays := pane.surface_get_arrays(0)
+		var pane_vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var pane_normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		vertices.append_array(pane_vertices)
+		if pane_normals.size() == pane_vertices.size():
+			normals.append_array(pane_normals)
+		else:
+			for _vertex in pane_vertices:
+				normals.append(Vector3.UP)
+	if vertices.is_empty():
+		_combined_window_visual.mesh = null
+		_combined_window_visual.visible = false
+		return
+	var mesh_arrays := []
+	mesh_arrays.resize(Mesh.ARRAY_MAX)
+	mesh_arrays[Mesh.ARRAY_VERTEX] = vertices
+	mesh_arrays[Mesh.ARRAY_NORMAL] = normals
+	var combined_mesh := ArrayMesh.new()
+	combined_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh_arrays)
+	_combined_window_visual.mesh = combined_mesh
+	_combined_window_visual.visible = true
+
+
+func _ensure_window_crack_visual(index: int) -> MeshInstance3D:
+	var crack := _window_crack_visuals[index]
+	if crack != null:
+		return crack
+	if _window_crack_material == null:
+		_window_crack_material = StandardMaterial3D.new()
+		_window_crack_material.albedo_color = Color(0.72, 0.88, 0.92, 0.85)
+		_window_crack_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_window_crack_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_window_crack_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	crack = MeshInstance3D.new()
+	crack.name = "%sCracks" % _window_visuals[index].name
+	crack.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	crack.material_override = _window_crack_material
+	add_child(crack)
+	_window_crack_visuals[index] = crack
+	return crack
+
+
+func _build_crack_mesh(world_position: Vector3, world_normal: Vector3) -> ArrayMesh:
+	var normal := global_transform.basis.inverse() * world_normal.normalized()
+	if normal.length_squared() < 0.001:
+		normal = Vector3.FORWARD
+	normal = normal.normalized()
+	var tangent := normal.cross(Vector3.UP)
+	if tangent.length_squared() < 0.01:
+		tangent = normal.cross(Vector3.RIGHT)
+	tangent = tangent.normalized()
+	var bitangent := normal.cross(tangent).normalized()
+	var center := to_local(world_position) + normal * 0.004
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_LINES)
+	for spoke in 8:
+		var angle := TAU * float(spoke) / 8.0
+		var direction := tangent * cos(angle) + bitangent * sin(angle)
+		var end := center + direction * 0.22
+		st.add_vertex(center)
+		st.add_vertex(end)
+		var branch_origin := center + direction * 0.12
+		var branch_dir := (direction * 0.28 + bitangent * (0.72 if spoke % 2 == 0 else -0.72)).normalized()
+		st.add_vertex(branch_origin)
+		st.add_vertex(branch_origin + branch_dir * 0.09)
+	return st.commit()
+
+
 func _build_camera() -> void:
 	# Yaw-Mount am bisherigen Look-Ziel: Stick-Orbit erhält denselben Startblick.
 	_camera_rig = Node3D.new()
@@ -285,7 +494,116 @@ func _build_camera() -> void:
 	_camera_look.setup(_camera_rig, _camera)
 
 
+func _supports_passenger_cockpit() -> bool:
+	# Linienbusse und Straßenbahnen besitzen eigene Fahrgast-/Führerstände.
+	# Alle straßengebundenen Utility-Fahrzeuge erhalten ein angepasstes Nutzfahrzeug-Cockpit.
+	return not vehicle_id.contains("bus") and not vehicle_id.contains("tram")
+
+
+func _is_utility_cab() -> bool:
+	for utility_type in ["rtw", "ambulance", "rettung", "lfw", "firetruck", "feuerwehr", "tow", "truck", "lkw", "garbage", "muell", "van", "transporter", "delivery", "liefer"]:
+		if vehicle_id.contains(utility_type):
+			return true
+	return false
+
+
+func _build_passenger_interior() -> void:
+	if not _supports_passenger_cockpit():
+		return
+	_interior_root = Node3D.new()
+	_interior_root.name = "PassengerCockpit"
+	_interior_root.visible = false
+	add_child(_interior_root)
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.055, 0.065, 0.075)
+	dark.roughness = 0.92
+	var trim := StandardMaterial3D.new()
+	trim.albedo_color = Color(0.19, 0.17, 0.14)
+	trim.metallic = 0.12
+	trim.roughness = 0.68
+	var screen := StandardMaterial3D.new()
+	screen.albedo_color = Color(0.04, 0.12, 0.14)
+	screen.emission_enabled = true
+	screen.emission = Color(0.02, 0.16, 0.19)
+	var utility_cab := _is_utility_cab()
+	var dash_y := 1.12 if utility_cab else 0.9
+	var dash_z := 0.55 if utility_cab else 0.32
+	_add_cockpit_box("Dashboard", Vector3(1.55 if utility_cab else 1.34, 0.26 if utility_cab else 0.22, 0.48), Vector3(0, dash_y, dash_z), dark)
+	_add_cockpit_box("InstrumentPanel", Vector3(0.62 if utility_cab else 0.52, 0.16 if utility_cab else 0.13, 0.025), Vector3(-0.28, dash_y + 0.15, dash_z - 0.15), screen)
+	_add_cockpit_box("CenterConsole", Vector3(0.28 if utility_cab else 0.24, 0.34 if utility_cab else 0.28, 0.62 if utility_cab else 0.56), Vector3(0.38, 0.65 if utility_cab else 0.58, 0.0), trim)
+	_add_cockpit_box("DriverSeat", Vector3(0.68, 0.9 if utility_cab else 0.82, 0.25), Vector3(-0.39, 0.82 if utility_cab else 0.66, -0.68), dark)
+	_add_cockpit_box("PassengerSeat", Vector3(0.68, 0.9 if utility_cab else 0.82, 0.25), Vector3(0.39, 0.82 if utility_cab else 0.66, -0.68), dark)
+	_add_cockpit_box("DriverDoor", Vector3(0.14, 0.5, 1.2), Vector3(-0.85, 0.8, 0.0), trim)
+	_add_cockpit_box("PassengerDoor", Vector3(0.14, 0.5, 1.2), Vector3(0.85, 0.8, 0.0), trim)
+	var wheel := MeshInstance3D.new()
+	wheel.name = "SteeringWheel"
+	var wheel_mesh := TorusMesh.new()
+	wheel_mesh.inner_radius = 0.16
+	wheel_mesh.outer_radius = 0.205
+	wheel_mesh.rings = 8
+	wheel_mesh.ring_segments = 16
+	wheel.mesh = wheel_mesh
+	wheel.material_override = dark
+	wheel.position = Vector3(-0.38, 1.29 if utility_cab else 1.08, 0.28 if utility_cab else 0.08)
+	wheel.rotation.x = PI * 0.5
+	_interior_root.add_child(wheel)
+	_add_cockpit_box("WindshieldHeader", Vector3(1.65 if utility_cab else 1.45, 0.14, 0.12), Vector3(0, 1.72 if utility_cab else 1.48, 0.9 if utility_cab else 0.62), dark)
+	_add_cockpit_box("Hood", Vector3(1.65 if utility_cab else 1.34, 0.14, 0.82), Vector3(0, 0.82 if utility_cab else 0.74, 1.55 if utility_cab else 1.1), trim)
+	if utility_cab:
+		_add_cockpit_box("GearSelector", Vector3(0.09, 0.34, 0.09), Vector3(0.54, 0.84, 0.16), dark)
+		_add_cockpit_box("UtilityRadio", Vector3(0.28, 0.22, 0.12), Vector3(0.38, 1.0, 0.12), screen)
+		_add_cockpit_box("CabArmrest", Vector3(0.16, 0.12, 0.7), Vector3(-0.82, 0.93, -0.05), trim)
+
+
+func _add_cockpit_box(node_name: String, size: Vector3, at: Vector3, material: Material) -> void:
+	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.name = node_name
+	var box := BoxMesh.new()
+	box.size = size
+	mesh_instance.mesh = box
+	mesh_instance.material_override = material
+	mesh_instance.position = at
+	_interior_root.add_child(mesh_instance)
+
+
+func cycle_camera_view() -> int:
+	if _driver == null:
+		return _camera_view
+	if _supports_passenger_cockpit():
+		_camera_view = 1 - _camera_view
+	else:
+		_camera_view = 0
+	_apply_camera_view()
+	return _camera_view
+
+
+func _apply_camera_view() -> void:
+	var cockpit := _camera_view == 1 and _interior_root != null
+	if _interior_root != null:
+		_interior_root.visible = cockpit
+	if _chassis_mi != null:
+		_chassis_mi.visible = not cockpit
+	if cockpit:
+		_camera_rig.position = Vector3(-0.38, 1.42, -0.08) if _is_utility_cab() else Vector3(-0.38, 1.17, -0.34)
+		_camera.position = Vector3.ZERO
+		_camera.rotation = Vector3(0.0, PI, 0.0)
+	else:
+		_camera_rig.position = Vector3(0, 0.5, 0)
+		_camera.position = Vector3(0, 2.7, -7.0)
+		_camera.rotation = Vector3(-0.30, PI, 0.0)
+	if _camera_look != null:
+		_camera_look.setup(_camera_rig, _camera)
+
+
 func _physics_process(delta: float) -> void:
+	_advance_exit_transition(delta)
+	if _entry_transition:
+		_advance_entry_transition(delta)
+	if _driver != null and is_instance_valid(_driver) and _driver.is_dead():
+		_exit()
+	if _driver != null and not _entry_transition and not Game.input_blocked() and Input.is_action_just_pressed("camera_toggle"):
+		var view := cycle_camera_view()
+		Game.show_hint("Cockpitkamera" if view == 1 else "Verfolgerkamera", 1.5)
 	_panel_cooldown = maxf(0.0, _panel_cooldown - delta)
 	_flesh_clock += delta
 	_last_speed = linear_velocity.length()
@@ -322,8 +640,98 @@ func _physics_process(delta: float) -> void:
 	steering *= steer_scale
 
 
+func _start_exit_transition(p: PlayerController) -> void:
+	var body_mesh := p.get_body_mesh()
+	if body_mesh != null and body_mesh.play_vehicle_transition(false):
+		p.set_interaction_locked(true)
+		_exit_transition_player = p
+		_exit_transition_remaining = ENTRY_TRANSITION_DURATION
+
+
+func _advance_exit_transition(delta: float) -> void:
+	if _exit_transition_remaining <= 0.0:
+		return
+	if _exit_transition_player == null or not is_instance_valid(_exit_transition_player):
+		_exit_transition_player = null
+		_exit_transition_remaining = 0.0
+		return
+	if _exit_transition_player.is_dead():
+		_exit_transition_player.set_interaction_locked(false)
+		var body_mesh := _exit_transition_player.get_body_mesh()
+		if body_mesh != null:
+			body_mesh.cancel_action_animation()
+		_exit_transition_player = null
+		_exit_transition_remaining = 0.0
+		return
+	_exit_transition_remaining = maxf(0.0, _exit_transition_remaining - delta)
+	if _exit_transition_remaining <= 0.0:
+		_exit_transition_player.set_interaction_locked(false)
+		_exit_transition_player = null
+
+
+func _advance_entry_transition(delta: float) -> void:
+	if _driver == null or not is_instance_valid(_driver) or _driver.is_dead():
+		_cancel_entry_transition()
+		return
+	_entry_elapsed += delta
+	if _entry_elapsed >= ENTRY_TRANSITION_DURATION:
+		_finish_entry_transition()
+
+
+func _finish_entry_transition() -> void:
+	if not _entry_transition or _driver == null or not is_instance_valid(_driver):
+		return
+	_entry_transition = false
+	_entry_elapsed = 0.0
+	var p := _driver
+	p.set_interaction_locked(false)
+	p.process_mode = Node.PROCESS_MODE_DISABLED
+	p.visible = false
+	_camera.make_current()
+	Game.show_hint("Fahrzeug: WASD/LS fahren | RS Blick | V Ansicht | Space Handbremse | H Hupe | E aussteigen | U Radio", 3.5)
+	if _audio != null:
+		_audio.base_pitch = _engine_pitch_for(vehicle_id)
+		_audio.door(true)
+	if has_node("/root/Radio"):
+		get_node("/root/Radio").call("on_enter_vehicle", self)
+
+
+func _cancel_entry_transition() -> void:
+	if not _entry_transition:
+		return
+	_entry_transition = false
+	_entry_elapsed = 0.0
+	var p := _driver
+	_driver = null
+	_camera_view = 0
+	_apply_camera_view()
+	if p != null and is_instance_valid(p):
+		p.set_interaction_locked(false)
+		p.process_mode = Node.PROCESS_MODE_INHERIT
+		p.visible = true
+		var body_mesh := p.get_body_mesh()
+		if body_mesh != null:
+			body_mesh.cancel_action_animation()
+		p.get_camera().make_current()
+
+
+func is_entry_transitioning() -> bool:
+	return _entry_transition
+
+
+func is_exit_transitioning() -> bool:
+	return _exit_transition_remaining > 0.0
+
+
 ## Spieler-Steuerung (WASD + Handbremse/Drift + E Ausstieg).
 func _drive_player() -> void:
+	if _entry_transition:
+		engine_force = 0.0
+		brake = BRAKE_FORCE
+		steering = 0.0
+		if not Game.input_blocked() and Input.is_action_just_pressed("interact"):
+			_exit()
+		return
 	if _driver == null or Game.input_blocked():
 		engine_force = 0.0
 		brake = 2.0
@@ -341,19 +749,30 @@ func _drive_player() -> void:
 	# Phase 11: Motor-Tuning (+25 % Schub pro Stufe).
 	engine_force = throttle * ENGINE_FORCE * (1.0 + float(engine_level) * 0.25) * speed_factor
 	steering = steer * MAX_STEER
-	# Phase 23: geplatzte Reifen — weniger Schub + konstanter Lenk-Zug.
-	if tires_burst:
-		engine_force *= PoliceLib.BURST_SPEED_FACTOR
-		steering = clampf(steering + PoliceLib.BURST_STEER_PULL, -MAX_STEER, MAX_STEER)
+	# Ein defektes Rad kostet Antrieb/Grip; asymmetrischer Frontschaden zieht die Lenkung.
+	var burst_count := get_burst_tire_count()
+	if burst_count > 0:
+		engine_force *= maxf(PoliceLib.BURST_SPEED_FACTOR, 1.0 - 0.1375 * float(burst_count))
+		var front_pull := (1.0 if tire_states[0] in [TireState.BURST, TireState.REMOVED] else 0.0) - (1.0 if tire_states[1] in [TireState.BURST, TireState.REMOVED] else 0.0)
+		steering = clampf(steering + front_pull * PoliceLib.BURST_STEER_PULL, -MAX_STEER, MAX_STEER)
 	var handbrake := Input.is_action_pressed("jump")
 	brake = 0.0
 	if absf(throttle) < 0.1:
 		brake = BRAKE_FORCE * 0.3
 	# Phase 25: Low-Grip halbiert die Hinterachs-Haftung (Drift-Tuning).
 	var grip := DriftLib.grip_slip(GRIP_SLIP, tires_low_grip)
-	for w in _rear_wheels:
-		w.wheel_friction_slip = HANDBRAKE_SLIP if handbrake else grip
-		w.brake = BRAKE_FORCE if handbrake else 0.0
+	for i in _wheels.size():
+		var w := _wheels[i]
+		var slip := HANDBRAKE_SLIP if i >= 2 and handbrake else grip
+		if tire_states[i] == TireState.DAMAGED:
+			slip *= 0.72
+		elif tire_states[i] == TireState.BURST:
+			slip = minf(slip, 0.65)
+		elif tire_states[i] == TireState.REMOVED:
+			slip = minf(slip, 0.3)
+		w.wheel_friction_slip = maxf(slip, 0.25)
+		if i >= 2:
+			w.brake = BRAKE_FORCE if handbrake else 0.0
 	_update_tire_smoke(handbrake, steer)
 	# Phase 87 (Audio): Reifenquietschen — Handbrems-Drift, hartes Einlenken
 	# bei Tempo, durchdrehende Low-Grip-Reifen.
@@ -476,29 +895,169 @@ func setup_police(target: Node3D) -> void:
 	_chase_target = target
 
 
-## Phase 23: Nagelstreifen — Reifen platzen (GTA: veer + langsam).
-func burst_tires() -> void:
-	if tires_burst or tires_bulletproof:
-		return
-	tires_burst = true
+## Schadensvertrag der dedizierten Projektil-Hitzone (Radindex: vorne links/rechts, hinten links/rechts).
+func damage_tire(index: int, damage: float) -> bool:
+	if index < 0 or index >= tire_states.size() or damage <= 0.0 or tires_bulletproof:
+		return false
+	if tire_states[index] == TireState.REMOVED:
+		return false
+	if tire_states[index] == TireState.BURST:
+		# A further localized hit can knock the already-ruined tire off its rim.
+		tire_states[index] = TireState.REMOVED
+		_apply_tire_state(index)
+		_sync_tire_aggregate()
+		if _driver != null:
+			Game.show_hint("Reifen %s abgenommen" % _tire_name(index), 1.6)
+			Game.add_shake(0.16)
+		return true
+	tire_health[index] = maxf(0.0, tire_health[index] - damage)
+	if tire_health[index] <= 0.0:
+		tire_states[index] = TireState.BURST
+	elif tire_health[index] <= TIRE_DAMAGED_HEALTH:
+		tire_states[index] = TireState.DAMAGED
+	_apply_tire_state(index)
+	_sync_tire_aggregate()
 	if _driver != null:
-		Game.show_hint("Reifen geplatzt! Tempo raus, zieht zur Seite — Werkstatt hilft", 2.5)
+		var status := "geplatzt" if tire_states[index] == TireState.BURST else "beschädigt"
+		Game.show_hint("Reifen %s %s" % [_tire_name(index), status], 1.6)
+		Game.add_shake(0.12 if tire_states[index] == TireState.BURST else 0.04)
+	return true
+
+
+## Nagelstreifen beschädigt alle vier Räder, erhält den alten Aufrufvertrag.
+func burst_tires() -> void:
+	if tires_bulletproof:
+		return
+	for i in tire_states.size():
+		tire_health[i] = 0.0
+		tire_states[i] = TireState.BURST
+		_apply_tire_state(i)
+	_sync_tire_aggregate()
+	if _driver != null:
+		Game.show_hint("Alle Reifen geplatzt! Tempo raus — Werkstatt hilft", 2.5)
 		Game.add_shake(0.25)
 
 
 func repair_tires() -> void:
-	tires_burst = false
+	for i in tire_states.size():
+		tire_health[i] = TIRE_MAX_HEALTH
+		tire_states[i] = TireState.INTACT
+		_apply_tire_state(i)
+	_sync_tire_aggregate()
+
+
+func _apply_tire_state(index: int) -> void:
+	if index < 0 or index >= _wheels.size():
+		return
+	var wheel := _wheels[index]
+	var base_radius := _wheel_base_radii[index] if index < _wheel_base_radii.size() else TIRE_BASE_RADIUS
+	var tire_scale := 1.0
+	match tire_states[index]:
+		TireState.DAMAGED:
+			tire_scale = 0.88
+			wheel.wheel_friction_slip = GRIP_SLIP * 0.72
+		TireState.BURST:
+			tire_scale = 0.68
+			wheel.wheel_friction_slip = 0.65
+		TireState.REMOVED:
+			# Keep raycast suspension alive at a rim-like radius, but remove
+			# tire grip and its wheel/tire mesh to avoid an unstable missing wheel.
+			tire_scale = 0.5
+			wheel.wheel_friction_slip = 0.3
+		_:
+			wheel.wheel_friction_slip = GRIP_SLIP
+	wheel.wheel_radius = base_radius * tire_scale
+	if index < _wheel_vis.size():
+		_wheel_vis[index].visible = tire_states[index] != TireState.REMOVED
+		_wheel_vis[index].scale = Vector3.ONE * tire_scale
+
+
+func _sync_tire_aggregate() -> void:
+	tires_burst = get_burst_tire_count() > 0
+
+
+func _tire_name(index: int) -> String:
+	return ["vorn links", "vorn rechts", "hinten links", "hinten rechts"][clampi(index, 0, 3)]
+
+
+func get_tire_state(index: int) -> int:
+	return tire_states[index] if index >= 0 and index < tire_states.size() else -1
+
+
+func get_tire_health(index: int) -> float:
+	return tire_health[index] if index >= 0 and index < tire_health.size() else 0.0
+
+
+func get_burst_tire_count() -> int:
+	var count := 0
+	for state in tire_states:
+		if state == TireState.BURST or state == TireState.REMOVED:
+			count += 1
+	return count
 
 
 func has_burst_tires() -> bool:
-	return tires_burst
+	return get_burst_tire_count() > 0
+
+
+func damage_window(index: int, damage: float, hit_position: Vector3, hit_normal: Vector3) -> bool:
+	if index < 0 or index >= window_states.size() or damage <= 0.0 or window_states[index] == WindowState.BROKEN:
+		return false
+	window_health[index] = maxf(0.0, window_health[index] - damage)
+	if window_health[index] <= 0.0:
+		window_states[index] = WindowState.BROKEN
+		_window_visuals[index].visible = false
+		if _window_crack_visuals[index] != null:
+			_window_crack_visuals[index].visible = false
+		_window_hit_zones[index].collision_layer = 0
+		_rebuild_window_visual_mesh()
+		if has_node("/root/Destruction"):
+			get_node("/root/Destruction").spawn_debris_at(hit_position, "glass", 3)
+	elif window_health[index] <= WINDOW_CRACKED_HEALTH:
+		window_states[index] = WindowState.CRACKED
+		var crack := _ensure_window_crack_visual(index)
+		crack.mesh = _build_crack_mesh(hit_position, hit_normal)
+		crack.visible = true
+	return true
+
+
+func repair_windows() -> void:
+	for i in window_states.size():
+		window_health[i] = WINDOW_MAX_HEALTH
+		window_states[i] = WindowState.INTACT
+		_window_visuals[i].visible = true
+		if _window_crack_visuals[i] != null:
+			_window_crack_visuals[i].queue_free()
+			_window_crack_visuals[i] = null
+		_window_hit_zones[i].collision_layer = TIRE_HIT_LAYER
+	_rebuild_window_visual_mesh()
+
+
+func is_broken_window_opening(world_position: Vector3) -> bool:
+	for i in window_states.size():
+		if window_states[i] != WindowState.BROKEN:
+			continue
+		var local := _window_hit_zones[i].to_local(world_position)
+		var half := _window_hit_sizes[i] * 0.5 + Vector3(0.06, 0.06, 0.06)
+		if absf(local.x) <= half.x and absf(local.y) <= half.y and absf(local.z) <= half.z:
+			return true
+	return false
+
+
+func get_window_state(index: int) -> int:
+	return window_states[index] if index >= 0 and index < window_states.size() else -1
 
 
 ## Phase 24: Panzerfeste Reifen (Tuning-Upgrade, immun gegen Nagelstreifen).
 func set_bulletproof_tires(v: bool) -> void:
 	tires_bulletproof = v
 	if v:
-		tires_burst = false
+		# Kompatibel zum alten Gesamtzustand: Upgrade montieren = Reifen intakt.
+		for i in tire_states.size():
+			tire_health[i] = TIRE_MAX_HEALTH
+			tire_states[i] = TireState.INTACT
+			_apply_tire_state(i)
+	_sync_tire_aggregate()
 
 
 func has_bulletproof_tires() -> bool:
@@ -682,7 +1241,9 @@ func set_wheel_style(id: String) -> void:
 		vis.mesh = cm
 		vis.material_override = mat
 		if i < _wheels.size():
-			_wheels[i].wheel_radius = float(s["radius"])
+			if i < _wheel_base_radii.size():
+				_wheel_base_radii[i] = float(s["radius"])
+			_apply_tire_state(i)
 
 
 ## Einstieg (vom Greifer-E aufgerufen, wenn Fahrzeug nah).
@@ -690,7 +1251,7 @@ func on_interact(player: Node) -> void:
 	if _driver != null:
 		return
 	var p := player as PlayerController
-	if p == null:
+	if p == null or p.is_dead() or p.is_interaction_locked() or p.process_mode == Node.PROCESS_MODE_DISABLED:
 		return
 	# Phase 28: eingezogenen Wagen besteigen = klauen → 2★ (GTA-Regel).
 	if is_impounded:
@@ -698,39 +1259,56 @@ func on_interact(player: Node) -> void:
 		if svc != null and svc.has_method("steal"):
 			svc.call("steal", self)
 	_driver = p
-	p.process_mode = Node.PROCESS_MODE_DISABLED
-	p.visible = false
-	_camera.make_current()
-	Game.show_hint("Fahrzeug: WASD/LS fahren | RS Blick | Space Handbremse | H Hupe | E aussteigen | U Radio", 3.5)
-	# Phase 87 (Audio): Tür auf, Motor läuft los.
-	if _audio != null:
-		_audio.base_pitch = _engine_pitch_for(vehicle_id)
-		_audio.door(true)
-	# Phase 86: Autoradio läuft los (Senderwechsel mit U).
-	if has_node("/root/Radio"):
-		get_node("/root/Radio").call("on_enter_vehicle", self)
+	_camera_view = 0
+	_apply_camera_view()
+	_entry_elapsed = 0.0
+	_entry_transition = true
+	p.set_interaction_locked(true)
+	var body_mesh := p.get_body_mesh()
+	if body_mesh == null or not body_mesh.play_vehicle_transition(true):
+		# Procedural rigs without the GLB action clip retain the old immediate
+		# transition rather than leaving the player locked in an unavailable pose.
+		_finish_entry_transition()
+	else:
+		Game.show_hint("Einsteigen… [E] abbrechen", ENTRY_TRANSITION_DURATION + 0.3)
 
 
 func _exit() -> void:
 	if _driver == null:
 		return
 	var p := _driver
+	var was_entering := _entry_transition
+	_entry_transition = false
+	_entry_elapsed = 0.0
 	_driver = null
+	_camera_view = 0
+	_apply_camera_view()
+	p.set_interaction_locked(false)
 	p.process_mode = Node.PROCESS_MODE_INHERIT
 	p.visible = true
 	p.global_position = global_position + global_transform.basis.x * 2.2 + Vector3.UP * 0.5
-	p.get_camera().make_current()
+	p.velocity = Vector3.ZERO
+	var body_mesh := p.get_body_mesh()
+	if was_entering:
+		if body_mesh != null:
+			body_mesh.cancel_action_animation()
+	else:
+		_start_exit_transition(p)
+	var player_camera := p.get_camera()
+	if player_camera != null:
+		player_camera.make_current()
 	engine_force = 0.0
 	brake = BRAKE_FORCE
 	_last_throttle = 0.0
 	_skid_active = false
-	Game.show_hint("Ausgestiegen", 1.0)
-	# Phase 87 (Audio): Tür zu, Motor aus.
-	if _audio != null:
-		_audio.door(false)
-		_audio.tick(0.0, false, 0.0, 0.0)
-	if has_node("/root/Radio"):
-		get_node("/root/Radio").call("on_exit_vehicle", self)
+	Game.show_hint("Einstieg abgebrochen" if was_entering else "Ausgestiegen", 1.0)
+	# Phase 87 (Audio): nur eine abgeschlossene Fahrt hat eine Tür zu schließen.
+	if not was_entering:
+		if _audio != null:
+			_audio.door(false)
+			_audio.tick(0.0, false, 0.0, 0.0)
+		if has_node("/root/Radio"):
+			get_node("/root/Radio").call("on_exit_vehicle", self)
 
 
 func _on_body_entered(body: Node) -> void:
@@ -866,8 +1444,37 @@ func get_audio() -> VehicleAudio:
 
 
 func _exit_tree() -> void:
+	if _entry_transition:
+		_cancel_entry_transition()
+	elif _driver != null:
+		_restore_driver_on_teardown()
+	if _exit_transition_player != null and is_instance_valid(_exit_transition_player):
+		_exit_transition_player.set_interaction_locked(false)
+		var body_mesh := _exit_transition_player.get_body_mesh()
+		if body_mesh != null:
+			body_mesh.cancel_action_animation()
+	_exit_transition_player = null
+	_exit_transition_remaining = 0.0
 	if _audio != null:
 		_audio.stop_all()
+
+
+func _restore_driver_on_teardown() -> void:
+	var p := _driver
+	_driver = null
+	if p == null or not is_instance_valid(p):
+		return
+	p.global_position = global_position + global_transform.basis.x * 2.2 + Vector3.UP * 0.5
+	p.velocity = Vector3.ZERO
+	p.process_mode = Node.PROCESS_MODE_INHERIT
+	p.visible = true
+	p.set_interaction_locked(false)
+	var body_mesh := p.get_body_mesh()
+	if body_mesh != null:
+		body_mesh.cancel_action_animation()
+	var player_camera := p.get_camera()
+	if player_camera != null:
+		player_camera.make_current()
 
 
 ## Phase 83: Kofferraum (legt ihn beim ersten Aufruf an, gleicht die ID ab).
@@ -884,6 +1491,33 @@ func get_trunk() -> VehicleTrunk:
 
 func get_speed() -> float:
 	return _last_speed
+
+
+## Hauben-Interaktionsvertrag für PlayerController. Die Aktion ist nur an der
+## Fahrzeugfront, bei geradem Sprintanlauf und quasi stehendem Auto verfügbar.
+## Punkte sind fahrzeuglokal, damit Physikbewegungen während des kurzen Clips
+## nicht zu Weltkoordinaten-Drift führen.
+func get_hood_slide_path(player: CharacterBody3D) -> Dictionary:
+	if player == null or not is_instance_valid(player):
+		return {}
+	for no_hood_type in ["bus", "tram", "rtw", "ambulance", "lfw", "firetruck", "tow", "truck", "lkw", "garbage", "muell", "van", "transporter", "delivery"]:
+		if vehicle_id.contains(no_hood_type):
+			return {}
+	if linear_velocity.length() > 2.0 or _last_speed > 2.0:
+		return {}
+	var local_player := to_local(player.global_position)
+	if local_player.z < -3.15 or local_player.z > -2.0 or absf(local_player.x) > 0.78:
+		return {}
+	var local_velocity := global_transform.basis.inverse() * player.velocity
+	if local_velocity.z < 2.4 or absf(local_velocity.x) > local_velocity.z * 0.65:
+		return {}
+	var side := 1.0 if local_player.x >= 0.0 else -1.0
+	return {
+		"from": local_player,
+		"control": Vector3(local_player.x * 0.35, local_player.y + 2.0, -1.35),
+		"to": Vector3(side * 1.38, local_player.y, -1.18),
+		"duration": 0.82,
+	}
 
 
 # ------------------------------------------------------------

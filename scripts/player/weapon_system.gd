@@ -38,6 +38,7 @@ var _manip_held: RigidBody3D = null
 var _manip_dist: float = 4.0
 var _saved_gravity: float = 1.0
 var _ray_query: PhysicsRayQueryParameters3D
+var _tire_ray_query: PhysicsRayQueryParameters3D
 var _exclude: Array[RID] = []
 
 
@@ -50,8 +51,12 @@ func setup(player: PlayerController, camera: Camera3D, viewmodel: Node3D, body_m
 	_recoil_spring = ProcAnim.Spring.new(120.0, 16.0)
 	_ray_query = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1 | 4 | 8 | 16)
 	_ray_query.collide_with_areas = false
+	_tire_ray_query = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, SandboxVehicle.TIRE_HIT_LAYER)
+	_tire_ray_query.collide_with_areas = true
+	_tire_ray_query.collide_with_bodies = false
 	_exclude = [_player.get_rid()]
 	_ray_query.exclude = _exclude
+	_tire_ray_query.exclude = _exclude
 	_melee = MeleeSystem.new()
 	_melee.name = "MeleeSystem"
 	add_child(_melee)
@@ -325,7 +330,26 @@ func _shoot(w: WeaponResource, muzzle: Marker3D, spread_mul: float) -> void:
 	dir = (dir + Vector3(randf_range(-spread, spread), randf_range(-spread, spread), randf_range(-spread, spread))).normalized()
 	_ray_query.from = from
 	_ray_query.to = from + dir * w.get_stat("range")
-	var hit := get_world_3d().direct_space_state.intersect_ray(_ray_query)
+	var space := get_world_3d().direct_space_state
+	var hit := space.intersect_ray(_ray_query)
+	# Reifen sind separate Area-Hitzonen auf einem dedizierten Layer. Eine zweite
+	# billige Query lässt alle allgemeinen Trigger weiter aus der Waffe heraus.
+	_tire_ray_query.from = from
+	_tire_ray_query.to = _ray_query.to
+	var tire_hit := space.intersect_ray(_tire_ray_query)
+	if not tire_hit.is_empty() and (hit.is_empty() or from.distance_to(tire_hit["position"]) < from.distance_to(hit["position"])):
+		hit = tire_hit
+	# Eine gebrochene Scheibe ist ein echtes Loch: den Fahrzeug-Body am
+	# Eintrittspunkt für diesen Schuss ausnehmen und die Sichtlinie fortsetzen.
+	if not hit.is_empty():
+		var shell := hit.get("collider") as SandboxVehicle
+		if shell != null and shell.is_broken_window_opening(hit["position"]):
+			_exclude.append(shell.get_rid())
+			_ray_query.from = hit["position"] + dir * 0.04
+			var through_hit: Dictionary = space.intersect_ray(_ray_query)
+			_exclude.pop_back()
+			_ray_query.from = from
+			hit = through_hit
 	# Phase 38: Schuss-Sound je Waffentyp (HL2: Weapon-Firing-Event).
 	Sound.play_shot(SoundLib.shot_kind_for(str(w.display_name)), from)
 	if muzzle != null:
@@ -339,6 +363,20 @@ func _shoot(w: WeaponResource, muzzle: Marker3D, spread_mul: float) -> void:
 		t.call("ignite_at", hit["position"], 0.9, true)
 	var collider: Object = hit.get("collider")
 	var dmg := w.get_stat("damage")
+	var vehicle_part_hit := false
+	if collider is Area3D and (collider as Area3D).has_meta("vehicle_part_index"):
+		var area := collider as Area3D
+		var vehicle := area.get_parent() as SandboxVehicle
+		if vehicle != null:
+			var part_index := int(area.get_meta("vehicle_part_index"))
+			var part_normal: Vector3 = hit.get("normal", Vector3.UP)
+			match str(area.get_meta("vehicle_part_type", "tire")):
+				"window":
+					vehicle_part_hit = true
+					vehicle.damage_window(part_index, dmg, hit["position"], part_normal)
+				"tire":
+					vehicle_part_hit = true
+					vehicle.damage_tire(part_index, dmg)
 	if collider is Node and collider.has_method("apply_damage"):
 		# Phase 71: Spielerschaden markieren (Kiez-Ruf), nur für NPCs.
 		var is_npc := (collider as Node).is_in_group("npc")
@@ -351,10 +389,10 @@ func _shoot(w: WeaponResource, muzzle: Marker3D, spread_mul: float) -> void:
 	if collider is RigidBody3D:
 		(collider as RigidBody3D).apply_central_impulse(dir * w.get_stat("impulse") * (collider as RigidBody3D).mass)
 	# Phase 12: Treffer in Wände/Mauern/Zäune schneiden Zellen heraus.
-	if has_node("/root/Destruction"):
+	if not vehicle_part_hit and has_node("/root/Destruction"):
 		get_node("/root/Destruction").bullet_hit(collider, hit["position"], dmg)
 	# Phase 53 (HL2): Einschlagloch + Wand-Splat wo keine Figur/Prop getroffen wurde.
-	var hits_figure := collider is Node and (collider as Node).has_method("apply_damage")
+	var hits_figure := vehicle_part_hit or (collider is Node and (collider as Node).has_method("apply_damage"))
 	if not hits_figure and not collider is RigidBody3D:
 		var hit_normal: Vector3 = hit.get("normal", Vector3.UP)
 		Gore.spawn_bullet_decal(hit["position"], hit_normal, 0.16 if dmg < 35.0 else 0.24)
