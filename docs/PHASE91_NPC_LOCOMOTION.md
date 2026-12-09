@@ -44,9 +44,10 @@ the imported native leg/foot locomotion, movement thresholds, root motion and ga
 remain authoritative. The phase test now checks that these clips exist and that the
 corresponding transitions are requested. This remains a first procedural pass, not a
 visual-quality or GTA-V-parity claim. The full Godot 4.7.2 headless workflow passed on
-commit `ebe8165` (run [48322831866](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48322831866)),
-including script compilation and `phase91_test` in slice `v`. Renderer review has not yet
-been performed, so pose continuity and foot sliding remain open.
+commit `524652f` (run [48326837720](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48326837720)),
+including script compilation and `phase91_test` in slice `v`, now also covering one-shot
+completion and overlay release. Renderer review has not yet been performed, so pose
+continuity and foot sliding remain open.
 
 Remaining follow-up: review the transitions in the Godot renderer, assess pose continuity
 and foot sliding, then decide whether targeted Blender-authored clips are needed. Turn-in-
