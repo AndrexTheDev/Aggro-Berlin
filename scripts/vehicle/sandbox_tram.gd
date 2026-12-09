@@ -27,6 +27,13 @@ var _driver: PlayerController = null
 var _camera: Camera3D = null
 var _camera_rig: Node3D = null
 var _camera_look: VehicleCameraLook = null
+var _chase_camera_rotation := Vector3.ZERO
+var _cockpit_root: Node3D = null
+var _camera_view: int = 0 # 0 = chase, 1 = cab
+var _exterior_visuals: Array[MeshInstance3D] = []
+const CHASE_RIG_POSITION := Vector3(0, 1.0, 2.0)
+const CHASE_CAMERA_POSITION := Vector3(0, 4.0, -18.0)
+const CAB_EYE_POSITION := Vector3(0.0, 2.05, 8.15)
 var _ai_ray: PhysicsRayQueryParameters3D = null
 var _last_station: String = ""
 # Phase 87 (Audio): Motor, Hupe, Türen.
@@ -67,6 +74,7 @@ func _build_model() -> void:
 			mi.position = Vector3(0, 0, z)
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(mi)
+			_exterior_visuals.append(mi)
 	else:
 		var body_st := SurfaceTool.new()
 		body_st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -78,6 +86,7 @@ func _build_model() -> void:
 		body.material_override = MatLib.get_mat("poi_yellow")
 		body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(body)
+		_exterior_visuals.append(body)
 		var dark_st := SurfaceTool.new()
 		dark_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		for i in 3:
@@ -90,6 +99,7 @@ func _build_model() -> void:
 		dark.material_override = MatLib.get_mat("poi_dark")
 		dark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(dark)
+		_exterior_visuals.append(dark)
 	# Stromabnehmer (Kenney-GLB bringt keinen mit): 1 schlankes GLB-Rad-Motiv
 	# wäre falsch — Stromabnehmer bleibt Symbol-Geometrie (kein Fahrzeugteil).
 	var pa_st := SurfaceTool.new()
@@ -101,6 +111,7 @@ func _build_model() -> void:
 	pa.material_override = MatLib.get_mat("gunmetal")
 	pa.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(pa)
+	_exterior_visuals.append(pa)
 	# Kollision: EINE Box direkt am Body.
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
@@ -131,16 +142,77 @@ func _build_model() -> void:
 		add_child(ladder)
 	# Yaw-Mount am bisherigen Look-Ziel; Startansicht bleibt unverändert.
 	_camera_rig = Node3D.new()
-	_camera_rig.position = Vector3(0, 1.0, 2.0)
+	_camera_rig.position = CHASE_RIG_POSITION
 	add_child(_camera_rig)
 	_camera = Camera3D.new()
-	_camera.position = Vector3(0, 4.0, -18.0)
+	_camera.position = CHASE_CAMERA_POSITION
 	_camera.fov = 72.0
 	_camera.far = 700.0
 	_camera_rig.add_child(_camera)
 	_camera.look_at(_camera_rig.global_position, Vector3.UP)
+	_chase_camera_rotation = _camera.rotation
 	_camera_look = VehicleCameraLook.new()
 	_camera_look.setup(_camera_rig, _camera)
+	_build_driver_cab()
+	_apply_camera_view()
+
+
+## Tram-cab geometry for the bidirectional M10; no new external assets.
+func _build_driver_cab() -> void:
+	_cockpit_root = Node3D.new()
+	_cockpit_root.name = "DriverCab"
+	_cockpit_root.position = Vector3(0, 0, 8.15)
+	_cockpit_root.rotation.y = PI
+	_cockpit_root.visible = false
+	add_child(_cockpit_root)
+	var dark := MatLib.get_mat("gunmetal")
+	var signal_color := MatLib.get_mat("poi_yellow")
+	_add_cab_box("DriverDashboard", Vector3(1.8, 0.32, 0.28), Vector3(0, -0.72, -0.52), dark)
+	_add_cab_box("RouteDisplay", Vector3(0.42, 0.16, 0.025), Vector3(0, -0.51, -0.67), signal_color)
+	_add_cab_box("ControlColumn", Vector3(0.075, 0.44, 0.075), Vector3(0, -0.49, -0.38), dark)
+	_add_cab_box("ControlBar", Vector3(0.5, 0.07, 0.08), Vector3(0, -0.28, -0.38), dark)
+	_add_cab_box("BrakeHandle", Vector3(0.08, 0.34, 0.08), Vector3(-0.62, -0.5, -0.3), dark)
+	_add_cab_box("CabWindowHeader", Vector3(1.7, 0.1, 0.1), Vector3(0, 0.82, -1.45), dark)
+	for side in [-1.0, 1.0]:
+		_add_cab_box("CabWindowPillar%s" % ("L" if side < 0.0 else "R"),
+			Vector3(0.09, 1.5, 0.1), Vector3(side * 0.82, 0.12, -1.45), dark)
+
+
+func _add_cab_box(node_name: String, size: Vector3, at: Vector3, material: Material) -> void:
+	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.name = node_name
+	var box := BoxMesh.new()
+	box.size = size
+	mesh_instance.mesh = box
+	mesh_instance.position = at
+	mesh_instance.material_override = material
+	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cockpit_root.add_child(mesh_instance)
+
+
+func _apply_camera_view() -> void:
+	var cab := _camera_view == 1
+	for visual in _exterior_visuals:
+		if is_instance_valid(visual):
+			visual.visible = not cab
+	if _cockpit_root != null:
+		_cockpit_root.visible = cab
+	if _camera_rig != null:
+		_camera_rig.position = CAB_EYE_POSITION if cab else CHASE_RIG_POSITION
+		_camera_rig.rotation = Vector3(0, PI, 0) if cab else Vector3.ZERO
+	if _camera != null:
+		_camera.position = Vector3.ZERO if cab else CHASE_CAMERA_POSITION
+		_camera.rotation = Vector3.ZERO if cab else _chase_camera_rotation
+	if _camera_rig != null and _camera != null and _camera_look != null:
+		_camera_look.setup(_camera_rig, _camera)
+
+
+func cycle_camera_view() -> int:
+	if _driver == null:
+		return _camera_view
+	_camera_view = 1 - _camera_view
+	_apply_camera_view()
+	return _camera_view
 
 
 func _physics_process(delta: float) -> void:
@@ -208,6 +280,8 @@ func _drive_player(delta: float) -> void:
 	if Game.input_blocked():
 		speed = maxf(0.0, speed - TramLib.BRAKE * delta)
 		return
+	if Input.is_action_just_pressed("camera_toggle"):
+		cycle_camera_view()
 	var throttle := Input.get_axis("move_back", "move_forward")
 	if throttle > 0.1:
 		speed = minf(TramLib.MAX_SPEED, speed + TramLib.ACCEL * delta)
@@ -240,10 +314,12 @@ func on_interact(player: Node) -> void:
 	_driver = p
 	mode = Mode.PLAYER
 	_state = 0
+	_camera_view = 0
+	_apply_camera_view()
 	p.process_mode = Node.PROCESS_MODE_DISABLED
 	p.visible = false
 	_camera.make_current()
-	Game.show_hint("Tram M10: W/S Gas/Bremse | RS Blick | E aussteigen", 3.5)
+	Game.show_hint("Tram M10: W/S Gas/Bremse | RS Blick | V Kamera | E aussteigen", 3.5)
 
 
 func _exit() -> void:
@@ -251,6 +327,8 @@ func _exit() -> void:
 		return
 	var p := _driver
 	_driver = null
+	_camera_view = 0
+	_apply_camera_view()
 	mode = Mode.AI
 	p.process_mode = Node.PROCESS_MODE_INHERIT
 	p.visible = true

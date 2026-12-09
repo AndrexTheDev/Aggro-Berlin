@@ -42,11 +42,27 @@ Verfolger- und Cockpitkamera. Das vorhandene Außenmesh wird im Cockpitmodus aus
 damit die Innenansicht nicht durch undurchsichtige Karosserieflächen blockiert wird. Rollenfilter,
 Kamerazustand und Test-Slice sind im Headless-Workflow erfolgreich (Run 48199702039,
 Commit 34a507f); Sichtfeld-/Clipping- und In-Game-Lesbarkeit müssen manuell geprüft werden.
-Motorräder erhalten nun zusätzlich eine prozedurale Fahrer-Cockpitansicht mit Lenkergriffen
+Motorräder erhalten zusätzlich eine prozedurale Fahrer-Cockpitansicht mit Lenkergriffen
 und Live-Tacho; V wechselt mit der Verfolgeransicht. Der Headless-Test ist erfolgreich
 (Run 48204524231, Commit 41150e1); manuelle Sitz-/Sichtfeldprüfung bleibt offen.
-Busse, Transporter, Sonderfahrzeuge, Boote und Fluggeräte haben noch keine je passende
-Innenansicht.
+Motorboote erhalten ein prozedurales Steuerstand-Cockpit (Instrumentenbrett, Steuerrad
+und Gashebel) sowie eine optionale Verfolgeransicht per V. Die bisherige Steuerstand-
+Kamera bleibt Standard; Headless-Test `phase103_test` ist registriert, Ausführung steht
+aus. Kleinflugzeuge erhalten zusätzlich Instrumentenbrett und Steuerhorn; V wechselt
+zwischen Cockpit und bestehender Verfolgerkamera. Der Außenrumpf wird im Cockpitmodus
+ausgeblendet, damit keine opaken Flächen die Sicht blockieren. `phase104_test` ist
+registriert, Ausführung steht aus. Helikopter haben ein separates Pilotencockpit mit
+Instrumentenpanel, zyklischem Steuerknüppel und Collective-Hebel; V schaltet mit der
+Verfolgerkamera. `phase105_test` ist registriert, Ausführung steht aus. Die M10-Tram erhält außerdem
+für den bidirektionalen Betrieb eine Führerkabine am +Z-Ende mit Fahr-/Bremsbedienung;
+V schaltet zur bisherigen Streckenkamera zurück. Opake Wagenmeshes werden nur in der
+Kabinenansicht ausgeblendet. `phase106_test` ist registriert, Ausführung steht aus.
+Transitbusse erhalten einen prozeduralen Fahrgastraum (Sitze/Griffe) plus Innen- und
+Außenkamera; V wechselt während der Mitfahrt. Für Nutzfahrzeuge (Van, Transporter, LKW,
+Abschlepp-, Feuerwehr- und Rettungswagen) wurde das generische PKW-Cockpit durch höhere
+Augenanker sowie Radio-/Gangbedienelemente ergänzt. `phase107_test` und die Cockpit-
+Regression `phase99_test` prüfen die Erweiterungen; Ausführung steht aus. Sonderfahrzeuge
+außerhalb dieser Utility-Klassen benötigen weiterhin passende Cockpits.
 
 97.5 ist begonnen: vier getrennte, dedizierte Hitscan-Hitzonen führen Projektilschaden
 an ein einzelnes Rad. Die Reifenintegrität durchläuft intakt/beschädigt/geplatzt; Radius,

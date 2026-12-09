@@ -30,6 +30,8 @@ const SKID_HEIGHT := 1.0
 const ROTOR_SPAN := 9.5
 const EXIT_SIDE := 2.6
 const BAIL_MIN_HEIGHT := 15.0
+const CHASE_CAMERA_POSITION := Vector3(0.0, 4.5, 14.0)
+const COCKPIT_EYE_POSITION := Vector3(0.0, 0.42, -1.45)
 
 var drive_mode: DriveMode = DriveMode.PARKED
 var heli_id: String = ""
@@ -37,6 +39,9 @@ var _driver: PlayerController = null
 var _camera: Camera3D
 var _camera_rig: Node3D
 var _camera_look: VehicleCameraLook
+var _model_visual: MeshInstance3D
+var _cockpit_root: Node3D
+var _camera_view: int = 0 # 0 = chase, 1 = cockpit
 var _collective: float = 0.0
 var _pitch_in: float = 0.0
 var _roll_in: float = 0.0
@@ -81,6 +86,8 @@ func _ready() -> void:
 	_build_rotors()
 	_build_colliders()
 	_build_camera()
+	_build_cockpit()
+	_apply_camera_view()
 	_audio = VehicleAudio.new(self, "engine_heli")   # Phase 87 (Audio)
 	_audio.max_distance = 220.0
 	_ground_ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1 | 4)
@@ -116,11 +123,12 @@ func _build_mesh() -> void:
 	# Rotor-Mast
 	WorldStreamer._append_box(st, Transform3D(Basis(), Vector3(0, FUSELAGE_HEIGHT * 0.5 + 0.25, 0)),
 		Vector3(0.25, 0.5, 0.25))
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = MatLib.get_mat("poi_blue")
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mi)
+	_model_visual = MeshInstance3D.new()
+	_model_visual.name = "HelicopterExterior"
+	_model_visual.mesh = st.commit()
+	_model_visual.material_override = MatLib.get_mat("poi_blue")
+	_model_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_model_visual)
 
 
 ## Haupt- + Heckrotor als separate, drehbare Meshes.
@@ -176,12 +184,68 @@ func _build_camera() -> void:
 	_camera_rig = Node3D.new()
 	add_child(_camera_rig)
 	_camera = Camera3D.new()
-	_camera.position = Vector3(0, 4.5, 14.0)
+	_camera.position = CHASE_CAMERA_POSITION
 	_camera.rotation.x = deg_to_rad(-10.0)
 	_camera.far = 4000.0
 	_camera_rig.add_child(_camera)
 	_camera_look = VehicleCameraLook.new()
 	_camera_look.setup(_camera_rig, _camera)
+
+
+## Prozedurales Pilotencockpit für den Helikopter.
+func _build_cockpit() -> void:
+	_cockpit_root = Node3D.new()
+	_cockpit_root.name = "HelicopterCockpit"
+	_cockpit_root.visible = false
+	add_child(_cockpit_root)
+	var dark := MatLib.get_mat("gunmetal")
+	var panel := MatLib.get_mat("poi_blue")
+	_add_cockpit_box("InstrumentPanel", Vector3(1.25, 0.26, 0.24), Vector3(0, -0.24, -2.02), dark)
+	_add_cockpit_box("AvionicsScreen", Vector3(0.3, 0.13, 0.025), Vector3(0, -0.12, -2.16), panel)
+	_add_cockpit_box("CyclicStick", Vector3(0.07, 0.42, 0.07), Vector3(0, -0.42, -1.84), dark)
+	_add_cockpit_box("CyclicGrip", Vector3(0.36, 0.06, 0.075), Vector3(0, -0.23, -1.84), dark)
+	_add_cockpit_box("CollectiveLever", Vector3(0.07, 0.42, 0.08), Vector3(-0.5, -0.42, -1.55), dark)
+	_add_cockpit_box("CollectiveGrip", Vector3(0.22, 0.07, 0.12), Vector3(-0.5, -0.2, -1.55), panel)
+	for side in [-1.0, 1.0]:
+		_add_cockpit_box("CanopyPillar%s" % ("L" if side < 0.0 else "R"),
+			Vector3(0.07, 1.05, 0.08), Vector3(side * 0.68, 0.53, -2.48), dark)
+	_add_cockpit_box("CanopyHeader", Vector3(1.35, 0.08, 0.08), Vector3(0, 1.08, -2.48), dark)
+
+
+func _add_cockpit_box(node_name: String, size: Vector3, at: Vector3, material: Material) -> void:
+	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.name = node_name
+	var box := BoxMesh.new()
+	box.size = size
+	mesh_instance.mesh = box
+	mesh_instance.position = at
+	mesh_instance.material_override = material
+	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cockpit_root.add_child(mesh_instance)
+
+
+func _apply_camera_view() -> void:
+	var cockpit := _camera_view == 1
+	if _model_visual != null:
+		_model_visual.visible = not cockpit
+	if _cockpit_root != null:
+		_cockpit_root.visible = cockpit
+	if _camera_rig != null:
+		_camera_rig.position = COCKPIT_EYE_POSITION if cockpit else Vector3.ZERO
+	if _camera != null:
+		_camera.position = Vector3.ZERO if cockpit else CHASE_CAMERA_POSITION
+		_camera.rotation = Vector3.ZERO if cockpit else Vector3(deg_to_rad(-10.0), 0.0, 0.0)
+	if _camera_rig != null and _camera != null and _camera_look != null:
+		_camera_rig.rotation = Vector3.ZERO
+		_camera_look.setup(_camera_rig, _camera)
+
+
+func cycle_camera_view() -> int:
+	if _driver == null:
+		return _camera_view
+	_camera_view = 1 - _camera_view
+	_apply_camera_view()
+	return _camera_view
 
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
@@ -284,6 +348,8 @@ func _crash(speed: float) -> void:
 	if _driver != null:
 		var p := _driver
 		_driver = null
+		_camera_view = 0
+		_apply_camera_view()
 		drive_mode = DriveMode.PARKED
 		p.process_mode = Node.PROCESS_MODE_INHERIT
 		p.visible = true
@@ -308,13 +374,15 @@ func on_interact(player: Node) -> void:
 		return
 	_driver = p
 	drive_mode = DriveMode.PLAYER
+	_camera_view = 0
+	_apply_camera_view()
 	p.process_mode = Node.PROCESS_MODE_DISABLED
 	p.visible = false
 	_camera.make_current()
 	if p.get_parachute() != null and not p.get_parachute().has_chute:
 		p.get_parachute().has_chute = true
 		_chute_given = true
-	Game.show_hint("Heli: Shift/Strg steigen/sinken | W/S vor/zurück | A/D seitlich | Q/X drehen | RS Blick | E raus", 5.0)
+	Game.show_hint("Heli: Shift/Strg steigen/sinken | W/S vor/zurück | A/D seitlich | Q/X drehen | RS Blick | V Kamera | E raus", 5.0)
 
 
 func _exit() -> void:
@@ -322,6 +390,8 @@ func _exit() -> void:
 		return
 	var p := _driver
 	_driver = null
+	_camera_view = 0
+	_apply_camera_view()
 	drive_mode = DriveMode.PARKED
 	p.process_mode = Node.PROCESS_MODE_INHERIT
 	p.visible = true
@@ -377,6 +447,8 @@ func _process(delta: float) -> void:
 		_camera_look.update(delta, drive_mode == DriveMode.PLAYER and not Game.input_blocked())
 	if Game.input_blocked():
 		return
+	if Input.is_action_just_pressed("camera_toggle"):
+		cycle_camera_view()
 	if Input.is_action_just_pressed("interact"):
 		_exit()
 

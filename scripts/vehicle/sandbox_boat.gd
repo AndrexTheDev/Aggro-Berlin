@@ -68,6 +68,9 @@ var _mesh_root: Node3D = null
 var _camera: Camera3D = null
 var _helm: Node3D = null
 var _camera_look: VehicleCameraLook = null
+var _cockpit_root: Node3D = null
+var _camera_view: int = 0 # 0 = helm/cockpit (legacy default), 1 = chase
+const CHASE_CAMERA_POSITION := Vector3(0.0, 3.8, 9.5)
 var _submerged: int = 0
 var _last_speed: float = 0.0
 var _warned_channel: bool = false
@@ -161,8 +164,79 @@ func _build_model() -> void:
 	_helm.add_child(_camera)
 	_camera_look = VehicleCameraLook.new()
 	_camera_look.setup(_helm, _camera)
+	_build_helm_cockpit()
+	_apply_camera_view()
 	if armed:
 		_build_gun()
+
+
+## Innenraum-Steuerstand für das Motorboot; vollständig prozedural, ohne neue Assets.
+func _build_helm_cockpit() -> void:
+	_cockpit_root = Node3D.new()
+	_cockpit_root.name = "HelmCockpit"
+	_helm.add_child(_cockpit_root)
+	var dark := MatLib.get_mat("gunmetal")
+	var trim := MatLib.get_mat("deck")
+	var display := MatLib.get_mat("poi_blue")
+	_add_helm_box("Dashboard", Vector3(1.25, 0.22, 0.34), Vector3(0, -0.72, -0.42), dark)
+	_add_helm_box("InstrumentScreen", Vector3(0.34, 0.16, 0.025), Vector3(-0.28, -0.57, -0.58), display)
+	_add_helm_box("ThrottleConsole", Vector3(0.22, 0.16, 0.32), Vector3(0.58, -0.77, -0.35), trim)
+	_add_helm_box("ThrottleLever", Vector3(0.055, 0.28, 0.055), Vector3(0.58, -0.56, -0.39), dark)
+	var wheel := MeshInstance3D.new()
+	wheel.name = "HelmWheel"
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.22
+	torus.outer_radius = 0.255
+	wheel.mesh = torus
+	wheel.position = Vector3(0, -0.42, -0.33)
+	wheel.rotation.x = PI * 0.5
+	wheel.material_override = dark
+	wheel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cockpit_root.add_child(wheel)
+	for spoke_index in 3:
+		var spoke := MeshInstance3D.new()
+		spoke.name = "HelmSpoke%d" % spoke_index
+		var spoke_mesh := BoxMesh.new()
+		spoke_mesh.size = Vector3(0.035, 0.25, 0.035)
+		spoke.mesh = spoke_mesh
+		spoke.position = wheel.position
+		spoke.rotation.z = TAU * float(spoke_index) / 3.0
+		spoke.rotation.x = PI * 0.5
+		spoke.material_override = dark
+		_cockpit_root.add_child(spoke)
+
+
+func _add_helm_box(node_name: String, size: Vector3, at: Vector3, material: Material) -> void:
+	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.name = node_name
+	var box := BoxMesh.new()
+	box.size = size
+	mesh_instance.mesh = box
+	mesh_instance.position = at
+	mesh_instance.material_override = material
+	mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_cockpit_root.add_child(mesh_instance)
+
+
+func _apply_camera_view() -> void:
+	var cockpit := _camera_view == 0
+	if _cockpit_root != null:
+		_cockpit_root.visible = cockpit
+	if _camera != null:
+		_camera.position = Vector3.ZERO if cockpit else CHASE_CAMERA_POSITION
+		_camera.rotation = Vector3.ZERO if cockpit else Vector3(deg_to_rad(-12.0), 0.0, 0.0)
+	if _helm != null:
+		_helm.rotation = Vector3.ZERO
+	if _camera_look != null:
+		_camera_look.setup(_helm, _camera)
+
+
+func cycle_camera_view() -> int:
+	if _driver == null:
+		return _camera_view
+	_camera_view = 1 - _camera_view
+	_apply_camera_view()
+	return _camera_view
 
 
 ## Phase 22: MG-Turm am Bug — Schild + Rohr in EINEM Mesh (1 Draw Call).
@@ -325,10 +399,12 @@ func on_interact(player: Node) -> void:
 		return
 	_driver = p
 	drive_mode = DriveMode.PLAYER
+	_camera_view = 0
+	_apply_camera_view()
 	p.process_mode = Node.PROCESS_MODE_DISABLED
 	p.visible = false
 	_camera.make_current()
-	Game.show_hint("Boot: W/S Gas | A/D Ruder | RS Blick | E ablegen — Limit beachten!", 3.5)
+	Game.show_hint("Boot: W/S Gas | A/D Ruder | RS Blick | V Kamera | E ablegen — Limit beachten!", 3.5)
 
 
 func _exit() -> void:
@@ -336,6 +412,8 @@ func _exit() -> void:
 		return
 	var p := _driver
 	_driver = null
+	_camera_view = 0
+	_apply_camera_view()
 	drive_mode = DriveMode.MOORED
 	p.process_mode = Node.PROCESS_MODE_INHERIT
 	p.visible = true
@@ -361,6 +439,8 @@ func _process(delta: float) -> void:
 		_audio.priority = _driver != null
 		_audio.tick(delta, absf(_throttle) > 0.02 and (_driver != null or _audio_near),
 			clampf(_last_speed / MAX_SPEED, 0.0, 1.0), 0.4 + 0.6 * absf(_throttle))
+	if _driver != null and not Game.input_blocked() and Input.is_action_just_pressed("camera_toggle"):
+		cycle_camera_view()
 	if _driver != null and not Game.input_blocked() and Input.is_action_just_pressed("interact"):
 		_exit()
 		return

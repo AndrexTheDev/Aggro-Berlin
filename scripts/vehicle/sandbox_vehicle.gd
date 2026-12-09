@@ -465,10 +465,16 @@ func _build_camera() -> void:
 
 
 func _supports_passenger_cockpit() -> bool:
-	for utility_type in ["bus", "tram", "rtw", "ambulance", "lfw", "firetruck", "tow", "truck", "lkw", "garbage", "muell", "van", "transporter", "delivery"]:
+	# Linienbusse und Straßenbahnen besitzen eigene Fahrgast-/Führerstände.
+	# Alle straßengebundenen Utility-Fahrzeuge erhalten ein angepasstes Nutzfahrzeug-Cockpit.
+	return not vehicle_id.contains("bus") and not vehicle_id.contains("tram")
+
+
+func _is_utility_cab() -> bool:
+	for utility_type in ["rtw", "ambulance", "rettung", "lfw", "firetruck", "feuerwehr", "tow", "truck", "lkw", "garbage", "muell", "van", "transporter", "delivery", "liefer"]:
 		if vehicle_id.contains(utility_type):
-			return false
-	return true
+			return true
+	return false
 
 
 func _build_passenger_interior() -> void:
@@ -489,13 +495,16 @@ func _build_passenger_interior() -> void:
 	screen.albedo_color = Color(0.04, 0.12, 0.14)
 	screen.emission_enabled = true
 	screen.emission = Color(0.02, 0.16, 0.19)
-	_add_cockpit_box("Dashboard", Vector3(1.34, 0.22, 0.44), Vector3(0, 0.9, 0.32), dark)
-	_add_cockpit_box("InstrumentPanel", Vector3(0.52, 0.13, 0.025), Vector3(-0.28, 1.045, 0.17), screen)
-	_add_cockpit_box("CenterConsole", Vector3(0.24, 0.28, 0.56), Vector3(0.38, 0.58, -0.03), trim)
-	_add_cockpit_box("DriverSeat", Vector3(0.62, 0.82, 0.22), Vector3(-0.39, 0.66, -0.78), dark)
-	_add_cockpit_box("PassengerSeat", Vector3(0.62, 0.82, 0.22), Vector3(0.39, 0.66, -0.78), dark)
-	_add_cockpit_box("DriverDoor", Vector3(0.12, 0.42, 1.1), Vector3(-0.75, 0.72, -0.06), trim)
-	_add_cockpit_box("PassengerDoor", Vector3(0.12, 0.42, 1.1), Vector3(0.75, 0.72, -0.06), trim)
+	var utility_cab := _is_utility_cab()
+	var dash_y := 1.12 if utility_cab else 0.9
+	var dash_z := 0.55 if utility_cab else 0.32
+	_add_cockpit_box("Dashboard", Vector3(1.55 if utility_cab else 1.34, 0.26 if utility_cab else 0.22, 0.48), Vector3(0, dash_y, dash_z), dark)
+	_add_cockpit_box("InstrumentPanel", Vector3(0.62 if utility_cab else 0.52, 0.16 if utility_cab else 0.13, 0.025), Vector3(-0.28, dash_y + 0.15, dash_z - 0.15), screen)
+	_add_cockpit_box("CenterConsole", Vector3(0.28 if utility_cab else 0.24, 0.34 if utility_cab else 0.28, 0.62 if utility_cab else 0.56), Vector3(0.38, 0.65 if utility_cab else 0.58, 0.0), trim)
+	_add_cockpit_box("DriverSeat", Vector3(0.68, 0.9 if utility_cab else 0.82, 0.25), Vector3(-0.39, 0.82 if utility_cab else 0.66, -0.68), dark)
+	_add_cockpit_box("PassengerSeat", Vector3(0.68, 0.9 if utility_cab else 0.82, 0.25), Vector3(0.39, 0.82 if utility_cab else 0.66, -0.68), dark)
+	_add_cockpit_box("DriverDoor", Vector3(0.14, 0.5, 1.2), Vector3(-0.85, 0.8, 0.0), trim)
+	_add_cockpit_box("PassengerDoor", Vector3(0.14, 0.5, 1.2), Vector3(0.85, 0.8, 0.0), trim)
 	var wheel := MeshInstance3D.new()
 	wheel.name = "SteeringWheel"
 	var wheel_mesh := TorusMesh.new()
@@ -505,11 +514,15 @@ func _build_passenger_interior() -> void:
 	wheel_mesh.ring_segments = 16
 	wheel.mesh = wheel_mesh
 	wheel.material_override = dark
-	wheel.position = Vector3(-0.38, 1.08, 0.08)
+	wheel.position = Vector3(-0.38, 1.29 if utility_cab else 1.08, 0.28 if utility_cab else 0.08)
 	wheel.rotation.x = PI * 0.5
 	_interior_root.add_child(wheel)
-	_add_cockpit_box("WindshieldHeader", Vector3(1.45, 0.12, 0.12), Vector3(0, 1.48, 0.62), dark)
-	_add_cockpit_box("Hood", Vector3(1.34, 0.12, 0.74), Vector3(0, 0.74, 1.1), trim)
+	_add_cockpit_box("WindshieldHeader", Vector3(1.65 if utility_cab else 1.45, 0.14, 0.12), Vector3(0, 1.72 if utility_cab else 1.48, 0.9 if utility_cab else 0.62), dark)
+	_add_cockpit_box("Hood", Vector3(1.65 if utility_cab else 1.34, 0.14, 0.82), Vector3(0, 0.82 if utility_cab else 0.74, 1.55 if utility_cab else 1.1), trim)
+	if utility_cab:
+		_add_cockpit_box("GearSelector", Vector3(0.09, 0.34, 0.09), Vector3(0.54, 0.84, 0.16), dark)
+		_add_cockpit_box("UtilityRadio", Vector3(0.28, 0.22, 0.12), Vector3(0.38, 1.0, 0.12), screen)
+		_add_cockpit_box("CabArmrest", Vector3(0.16, 0.12, 0.7), Vector3(-0.82, 0.93, -0.05), trim)
 
 
 func _add_cockpit_box(node_name: String, size: Vector3, at: Vector3, material: Material) -> void:
@@ -541,7 +554,7 @@ func _apply_camera_view() -> void:
 	if _chassis_mi != null:
 		_chassis_mi.visible = not cockpit
 	if cockpit:
-		_camera_rig.position = Vector3(-0.38, 1.17, -0.34)
+		_camera_rig.position = Vector3(-0.38, 1.42, -0.08) if _is_utility_cab() else Vector3(-0.38, 1.17, -0.34)
 		_camera.position = Vector3.ZERO
 		_camera.rotation = Vector3(0.0, PI, 0.0)
 	else:
