@@ -540,9 +540,18 @@ func _check_pause_menu() -> void:
 	Game._focus_pause_tab()
 	var settings_page := tabs.get_tab_control(2)
 	var settings_focus := get_viewport().gui_get_focus_owner()
+	var rebindable_actions := Game._controller_rebindable_actions()
+	var action_coverage_ok := rebindable_actions.size() >= 43 \
+		and rebindable_actions.has(&"insult") and rebindable_actions.has(&"grenade") \
+		and rebindable_actions.has(&"landing_gear") and rebindable_actions.has(&"special_ability") \
+		and rebindable_actions.has(&"look_left") \
+		and not rebindable_actions.has(&"perf_hud") \
+		and not rebindable_actions.has(&"ui_accept") and not rebindable_actions.has(&"ui_cancel")
 	var controller_ui_ok := settings_page is ScrollContainer \
 		and settings_focus != null and settings_page.is_ancestor_of(settings_focus) \
 		and Game._controller_action_option != null \
+		and Game._controller_action_option.get_item_count() == rebindable_actions.size() \
+		and action_coverage_ok \
 		and Game._controller_rebind_button != null and Game._controller_reset_button != null
 	var interact_index := -1
 	if controller_ui_ok:
