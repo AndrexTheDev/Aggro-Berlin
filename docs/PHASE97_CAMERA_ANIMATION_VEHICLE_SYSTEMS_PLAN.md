@@ -92,9 +92,14 @@ stehen weiterhin aus.
   als Raycast-Wheel erhalten; es wird kein separates loses RigidBody erzeugt.
   Schaden bleibt transient; Repair und Tuning-Load stellen keinen zerstörten Reifen
   wieder her. Regression wird in `phase100_test` erweitert.
-- Offene Abdeckung bleibt explizit: Glas wird nur für Skins mit als `window`/`glass`
-  erkannten Quellflächen gebaut. Texturatlas-Modelle ohne solche Flächen brauchen
-  eine kontrollierte alternative Zonengeometrie oder eine begründete Ausschlussliste.
+- Offene Abdeckung bleibt explizit: GLB-Inventar bestätigt benannte Fensterflächen
+  nur bei `sedan`, `police`, `taxi`, `sport` und `suv`. Die 13 übrigen Straßen-Skins
+  (`ambulance`, `delivery`, `delivery_flat`, `firetruck`, `garbage_truck`,
+  `hatchback_sports`, `race`, `race_future`, `sedan_sports`, `suv_luxury`, `truck`,
+  `truck_flat`, `van`) besitzen nur eine Atlas-/Karosseriefläche ohne separat
+  identifizierbares Glas. Bei ihnen wäre ein bloßes Overlay kein echtes Bruchloch;
+  daher vorerst keine falsche Abdeckungsbehauptung. Nächster technischer Schritt:
+  Geometrie-/UV-Strategie oder begründete Ausschlussmatrix mit gezielten Tests.
   Zusätzlich offen sind manuelle Sicht-/Clipping-/Fahrtreffer-QA sowie Save-/Load-,
   Performance- und Bulletproof-Kombinationen für alle betroffenen Skins.
 
