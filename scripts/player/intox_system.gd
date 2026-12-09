@@ -16,8 +16,8 @@ extends Node
 ## ============================================================
 
 const TICK := 1.0
-## Vorrat einwerfen (Fence-Käufe liegen auf Vorrat).
-const TAKE_KEY := KEY_I
+## Vorrat einwerfen (Fence-Käufe liegen auf Vorrat; konfigurierbare Aktion).
+const TAKE_ACTION: StringName = &"take_substance"
 
 signal dose_taken(id: String)
 
@@ -61,10 +61,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey:
-		var k := event as InputEventKey
-		if k.pressed and not k.echo and k.physical_keycode == TAKE_KEY and not Game.input_blocked():
-			take_next()
+	if event.is_action_pressed(TAKE_ACTION) and not Game.input_blocked():
+		take_next()
 
 
 func _find_refs() -> void:

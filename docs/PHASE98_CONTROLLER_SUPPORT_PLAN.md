@@ -65,14 +65,15 @@ abgeschlossen.
   Events schließen das Telefon nicht, `ui_cancel` schließt es. Das Missionsmenü akzeptiert
   ebenfalls `ui_cancel` und lässt Joypad-Richtungsereignisse im geöffneten Menü navigieren.
   Diese Änderungen sind geparst, aber noch nicht durch Godot-Headless verifiziert.
-- Zusätzliche Eingabe-Audit-Runde fand Funktionen **außerhalb** der 40 InputMap-Aktionen:
-  `workbench.gd` benutzt direkte Tasten 1–7, Q/E, F, T/G, Tab, M und Esc für Slots,
-  Modulwechsel, Craft/Tuning, Zerlegen und Schließen; `loot_grid_view.gd` braucht R oder
-  Mausrad zum Drehen von Beute sowie Maus-Drag-and-drop; `body_system.gd` nutzt T/Z für
-  Verband/Schmerzmittel; `intox_system.gd` nutzt I zum Trinken. Diese Befehle müssen als
-  remappbare Aktionen oder durch eigene Controller-UI-/Radialpfade erreichbar werden.
-  F5/F9 in `game.gd` sind Save-/Load-Debugfunktionen und werden separat als Debug-only
-  bewertet, nicht als Pflichtbelegung im Spiel.
+- Die Eingabe-Audit-Runde fand zuerst Funktionen außerhalb der damaligen InputMap. Werkbank-
+  Aktionen sind inzwischen als 14 rebindbare Aktionen erfasst; D-Pad/A/B und rechter Stick
+  decken Slot-/Modulnavigation, Bestätigung, Abbruch und Inspektion ab. Verband, Schmerzmittel
+  und Vorrat sind nun ebenfalls rebindbare InputMap-Aktionen (`N`, `B`, `M`), statt mit
+  Alkohol/Zündung/Lasso auf T/Z/I zu kollidieren. `M` ist bewusst kontextabhängig: in der
+  Werkbank baut es den Manipulator, außerhalb davon nimmt es eine Substanz aus dem Vorrat; die
+  Werkbank blockiert die normale Spielereingabe. `loot_grid_view.gd` benötigt weiterhin R oder
+  Mausrad zum Drehen von Beute sowie Maus-Drag-and-drop. F5/F9 in `game.gd` sind Save-/Load-
+  Debugfunktionen und bleiben separat als Debug-only bewertet.
 - Inputs außerhalb der InputMap umfassen außerdem Mauslook (Spieler/Fahrzeuge/Werkbank),
   Karten-Ziehen/Scrollen und Loot-Grid-Auswahl. Für volle Gamepad-Parität brauchen sie
   explizite Stick-/Fokus-/Auswahlpfade; bloßes Hinzufügen von Joypad-Events zu `project.godot`
@@ -224,9 +225,9 @@ vollständigen InputMap-Aktionsliste und der zusätzlich gefundenen Direkt-Taste
 | `landing_gear`, `hydraulic` | Aktionsradial im passenden Luft-/Fahrzeugmodus | Belegungen nur im passenden Vehikel; Prompts zeigen Fluggerät-/Hydraulik-Kontext |
 | `pour_fuel`, `pour_alcohol`, `ignite` | Aktionsradial bzw. RT halten/loslassen bei aktivem Trail-Setup | Reihenfolge und Halte-/Zündzustand als sichtbare Interaktionsschritte |
 | `perf_hud` | nur optionales Debug-Menü / Debug-Shortcut | kein Pflichtspielpfad |
-| Workbench: Slots 1–7, Q/E, F, T/G, Tab, M, Esc | Fokus-Liste/Slotwahl per D-Pad, A bestätigen, B zurück; Regler/Slider per D-Pad | vollständige Craft-/Tune-/Zerlege-/Abbruchpfade ohne Nummerntasten |
+| Workbench: Slots 1–7, Q/E, F, T/G, Tab, M | Eigene rebindbare InputMap-Aktionen; D-Pad/A/B und rechter Stick bedienen die Grundpfade | weitere Funktionen via Pause-Menü-Remap; vollständige mausfreie Abnahme offen |
 | Beute: R/Mausrad drehen, Maus-Drag-and-drop | linkes Stick-Fokus-Raster, A aufnehmen/ablegen, Y drehen, B abbrechen | belegte/ungültige Felder, Stack-Mengen und Fokus explizit anzeigen |
-| Body: T/Z; Intox: I | Status-/Versorgungsradial mit Verband, Schmerzmittel, Getränk | Heilmittel-/Getränkeaktion nur wenn Bestand/Zustand es erlaubt |
+| Body: N/B; Intox: M | Rebindbare Aktionen statt direkter Tastaturabfrage | Joypad-Belegung frei remappbar; nur bei gültigem Bestand/Zustand ausführen |
 
 Damit ist jede derzeit deklarierte Aktion vorläufig einem Pfad zugeordnet; es ist **noch keine
 verbindliche Konfliktprüfung**. Die finale Matrix muss zusätzlich jede Vehicle-Unterklasse
@@ -252,16 +253,15 @@ aufgenommen werden, nur deren bisherige Joypad-Events werden ersetzt und Tastatu
 bleiben erhalten. Der Override wird versioniert in `user://controller_bindings.cfg` gespeichert;
 Reset stellt die beim Start erfasste Projektbelegung wieder her. Synthetische Checks decken
 Button, Axis, Drift-Schwelle, Persistenz und Reset in Phase 11 ab. Im Pause-Menü gibt es nun
-eine fokussierbare Auswahl für alle 43 projektseitigen Gameplay-InputMap-Aktionen; native
+eine fokussierbare Auswahl für alle 60 projektseitigen Gameplay-InputMap-Aktionen; native
 `ui_*`-Navigation und `perf_hud` bleiben geschützt/ausgeblendet. Aufnahme, Status und Reset
 sind über die UI erreichbar; Phase 11 prüft die Abdeckung und den UI-Durchlauf. Die Statuszeile
 warnt vor exakt gleichen Joypad-Tasten oder gleichgerichteten Achsen anderer Gameplay-Aktionen;
 `ui_*`-Aktionen werden als kontextabhängige Alias-Belegungen nicht als Konflikt gewertet.
 Die zuvor fest codierten Werkbank-Tasten sind jetzt InputMap-Aktionen und über die Remap-UI
 änderbar; D-Pad navigiert Slot/Modul, A bestätigt, B schließt und der rechte Stick inspiziert.
-Weitere direkte Pfade (u. a. Rausch-/Verband-/Schmerzmittel-Aktionen und einzelne Loot-Maus-
-Gesten), die vollständige Konflikt-/Chord-Matrix über Kontexte, physische Hotplug-/Xbox-Tests
-und Geräte-Glyphen fehlen weiterhin.
+Weitere direkte Pfade (vor allem Loot-Mausgesten), die vollständige Konflikt-/Chord-Matrix
+über Kontexte, physische Hotplug-/Xbox-Tests und Geräte-Glyphen fehlen weiterhin.
 
 - Xbox-360-/Xbox-One-Layouts als Presets mit Godot-InputMap-Aktionen; vorhandene
   Tastatur-/Mausbindungen unverändert erhalten. Standardisierte Button-/Axis-Enums nur für

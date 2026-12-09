@@ -113,8 +113,37 @@ func _setup() -> void:
 	_reset()   # setzt auch die Rausch-Uhr auf die eben gesetzte Spielzeit
 	Game.money = 1000
 	_player.global_position = TRACK
+	_check_remappable_consumable_actions()
 	_ok("Spieler + IntoxSystem bereit (Ticks angehalten, Zustand geleert)")
 	_mark("setup")
+
+
+func _check_remappable_consumable_actions() -> void:
+	var expected_keys := {
+		&"use_bandage": KEY_N,
+		&"use_painkiller": KEY_B,
+		&"take_substance": KEY_M,
+	}
+	var valid := true
+	for action in expected_keys:
+		var has_default := false
+		if InputMap.has_action(action):
+			for event in InputMap.action_get_events(action):
+				if event is InputEventKey and (event as InputEventKey).physical_keycode == int(expected_keys[action]):
+					has_default = true
+					break
+		if not has_default:
+			valid = false
+			_fail("Aktion %s fehlt oder hat falsche Standardtaste" % action)
+		for conflicting_action in [&"pour_alcohol", &"ignite", &"lasso"]:
+			if not InputMap.has_action(conflicting_action):
+				continue
+			for conflicting_event in InputMap.action_get_events(conflicting_action):
+				if conflicting_event is InputEventKey and (conflicting_event as InputEventKey).physical_keycode == int(expected_keys[action]):
+					valid = false
+					_fail("Tastenkollision: %s und %s" % [action, conflicting_action])
+	if valid:
+		_ok("Verband/Schmerzmittel/Vorrat nutzen remappbar (N/B/M)")
 
 
 # ------------------------------------------------------------

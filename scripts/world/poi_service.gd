@@ -846,7 +846,7 @@ func _supply_item(item_name: String, comp_id: String, base_price: int) -> void:
 	btn.pressed.connect(func() -> void:
 		if Game.spend_money(price):
 			Game.add_component(comp_id, 1)
-			Game.show_hint("%s gekauft — [T] Verband / [Z] Schmerzmittel" % item_name, 1.8)
+			Game.show_hint("%s gekauft — [N] Verband / [B] Schmerzmittel" % item_name, 1.8)
 			_rebuild()
 		else:
 			Game.show_hint("Zu wenig Geld (€ %d)" % price, 1.5))
