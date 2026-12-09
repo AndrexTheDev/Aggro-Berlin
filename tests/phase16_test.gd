@@ -221,7 +221,15 @@ func _check_bike_exit() -> void:
 	if _player.process_mode == Node.PROCESS_MODE_DISABLED or not _player.visible:
 		_fail("Spieler nach Ausstieg nicht reaktiviert")
 		return
-	_ok("Motorrad-Ausstieg OK (Spieler zurück)")
+	if _bike.is_exit_transitioning() != _player.is_interaction_locked():
+		_fail("Motorrad-Ausstiegsanimation und Eingabe-Lock nicht synchron")
+		return
+	if _bike.is_exit_transitioning():
+		_bike._advance_exit_transition(0.6)
+	if _player.is_interaction_locked():
+		_fail("Motorrad-Ausstiegs-Lock wurde nicht freigegeben")
+		return
+	_ok("Motorrad-Ausstieg OK (Übergang und zeitbegrenzter Eingabe-Lock)")
 
 
 # ------------------------------------------------------------

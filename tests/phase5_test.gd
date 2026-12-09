@@ -192,9 +192,15 @@ func _check_vehicle_drive_crash() -> void:
 	var body_mesh := _player.get_body_mesh()
 	var exit_anim_ok := body_mesh == null or not body_mesh.is_vehicle_transition_active() \
 		or body_mesh.get_rig().get_pose_clip() == "exit_car"
+	var exit_lock_matches := _vehicle.is_exit_transitioning() == _player.is_interaction_locked()
 	if not _vehicle.is_driven() and _player.process_mode == Node.PROCESS_MODE_INHERIT \
-		and not _player.is_interaction_locked() and exit_anim_ok:
-		print("[P5] Fahrzeug-Ausstieg OK (Spieler reaktiviert, exit_car gestartet wenn verfügbar)")
+		and exit_lock_matches and exit_anim_ok:
+		if _vehicle.is_exit_transitioning():
+			_vehicle._advance_exit_transition(0.6)
+		if _player.is_interaction_locked():
+			_fail("Fahrzeug-Ausstiegs-Lock wurde nicht freigegeben")
+			return
+		print("[P5] Fahrzeug-Ausstieg OK (Übergang und zeitbegrenzter Eingabe-Lock)")
 	else:
 		_fail("Ausstieg fehlgeschlagen (clip=%s locked=%s)" % [
 			body_mesh.get_rig().get_pose_clip() if body_mesh != null else "no body mesh",

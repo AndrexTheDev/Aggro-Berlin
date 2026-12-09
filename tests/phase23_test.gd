@@ -198,13 +198,18 @@ func _check_tram_drive() -> void:
 		_tram.is_driven()
 		or _tram.mode != SandboxTram.Mode.AI
 		or _player.process_mode != Node.PROCESS_MODE_INHERIT
-		or _player.is_interaction_locked()
+		or _tram.is_exit_transitioning() != _player.is_interaction_locked()
 		or not _player.visible
 		or not exit_anim_ok
 	):
 		_fail("Ausstieg gibt Tram/Spielerzustand nicht sauber an KI zurück")
 		return
-	_ok("Tram-Fahren OK (Abbruch/Einstieg, W Gas, exit_car/Ausstieg → KI übernimmt)")
+	if _tram.is_exit_transitioning():
+		_tram._advance_exit_transition(0.6)
+	if _player.is_interaction_locked():
+		_fail("Tram-Ausstiegs-Lock wurde nicht freigegeben")
+		return
+	_ok("Tram-Fahren OK (Übergang, zeitbegrenzter Lock, danach KI übernimmt)")
 
 
 func _check_tram_teardown() -> void:

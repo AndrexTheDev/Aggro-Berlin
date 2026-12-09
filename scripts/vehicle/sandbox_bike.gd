@@ -27,6 +27,8 @@ var _driver: PlayerController = null
 var _entry_transition := false
 var _entry_elapsed := 0.0
 var _entry_start_position := Vector3.ZERO
+var _exit_transition_player: PlayerController = null
+var _exit_transition_remaining := 0.0
 const ENTRY_TRANSITION_DURATION := 0.52
 var _camera: Camera3D
 var _camera_rig: Node3D
@@ -228,6 +230,7 @@ func _apply_camera_view() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	_advance_exit_transition(delta)
 	if _entry_transition:
 		_advance_entry_transition(delta)
 	if _driver != null and is_instance_valid(_driver) and _driver.is_dead():
@@ -308,6 +311,35 @@ func _apply_wheelie(delta: float) -> void:
 	apply_torque(global_transform.basis.x * err * 30.0 * PITCH_INERTIA * delta)
 
 
+func _start_exit_transition(p: PlayerController) -> void:
+	var body_mesh := p.get_body_mesh()
+	if body_mesh != null and body_mesh.play_vehicle_transition(false):
+		p.set_interaction_locked(true)
+		_exit_transition_player = p
+		_exit_transition_remaining = ENTRY_TRANSITION_DURATION
+
+
+func _advance_exit_transition(delta: float) -> void:
+	if _exit_transition_remaining <= 0.0:
+		return
+	if _exit_transition_player == null or not is_instance_valid(_exit_transition_player):
+		_exit_transition_player = null
+		_exit_transition_remaining = 0.0
+		return
+	if _exit_transition_player.is_dead():
+		_exit_transition_player.set_interaction_locked(false)
+		var body_mesh := _exit_transition_player.get_body_mesh()
+		if body_mesh != null:
+			body_mesh.cancel_action_animation()
+		_exit_transition_player = null
+		_exit_transition_remaining = 0.0
+		return
+	_exit_transition_remaining = maxf(0.0, _exit_transition_remaining - delta)
+	if _exit_transition_remaining <= 0.0:
+		_exit_transition_player.set_interaction_locked(false)
+		_exit_transition_player = null
+
+
 func _advance_entry_transition(delta: float) -> void:
 	if _driver == null or not is_instance_valid(_driver) or _driver.is_dead():
 		_cancel_entry_transition()
@@ -358,6 +390,10 @@ func is_entry_transitioning() -> bool:
 	return _entry_transition
 
 
+func is_exit_transitioning() -> bool:
+	return _exit_transition_remaining > 0.0
+
+
 func on_interact(player: Node) -> void:
 	if _driver != null:
 		return
@@ -395,11 +431,11 @@ func _exit() -> void:
 	p.global_position = _entry_start_position if was_entering else global_position + global_transform.basis.x * 1.6 + Vector3.UP * 0.5
 	p.velocity = Vector3.ZERO
 	var body_mesh := p.get_body_mesh()
-	if body_mesh != null:
-		if was_entering:
+	if was_entering:
+		if body_mesh != null:
 			body_mesh.cancel_action_animation()
-		else:
-			body_mesh.play_vehicle_transition(false)
+	else:
+		_start_exit_transition(p)
 	var player_camera := p.get_camera()
 	if player_camera != null:
 		player_camera.make_current()
@@ -447,6 +483,13 @@ func _exit_tree() -> void:
 		var player_camera := p.get_camera()
 		if player_camera != null:
 			player_camera.make_current()
+	if _exit_transition_player != null and is_instance_valid(_exit_transition_player):
+		_exit_transition_player.set_interaction_locked(false)
+		var body_mesh := _exit_transition_player.get_body_mesh()
+		if body_mesh != null:
+			body_mesh.cancel_action_animation()
+	_exit_transition_player = null
+	_exit_transition_remaining = 0.0
 	if _audio != null:
 		_audio.stop_all()
 
