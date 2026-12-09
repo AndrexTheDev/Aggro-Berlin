@@ -69,14 +69,17 @@ abgeschlossen.
   Alkohol/Zündung/Lasso auf T/Z/I zu kollidieren. `M` ist bewusst kontextabhängig: in der
   Werkbank baut es den Manipulator, außerhalb davon nimmt es eine Substanz aus dem Vorrat; die
   Werkbank blockiert die normale Spielereingabe. Loot-Stack-Drehen ist nun über X/R und den
-  vorhandenen `reload`-Actionpfad erreichbar; freies Maus-Drag-and-drop/Platzieren bleibt offen.
+  vorhandenen `reload`-Actionpfad erreichbar; Maus-Drag-and-drop bleibt unverändert, zielgenaues
+  Controller-Platzieren ist ergänzt und headless-regressionstestet.
   F5/F9 in `game.gd` sind Save-/Load-
   Debugfunktionen und bleiben separat als Debug-only bewertet.
 - Direkte Mauspfade bleiben bei Spieler-/Fahrzeug-/Werkbank-Look, Karten-Ziehen/Scrollen und
   Loot-Grid-Drag-and-drop. Die Karte besitzt Stick-/Trigger-Navigation; das Loot-Menü nutzt
   jetzt `ui_*`, `interact` und `reload` für Stack-Auswahl, Inventarwechsel, Transfer,
-  Benutzen, Drehen und Abbruch. Freies Raster-Platzieren ohne Maus und weitere mausbasierte
-  Menüs bleiben als Paritätslücken offen.
+  Benutzen, Drehen und Abbruch. Der `interact`-Pfad startet nun auch freies Zell-Platzieren:
+  D-Pad bewegt die Zielvorschau, A legt exakt ab, X/R dreht, B bricht ab. `transfer_at` und
+  Phase 73 decken Koordinatentreue/Blockaden synthetisch ab; Hardware-/Usability-QA und weitere
+  mausbasierte Menüs bleiben offen.
 - Der Fokus-Audit hat seither konkrete Pfade ergänzt: Pause-Tabs/Rebind-Steuerung, Startfokus
   im KiezFon und Missionsmenü, Kartenfokus sowie das eigene Loot-Grid-Stackhighlight. Phase 11
   und Phase 73 decken diese Ausschnitte headless ab. Buttons bleiben über Godots `FOCUS_ALL`
@@ -225,7 +228,7 @@ vollständigen InputMap-Aktionsliste und der zusätzlich gefundenen Direkt-Taste
 | `pour_fuel`, `pour_alcohol`, `ignite` | Aktionsradial bzw. RT halten/loslassen bei aktivem Trail-Setup | Reihenfolge und Halte-/Zündzustand als sichtbare Interaktionsschritte |
 | `perf_hud` | nur optionales Debug-Menü / Debug-Shortcut | kein Pflichtspielpfad |
 | Workbench: Slots 1–7, Q/E, F, T/G, Tab, M | Eigene rebindbare InputMap-Aktionen; D-Pad/A/B und rechter Stick bedienen die Grundpfade | weitere Funktionen via Pause-Menü-Remap; vollständige mausfreie Abnahme offen |
-| Beute: R/Mausrad drehen, Maus-Drag-and-drop | D-Pad: Stapel/Inventar, A verschieben, Y benutzen, X/R drehen, B schließen | implementierte Auswahl/Transferpfade; freies Zell-Platzieren und Mauslosigkeit vollständig abnehmen |
+| Beute: R/Mausrad drehen, Maus-Drag-and-drop | D-Pad: Stapel/Inventar und Zielzelle, A Auto-Transfer/Platzieren, Y Platziermodus/Benutzen, X/R drehen, B abbrechen/schließen | zielgenaues Platzieren headless abgedeckt; echte Eingabe/Usability, weitere Menüs und Gesamt-Mauslosigkeit abnehmen |
 | Body: N/B; Intox: M | Rebindbare Aktionen statt direkter Tastaturabfrage | Joypad-Belegung frei remappbar; nur bei gültigem Bestand/Zustand ausführen |
 
 Damit ist jede derzeit deklarierte Aktion vorläufig einem Pfad zugeordnet; es ist **noch keine
@@ -259,8 +262,8 @@ warnt vor exakt gleichen Joypad-Tasten oder gleichgerichteten Achsen anderer Gam
 `ui_*`-Aktionen werden als kontextabhängige Alias-Belegungen nicht als Konflikt gewertet.
 Die zuvor fest codierten Werkbank-Tasten sind jetzt InputMap-Aktionen und über die Remap-UI
 änderbar; D-Pad navigiert Slot/Modul, A bestätigt, B schließt und der rechte Stick inspiziert.
-Offen bleiben freies Loot-Grid-Platzieren ohne Maus, weitere mausbasierte Menüs, die
-vollständige Konflikt-/Chord-Matrix über Kontexte, physische Hotplug-/Xbox-Tests und
+Offen bleiben manuelle Eingabe-/Usability-Abnahme des Loot-Zielzellenmodus, weitere mausbasierte
+Menüs, die vollständige Konflikt-/Chord-Matrix über Kontexte, physische Hotplug-/Xbox-Tests und
 Geräte-Glyphen.
 
 - Xbox-360-/Xbox-One-Layouts als Presets mit Godot-InputMap-Aktionen; vorhandene

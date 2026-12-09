@@ -280,6 +280,46 @@ func transfer_auto(index: int, to: GridInventory, max_count: int = -1) -> int:
 	return moved
 
 
+## Stapel gezielt an einer Zelle ablegen. Anders als transfer() wird bei
+## blockierter Zielzelle nicht automatisch an anderer Stelle gepackt. Auf
+## einem passenden Stapel wird nur dessen freie Stack-Kapazität aufgefüllt.
+func transfer_at(index: int, to: GridInventory, x: int, y: int, rot: bool, max_count: int = -1) -> int:
+	if index < 0 or index >= stacks.size() or to == null or to == self:
+		return 0
+	var source: Dictionary = stacks[index]
+	var id := str(source["id"])
+	var available := int(source["count"])
+	if max_count >= 0:
+		available = mini(available, max_count)
+	if available <= 0:
+		return 0
+	if to.fits(x, y, id, rot):
+		to.stacks.append({
+			"id": id,
+			"count": available,
+			"x": x,
+			"y": y,
+			"rot": rot,
+			"seen": bool(source["seen"]),
+		})
+		remove_at(index, available)
+		return available
+	var target_index := to.stack_at(x, y)
+	if target_index < 0:
+		return 0
+	var target: Dictionary = to.stacks[target_index]
+	if str(target["id"]) != id or not bool(target["seen"]) or not bool(source["seen"]):
+		return 0
+	var room := LootLib.stack_of(id) - int(target["count"])
+	var moved := mini(available, room)
+	if moved <= 0:
+		return 0
+	target["count"] = int(target["count"]) + moved
+	to.stacks[target_index] = target
+	remove_at(index, moved)
+	return moved
+
+
 # ------------------------------------------------------------
 # Packen / Sync
 # ------------------------------------------------------------
