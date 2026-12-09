@@ -49,6 +49,7 @@ func _ready() -> void:
 	if not atlas_car._window_hit_zones.is_empty():
 		var atlas_center := atlas_car._window_hit_zones[0].global_position
 		_check("atlas_pane_breaks", atlas_car.damage_window(0, 30.0, atlas_center, Vector3.FORWARD) and atlas_car.get_window_state(0) == SandboxVehicle.WindowState.BROKEN and not atlas_car._window_visuals[0].visible, "destroying an atlas pane must remove its actual source triangles rather than leave an opaque body behind")
+		_check("atlas_projectile_aperture", atlas_car.is_broken_window_opening(atlas_center), "a broken atlas-derived pane should mark only its bounded opening as transparent to follow-up raycasts")
 		_check("atlas_neighbor_intact", atlas_car.get_window_state(1) == SandboxVehicle.WindowState.INTACT, "breaking one atlas pane must not destroy adjacent glass")
 		atlas_car.repair_windows()
 		_check("atlas_pane_repair", atlas_car.get_window_state(0) == SandboxVehicle.WindowState.INTACT and atlas_car._window_visuals[0].visible, "repair must restore the original atlas-derived pane")
