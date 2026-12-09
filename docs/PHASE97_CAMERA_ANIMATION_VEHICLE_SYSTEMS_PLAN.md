@@ -53,8 +53,9 @@ wird nicht in Tuningdaten gespeichert. Headless-Test und bestehende Regressionen
 bereits erfolgreich (Run 48201337661, Commit 1755acc). Für Skins mit eigener `Windows`-
 Oberfläche folgt jetzt ein begrenzter Glasslice: separate Windschutz-/Heck-/Seitenscheiben,
 lokaler Risszustand, Bruchloch und Projektil-Durchgang. Quaternius-Texturatlas-Fahrzeuge ohne
-separates Fenstermesh bleiben unvollständig; der neue Headless-Test sowie manuelle Fahr-/Treffer-
-QA stehen noch aus.
+separates Fenstermesh bleiben unvollständig. Der Headless-Test und die Regressionen sind
+erfolgreich (Run 48203205154, Commit 9fd283d); manuelle Sicht-/Clipping- und Fahr-/Treffer-QA
+stehen weiterhin aus.
 
 ## Inkremente und Abnahme
 
