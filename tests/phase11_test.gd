@@ -225,7 +225,7 @@ func _check_full_map() -> void:
 	map.zoom_at(2.5, anchor_screen)
 	var anchor_after := map.screen_to_world(anchor_screen)
 	var anchor_ok := anchor_before.distance_to(anchor_after) < 0.01
-	map.pan_by_screen(Vector2(100000.0, 100000.0))
+	map.pan_by_screen(Vector2(-100000.0, -100000.0))
 	var clamped_corner := map.world_to_screen(Vector2(BerlinFullMap.EXTENT, BerlinFullMap.EXTENT))
 	var pan_clamp_ok := absf(clamped_corner.x - map.size.x) < 0.1 \
 		and absf(clamped_corner.y - (map.size.y - 20.0)) < 0.1
@@ -235,6 +235,7 @@ func _check_full_map() -> void:
 	# deshalb clampen die Ränder jede Verschiebung auf null. Für LS-Panning
 	# zuerst in den navigierbaren Zoom gehen.
 	map.set_zoom_level(2.0)
+	map._map_center_world = Vector2.ZERO
 	map.grab_focus()
 	var map_center_before := map.world_to_screen(Vector2.ZERO).x
 	var ls_motion := InputEventJoypadMotion.new()
@@ -258,10 +259,12 @@ func _check_full_map() -> void:
 	and controller_pan_ok and controller_zoom_ok:
 		print("[P11] Vollkarte Maus-/Controller-Zoom/Pan + Marker-Hit-Test/Clamp OK")
 	else:
-		var map_diagnostics := "(hover=%s anchor=%s pan_clamp=%s zoom_clamp=%s " \
-			+ "pad_pan=%s pad_zoom=%s corner=%s size=%s zoom=%.2f center=%s)" % [
-			zoom_hover_ok, anchor_ok, pan_clamp_ok, clamp_ok, controller_pan_ok, controller_zoom_ok,
-			clamped_corner, map.size, map._zoom, map._map_center_world]
+		var map_diagnostics := "(hover=" + str(zoom_hover_ok) \
+			+ " anchor=" + str(anchor_ok) + " pan_clamp=" + str(pan_clamp_ok) \
+			+ " zoom_clamp=" + str(clamp_ok) + " pad_pan=" + str(controller_pan_ok) \
+			+ " pad_zoom=" + str(controller_zoom_ok) + " corner=" + str(clamped_corner) \
+			+ " size=" + str(map.size) + " zoom=" + str(map._zoom) \
+			+ " center=" + str(map._map_center_world) + ")"
 		_fail("Vollkarten-Hit-Test, Cursoranker, Rand-Clamp oder Gamepad-Pan/Zoom fehlerhaft " + map_diagnostics)
 	# Alle 20 Bezirke + 9 Landmarken + 18 POIs sind zeichenbar.
 	# Phase 12 erweitert Landmarken/POIs -> Mindestmengen prüfen.
