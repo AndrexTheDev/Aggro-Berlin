@@ -144,6 +144,19 @@ func _check_builders() -> void:
 				_fail("Waffenladen muss lizenzierte Waffenmodelle in den Verkaufsregalen zeigen")
 			elif display.multimesh.instance_count != 8 or display.multimesh.mesh.get_surface_count() != 4:
 				_fail("Waffenregal muss 8 echte Gewehre in einem vier-Surface-Multimesh zeigen")
+		if t == BerlinPOI.Type.KRANKENHAUS:
+			var beds := interior.get_node_or_null("POIAsset_fb_bed_single_A") as MultiMeshInstance3D
+			if beds == null or beds.multimesh.instance_count != 4 or beds.multimesh.mesh.get_surface_count() != 1:
+				_fail("Krankenhaus muss 4 vorhandene CC0-Einzelbetten in einem Surface-Multimesh zeigen")
+			else:
+				var bed_bounds := beds.multimesh.mesh.get_aabb()
+				if (
+					absf(bed_bounds.size.x - 1.12) > 0.02
+					or absf(bed_bounds.size.y - 0.70) > 0.02
+					or absf(bed_bounds.size.z - 2.10) > 0.03
+					or absf(bed_bounds.position.y) > 0.01
+				):
+					_fail("CC0-Krankenhausbett passt nicht ins Box-Fit (bounds=%s)" % str(bed_bounds))
 		interior.free()
 		# Phase 10: Züge baut jetzt das TransitSystem; build_train bleibt valide.
 		if BerlinPOI.is_travel(t) and t != BerlinPOI.Type.FLUGHAFEN:

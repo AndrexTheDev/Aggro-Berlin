@@ -206,7 +206,7 @@ static func build_interior(p: Dictionary) -> Node3D:
 			loot = [_spot("locker", 11.2, -1.5, -PI * 0.5), _spot("locker", 11.2, -0.6, -PI * 0.5),
 				_spot("crate", 10.5, -5.0), _spot("shelf", -11.2, 0.8, PI * 0.5)]
 		BerlinPOI.Type.KRANKENHAUS:
-			keeper = _krankenhaus(buckets, size)
+			keeper = _krankenhaus(buckets, size, root)
 			spots = [Vector3(-6.0, 0, 0.0), Vector3(6.0, 0, 0.0)]
 			loot = [_spot("cabinet", -11.1, 6.9), _spot("medbox", 11.0, 7.2), _spot("medbox", 9.9, 7.2),
 				_spot("fridge", -11.3, 0.0, PI * 0.5)]
@@ -546,20 +546,32 @@ static func _bahnhof(b: Dictionary, size: Vector3, is_ubahn: bool) -> Vector3:
 
 
 ## Charité: Empfang, 4 Betten, rotes Kreuz, Sichtschutz.
-static func _krankenhaus(b: Dictionary, size: Vector3) -> Vector3:
+static func _krankenhaus(b: Dictionary, size: Vector3, root: Node3D) -> Vector3:
 	var desk := Vector3(0, 0, -size.z * 0.5 + 2.0)
 	_box(b, "poi_white", Transform3D(Basis(), desk + Vector3(0, 0.6, 0)), Vector3(3.5, 1.2, 1.0))
 	# Rotes Kreuz an der Rückwand (2 Boxen).
 	_box(b, "poi_red", Transform3D(Basis(), Vector3(0, size.y * 0.6, size.z * 0.5 - WALL_T - 0.1)), Vector3(1.6, 0.5, 0.1))
 	_box(b, "poi_red", Transform3D(Basis(), Vector3(0, size.y * 0.6, size.z * 0.5 - WALL_T - 0.1)), Vector3(0.5, 1.6, 0.1))
-	# Betten links/rechts (Rahmen + Matratze + Kissen).
-	for side in [-1.0, 1.0]:
-		for i in 2:
-			var x: float = side * size.x * 0.3
-			var z := -size.z * 0.1 + float(i) * size.z * 0.3
-			_box(b, "metal", Transform3D(Basis(), Vector3(x, 0.35, z)), Vector3(1.0, 0.3, 2.1))
-			_box(b, "poi_white", Transform3D(Basis(), Vector3(x, 0.6, z)), Vector3(0.95, 0.2, 2.0))
-			_box(b, "poi_white", Transform3D(Basis(), Vector3(x, 0.75, z - 0.8)), Vector3(0.7, 0.12, 0.4))
+	# Vier statische Betten aus dem vorhandenen, CC0-lizenzierten KayKit-GLB.
+	# Der medizinische Ablauf/Kollisionen bleiben unabhängig davon in Godot.
+	var bed_skin := SkinLib.get_furniture_skin("fb_bed_single_A", 1.12)
+	if not bed_skin.is_empty():
+		var bed_transforms: Array[Transform3D] = []
+		for side in [-1.0, 1.0]:
+			for i in 2:
+				var x: float = side * size.x * 0.3
+				var z := -size.z * 0.1 + float(i) * size.z * 0.3
+				bed_transforms.append(Transform3D(Basis(), Vector3(x, 0.0, z)))
+		_add_poi_multimesh(root, "fb_bed_single_A", bed_skin["mesh"], bed_transforms)
+	else:
+		# Kompatibler visueller Fallback, falls die CC0-Quelldatei fehlt.
+		for side in [-1.0, 1.0]:
+			for i in 2:
+				var x: float = side * size.x * 0.3
+				var z := -size.z * 0.1 + float(i) * size.z * 0.3
+				_box(b, "metal", Transform3D(Basis(), Vector3(x, 0.35, z)), Vector3(1.0, 0.3, 2.1))
+				_box(b, "poi_white", Transform3D(Basis(), Vector3(x, 0.6, z)), Vector3(0.95, 0.2, 2.0))
+				_box(b, "poi_white", Transform3D(Basis(), Vector3(x, 0.75, z - 0.8)), Vector3(0.7, 0.12, 0.4))
 	# Sichtschutz (weiße Vorhang-Box zwischen den Betten).
 	_box(b, "poi_white", Transform3D(Basis(), Vector3(0, 1.2, size.z * 0.15)), Vector3(0.08, 2.2, size.z * 0.5))
 	return desk
