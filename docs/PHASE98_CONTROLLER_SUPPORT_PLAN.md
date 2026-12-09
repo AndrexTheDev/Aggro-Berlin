@@ -246,8 +246,13 @@ registriert und beobachtet Eingabequellen, Joypad-Anschluss/-Trennung sowie Name
 (Driftfilter); der Service dispatcht keine Gameplay-Aktionen und lässt InputMap als alleinige
 Bindungsquelle. Phase 11 enthält synthetische Quellenwechsel-/Drift-Prüfungen. Die rechte-Stick-
 Kameraempfindlichkeit ist separat in den Spieleinstellungen regelbar und wird persistiert; die
-Kamera-Y-Invertierung gilt gemeinsam für Maus und Controller. Es gibt noch keine Rebind-Oberfläche
-oder physischen Hotplug-/Xbox-Tests.
+Kamera-Y-Invertierung gilt gemeinsam für Maus und Controller. Ein erster generischer Capture-/Persistenzpfad ist jetzt in `GamepadService` vorhanden:
+Joypad-Button oder ausreichend ausgelenkte Achse kann für eine bestehende InputMap-Aktion
+aufgenommen werden, nur deren bisherige Joypad-Events werden ersetzt und Tastatur/Maus
+bleiben erhalten. Der Override wird versioniert in `user://controller_bindings.cfg` gespeichert;
+Reset stellt die beim Start erfasste Projektbelegung wieder her. Synthetische Checks decken
+Button, Axis, Drift-Schwelle, Persistenz und Reset in Phase 11 ab. Eine Rebind-Oberfläche,
+Konflikt-/Aktionsauswahl und physische Hotplug-/Xbox-Tests fehlen weiterhin.
 
 - Xbox-360-/Xbox-One-Layouts als Presets mit Godot-InputMap-Aktionen; vorhandene
   Tastatur-/Mausbindungen unverändert erhalten. Standardisierte Button-/Axis-Enums nur für
