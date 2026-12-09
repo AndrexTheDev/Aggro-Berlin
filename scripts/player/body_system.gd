@@ -245,14 +245,10 @@ func use_painkiller() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if Game.input_blocked():
 		return
-	if event is InputEventKey:
-		var k := event as InputEventKey
-		if not k.pressed or k.echo:
-			return
-		if k.physical_keycode == KEY_T:
-			use_bandage()
-		elif k.physical_keycode == KEY_Z:
-			use_painkiller()
+	if event.is_action_pressed(&"use_bandage"):
+		use_bandage()
+	elif event.is_action_pressed(&"use_painkiller"):
+		use_painkiller()
 
 
 func hud_text() -> String:
@@ -273,9 +269,9 @@ func hud_text() -> String:
 	if intox_status != "":
 		parts.append(intox_status)
 	if BodyLib.has_bleeding(injuries) and int(Game.components.get("bandage", 0)) > 0:
-		parts.append("[T] Verband")
+		parts.append("[N] Verband")
 	elif not injuries.is_empty() and painkiller_s <= 0.0 and int(Game.components.get("painkiller", 0)) > 0:
-		parts.append("[Z] Schmerzmittel")
+		parts.append("[B] Schmerzmittel")
 	return " · ".join(parts)
 
 

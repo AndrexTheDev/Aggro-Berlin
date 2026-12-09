@@ -48,8 +48,8 @@ enum Kind { PRELLUNG, BLUTUNG }
 | Blutung | `1,2 HP/s` je Schwere 1,0, gedeckelt 2,0; **entzieht nie unter 10 HP**; heilt nicht von selbst |
 | Heilung | 0,008 Schwere/s (≈ 2 min real je 1,0), in Ruhe ×2,5, im Versteck ×4; Blutung nur mit Verband |
 | HP-Regen | 0,5 HP/s ohne Blutung und mit Ausdauer > 50; Deckel 60 mit Verletzung, 100 ohne |
-| Verband (`T`) | Blutung −0,35 je Verband (ab 0,02 gestillt), verbraucht „bandage" |
-| Schmerzmittel (`Z`) | 90 s: alle Verletzungs-Mali ×0,3, verbraucht „painkiller" |
+| Verband (`N`, rebindbar) | Blutung −0,35 je Verband (ab 0,02 gestillt), verbraucht „bandage" |
+| Schmerzmittel (`B`, rebindbar) | 90 s: alle Verletzungs-Mali ×0,3, verbraucht „painkiller" |
 | Tod / Verhaftung | Körperzustand wird zurückgesetzt (keine bleibenden Schäden) |
 
 ## 5. Integration

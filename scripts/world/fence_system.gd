@@ -491,11 +491,11 @@ func _rebuild() -> void:
 		if n > 1:
 			_button("alles (%d×) verkaufen — € %d" % [n, FenceLib.quote(id, n, day, recent, cut, factor)],
 				_on_sell.bind(id, n), false)
-	# Phase 69: Fence-Kanal über Untergrund-/Klan-Kontakte (Vorrat, [I] einwerfen).
+	# Phase 69: Fence-Kanal über Untergrund-/Klan-Kontakte (Vorrat, [M] einwerfen).
 	if FenceLib.sells_drugs(spot):
 		var ix := get_tree().get_first_node_in_group("intox_system") as IntoxSystem
 		if ix != null:
-			_label("Substanzen vom Kontakt — Vorrat mit [I] einwerfen", Color(0.85, 0.7, 0.95), 12)
+			_label("Substanzen vom Kontakt — Vorrat mit [M] einwerfen", Color(0.85, 0.7, 0.95), 12)
 			for id in IntoxLib.fence_ids():
 				var have := ix.stock_count(id)
 				_button("%s kaufen — € %d (Vorrat %d)" % [IntoxLib.name_of(id), IntoxLib.price_of(id), have],
@@ -538,7 +538,7 @@ func _on_buy_drug(id: String) -> void:
 		_rebuild()
 		return
 	ix.add_stock(id, 1)
-	_notice = "%s gekauft — liegt auf Vorrat ([I] einwerfen)." % IntoxLib.name_of(id)
+	_notice = "%s gekauft — liegt auf Vorrat ([M] einwerfen)." % IntoxLib.name_of(id)
 	_rebuild()
 
 

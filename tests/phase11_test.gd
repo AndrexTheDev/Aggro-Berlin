@@ -541,12 +541,15 @@ func _check_pause_menu() -> void:
 	var settings_page := tabs.get_tab_control(2)
 	var settings_focus := get_viewport().gui_get_focus_owner()
 	var rebindable_actions := Game._controller_rebindable_actions()
-	var action_coverage_ok := rebindable_actions.size() >= 43 \
+	var action_coverage_ok := rebindable_actions.size() >= 60 \
 		and rebindable_actions.has(&"insult") and rebindable_actions.has(&"grenade") \
 		and rebindable_actions.has(&"landing_gear") and rebindable_actions.has(&"special_ability") \
 		and rebindable_actions.has(&"look_left") \
 		and rebindable_actions.has(&"workbench_slot_7") \
 		and rebindable_actions.has(&"workbench_manipulator") \
+		and rebindable_actions.has(&"use_bandage") \
+		and rebindable_actions.has(&"use_painkiller") \
+		and rebindable_actions.has(&"take_substance") \
 		and not rebindable_actions.has(&"perf_hud") \
 		and not rebindable_actions.has(&"ui_accept") and not rebindable_actions.has(&"ui_cancel")
 	var controller_ui_ok := settings_page is ScrollContainer \

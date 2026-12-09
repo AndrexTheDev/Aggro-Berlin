@@ -837,6 +837,9 @@ const CONTROLLER_ACTION_LABELS := {
 	"workbench_tune_down": "Werkbank: Tuning verringern",
 	"workbench_disassemble": "Werkbank: Zerlegung",
 	"workbench_manipulator": "Werkbank: Manipulator bauen",
+	"use_bandage": "Verband anlegen",
+	"use_painkiller": "Schmerzmittel nehmen",
+	"take_substance": "Substanz aus Vorrat nehmen",
 }
 var _crosshair: Control
 var _save_timer: float = 0.0
