@@ -146,6 +146,7 @@ func _activate_interior(p: Dictionary) -> void:
 	_interior_id = str(p["id"])
 	_train_time = 0.0
 	_spawn_life(p)
+	_spawn_loot(p)
 
 
 func _deactivate_interior() -> void:
@@ -165,12 +166,37 @@ func _deactivate_interior() -> void:
 	_interior_id = ""
 
 
+## Phase 73: Loot-Container an die Loot-Spots des Innenraums setzen
+## (Zustand pro Container-ID im LootSystem, überlebt den Innenraum-Abbau).
+func _spawn_loot(p: Dictionary) -> void:
+	var sys := get_tree().get_first_node_in_group("loot_system")
+	if sys == null or _interior == null or not sys.has_method("populate"):
+		return
+	var spots: Array = _interior.get_meta("loot_spots", [])
+	if spots.is_empty():
+		return
+	var type := int(p["type"])
+	# Phase 74: im eigenen Versteck steht keine Beute (nur der Stash).
+	if PropertyLib.is_hideout(str(p["id"])) and _owned(str(p["id"])):
+		return
+	sys.call("populate", spots, _interior, str(p["id"]), LootLib.loc_for_type(type), LootLib.tier_for_type(type))
+
+
+## Phase 74: Gehört die Immobilie dem Spieler?
+func _owned(id: String) -> bool:
+	var ps := get_tree().get_first_node_in_group("property_system")
+	return ps != null and ps.has_method("is_owned") and bool(ps.call("is_owned", id))
+
+
 ## Leben: 1 Keeper am Tresen + Kunden/Polizei/Reisende an den Spots.
 func _spawn_life(p: Dictionary) -> void:
 	var keeper: Vector3 = _interior.get_meta("keeper_spot", Vector3.ZERO)
 	var spots: Array = _interior.get_meta("life_spots", [])
 	var police: bool = _interior.get_meta("police_life", false)
 	var base: Vector3 = p["pos"]
+	# Phase 74: Verstecke haben kein Personal und keine Kundschaft.
+	if PropertyLib.is_hideout(str(p["id"])):
+		return
 	_spawn_one(base + keeper + Vector3(0, 0.1, 0.6), police, 0.35)   # Keeper bleibt am Tresen.
 	for s in spots:
 		if _life.size() >= MAX_LIFE_NPCS:

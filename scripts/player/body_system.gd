@@ -26,6 +26,13 @@ var cold_stress: float = 0.0
 var mobility: float = 1.0
 ## Phase 69 (Rausch): Schmerzdämpfung 0..1.
 var relief: float = 0.0
+## Phase 69 (Rausch): Skalare aus dem IntoxSystem (1 Hz).
+var intox_speed: float = 0.0       # Tempo-Offset (±0,15)
+var intox_regen: float = 1.0       # Faktor auf den Ausdauer-Regen
+var intox_cost: float = 1.0        # Faktor auf die Ausdauer-Kosten
+var intox_spread: float = 0.0      # Offset auf die Waffen-Streuung
+var intox_melee: float = 1.0       # Faktor auf den Nahkampf-Schaden
+var intox_status: String = ""      # HUD-Zeile („Rausch: Speed · Kater 0:32")
 
 var _rest_s: float = 0.0
 var _acc: float = 0.0
@@ -80,7 +87,7 @@ func force_tick(delta: float) -> void:
 	_rest_s = maxf(0.0, _rest_s - delta)
 	var regen_dt := delta - rest_before
 	if regen_dt > 0.0:
-		var rate := BodyLib.regen_rate(moving) * BodyLib.stamina_regen_factor(injuries, effective_relief()) * cold_factor
+		var rate := BodyLib.regen_rate(moving) * BodyLib.stamina_regen_factor(injuries, effective_relief()) * cold_factor * intox_regen
 		stamina = BodyLib.clamp_stamina(stamina + rate * regen_dt)
 	exhausted = BodyLib.exhausted_at(stamina, exhausted)
 	# --- Verletzungen heilen (Blutung nur mit Verband) ---
@@ -113,7 +120,8 @@ func force_tick(delta: float) -> void:
 func spend(amount: float) -> void:
 	if amount <= 0.0:
 		return
-	stamina = BodyLib.clamp_stamina(stamina - amount)
+	# Phase 69: Rausch senkt/erhöht die Ausdauer-Kosten (nie negativ).
+	stamina = BodyLib.clamp_stamina(stamina - amount * intox_cost)
 	_rest_s = BodyLib.REGEN_DELAY
 	if stamina <= 0.0:
 		exhausted = true
@@ -129,7 +137,7 @@ func effective_relief() -> float:
 
 
 func speed_factor() -> float:
-	return BodyLib.speed_factor(injuries, exhausted, mobility, effective_relief())
+	return BodyLib.speed_factor(injuries, exhausted, mobility, effective_relief()) * (1.0 + intox_speed)
 
 
 func sprint_cost_factor() -> float:
@@ -141,7 +149,12 @@ func aim_sway() -> float:
 
 
 func melee_factor() -> float:
-	return BodyLib.melee_factor(injuries, exhausted, effective_relief())
+	return BodyLib.melee_factor(injuries, exhausted, effective_relief()) * intox_melee
+
+
+## Phase 69: Faktor auf die Waffen-Streuung (Rausch: ±).
+func spread_factor() -> float:
+	return 1.0 + intox_spread
 
 
 func limp_amount() -> float:
@@ -158,6 +171,7 @@ func on_hit(amount: float, type: String, hit_pos: Vector3) -> void:
 		return
 	injuries = BodyLib.add_injury(injuries, inj)
 	_update_hud()
+	Game.tutorial_hint("injury")
 
 
 ## Im eigenen Versteck? (Heilung ×4)
@@ -184,6 +198,15 @@ func heal_all() -> void:
 func reset() -> void:
 	heal_all()
 	painkiller_s = 0.0
+	# Phase 69: Rausch-Skalare gehören zum Körperzustand (IntoxSystem
+	# schreibt sie nach Respawn/Verhaftung neu).
+	relief = 0.0
+	intox_speed = 0.0
+	intox_regen = 1.0
+	intox_cost = 1.0
+	intox_spread = 0.0
+	intox_melee = 1.0
+	intox_status = ""
 
 
 ## Verband anlegen: Blutung −BANDAGE_HEAL (ab HEAL_EPS gestillt).
@@ -247,6 +270,8 @@ func hud_text() -> String:
 		parts.append("Frieren")
 	if painkiller_s > 0.0:
 		parts.append("Schmerzmittel %d s" % int(ceil(painkiller_s)))
+	if intox_status != "":
+		parts.append(intox_status)
 	if BodyLib.has_bleeding(injuries) and int(Game.components.get("bandage", 0)) > 0:
 		parts.append("[T] Verband")
 	elif not injuries.is_empty() and painkiller_s <= 0.0 and int(Game.components.get("painkiller", 0)) > 0:

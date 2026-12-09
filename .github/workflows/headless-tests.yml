@@ -1,6 +1,6 @@
 name: Headless-Tests (Godot 4.7.2)
 
-# Parallele Matrix-Slices (6 Jobs) + getrennte Caches:
+# Parallele Matrix-Slices (13 Jobs) + getrennte Caches:
 #   godot-bin  — Godot-Binary, Key = Version (einmal laden, immer wieder)
 #   .godot     — Import-Cache, Key = Content-Hash (nur bei Code-Änderung neu)
 # Download via gh CLI mit GITHUB_TOKEN (authentifiziert, keine Rate-Limits).
@@ -34,7 +34,25 @@ jobs:
           - { slice: "d", tests: "phase20_test phase21_test phase22_test phase23_test phase24_test phase25_test phase26_test" }
           - { slice: "e", tests: "phase27_test phase28_test phase29_test phase30_test phase31_test phase32_test" }
           - { slice: "f", tests: "phase33_test phase34_test phase35_test phase36_test phase37_test phase38_test phase39_test phase40_test phase41_test phase45_test phase46_test phase47_test phase48_test phase49_test phase51_test phase53_test phase54_test phase55_test phase56_test phase57_test phase59_test phase60_test phase61_test phase62_test phase63_test phase64_test phase65_test canary_test test_berlin_voice_and_bubbles" }
-          - { slice: "g", tests: "phase68_test phase70_test phase71_test phase72_test" }
+          - { slice: "g", tests: "phase68_test phase70_test phase71_test phase72_test phase73_test phase69_test phase74_test phase75_test" }
+          - { slice: "h", tests: "phase76_test" }
+          - { slice: "i", tests: "phase77_test" }
+          - { slice: "j", tests: "phase78_test" }
+          - { slice: "k", tests: "phase79_test" }
+          - { slice: "l", tests: "phase80_test" }
+          - { slice: "m", tests: "phase81_test" }
+          - { slice: "n", tests: "phase82_test" }
+          - { slice: "o", tests: "phase83_test" }
+          - { slice: "p", tests: "phase84_test" }
+          - { slice: "q", tests: "phase86_test" }
+          - { slice: "r", tests: "phase87_test" }
+          - { slice: "s", tests: "phase88_test" }
+          - { slice: "t", tests: "phase89_test" }
+          - { slice: "u", tests: "phase90_test" }
+          - { slice: "v", tests: "phase91_test" }
+          - { slice: "w", tests: "phase92_test" }
+          - { slice: "x", tests: "phase93_test" }
+          - { slice: "y", tests: "phase95_test" }
     steps:
       - uses: actions/checkout@v4
 
@@ -83,10 +101,32 @@ jobs:
           key: godot-import-${{ hashFiles('project.godot', '**/*.gd', '**/*.tscn', 'assets/**') }}
           restore-keys: godot-import-
 
-      - name: Projekt importieren (Cache-Miss)
-        if: steps.importcache.outputs.cache-hit != 'true'
+      - name: Projekt importieren (Cache-Miss oder fehlende .import-Dateien)
+        # .import-Dateien sind bewusst untracked (Konvention im Repo). Ein
+        # Cache-Hit bringt nur .godot/ zurueck, nicht die .import-Dateien —
+        # ohne sie laedt Godot weder Fonts noch GLBs. Deshalb: importieren,
+        # sobald keine .import-Datei unter assets/ liegt.
+        if: steps.importcache.outputs.cache-hit != 'true' || hashFiles('assets/**/*.import') == ''
         run: $GODOT_BIN --headless --path . --import
         timeout-minutes: 15
+
+      # Lädt jede GDScript-Datei einmal. Ein Compiler-Fehler (Parse Error,
+      # nicht deklarierter Bezeichner, nicht ladbare Klasse) wird hier mit
+      # Klartext als Annotation sichtbar — sonst äußert er sich erst über
+      # leere Texte, "Nonexistent function" oder einen 180-s-Timeout.
+      - name: Skripte laden (Compiler-Check)
+        run: |
+          set +e
+          chmod +x "$GODOT_BIN" || true
+          OUT=$(timeout 240 "$GODOT_BIN" --headless --path . "res://tests/script_load_check.tscn" 2>&1); CODE=$?
+          echo "$OUT" | tail -12
+          echo "::notice::scriptcheck exit=$CODE :: $(printf '%s' "$OUT" | grep -E '^\[SCRIPTCHECK\]' | tr '\n' '|')"
+          # Mit Fundstelle ("at: …") und ohne Dubletten: ein Cast auf ein
+          # freigegebenes Objekt bricht die Funktion ab und wiederholt sich
+          # sonst in jedem Frame.
+          RAW=$(printf '%s' "$OUT" | grep -E -A1 "SCRIPT ERROR|Parse Error|Compile Error|Failed to load|Nonexistent|Cannot find|Invalid" | grep -v '^--$' | awk '!seen[$0]++' | head -c 3500 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ ⏎ /g' | tr '\n' ' ')
+          if [ -n "$RAW" ]; then echo "::error::scriptcheck $RAW"; fi
+          exit $CODE
 
       - name: Headless-Slice ${{ matrix.slice }}
         run: |
@@ -115,7 +155,20 @@ jobs:
               # danach der Tail als Kontext.
               FAILMSG=$(printf '%s' "$OUT" | grep -E "FAIL:|FAIL —" | tail -c 1200 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ ⏎ /g')
               MSG=$(printf '%s' "$OUT" | tail -c 1100 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ /g' | tr '\n' ' ')
-              echo "::error::$t exit=$CODE fails=[${FAILMSG}] tail=$MSG"
+              # Absturz (Signal, exit >= 128) oder Godot-Backtrace: die letzten 1100
+              # Bytes sind nur Adressen. Dann die Backtrace-Zeilen herausfiltern und
+              # mehr Kontext zeigen — Testausgabe, ERROR-Zeilen, Crash-Header.
+              if [ "$CODE" -ge 128 ] || printf '%s' "$OUT" | grep -q 'BEGIN C++ BACKTRACE'; then
+                MSG=$(printf '%s' "$OUT" | grep -vE '^ *\[[0-9]+\] [0-9a-f]+ ' | tail -c 3000 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ ⏎ /g' | tr '\n' ' ')
+                echo "::error::$t CRASH exit=$CODE fails=[${FAILMSG}] log_ohne_adressen=$MSG"
+              else
+                echo "::error::$t exit=$CODE fails=[${FAILMSG}] tail=$MSG"
+              fi
+              # Engine-Fehler (Compiler, Nonexistent function …) stehen am Anfang
+              # des Outputs und fehlen im Tail: als eigene Annotation ausgeben.
+              # Mit Fundstelle ("at: …") und ohne Dubletten.
+              RAW=$(printf '%s' "$OUT" | grep -E -A1 "SCRIPT ERROR|Parse Error|Compile Error|Failed to load|Nonexistent|Cannot find" | grep -v '^--$' | awk '!seen[$0]++' | head -c 2400 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ ⏎ /g' | tr '\n' ' ')
+              if [ -n "$RAW" ]; then echo "::error::$t script_errors=$RAW"; fi
             fi
           done
           rm -f failures/.gitkeep
@@ -182,8 +235,12 @@ jobs:
           path: .godot
           key: godot-import-${{ hashFiles('project.godot', '**/*.gd', '**/*.tscn', 'assets/**') }}
           restore-keys: godot-import-
-      - name: Projekt importieren (Cache-Miss)
-        if: steps.importcache.outputs.cache-hit != 'true'
+      - name: Projekt importieren (Cache-Miss oder fehlende .import-Dateien)
+        # .import-Dateien sind bewusst untracked (Konvention im Repo). Ein
+        # Cache-Hit bringt nur .godot/ zurueck, nicht die .import-Dateien —
+        # ohne sie laedt Godot weder Fonts noch GLBs. Deshalb: importieren,
+        # sobald keine .import-Datei unter assets/ liegt.
+        if: steps.importcache.outputs.cache-hit != 'true' || hashFiles('assets/**/*.import') == ''
         run: $GODOT_BIN --headless --path . --import
         timeout-minutes: 15
       - name: P15 flakiness, 3 Isolations-Läufe (Ergebnisse als Annotation)
@@ -263,8 +320,12 @@ jobs:
           path: .godot
           key: godot-import-${{ hashFiles('project.godot', '**/*.gd', '**/*.tscn', 'assets/**') }}
           restore-keys: godot-import-
-      - name: Projekt importieren (Cache-Miss)
-        if: steps.importcache.outputs.cache-hit != 'true'
+      - name: Projekt importieren (Cache-Miss oder fehlende .import-Dateien)
+        # .import-Dateien sind bewusst untracked (Konvention im Repo). Ein
+        # Cache-Hit bringt nur .godot/ zurueck, nicht die .import-Dateien —
+        # ohne sie laedt Godot weder Fonts noch GLBs. Deshalb: importieren,
+        # sobald keine .import-Datei unter assets/ liegt.
+        if: steps.importcache.outputs.cache-hit != 'true' || hashFiles('assets/**/*.import') == ''
         run: $GODOT_BIN --headless --path . --import
         timeout-minutes: 15
       - name: perf_probe (Kernzahlen als Annotation)
@@ -294,11 +355,9 @@ jobs:
   audit:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Non-blocking Audit-Job (User-Freigabe 2026-12-06, "Neuer Job im
-    # bestehenden Workflow"). Bestehende Slices bleiben unangetastet.
-    # Job-Status bei continue-on-error NICHT als PASS werten — Wahrheit
-    # sind die Annotations dieses Jobs (exit=… + [AUDIT]-Zeilen).
-    continue-on-error: true
+    # Audit-Job: seit 2026-12-07 BLOCKING (User-Freigabe). Baseline grün:
+    # 0 Fehler. Ein Audit-ERROR (z. B. GLB-Struktur, fehlende Ressource)
+    # bricht den Lauf jetzt ab. Historie: bis 2026-12-06 non-blocking.
     steps:
       - uses: actions/checkout@v4
 
@@ -347,8 +406,12 @@ jobs:
           key: godot-import-${{ hashFiles('project.godot', '**/*.gd', '**/*.tscn', 'assets/**') }}
           restore-keys: godot-import-
 
-      - name: Projekt importieren (Cache-Miss)
-        if: steps.importcache.outputs.cache-hit != 'true'
+      - name: Projekt importieren (Cache-Miss oder fehlende .import-Dateien)
+        # .import-Dateien sind bewusst untracked (Konvention im Repo). Ein
+        # Cache-Hit bringt nur .godot/ zurueck, nicht die .import-Dateien —
+        # ohne sie laedt Godot weder Fonts noch GLBs. Deshalb: importieren,
+        # sobald keine .import-Datei unter assets/ liegt.
+        if: steps.importcache.outputs.cache-hit != 'true' || hashFiles('assets/**/*.import') == ''
         run: $GODOT_BIN --headless --path . --import
         timeout-minutes: 15
 
@@ -359,10 +422,15 @@ jobs:
           # Godot-Import extrahiert eingebettete GLB-Texturen neben die Quellen
           # (z. B. assets/models/characters/human_multidao_01.png, UNTRACKED) —
           # für den Audit entfernen, damit der getrackte Stand geprüft wird.
+          # Die .import-Dateien bleiben: sie sind untracked, aber zum Laden
+          # nötig (ein "git clean -fd -- assets" ohne Ausschluss hatte die
+          # Rubik-Fonts unladbar gemacht → Parse-Error im Theme).
           echo "::notice::audit import_artifacts=$(git status --porcelain | tr '\n' '|')"
-          git clean -fd -- assets || true
+          git clean -fd -e '*.import' -- assets || true
+          find assets -name '*.import' | while read -r f; do [ -e "${f%.import}" ] || rm -f "$f"; done
           : > /tmp/audit_breadcrumbs.txt
           OUT=$(AUDIT_FULL=1 timeout 300 "$GODOT_BIN" --headless --path . --script res://tests/run_all_audits.gd 2>&1); CODE=$?
+          printf '%s\n' "$OUT" > "$RUNNER_TEMP/audit_out.txt"
           printf '%s\n' "$OUT" | tail -160
           find "$HOME/.local/share/godot" -name audit_progress.log -exec sh -c 'echo "== $1"; tail -40 "$1"' _ {} \; > /tmp/audit_breadcrumbs.txt 2>&1 || true
           SUMMARY=$(printf '%s' "$OUT" | grep -E '^\[AUDIT\]|^ +\[(ERROR|WARN)\]' | tail -c 9000 | sed -e 's/%/%25/g' -e 's/\r//g' | tr '\n' '|')
@@ -370,18 +438,88 @@ jobs:
           RAW=$(printf '%s' "$OUT" | grep -iE 'SCRIPT ERROR|Parse Error|Failed to load|Nonexistent|Cannot' | head -c 2500 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ /g')
           echo "::notice::audit exit=$CODE :: $SUMMARY"
           echo "::notice::audit breadcrumbs=$CRUMBS"
+          # Jeder ERROR einzeln als Annotation: der SUMMARY-Tail (9 kB) schneidet
+          # die ERROR-Zeilen sonst ab, exit=1 waere ohne Ursache sichtbar.
+          # Eindeutige Befunde: die GESAMT-Zeile. Ein grep auf "[WARN]" zaehlt
+          # den Top-12-Recap im Bericht doppelt (z. B. 43 statt 31).
+          TOTAL=$(printf '%s' "$OUT" | grep -E '^\[AUDIT\] GESAMT:' | tail -1 | sed -E 's/^\[AUDIT\] GESAMT: ([0-9]+) Fehler, ([0-9]+) Warnungen.*/errors=\1 warnings=\2/')
+          echo "::notice::audit counts ${TOTAL:-unbekannt} (eindeutige Befunde)"
+          # Annotations speisen sich aus dem Vollbefund (ohne Recap-Duplikate).
+          sed -n '/^\[AUDIT\] VOLLSTAENDIGER BEFUND/,/^\[AUDIT\] ENDE VOLLBEFUND/p' "$RUNNER_TEMP/audit_out.txt" > "$RUNNER_TEMP/audit_full.txt"
+          grep -q 'VOLLSTAENDIGER BEFUND' "$RUNNER_TEMP/audit_full.txt" || cp "$RUNNER_TEMP/audit_out.txt" "$RUNNER_TEMP/audit_full.txt"
+          grep -E '^ +\[ERROR\]' "$RUNNER_TEMP/audit_full.txt" | head -20 | while IFS= read -r line; do
+            echo "::error::audit $line" | sed -e 's/%/%25/g' -e 's/\r//g'
+          done
           if [ "$CODE" -ne 0 ]; then echo "::error::audit script_errors=$RAW"; fi
           exit 0
+
+      # Jede [WARN]-Zeile als eigene Annotation (10 pro Step — GitHub-Limit
+      # pro Annotation-Typ). So ist die vollstaendige Liste ueber die
+      # Check-Run-Annotations-API abrufbar; der SUMMARY-Tail (9 kB) schneidet
+      # sie sonst ab. Acht Steps reichen fuer 80 Warnungen.
+      - name: Audit-Warnungen 1-10
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/audit_full.txt" ] || exit 0
+          grep -E '^ +\[WARN\]' "$RUNNER_TEMP/audit_full.txt" | sed -n '1,10p' | while IFS= read -r line; do
+            echo "::warning title=Audit-Warnung 1::${line# }" | sed -e 's/%/%25/g' -e 's/\r//g'
+          done
+      - name: Audit-Warnungen 11-20
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/audit_full.txt" ] || exit 0
+          grep -E '^ +\[WARN\]' "$RUNNER_TEMP/audit_full.txt" | sed -n '11,20p' | while IFS= read -r line; do
+            echo "::warning title=Audit-Warnung 11::${line# }" | sed -e 's/%/%25/g' -e 's/\r//g'
+          done
+      - name: Audit-Warnungen 21-30
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/audit_full.txt" ] || exit 0
+          grep -E '^ +\[WARN\]' "$RUNNER_TEMP/audit_full.txt" | sed -n '21,30p' | while IFS= read -r line; do
+            echo "::warning title=Audit-Warnung 21::${line# }" | sed -e 's/%/%25/g' -e 's/\r//g'
+          done
+      - name: Audit-Warnungen 31-40
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/audit_full.txt" ] || exit 0
+          grep -E '^ +\[WARN\]' "$RUNNER_TEMP/audit_full.txt" | sed -n '31,40p' | while IFS= read -r line; do
+            echo "::warning title=Audit-Warnung 31::${line# }" | sed -e 's/%/%25/g' -e 's/\r//g'
+          done
+      - name: Audit-Warnungen 41-50
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/audit_full.txt" ] || exit 0
+          grep -E '^ +\[WARN\]' "$RUNNER_TEMP/audit_full.txt" | sed -n '41,50p' | while IFS= read -r line; do
+            echo "::warning title=Audit-Warnung 41::${line# }" | sed -e 's/%/%25/g' -e 's/\r//g'
+          done
+      - name: Audit-Warnungen 51-60
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/audit_full.txt" ] || exit 0
+          grep -E '^ +\[WARN\]' "$RUNNER_TEMP/audit_full.txt" | sed -n '51,60p' | while IFS= read -r line; do
+            echo "::warning title=Audit-Warnung 51::${line# }" | sed -e 's/%/%25/g' -e 's/\r//g'
+          done
+      - name: Audit-Warnungen 61-70
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/audit_full.txt" ] || exit 0
+          grep -E '^ +\[WARN\]' "$RUNNER_TEMP/audit_full.txt" | sed -n '61,70p' | while IFS= read -r line; do
+            echo "::warning title=Audit-Warnung 61::${line# }" | sed -e 's/%/%25/g' -e 's/\r//g'
+          done
+      - name: Audit-Warnungen 71-80
+        if: always()
+        run: |
+          [ -f "$RUNNER_TEMP/audit_full.txt" ] || exit 0
+          grep -E '^ +\[WARN\]' "$RUNNER_TEMP/audit_full.txt" | sed -n '71,80p' | while IFS= read -r line; do
+            echo "::warning title=Audit-Warnung 71::${line# }" | sed -e 's/%/%25/g' -e 's/\r//g'
+          done
 
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Non-blocking Validierungs-Job (User-Freigabe 2026-12-06, wie der
-    # Audit-Job). Bestehende Slices bleiben unangetastet. Job-Status bei
-    # continue-on-error NICHT als PASS werten — Wahrheit sind die
-    # Annotations (exit=… + [VALIDATE]-Zeilen). Blocking erst nach
-    # grüner Baseline mit expliziter Freigabe.
-    continue-on-error: true
+    # Validierungs-Job: seit 2026-12-07 BLOCKING (User-Freigabe). Baseline
+    # grün: 0 Fehler, 0 Warnungen (Lauf 47932443016). Historie: bis
+    # 2026-12-06 non-blocking.
     steps:
       - uses: actions/checkout@v4
 
@@ -430,8 +568,12 @@ jobs:
           key: godot-import-${{ hashFiles('project.godot', '**/*.gd', '**/*.tscn', 'assets/**') }}
           restore-keys: godot-import-
 
-      - name: Projekt importieren (Cache-Miss)
-        if: steps.importcache.outputs.cache-hit != 'true'
+      - name: Projekt importieren (Cache-Miss oder fehlende .import-Dateien)
+        # .import-Dateien sind bewusst untracked (Konvention im Repo). Ein
+        # Cache-Hit bringt nur .godot/ zurueck, nicht die .import-Dateien —
+        # ohne sie laedt Godot weder Fonts noch GLBs. Deshalb: importieren,
+        # sobald keine .import-Datei unter assets/ liegt.
+        if: steps.importcache.outputs.cache-hit != 'true' || hashFiles('assets/**/*.import') == ''
         run: $GODOT_BIN --headless --path . --import
         timeout-minutes: 15
 
@@ -440,13 +582,19 @@ jobs:
           set +e
           chmod +x "$GODOT_BIN" || true
           echo "::notice::validate import_artifacts=$(git status --porcelain | tr '\n' '|')"
-          git clean -fd -- assets || true
+          # Extrahierte GLB-Texturen entfernen, .import-Dateien behalten (siehe Audit-Job).
+          git clean -fd -e '*.import' -- assets || true
+          find assets -name '*.import' | while read -r f; do [ -e "${f%.import}" ] || rm -f "$f"; done
           OUT=$(timeout 600 "$GODOT_BIN" --headless --path . --script res://tests/validate_world.gd 2>&1); CODE=$?
           printf '%s\n' "$OUT" | tail -120
           SUMMARY=$(printf '%s' "$OUT" | grep -E '\[VALIDATE\]|^ +\[(ERROR|WARN)\]' | tail -c 9000 | sed -e 's/%/%25/g' -e 's/\r//g' | tr '\n' '|')
           RAW=$(printf '%s' "$OUT" | grep -iE 'SCRIPT ERROR|Parse Error|Failed to load|Nonexistent|Cannot|Invalid' | head -c 4500 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ /g')
           OUTTAIL=$(printf '%s' "$OUT" | tail -c 4500 | sed -e 's/%/%25/g' -e 's/\r//g' -e ':a;N;$!ba;s/\n/ /g')
           echo "::notice::validate exit=$CODE :: $SUMMARY"
+          echo "::notice::validate counts errors=$(printf '%s' "$OUT" | grep -cE '^ +\[ERROR\]') warnings=$(printf '%s' "$OUT" | grep -cE '^ +\[WARN\]')"
+          printf '%s' "$OUT" | grep -E '^ +\[ERROR\]' | head -20 | while IFS= read -r line; do
+            echo "::error::validate $line" | sed -e 's/%/%25/g' -e 's/\r//g'
+          done
           if [ -n "$RAW" ]; then echo "::error::validate script_errors=$RAW"; fi
           echo "::notice::validate out_tail=$OUTTAIL"
           exit 0

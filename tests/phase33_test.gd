@@ -74,16 +74,17 @@ func _check_files_budget() -> void:
 				if sz > 1024 * 1024:
 					_fail("Modell zu groß: %s (%d KB)" % [f, int(sz / 1024)])
 					return
-	# Phase 52: 26 Fahrzeug-GLBs (Autos/Boote/Tram/Räder) + 14 Waffen-GLBs
-	# + 30 Charakter-GLBs (22 benannte Scitizia + 8 Crowd/Human) + 2 Props.
+	# Phase 52: 26 Fahrzeug-GLBs (Autos/Boote/Tram/Räder) + 30 Charakter-GLBs
+	# (22 benannte Scitizia + 8 Crowd/Human) + 2 Props.
+	# Phase 74: 4 ungenutzte Blaster-Receiver entfernt → 10 Waffen-GLBs, 68 gesamt.
 	# Alle selbst-konfiguriert (eingebettete Texturen), Scitizia ≤ ~390 KB.
-	if count != 72:
-		_fail("Erwartet 72 GLBs, gefunden %d" % count)
+	if count != 68:
+		_fail("Erwartet 68 GLBs, gefunden %d" % count)
 		return
 	if total > 32 * 1024 * 1024:
 		_fail("Repo-Budget überschritten: %.1f MB (> 32 MB)" % (total / 1048576.0))
 		return
-	_ok("Dateien/Budget OK (72 GLBs, %.1f MB < 32 MB, jede < 1 MB)" % (total / 1048576.0))
+	_ok("Dateien/Budget OK (68 GLBs, %.1f MB < 32 MB, jede < 1 MB)" % (total / 1048576.0))
 
 
 func _check_vehicle_skins() -> void:
@@ -145,7 +146,7 @@ func _check_type_map() -> void:
 	var expect := {"Pistole": "pistol", "MP Maschinenpistole": "smg", "Pumpgun": "shotgun", "AK Sturmgewehr": "rifle", "Gravity Manipulator": ""}
 	for name in expect:
 		w.display_name = name
-		var got: String = _sl.weapon_type_for(w)
+		var got: String = SkinUtil.weapon_type_for(w)
 		if got != expect[name]:
 			_fail("type_map '%s' → '%s' (erwartet '%s')" % [name, got, expect[name]]); return
 	_ok("Waffen-Typ-Mapping OK (Pistole/MP/Pump/AK → Skin, Manipulator → Fallback)")
@@ -222,7 +223,7 @@ func _check_weapon_integration() -> void:
 func _check_fallback() -> void:
 	if not _sl._load_merged("gibts_nicht", false).is_empty():
 		_fail("Fallback: fehlendes Modell liefert nicht leer"); return
-	if _sl.weapon_type_for(null) != "":
+	if SkinUtil.weapon_type_for(null) != "":
 		_fail("weapon_type_for(null) nicht leer"); return
 	_ok("Fallback OK (fehlendes Modell → leer/prozedural, null-Waffe → Assembler)")
 

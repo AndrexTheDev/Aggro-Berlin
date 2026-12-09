@@ -31,8 +31,14 @@ var total_income: int = 0
 var upgrades: Dictionary = {}
 var _benefit_timer: float = 0.0
 var _garage_car: SandboxVehicle = null
+var _garage_car2: SandboxVehicle = null   # Phase 74: 2. Stellplatz (Stadtvilla)
 ## Phase 26: Möblierter Safehouse-Innenraum (Bett + Waffenschrank).
-var _interior: SafehouseInterior = null
+## Phase 74: je gekaufter Immobilie ein Interior (id -> SafehouseInterior);
+## das aktive Safehouse ist immer möbliert, weitere Objekte werden nach
+## Nähe gestreamt (SafehouseLib.STREAM_IN / STREAM_OUT).
+var _interiors: Dictionary = {}
+## Phase 74: Stash-Raster je Immobilie (id -> GridInventory).
+var _stash: Dictionary = {}
 var _timer: float = 0.0
 var _day_night: Node = null
 ## Phase 22: Hangar-Kauf stellt persönliche Fluggeräte direkt vor das
@@ -65,6 +71,7 @@ func _now_hours() -> float:
 ## Wochenauszahlung + Verfallswarnung. Läuft einmal pro Sekunde.
 func _tick() -> void:
 	_tick_benefits()
+	_refresh_interiors()
 	if owned.is_empty():
 		return
 	var now := _now_hours()
@@ -116,13 +123,23 @@ func buy(id: String) -> bool:
 	if safehouse_id == "":
 		safehouse_id = id
 	property_bought.emit(id, price)
-	Game.show_hint("%s gekauft — € %d/Woche, Break-even %.1f Wochen" % [
-		str(p["name"]), PropertyLib.weekly_payout(id, 0.0), PropertyLib.break_even_weeks(id)], 4.0)
+	if int(p["weekly"]) > 0:
+		Game.show_hint("%s gekauft — € %d/Woche, Break-even %.1f Wochen" % [
+			str(p["name"]), PropertyLib.weekly_payout(id, 0.0), PropertyLib.break_even_weeks(id)], 4.0)
+	else:
+		Game.show_hint("%s gekauft — Versteck ohne Einkommen (Abtauchen ×%d)" % [
+			str(p["name"]), int(PropertyLib.hide_factor(id))], 4.0)
 	# Phase 22: Hangar → persönliche Fluggeräte sofort aufstellen.
 	if int(p["kind"]) == PropertyLib.Kind.HANGAR:
 		_spawn_personal_aircraft()
 	# Phase 26: Erstes Objekt = Safehouse → Innenraum möblieren.
-	_refresh_interior()
+	_refresh_interiors()
+	# Phase 74: Versteck gekauft → die Kiste des Vormieters verschwindet.
+	if PropertyLib.is_hideout(id):
+		Game.tutorial_hint("hideout")
+		var ls := get_tree().get_first_node_in_group("loot_system")
+		if ls != null and ls.has_method("clear_poi"):
+			ls.call("clear_poi", id)
 	return true
 
 
@@ -132,6 +149,8 @@ func sell(id: String) -> bool:
 	var refund := PropertyLib.resale_value(id)
 	owned.erase(id)
 	upgrades.erase(id)   # Phase 25: Upgrades verfallen mit dem Objekt.
+	_spill_stash(id)     # Phase 74: gelagerte Beute fällt als Beutel vor die Tür.
+	_drop_interior(id)
 	Game.add_money(refund)
 	# Phase 22: Hangar verkauft → persönliche Fluggeräte weg.
 	var p := PropertyLib.by_id(id)
@@ -142,7 +161,7 @@ func sell(id: String) -> bool:
 		if not owned.is_empty():
 			safehouse_id = str(owned.keys()[0])
 	_refresh_garage_car()   # Phase 25: Garage-Wagen folgt dem Safehouse.
-	_refresh_interior()     # Phase 26: Möbel folgen dem Safehouse.
+	_refresh_interiors()    # Phase 26: Möbel folgen dem Safehouse.
 	property_sold.emit(id, refund)
 	Game.show_hint("Verkauft — € %d zurück (60 %%)" % refund, 2.4)
 	return true
@@ -170,7 +189,7 @@ func set_safehouse(id: String) -> bool:
 	# Phase 25: Garage-Wagen zieht zum neuen Safehouse (wenn Upgrade da).
 	_refresh_garage_car()
 	# Phase 26: Innenraum-Möbel ziehen mit.
-	_refresh_interior()
+	_refresh_interiors()
 	return true
 
 
@@ -197,12 +216,10 @@ func buy_upgrade(id: String, kind: String) -> bool:
 	Game.show_hint("%s installiert — € %d" % [SafehouseLib.upgrade_name(kind), price], 2.5)
 	if kind == "garage":
 		_refresh_garage_car()
-	if kind == DecorLib.ID:
-		# Phase 28: Innenraum neu möblieren + Deko hinzufügen.
-		if _interior != null and is_instance_valid(_interior):
-			_interior.queue_free()
-		_interior = null
-		_refresh_interior()
+	if kind == DecorLib.ID or kind == "spind":
+		# Phase 28/74: Innenraum neu möblieren (Deko bzw. Kleiderspind).
+		_drop_interior(id)
+		_ensure_interior(id)
 	return true
 
 
@@ -214,57 +231,105 @@ func get_upgrades(id: String) -> Array:
 	return upgrades.get(id, [])
 
 
-## Garage: Personal-Wagen am Safehouse (nur 1 Wagen — am aktiven Safehouse).
+## Garage: Personal-Wagen am Safehouse. Phase 74: Stellplätze nach Art
+## (Garage 1 inklusive, Wohnung 1 mit Upgrade, Stadtvilla 2 mit Upgrade).
 func _refresh_garage_car() -> void:
-	var want := safehouse_id != "" and has_upgrade(safehouse_id, "garage")
-	if not want:
-		if _garage_car != null and is_instance_valid(_garage_car):
-			_garage_car.queue_free()
-		_garage_car = null
-		return
+	var slots := 0
 	var p := PropertyLib.by_id(safehouse_id)
-	if p.is_empty():
+	if safehouse_id != "" and is_owned(safehouse_id) and not p.is_empty():
+		slots = PropertyLib.garage_slots(safehouse_id, get_upgrades(safehouse_id))
+	_sync_garage_slot(0, slots >= 1)
+	_sync_garage_slot(1, slots >= 2)
+
+
+func _sync_garage_slot(slot: int, want: bool) -> void:
+	var cur: SandboxVehicle = _garage_car if slot == 0 else _garage_car2
+	if not want or safehouse_id == "":
+		if cur != null and is_instance_valid(cur):
+			cur.queue_free()
+		if slot == 0:
+			_garage_car = null
+		else:
+			_garage_car2 = null
 		return
-	var pos: Vector3 = p["pos"] + SafehouseLib.GARAGE_OFFSET
-	if _garage_car != null and is_instance_valid(_garage_car):
-		_garage_car.global_position = pos
-		_garage_car.linear_velocity = Vector3.ZERO
+	var pos := _garage_pos(slot)
+	if pos == Vector3.INF:
 		return
-	_garage_car = SandboxVehicle.new()
-	_garage_car.vehicle_id = "personal"
-	_garage_car.name = "SafehouseGarage"
+	if cur != null and is_instance_valid(cur):
+		cur.global_position = pos
+		cur.linear_velocity = Vector3.ZERO
+		return
+	var car := SandboxVehicle.new()
+	car.vehicle_id = "personal" if slot == 0 else "personal2"
+	car.name = "SafehouseGarage%d" % slot
 	var host := get_tree().current_scene
 	if host == null:
 		host = get_parent()
 	if host == null:
 		return
-	host.add_child(_garage_car)
-	_garage_car.global_position = pos
-	if Game.vehicle_upgrades.has("personal"):
-		_garage_car.apply_upgrade_data(Game.vehicle_upgrades["personal"])
+	host.add_child(car)
+	car.global_position = pos
+	if Game.vehicle_upgrades.has(car.vehicle_id):
+		car.apply_upgrade_data(Game.vehicle_upgrades[car.vehicle_id])
+	if slot == 0:
+		_garage_car = car
+	else:
+		_garage_car2 = car
+
+
+## Stellplatz-Position: Verstecke rechts neben dem Gebäude (auf der
+## freigehaltenen POI-Fläche), Business-Objekte wie bisher am Safehouse.
+func _garage_pos(slot: int) -> Vector3:
+	var p := PropertyLib.by_id(safehouse_id)
+	if p.is_empty():
+		return Vector3.INF
+	var base: Vector3 = p["pos"]
+	if PropertyLib.is_hideout(safehouse_id):
+		var poi := BerlinPOI.by_id(safehouse_id)
+		var size: Vector3 = poi.get("size", Vector3(14, 12, 12))
+		return base + Vector3(size.x * 0.5 + 3.0, 0.8, 2.0 + float(slot) * 5.0)
+	return base + SafehouseLib.GARAGE_OFFSET + Vector3(0.0, 0.0, float(slot) * 5.0)
 
 
 func get_garage_car() -> SandboxVehicle:
 	return _garage_car
 
 
-## Phase 26: Safehouse-Innenraum — Besitz + aktives Safehouse möbliert
-## den bestehenden POI-Raum (Bett + Waffenschrank, GTA-Rezept).
-func _refresh_interior() -> void:
-	var want := safehouse_id != "" and is_owned(safehouse_id)
-	if not want:
-		if _interior != null and is_instance_valid(_interior):
-			_interior.queue_free()
-		_interior = null
+## Phase 26/74: Innenräume — das aktive Safehouse ist immer möbliert
+## (Vertrag aus Phase 15/26: get_interior()), weitere gekaufte Objekte
+## werden nach Nähe gestreamt (60 m aufbauen, 90 m abbauen).
+func _refresh_interiors() -> void:
+	if safehouse_id != "" and is_owned(safehouse_id):
+		_ensure_interior(safehouse_id)
+	var player := get_tree().get_first_node_in_group("player") as Node3D
+	if player == null:
 		return
-	if _interior != null and is_instance_valid(_interior) and _interior.property_id == safehouse_id:
+	var ppos := player.global_position
+	for id in owned.keys():
+		var sid := str(id)
+		if sid == safehouse_id:
+			continue
+		var p := BerlinPOI.by_id(sid)
+		if p.is_empty():
+			p = PropertyLib.by_id(sid)
+		if p.is_empty():
+			continue
+		var d := ppos.distance_to(p["pos"])
+		if not _interiors.has(sid) and d <= SafehouseLib.STREAM_IN:
+			_ensure_interior(sid)
+		elif _interiors.has(sid) and d >= SafehouseLib.STREAM_OUT:
+			_drop_interior(sid)
+
+
+func _ensure_interior(id: String) -> void:
+	var cur: SafehouseInterior = _interiors.get(id, null)
+	if cur != null and is_instance_valid(cur):
 		return
-	if _interior != null and is_instance_valid(_interior):
-		_interior.queue_free()
+	_interiors.erase(id)
 	# Geometrie kommt aus BerlinPOI (hat "size"), PropertyLib hat nur Kaufdaten.
-	var p := BerlinPOI.by_id(safehouse_id)
+	var p := BerlinPOI.by_id(id)
 	if p.is_empty():
-		p = PropertyLib.by_id(safehouse_id)
+		p = PropertyLib.by_id(id)
 	if p.is_empty():
 		return
 	var host := get_tree().current_scene
@@ -272,16 +337,109 @@ func _refresh_interior() -> void:
 		host = get_parent()
 	if host == null:
 		return
-	_interior = SafehouseInterior.new()
-	host.add_child(_interior)
-	_interior.setup(p)
+	var it := SafehouseInterior.new()
+	host.add_child(it)
+	it.setup(p, get_upgrades(id))
 	# Phase 28: Deko-Paket anwenden (wenn gekauft).
-	if has_upgrade(safehouse_id, DecorLib.ID):
-		_interior.add_decor()
+	if has_upgrade(id, DecorLib.ID):
+		it.add_decor()
+	_interiors[id] = it
+
+
+func _drop_interior(id: String) -> void:
+	var cur: SafehouseInterior = _interiors.get(id, null)
+	if cur != null and is_instance_valid(cur):
+		cur.queue_free()
+	_interiors.erase(id)
 
 
 func get_interior() -> SafehouseInterior:
-	return _interior
+	return _interiors.get(safehouse_id, null)
+
+
+## Phase 74: Interior einer bestimmten Immobilie (oder null).
+func get_interior_for(id: String) -> SafehouseInterior:
+	return _interiors.get(id, null)
+
+
+## Phase 74: Anzahl aufgebauter Innenräume (Tests/Perf-Probe).
+func get_built_count() -> int:
+	return _interiors.size()
+
+
+# ------------------------------------------------------------
+# Phase 74: Stash (Beute lagern) + Versteck für die Fahndung
+# ------------------------------------------------------------
+
+## Stash-Raster einer Immobilie (legt es beim ersten Zugriff an).
+func stash_for(id: String) -> GridInventory:
+	var g: GridInventory = _stash.get(id, null)
+	if g == null:
+		var dims := PropertyLib.stash_dims(id)
+		g = GridInventory.new(dims.x, dims.y)
+		_stash[id] = g
+	return g
+
+
+## Stash im Loot-Menü öffnen (links Lager, rechts Taschen/Rucksack).
+func open_stash(id: String, source: Node = null) -> bool:
+	if not is_owned(id):
+		return false
+	var ls := get_tree().get_first_node_in_group("loot_system")
+	if ls == null or not ls.has_method("open_grid"):
+		return false
+	var p := PropertyLib.by_id(id)
+	ls.call("open_grid", stash_for(id), "Versteck-Lager — %s" % str(p.get("name", id)), source)
+	return true
+
+
+## Verkauf: gelagerte Beute geht nicht verloren, sondern liegt als Beutel
+## vor der Tür (LootSystem.spill).
+func _spill_stash(id: String) -> void:
+	var g: GridInventory = _stash.get(id, null)
+	if g == null:
+		return
+	if not g.is_empty():
+		var ls := get_tree().get_first_node_in_group("loot_system")
+		var poi := BerlinPOI.by_id(id)
+		if ls != null and ls.has_method("spill") and not poi.is_empty():
+			ls.call("spill", BerlinPOI.door_pos(poi) + Vector3(0.0, 0.3, 0.0), g.counts())
+	_stash.erase(id)
+
+
+## Ist der Spieler in einem eigenen Versteck? Liefert {id, factor} oder {}.
+## Fläche = Gebäude-Grundriss + 1 m Rand (Architektur §3.7: „≤ 8 m um den
+## Innenraum" — bei großen Objekten zählt der ganze Raum).
+func hideout_at(pos: Vector3) -> Dictionary:
+	for id in owned.keys():
+		var sid := str(id)
+		var p := BerlinPOI.by_id(sid)
+		if p.is_empty():
+			p = PropertyLib.by_id(sid)
+		if p.is_empty():
+			continue
+		var c: Vector3 = p["pos"]
+		var s: Vector3 = p.get("size", Vector3(14, 12, 12))
+		if absf(pos.x - c.x) <= s.x * 0.5 + 1.0 and absf(pos.z - c.z) <= s.z * 0.5 + 1.0:
+			return {"id": sid, "factor": PropertyLib.hide_factor(sid)}
+	return {}
+
+
+func get_stash_data() -> Dictionary:
+	var out: Dictionary = {}
+	for id in _stash.keys():
+		var g: GridInventory = _stash[id]
+		out[str(id)] = g.to_dict()
+	return out
+
+
+func load_stash_data(d: Dictionary) -> void:
+	_stash = {}
+	for id in d.keys():
+		var sid := str(id)
+		if not PropertyLib.by_id(sid).is_empty():
+			var g := stash_for(sid)
+			g.from_dict(d[id] if d[id] is Dictionary else {})
 
 
 ## Benefits am Safehouse: Sanitätsstation heilt, Waffenkammer lädt nach
@@ -380,7 +538,7 @@ func load_save_data(d: Dictionary) -> void:
 		if not list.is_empty():
 			upgrades[str(id)] = list
 	call_deferred("_refresh_garage_car")
-	call_deferred("_refresh_interior")   # Phase 26: Möbel aus dem Spielstand.
+	call_deferred("_refresh_interiors")   # Phase 26: Möbel aus dem Spielstand.
 	# Phase 22: Hangar-Besitz aus dem Spielstand → Fluggeräte wieder da.
 	for id in owned.keys():
 		var p := PropertyLib.by_id(str(id))

@@ -52,6 +52,9 @@ func open_for(poi_id: String) -> void:
 		return
 	_current = p
 	Game.travel_menu_active = true
+	# Phase 77: erster Besuch im Klamottenladen erklärt Preise und Sets.
+	if int(p["type"]) == BerlinPOI.Type.KLAMOTTEN:
+		Game.tutorial_hint("klamotten")
 	_rebuild()
 	_sync()
 
@@ -107,6 +110,10 @@ func _rebuild() -> void:
 			var dom := fs.dominant(str(_current["district"]))
 			if dom != "":
 				why = "Kiez-Ruf %s: %s" % [FactionLib.name_of(dom), FactionLib.tier_name(fs.get_rep(dom))]
+		# Phase 69: Rausch-Sympathie als Grund ergänzen.
+		var ix := get_tree().get_first_node_in_group("intox_system") as IntoxSystem
+		if ix != null and IntoxLib.price_factor(ix.social()) < 0.999:
+			why = "Rausch" if why == "Kiez-Ruf" else why + " · Rausch"
 		var note := Label.new()
 		note.text = "Preise ×%.2f (%s)" % [pf, why]
 		note.add_theme_color_override("font_color", Color(1.0, 0.75, 0.4) if pf > 1.0 else Color(0.6, 0.9, 1.0))
@@ -114,23 +121,31 @@ func _rebuild() -> void:
 	var type := int(_current["type"])
 	match type:
 		BerlinPOI.Type.SPAETI:
-			_shop_item("Sternburg Export (0,5 l)", 2, 10)
+			# Phase 69: Sternburg = alk_bier (Rausch), Korn und Koffein-Tabletten.
+			_shop_item("Sternburg Export (0,5 l)", 2, 10, "alk_bier")
+			_substance_button("alk_korn")
+			_substance_button("koffein")
+			_substance_button("tabak")
 			_shop_item("Club-Mate — flüssiges Gold", 3, 15)
 			_shop_item("Bockwurst vom Grill", 4, 20)
 			_action_button("Polenböller — Granate (€ %d)" % GrenadeLib.START_PRICE, _buy_grenade.bind(1, GrenadeLib.START_PRICE))
 			_action_button("Fallschirm — Sportecke, Einweg (€ %d)" % ParachuteLib.PRICE, _buy_chute)
 			_supply_item("Verbandszeug", "bandage", 8)
 			_supply_item("Schmerzmittel", "painkiller", 12)
+			for id in MeleeLib.SHOP_SPAETI:
+				_melee_button(id)
 			_rob_button()
 		BerlinPOI.Type.DOENER:
 			_shop_item("Döner mit allem und scharf", 7, 40)
 			_shop_item("Ayran", 2, 10)
+			_substance_button("alk_bier")   # Phase 69
 			_shop_item("Lahmacun", 5, 25)
 			_rob_button()
 		BerlinPOI.Type.SUPERMARKT:
 			_shop_item("Wocheneinkauf (Hafermilch inklusive)", 25, 60)
 			_shop_item("Dosenravioli — Studentennahrung", 4, 20)
 			_shop_item("Tiefkühlpizza", 3, 15)
+			_substance_button("beruhigung")   # Phase 69
 			_supply_item("Verbandszeug", "bandage", 8)
 			_supply_item("Schmerzmittel", "painkiller", 12)
 			_rob_button()
@@ -146,6 +161,9 @@ func _rebuild() -> void:
 				_action_button("%s (€ %d)" % [str(w["name"]), int(w["price"])], _buy_weapon.bind(str(w["id"])))
 			_action_button("Munition — aktuelle Waffe voll (€ %d)" % _price(AmmuLib.AMMO_PRICE), _buy_ammo)
 			_action_button("Schutzweste — Rüstung %d (€ %d)" % [int(AmmuLib.ARMOR_MAX), _price(AmmuLib.ARMOR_PRICE)], _buy_armor)
+			# Phase 75: Nahkampf — Schlagstock/Baseballschläger ohne Waffenschein.
+			for id in MeleeLib.SHOP_AMMU:
+				_melee_button(id)
 		BerlinPOI.Type.KRANKENHAUS:
 			_action_button("Notaufnahme — +50 HP (€ %d)" % _price(40), _heal.bind(50, 40))
 			_action_button("Komplettbehandlung — volle HP (€ %d)" % _price(120), _heal.bind(100, 120))
@@ -157,6 +175,29 @@ func _rebuild() -> void:
 			_property_buttons(str(_current["id"]))
 		BerlinPOI.Type.FLUGPLATZ:
 			_airfield_buttons()
+		BerlinPOI.Type.APOTHEKE:
+			_shop_item("Kopfschmerztabletten (Placebo)", 6, 12)
+			_supply_item("Verbandszeug", "bandage", 8)
+			_supply_item("Schmerzmittel", "painkiller", 12)
+			_rob_button()
+		BerlinPOI.Type.KLAMOTTEN:
+			_clothes_buttons()
+			_rob_button()
+		BerlinPOI.Type.TANKSTELLE:
+			_shop_item("Kaltgetränk aus der Kühlung", 4, 12)
+			_shop_item("Tankstellen-Snack", 6, 25)
+			_supply_item("Verbandszeug", "bandage", 10)
+			_rob_button()
+		BerlinPOI.Type.LAGERHALLE, BerlinPOI.Type.SCHROTTHANDEL:
+			var info := Label.new()
+			info.text = "Hier gibt es nichts zu kaufen. Was in der Halle herumliegt, gehört dem, der es findet — oder dem, der es zerschlägt."
+			info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			info.custom_minimum_size = Vector2(420, 0)
+			info.add_theme_color_override("font_color", Color(0.75, 0.8, 0.85))
+			_list.add_child(info)
+			# Phase 75: Rohr liegt hier herum (kostenlos, einmalig).
+			for id in MeleeLib.PICKUP_SCHROTT:
+				_melee_button(id)
 	var close_btn := Button.new()
 	close_btn.text = "Schließen [Esc]"
 	close_btn.pressed.connect(close)
@@ -243,20 +284,197 @@ func _price_factor() -> float:
 	var cs := get_tree().get_first_node_in_group("clothing_system") as ClothingSystem
 	if cs != null:
 		f *= cs.price_factor()
+	# Phase 69: soziale Wirkung des Rauschs (Sympathie drückt Preise).
+	var ix := get_tree().get_first_node_in_group("intox_system") as IntoxSystem
+	if ix != null:
+		f *= IntoxLib.price_factor(ix.social())
 	return f
 
 
-func _shop_item(item_name: String, base_price: int, heal: int) -> void:
+func _shop_item(item_name: String, base_price: int, heal: int, substance: String = "") -> void:
 	var price := _price(base_price)
 	var btn := Button.new()
 	btn.text = "%s — € %d  (+%d HP)" % [item_name, price, heal]
 	btn.pressed.connect(func() -> void:
 		if Game.spend_money(price):
 			_heal_player(heal)
+			# Phase 69: Substanz kaufen und sofort konsumieren.
+			if substance != "":
+				var ix := get_tree().get_first_node_in_group("intox_system") as IntoxSystem
+				if ix != null:
+					ix.buy_and_take(substance)
 			Game.show_hint("%s — € %d bezahlt. Prost Berlin!" % [item_name, price], 1.8)
 			_rebuild()
 		else:
 			Game.show_hint("Zu wenig Geld — erst Aufträge machen (M)", 1.8))
+	_list.add_child(btn)
+
+
+## Phase 75: Nahkampfmittel kaufen/aufnehmen (Flasche im Späti, Schlagstock
+## und Schläger bei Ammu-Nation, Rohr am Schrottplatz).
+func _melee_button(id: String) -> void:
+	var m := MeleeLib.by_id(id)
+	if m.is_empty():
+		return
+	var uses := Game.melee_uses(id)
+	var price := _price(int(m["price"])) if int(m["price"]) > 0 else 0
+	if uses != 0:
+		_action_button("✓ %s — vorhanden" % MeleeLib.summary(id, uses), func() -> void: pass)
+	elif price > 0:
+		_action_button("%s — € %d (Nahkampf, %d Treffer)" % [str(m["name"]), price, int(m["durability"])],
+			_buy_melee.bind(id, price))
+	else:
+		_action_button("%s mitnehmen (kostenlos, %d Treffer)" % [str(m["name"]), int(m["durability"])],
+			_buy_melee.bind(id, 0))
+
+
+func _buy_melee(id: String, price: int) -> void:
+	if Game.melee_uses(id) != 0:
+		return
+	if price > 0 and not Game.spend_money(price):
+		Game.show_hint("Zu wenig Geld für %s" % str(MeleeLib.by_id(id)["name"]), 1.8)
+		return
+	Game.melee_add(id)
+	Game.show_hint("%s eingesteckt — im Waffenrad (Tab) wählen" % str(MeleeLib.by_id(id)["name"]), 2.2)
+	_rebuild()
+
+
+# ------------------------------------------------------------
+# Phase 77: Klamottenladen (AP 9)
+# ------------------------------------------------------------
+
+## Katalog mit Kiez-Ruf-Preis (wie alle Läden), Sets und Kasse.
+## Stücke, die man besitzt, zieht man hier kostenlos an — der Kleiderschrank
+## im Versteck bleibt der Ort für den Lookwechsel, der Laden der für Neues.
+func _clothes_buttons() -> void:
+	var cs := get_tree().get_first_node_in_group("clothing_system") as ClothingSystem
+	if cs == null:
+		var none := Label.new()
+		none.text = "Die Ständer sind leer — keine Garderobe im System."
+		none.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		none.custom_minimum_size = Vector2(420, 0)
+		_list.add_child(none)
+		return
+	var set_id := cs.active_set()
+	var look := Label.new()
+	look.text = "Look: %s · Stil: %s" % [WardrobeLib.look_name(set_id) if set_id != "" else "Eigenbau",
+		str(WardrobeLib.STYLE_NAMES.get(cs.dominant_style(), "Zivil"))]
+	look.add_theme_color_override("font_color", Color(0.9, 0.85, 0.7))
+	_list.add_child(look)
+	var stats := Label.new()
+	stats.text = cs.status_line()
+	stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	stats.custom_minimum_size = Vector2(420, 0)
+	stats.add_theme_font_size_override("font_size", 12)
+	stats.add_theme_color_override("font_color", Color(0.6, 0.75, 0.85))
+	_list.add_child(stats)
+	# Sets: komplett kaufen (nur die fehlenden Stücke) oder anziehen.
+	for s in WardrobeLib.SETS:
+		var sid := str(s["id"])
+		var missing := cs.missing_for_set(sid)
+		if missing.is_empty():
+			_action_button("Set „%s“ anziehen%s" % [str(s["name"]), "  ✓" if sid == set_id else ""], _wear_set.bind(sid))
+		else:
+			var total := 0
+			for id in missing:
+				total += _clothes_price(int(WardrobeLib.piece(id).get("price", 0)))
+			var btn := Button.new()
+			btn.text = "Set „%s“ komplett — € %d (fehlt: %d)" % [str(s["name"]), total, missing.size()]
+			btn.disabled = Game.money < total
+			btn.pressed.connect(_buy_set.bind(sid))
+			_list.add_child(btn)
+	# Stücke je Slot: anziehen (besessen) / kaufen (Katalog + Faktor).
+	for slot in WardrobeLib.SLOTS:
+		var head := Label.new()
+		head.text = "— %s —" % str(WardrobeLib.SLOT_NAMES[slot])
+		head.add_theme_color_override("font_color", Color(0.7, 0.8, 0.95))
+		_list.add_child(head)
+		for p in WardrobeLib.pieces_for_slot(slot):
+			_piece_button(cs, p)
+
+
+## Katalogpreis durch den Laden-Faktor — 0 bleibt 0 (Gratis-Stücke wie
+## „Kapuze hoch“; _price() hätte daraus 1 € gemacht).
+func _clothes_price(base: int) -> int:
+	return _price(base) if base > 0 else 0
+
+
+func _piece_button(cs: ClothingSystem, p: Dictionary) -> void:
+	var pid := str(p["id"])
+	var btn := Button.new()
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	if str(cs.equipped.get(str(p["slot"]), "")) == pid:
+		btn.text = "%s  ✓" % str(p["name"])
+		btn.disabled = true
+	elif cs.is_owned(pid):
+		btn.text = "%s — anziehen" % str(p["name"])
+		btn.pressed.connect(_wear_piece.bind(pid))
+	else:
+		var price := _clothes_price(int(p["price"]))
+		btn.text = "%s — € %d" % [str(p["name"]), price]
+		btn.disabled = Game.money < price
+		btn.pressed.connect(_buy_piece.bind(pid, price))
+	_list.add_child(btn)
+
+
+func _wear_piece(piece_id: String) -> void:
+	var cs := get_tree().get_first_node_in_group("clothing_system") as ClothingSystem
+	if cs != null:
+		cs.equip(piece_id)
+	_rebuild()
+
+
+func _buy_piece(piece_id: String, price: int) -> void:
+	var cs := get_tree().get_first_node_in_group("clothing_system") as ClothingSystem
+	if cs == null:
+		return
+	if cs.buy(piece_id, price):
+		Game.show_hint("%s gekauft und angezogen" % WardrobeLib.piece_name(piece_id), 1.8)
+	_rebuild()
+
+
+func _wear_set(set_id: String) -> void:
+	var cs := get_tree().get_first_node_in_group("clothing_system") as ClothingSystem
+	if cs != null:
+		cs.equip_set(set_id)
+	_rebuild()
+
+
+## Set komplett kaufen: fehlende Stücke in Slot-Reihenfolge, bei Geldmangel
+## bleibt der Rest im Laden (kein halbes Set angezogen).
+func _buy_set(set_id: String) -> void:
+	var cs := get_tree().get_first_node_in_group("clothing_system") as ClothingSystem
+	if cs == null:
+		return
+	var bought := 0
+	for id in cs.missing_for_set(set_id):
+		if not cs.buy(id, _clothes_price(int(WardrobeLib.piece(id).get("price", 0)))):
+			break
+		bought += 1
+	var sname := str(WardrobeLib.set_by_id(set_id).get("name", set_id))
+	if bought > 0 and cs.missing_for_set(set_id).is_empty():
+		cs.equip_set(set_id)
+		Game.show_hint("Set „%s“ komplett — angezogen" % sname, 2.0)
+	elif bought == 0:
+		Game.show_hint("Zu wenig Geld für Set „%s“" % sname, 1.6)
+	_rebuild()
+
+
+## Phase 69: Substanz kaufen und sofort konsumieren (Preis aus dem Katalog).
+func _substance_button(id: String) -> void:
+	var ix := get_tree().get_first_node_in_group("intox_system") as IntoxSystem
+	var sub := IntoxLib.by_id(id)
+	if ix == null or sub.is_empty() or not IntoxLib.can_buy_at_retail(id):
+		return
+	var price := _price(int(sub["price"]))
+	var btn := Button.new()
+	btn.text = "%s — € %d" % [str(sub["name"]), price]
+	btn.pressed.connect(func() -> void:
+		if Game.spend_money(price):
+			ix.buy_and_take(id)
+			_rebuild()
+		else:
+			Game.show_hint("Zu wenig Geld (€ %d)" % price, 1.5))
 	_list.add_child(btn)
 
 
@@ -468,7 +686,14 @@ func _property_buttons(id: String) -> void:
 	var info := Label.new()
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	info.custom_minimum_size = Vector2(420, 0)
-	if owned:
+	var hideout := PropertyLib.is_hideout(id)
+	if hideout:
+		# Phase 74: Versteck — Stash, Abtauch-Faktor, Schlafdauer.
+		info.text = "%s · %s\nKaufpreis: € %d%s\nLager: %d Zellen · Abtauchen ×%d · Schlaf %.0f h" % [
+			PropertyLib.kind_name(int(prop["kind"])), str(prop["district"]),
+			int(prop["price"]), "" if int(prop["weekly"]) <= 0 else "\nRate: € %d/Woche" % int(prop["weekly"]),
+			PropertyLib.stash_cells(id), int(PropertyLib.hide_factor(id)), PropertyLib.bed_hours(id)]
+	elif owned:
 		var days: float = ps.call("days_since_service", id)
 		info.text = "%s · %s\nRate aktuell: € %d/Woche (Zustand %.0f %%)\nBreak-even: %.1f Wochen" % [
 			PropertyLib.kind_name(int(prop["kind"])), str(prop["district"]),
@@ -481,12 +706,20 @@ func _property_buttons(id: String) -> void:
 	info.add_theme_color_override("font_color", Color(0.95, 0.8, 0.4))
 	_list.add_child(info)
 	if owned:
-		_action_button("Instandhalten (€ %d) — volle Rate" % PropertyLib.SERVICE_COST,
-			_property_action.bind("service", id))
+		if int(prop["weekly"]) > 0:
+			_action_button("Instandhalten (€ %d) — volle Rate" % PropertyLib.SERVICE_COST,
+				_property_action.bind("service", id))
 		_action_button("Als Safehouse setzen (Startpunkt)", _property_action.bind("safehouse", id))
 		# Phase 25: Safehouse-Upgrades (GTA-Online-Mansion-Rezept).
 		for up in SafehouseLib.UPGRADES:
 			var kind := str(up["id"])
+			# Phase 74: Garage ist bei der Garage inklusive, bei Bude/Garage
+			# gibt es keine Stellplätze → Button gar nicht erst anbieten.
+			if kind == "garage" and PropertyLib.garage_upgrade_slots(id) <= 0:
+				continue
+			if kind == "garage" and PropertyLib.garage_included(id) > 0:
+				_action_button("✓ %s — inklusive" % str(up["name"]), func() -> void: pass)
+				continue
 			if ps.has_method("has_upgrade") and ps.call("has_upgrade", id, kind):
 				_action_button("✓ %s — installiert" % str(up["name"]), func() -> void: pass)
 			else:

@@ -25,6 +25,8 @@ const PITCH_INERTIA := 90.0
 
 var _driver: PlayerController = null
 var _camera: Camera3D
+var _camera_rig: Node3D
+var _camera_look: VehicleCameraLook
 var _front_wheel: VehicleWheel3D
 var _rear_wheel: VehicleWheel3D
 var _last_speed: float = 0.0
@@ -33,6 +35,9 @@ var _wheelie: float = 0.0         # geglätteter Ist-Wheelie (rad)
 var _rider: Node3D = null
 var _panel_cooldown: float = 0.0
 var vehicle_id: String = ""
+# Phase 87 (Audio): Motor + Hupe.
+var _audio: VehicleAudio = null
+var _last_throttle: float = 0.0
 
 
 func _ready() -> void:
@@ -52,6 +57,7 @@ func _ready() -> void:
 	_build_wheels()
 	_build_rider()
 	_build_camera()
+	_audio = VehicleAudio.new(self, "engine_bike")   # Phase 87 (Audio)
 
 
 func _build_chassis() -> void:
@@ -135,23 +141,38 @@ func _build_rider() -> void:
 
 
 func _build_camera() -> void:
+	_camera_rig = Node3D.new()
+	_camera_rig.position = Vector3(0, 0.7, 0)
+	add_child(_camera_rig)
 	_camera = Camera3D.new()
-	_camera.position = Vector3(0, 2.6, -5.5)
+	_camera.position = Vector3(0, 1.9, -5.5)
 	_camera.fov = 72.0
 	_camera.far = 700.0
-	add_child(_camera)
-	_camera.look_at_from_position(_camera.position, Vector3(0, 0.7, 0), Vector3.UP)
+	_camera_rig.add_child(_camera)
+	_camera.look_at(_camera_rig.global_position, Vector3.UP)
+	_camera_look = VehicleCameraLook.new()
+	_camera_look.setup(_camera_rig, _camera)
 
 
 func _physics_process(delta: float) -> void:
 	_panel_cooldown = maxf(0.0, _panel_cooldown - delta)
 	_last_speed = linear_velocity.length()
+	if _camera_look != null:
+		_camera_look.update(delta, _driver != null and not Game.input_blocked())
 	if _driver != null and not Game.input_blocked():
 		_drive_player(delta)
 	else:
 		engine_force = 0.0
 		brake = BRAKE_FORCE * 0.5
 		steering = 0.0
+		_last_throttle = 0.0
+	# Phase 87 (Audio): Motor + Hupe.
+	if _audio != null:
+		var on := _driver != null
+		var throttle := _last_throttle if on else 0.0
+		_audio.tick(delta, on, VehicleAudio.car_rpm(_last_speed * 1.3, throttle),
+			(0.35 + 0.65 * absf(throttle)) if on else 0.0)
+		_audio.horn(on and not Game.input_blocked() and Input.is_action_pressed("horn"), delta)
 	# Neigung + Wheelie als Momente (eine Wahrheit aus BikeLib).
 	_apply_lean(delta)
 	_apply_wheelie(delta)
@@ -160,6 +181,7 @@ func _physics_process(delta: float) -> void:
 func _drive_player(delta: float) -> void:
 	var throttle := Input.get_axis("move_back", "move_forward")
 	var steer := Input.get_axis("move_right", "move_left")
+	_last_throttle = throttle
 	var speed_factor := clampf(1.0 - _last_speed / BikeLib.TOP_SPEED, 0.15, 1.0)
 	engine_force = throttle * ENGINE_FORCE * speed_factor
 	steering = steer * MAX_STEER
@@ -204,7 +226,7 @@ func on_interact(player: Node) -> void:
 	p.visible = false
 	_rider.visible = true
 	_camera.make_current()
-	Game.show_hint("Motorrad: WASD fahren | Gas = Wheelie | Space Bremse | E absteigen", 3.0)
+	Game.show_hint("Motorrad: WASD/LS fahren | RS Blick | Gas = Wheelie | Space Bremse | E absteigen", 3.5)
 
 
 func _exit() -> void:
@@ -219,6 +241,9 @@ func _exit() -> void:
 	p.get_camera().make_current()
 	engine_force = 0.0
 	brake = BRAKE_FORCE
+	_last_throttle = 0.0
+	if _audio != null:
+		_audio.tick(0.0, false, 0.0, 0.0)   # Phase 87: Motor aus
 	Game.show_hint("Abgestiegen", 1.0)
 
 
@@ -240,6 +265,11 @@ func _on_body_entered(body: Node) -> void:
 
 func is_driven() -> bool:
 	return _driver != null
+
+
+func _exit_tree() -> void:
+	if _audio != null:
+		_audio.stop_all()
 
 
 func get_speed() -> float:

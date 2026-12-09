@@ -17,6 +17,11 @@ extends Node3D
 signal weapon_changed(weapon: WeaponResource)
 
 var weapon: WeaponResource = null
+## Phase 75: aktives Nahkampfmittel, wenn keine Schusswaffe ausgerüstet ist
+## ("" = Schusswaffe/Manipulator). Fäuste sind der Standard.
+var melee_id: String = ""
+var _melee: MeleeSystem = null   # Phase 75: Nahkampf (Kind-Klasse)
+var _dual: DualWield = null      # Phase 82: Beidhändigkeit (Kind-Klasse)
 var _player: PlayerController
 var _camera: Camera3D
 var _viewmodel: Node3D
@@ -47,13 +52,26 @@ func setup(player: PlayerController, camera: Camera3D, viewmodel: Node3D, body_m
 	_ray_query.collide_with_areas = false
 	_exclude = [_player.get_rid()]
 	_ray_query.exclude = _exclude
+	_melee = MeleeSystem.new()
+	_melee.name = "MeleeSystem"
+	add_child(_melee)
+	_melee.setup(self)
+	_dual = DualWield.new()
+	_dual.name = "DualWield"
+	add_child(_dual)
+	_dual.setup(self)
 	equip(ModuleLibrary.build_default_pistol())
 
 
 ## Rüstet eine Waffe aus und baut FP-/TP-Instanz (identischer Assembler).
 func equip(w: WeaponResource) -> void:
 	weapon = w
+	melee_id = ""
+	_melee.clear_visual()
 	_release_manip(false)
+	# Phase 82: passt die zweite Waffe nicht zur neuen rechten Hand → ablegen.
+	if _dual.is_active() and not DualWield.can_dual(w):
+		_dual.clear()
 	if _fp_weapon != null:
 		_fp_weapon.queue_free()
 	if _tp_weapon != null:
@@ -86,7 +104,7 @@ func equip(w: WeaponResource) -> void:
 ## UND Skins nebeneinander: Customizing bleibt sichtbar, Stock = Skin.
 func _weapon_visual(w: WeaponResource) -> Node3D:
 	if not w.is_customized and has_node("/root/SkinLib"):
-		var wtype: String = SkinLib.weapon_type_for(w)
+		var wtype: String = SkinUtil.weapon_type_for(w)
 		if wtype != "":
 			var skin: Node3D = SkinLib.build_weapon_skin(wtype)
 			if skin != null:
@@ -96,16 +114,39 @@ func _weapon_visual(w: WeaponResource) -> Node3D:
 
 ## Phase 10: Fäuste — Waffe ablegen (Waffenrad-Slot 0). Tritt bleibt.
 func unequip() -> void:
-	weapon = null
+	equip_melee(MeleeLib.FISTS)
+
+
+# ------------------------------------------------------------
+# Phase 75: Nahkampf — die Logik liegt in MeleeSystem (Kind), hier nur die API.
+# ------------------------------------------------------------
+
+## Nahkampfmittel ausrüsten (legt die Schusswaffe ab).
+func equip_melee(id: String) -> void:
 	_release_manip(false)
+	_dual.clear()   # Phase 82: Nahkampf ist immer einhändig
 	if _fp_weapon != null:
 		_fp_weapon.queue_free()
 		_fp_weapon = null
 	if _tp_weapon != null:
 		_tp_weapon.queue_free()
 		_tp_weapon = null
+	_muzzle = null
+	weapon = null
+	_melee.equip(id)
+	set_first_person(_player.is_first_person())
 	weapon_changed.emit(null)
-	Game.show_hint("Fäuste — [F] Tritt", 1.2)
+
+
+func get_melee_id() -> String:
+	return melee_id
+
+
+## Ein Hieb (vom _physics_process oder Tests gerufen).
+func _melee_swing() -> void:
+	var cd := _melee.swing()
+	if cd > 0.0:
+		_cooldown = cd
 
 
 func set_first_person(first: bool) -> void:
@@ -113,17 +154,60 @@ func set_first_person(first: bool) -> void:
 		_fp_weapon.visible = first
 	if _tp_weapon != null:
 		_tp_weapon.visible = not first
+	_melee.sync_view(first)
+	_dual.sync_view(first)
 
 
 func get_weapon() -> WeaponResource:
 	return weapon
 
 
+# ------------------------------------------------------------
+# Phase 82: Beidhändigkeit — die Logik liegt in DualWield (Kind), hier nur die API.
+# ------------------------------------------------------------
+
+## Nur einhändige, intakte Schusswaffen lassen sich beidhändig führen.
+func can_dual(w: WeaponResource) -> bool:
+	return DualWield.can_dual(w)
+
+
+func is_dual() -> bool:
+	return _dual.is_active()
+
+
+func get_left_weapon() -> WeaponResource:
+	return _dual.weapon
+
+
+## Beidhändigkeit umschalten (Taste J). Liefert true, wenn danach zwei Waffen geführt werden.
+func toggle_dual() -> bool:
+	return _dual.toggle()
+
+
+## Zweite Waffe direkt setzen (Speicherstand). false = nicht möglich.
+func set_left_weapon(w: WeaponResource) -> bool:
+	return _dual.set_weapon(w)
+
+
+## Speicherstand: leere Waffe in der linken Hand (oder die serialisierte Waffe).
+func get_dual_save_data() -> Dictionary:
+	return _dual.get_save_data()
+
+
+func apply_dual_save_data(d: Dictionary) -> void:
+	_dual.apply_save_data(d)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if Game.input_blocked() or weapon == null or _camera == null:
 		return
-	if event.is_action_pressed("reload") and not weapon.is_manipulator:
+	if event.is_action_pressed("dual_wield"):
+		toggle_dual()
+	elif event.is_action_pressed("reload") and not weapon.is_manipulator:
 		weapon.reload()
+		if _dual.is_active():
+			_dual.weapon.reload()
+		Sound.play_reload()   # Phase 87 (Audio): Magazin + Schlitten
 		Game.show_hint("Nachgeladen (%d)" % weapon.current_ammo, 0.8)
 	elif weapon.is_manipulator:
 		if event.is_action_pressed("throw"):
@@ -137,7 +221,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if Game.workbench_active or Game.mission_menu_active or Game.travel_menu_active or Game.weapon_wheel_active or Game.transit_riding or weapon == null or _camera == null:
+	if Game.workbench_active or Game.mission_menu_active or Game.travel_menu_active or Game.weapon_wheel_active or Game.transit_riding or _camera == null:
 		return
 	_cooldown = maxf(0.0, _cooldown - delta)
 	# Rückstoß-Feder erholt sich; FP-Waffe kickt zurück.
@@ -145,6 +229,12 @@ func _physics_process(delta: float) -> void:
 	if _fp_weapon != null and _player.is_first_person():
 		_fp_weapon.position = _fp_base_pos + Vector3(0, kick * 0.02, kick * 0.06)
 		_fp_weapon.rotation.x = kick * 0.05
+	_dual.kick(kick)
+	if weapon == null:
+		# Phase 75: Nahkampf — LMB schlägt zu (Fäuste, Flasche, Rohr …).
+		if melee_id != "" and Input.is_action_pressed("throw") and not _grabber.is_holding() and _cooldown <= 0.0:
+			_melee_swing()
+		return
 	if weapon.is_manipulator:
 		_process_manip(delta)
 		return
@@ -153,34 +243,75 @@ func _physics_process(delta: float) -> void:
 		_fire_hitscan()
 
 
+## Phase 82: Schuss mit einer oder beiden Waffen (beidhändig: beide feuern).
 func _fire_hitscan() -> void:
 	# Phase 13: unter Wasser funktioniert keine Schusswaffe (GTA5-Regel).
 	if _player != null and _player.is_underwater():
 		Game.show_hint("Unter Wasser keine Schusswaffe — auftauchen", 0.9)
 		_cooldown = 0.4
 		return
-	if weapon.is_broken():
-		Game.show_hint("Waffe kaputt — Werkbank nötig", 1.0)
-		_cooldown = 0.5
+	var dual := _dual.is_active()
+	var r_block := _fire_block(weapon)
+	var l_block := _fire_block(_dual.weapon) if dual else "none"
+	# Phase 87 (Audio): leerer Abzug klickt (auch wenn die andere Waffe feuert).
+	if r_block == "empty" or l_block == "empty":
+		Sound.play_empty_click()
+	if r_block != "" and l_block != "":
+		if r_block == "broken" or l_block == "broken":
+			Game.show_hint("Waffe kaputt — Werkbank nötig", 1.0)
+			_cooldown = 0.5
+		else:
+			Game.show_hint("Leer — [R] nachladen", 0.6)
+			_cooldown = 0.3
 		return
-	if weapon.current_ammo <= 0:
-		Game.show_hint("Leer — [R] nachladen", 0.6)
-		_cooldown = 0.3
-		return
-	weapon.current_ammo -= 1
-	weapon.consume_durability(0.5)
-	_cooldown = weapon.get_fire_interval()
-	var recoil := weapon.get_stat("recoil")
+	# Cooldown = langsamere der beiden Waffen.
+	var interval := weapon.get_fire_interval() if r_block == "" else _dual.weapon.get_fire_interval()
+	if l_block == "":
+		interval = maxf(interval, _dual.weapon.get_fire_interval())
+	_cooldown = interval
+	var recoil := 0.0
+	var shots := 0
+	if r_block == "":
+		recoil += weapon.get_stat("recoil")
+		_shoot(weapon, _muzzle, 1.15 if dual else 1.0)
+		shots += 1
+	if l_block == "":
+		recoil += _dual.weapon.get_stat("recoil")
+		_shoot(_dual.weapon, _dual.muzzle, 1.15)
+		shots += 1
+	if shots == 2:
+		recoil *= 0.7   # zwei Waffen gleichzeitig: Rückstoß nicht doppelt
 	_player._pitch = clampf(_player._pitch + recoil, -1.45, 1.45)
 	_player._pivot.rotation.x = _player._pitch
-	_recoil_spring.vel += 4.0
+	_recoil_spring.vel += 4.0 * float(shots)
 	Game.add_shake(recoil * 1.5)
+
+
+## Warum eine Waffe nicht feuern kann: "" = bereit, "broken", "empty", "none".
+func _fire_block(w: WeaponResource) -> String:
+	if w == null:
+		return "none"
+	if w.is_broken():
+		return "broken"
+	if w.current_ammo <= 0:
+		return "empty"
+	return ""
+
+
+## Ein Schuss aus einer Waffe: Hitscan + Effekte. `spread_mul` = Streuungs-Aufschlag.
+func _shoot(w: WeaponResource, muzzle: Marker3D, spread_mul: float) -> void:
+	w.current_ammo -= 1
+	w.consume_durability(0.5)
+	var from := _camera.global_position
+	Game.emit_danger(from, true)   # Schuss: NPCs in der Nähe reagieren (Phase 5).
+	Game.report_gunshot(from)      # Phase 75: Schusswaffen-Meldung (Zeugen, 2★-Floor).
 	# Streuungs-Kegel (billig: 3 Zufalls-Offsets, keine Projektil-Physik).
-	var spread := weapon.get_stat("spread")
+	var spread := w.get_stat("spread") * spread_mul
 	# Phase 68: Verletzungen/Erschöpfung streuen den Schuss.
 	var body := _player.get_body_system() if _player != null else null
 	if body != null:
 		spread *= 1.0 + body.aim_sway()
+		spread *= body.spread_factor()   # Phase 69: Rausch
 	var dir := -_camera.global_transform.basis.z
 	# Phase 14: Ziel-Assist zieht die Richtung weich zum anvisierten Ziel.
 	var assist := _player.get_aim_assist() if _player != null else null
@@ -190,24 +321,24 @@ func _fire_hitscan() -> void:
 	var cover := _player.get_cover() if _player != null else null
 	if cover != null and cover.is_in_cover():
 		spread *= cover.get_spread_multiplier()
-	dir = (dir + Vector3(randf_range(-spread, spread), randf_range(-spread, spread), randf_range(-spread, spread))).normalized()
-	var from := _camera.global_position
-	if cover != null and cover.is_in_cover():
 		from += cover.get_lean_offset()
+	dir = (dir + Vector3(randf_range(-spread, spread), randf_range(-spread, spread), randf_range(-spread, spread))).normalized()
 	_ray_query.from = from
-	_ray_query.to = from + dir * weapon.get_stat("range")
+	_ray_query.to = from + dir * w.get_stat("range")
 	var hit := get_world_3d().direct_space_state.intersect_ray(_ray_query)
-	Game.emit_danger(from, true)   # Schuss: NPCs in der Nähe reagieren (Phase 5).
 	# Phase 38: Schuss-Sound je Waffentyp (HL2: Weapon-Firing-Event).
-	Sound.play_shot(SoundLib.shot_kind_for(str(weapon.display_name)), from)
-	if _muzzle != null:
-		Gore.burst_spark(_muzzle.global_position, dir)
+	Sound.play_shot(SoundLib.shot_kind_for(str(w.display_name)), from)
+	if muzzle != null:
+		Gore.burst_spark(muzzle.global_position, dir)
 		# Phase 53 (HL2): kurzer Warmlicht-Blitz am Rohr + Mündungsfeuer-Glow.
-		Gore.flash_muzzle(_muzzle.global_position, weapon.get_stat("damage") >= 40.0)
+		Gore.flash_muzzle(muzzle.global_position, w.get_stat("damage") >= 40.0)
 	if hit.is_empty():
 		return
+	# Phase 80: Schuss in eine Benzin-/Alkoholspur zündet sie.
+	for t in get_tree().get_nodes_in_group("trail_system"):
+		t.call("ignite_at", hit["position"], 0.9, true)
 	var collider: Object = hit.get("collider")
-	var dmg := weapon.get_stat("damage")
+	var dmg := w.get_stat("damage")
 	if collider is Node and collider.has_method("apply_damage"):
 		# Phase 71: Spielerschaden markieren (Kiez-Ruf), nur für NPCs.
 		var is_npc := (collider as Node).is_in_group("npc")
@@ -218,7 +349,7 @@ func _fire_hitscan() -> void:
 		if is_npc and collider is Node3D:
 			Game.notify_enemy(collider as Node3D)
 	if collider is RigidBody3D:
-		(collider as RigidBody3D).apply_central_impulse(dir * weapon.get_stat("impulse") * (collider as RigidBody3D).mass)
+		(collider as RigidBody3D).apply_central_impulse(dir * w.get_stat("impulse") * (collider as RigidBody3D).mass)
 	# Phase 12: Treffer in Wände/Mauern/Zäune schneiden Zellen heraus.
 	if has_node("/root/Destruction"):
 		get_node("/root/Destruction").bullet_hit(collider, hit["position"], dmg)

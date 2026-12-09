@@ -15,6 +15,7 @@ extends CanvasLayer
 signal call_contact(id: String)
 
 var _root: PanelContainer = null
+var _tabs: HBoxContainer = null
 var _list: VBoxContainer = null
 var _clock_label: Label = null
 var _dn_icon: TextureRect = null
@@ -61,33 +62,33 @@ func _build() -> void:
 	head.add_child(_dn_icon)
 	head.add_child(_clock_label)
 
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 6)
-	box.add_child(tabs)
+	_tabs = HBoxContainer.new()
+	_tabs.add_theme_constant_override("separation", 6)
+	box.add_child(_tabs)
 	var b_contacts := Button.new()
 	b_contacts.text = "Kontakte"
 	b_contacts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_contacts.pressed.connect(func() -> void: _set_tab(0))
 	UIIcons.apply(b_contacts, "chat")
-	tabs.add_child(b_contacts)
+	_tabs.add_child(b_contacts)
 	var b_jobs := Button.new()
 	b_jobs.text = "Aufträge"
 	b_jobs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_jobs.pressed.connect(func() -> void: _set_tab(1))
 	UIIcons.apply(b_jobs, "journal")
-	tabs.add_child(b_jobs)
+	_tabs.add_child(b_jobs)
 	var b_stocks := Button.new()
 	b_stocks.text = "Börse"
 	b_stocks.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_stocks.pressed.connect(func() -> void: _set_tab(2))
 	UIIcons.apply(b_stocks, "upgrade")
-	tabs.add_child(b_stocks)
+	_tabs.add_child(b_stocks)
 	# Phase 70: Kiez-Tab — aktueller Look + Werte (Text, keine neuen Icons).
 	var b_kiez := Button.new()
 	b_kiez.text = "Kiez"
 	b_kiez.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b_kiez.pressed.connect(func() -> void: _set_tab(3))
-	tabs.add_child(b_kiez)
+	_tabs.add_child(b_kiez)
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -98,7 +99,7 @@ func _build() -> void:
 	scroll.add_child(_list)
 
 	var hint := Label.new()
-	hint.text = "P: schließen • Anrufen kostet nichts"
+	hint.text = "P / B / Esc: schließen • LB/RB: Tabs wechseln"
 	hint.add_theme_color_override("font_color", Color(0.5, 0.55, 0.6))
 	hint.add_theme_font_size_override("font_size", 11)
 	box.add_child(hint)
@@ -106,8 +107,21 @@ func _build() -> void:
 
 
 func _set_tab(tab: int) -> void:
-	_tab = tab
+	_tab = clampi(tab, 0, 3)
 	_rebuild()
+	if is_open():
+		_focus_first_available()
+
+
+func _focus_first_available() -> void:
+	for child in _list.get_children():
+		if child is Control and child.get_focus_mode_with_override() != Control.FOCUS_NONE:
+			child.grab_focus()
+			return
+	for child in _tabs.get_children():
+		if child is Control and child.get_focus_mode_with_override() != Control.FOCUS_NONE:
+			child.grab_focus()
+			return
 
 
 func _rebuild() -> void:
@@ -154,6 +168,12 @@ func _rebuild_kiez() -> void:
 	for slot in WardrobeLib.SLOTS:
 		_info("%s: %s" % [str(WardrobeLib.SLOT_NAMES[slot]), WardrobeLib.piece_name(str(cs.equipped.get(slot, "")))], Color(0.85, 0.88, 0.9))
 	_info(cs.status_line(), Color(0.6, 0.75, 0.85))
+	# Phase 74: Rausch/Kater/Vorrat auch im KiezFon (HUD zeigt es über BodySystem).
+	var ix := get_tree().get_first_node_in_group("intox_system")
+	if ix != null and ix.has_method("status"):
+		var ist := str(ix.call("status"))
+		if ist != "":
+			_info(ist, Color(0.95, 0.75, 0.5))
 	var cold := int(round(cs.cold_stress * 100.0))
 	_info("Kältestress: %d %%" % cold, Color(0.6, 0.9, 0.7) if cold == 0 else Color(1.0, 0.6, 0.4))
 	_info("Kleiderschrank im Versteck: wechseln, Sets, kaufen.", Color(0.5, 0.55, 0.6))
@@ -171,12 +191,34 @@ func _rebuild_kiez() -> void:
 				b.text = "Wiedergutmachung — € %d (+25, bis Neutral)" % FactionLib.MAKE_AMENDS_COST
 				b.pressed.connect(_on_amends.bind(id))
 				_list.add_child(b)
+	# Phase 76: Kiez-Konflikt — Status + „Seite unterstützen".
+	var kc := get_tree().get_first_node_in_group("kiez_conflict")
+	if kc != null and bool(kc.call("is_active")):
+		var st: Dictionary = kc.call("get_state")
+		_info("— Kiez-Konflikt —", Color(1.0, 0.7, 0.4))
+		_info(str(kc.call("status_text")), Color(0.95, 0.8, 0.6))
+		if str(st.get("supported", "")) == "":
+			for side in [str(st.get("a", "")), str(st.get("b", ""))]:
+				if side == "":
+					continue
+				var sb := Button.new()
+				sb.text = "%s unterstützen" % FactionLib.name_of(side)
+				sb.pressed.connect(_on_support.bind(side))
+				_list.add_child(sb)
 
 
 func _on_amends(id: String) -> void:
 	var fs := get_tree().get_first_node_in_group("faction_system") as FactionSystem
 	if fs != null:
 		fs.make_amends(id)
+	_rebuild()
+
+
+## Phase 76: Seite im Kiez-Konflikt unterstützen.
+func _on_support(side: String) -> void:
+	var kc := get_tree().get_first_node_in_group("kiez_conflict")
+	if kc != null and kc.has_method("support"):
+		kc.call("support", side)
 	_rebuild()
 
 
@@ -260,6 +302,8 @@ func open() -> void:
 	Game.phone_active = true
 	visible = true
 	_rebuild()
+	_focus_first_available()
+	Game.tutorial_hint("phone")
 	_update_clock()
 	Sound.play_ui()   # Phase 42: Feedback-Tick
 
@@ -274,13 +318,32 @@ func is_open() -> bool:
 	return Game.phone_active
 
 
-func _process(delta: float) -> void:
-	if Input.is_action_just_pressed("phone"):
-		if is_open():
-			close()
-		elif not Game.cutscene_active and not Game.map_active:
+func _unhandled_input(event: InputEvent) -> void:
+	if is_open() and event is InputEventJoypadButton:
+		if event.is_action_pressed("weapon_wheel"):
+			_set_tab((_tab + 1) % 4)
+			get_viewport().set_input_as_handled()
+			return
+		elif event.is_action_pressed("cover"):
+			_set_tab(posmod(_tab - 1, 4))
+			get_viewport().set_input_as_handled()
+			return
+	if event.is_action_pressed("phone"):
+		if not is_open() and not Game.cutscene_active and not Game.map_active:
 			open()
-	elif is_open() and (Game.cutscene_active or Game.paused):
+			get_viewport().set_input_as_handled()
+		elif is_open() and event is InputEventKey:
+			# P bleibt als Tastatur-Toggle erhalten; ein D-Pad-Event, das
+			# zugleich ui_up/down ist, darf das geöffnete Telefon nicht schließen.
+			close()
+			get_viewport().set_input_as_handled()
+	elif is_open() and event.is_action_pressed("ui_cancel"):
+		close()
+		get_viewport().set_input_as_handled()
+
+
+func _process(delta: float) -> void:
+	if is_open() and (Game.cutscene_active or Game.paused):
 		close()
 	if is_open():
 		_clock_accum += delta

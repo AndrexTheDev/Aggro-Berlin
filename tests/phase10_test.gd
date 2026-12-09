@@ -126,6 +126,23 @@ func _check_weapon_wheel() -> void:
 	if Game.weapon_locker.size() < 2:
 		_fail("Waffen-Locker zu klein (%d)" % Game.weapon_locker.size())
 		return
+	var wheel_press := InputEventJoypadButton.new()
+	wheel_press.button_index = JOY_BUTTON_LEFT_SHOULDER
+	wheel_press.pressed = true
+	_wheel._unhandled_input(wheel_press)
+	Input.action_press("look_right")
+	_wheel._process(1.0 / 60.0)
+	var controller_selected := _wheel._selection >= 0 and _wheel._controller_mode
+	Input.action_release("look_right")
+	var wheel_release := InputEventJoypadButton.new()
+	wheel_release.button_index = JOY_BUTTON_LEFT_SHOULDER
+	wheel_release.pressed = false
+	_wheel._unhandled_input(wheel_release)
+	var controller_closed := not _wheel.is_active() and not Game.weapon_wheel_active
+	if controller_selected and controller_closed:
+		print("[P10] Waffenrad: LB halten, rechter Stick wählen, Loslassen rüstet aus")
+	else:
+		_fail("Waffenrad-Controllerpfad (Halten/Stickwahl/Loslassen) fehlerhaft")
 	_wheel._open()
 	if not _wheel.is_active() or not Game.weapon_wheel_active or _wheel.get_item_count() < 3:
 		_fail("Waffenrad öffnet nicht (items=%d)" % _wheel.get_item_count())

@@ -2,7 +2,7 @@ extends Node
 ## ============================================================
 ## Phase-61-Headless-Test: Komfort-Audio (P38-Nachschlag)
 ## ------------------------------------------------------------
-##  (A) SoundLib: IDS=22 inkl. splash / explosion_underwater /
+##  (A) SoundLib: IDS=43 inkl. splash / explosion_underwater /
 ##      grenade_throw; alle neuen Clips sind AudioStreamWAV 22050 Hz.
 ##  (B) Sound-Autoload: play_splash / play_explosion_underwater /
 ##      play_grenade_throw existieren und zählen Wiedergabezähler hoch.
@@ -45,8 +45,8 @@ func _process(_delta: float) -> void:
 
 
 func _check_soundlib() -> void:
-	if SoundLib.IDS.size() != 22:
-		_fail("SoundLib.IDS == %d (erwartet 22)" % SoundLib.IDS.size())
+	if SoundLib.IDS.size() != 43:
+		_fail("SoundLib.IDS == %d (erwartet 43)" % SoundLib.IDS.size())
 		return
 	for id in ["splash", "explosion_underwater", "grenade_throw"]:
 		if not SoundLib.IDS.has(id):

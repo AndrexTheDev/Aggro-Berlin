@@ -101,7 +101,7 @@ Alt-Spielstand, Gesamt-Save.
 
 - Auffälligkeit/Tarnung/Traglast/Preis-Faktor werden von den Folge-Phasen konsumiert
   (71 Fraktionen, 72 Beute, 73 Fahndung); hier sind sie berechnet und getestet.
-- Physische Klamottenläden sind optional (AP 9).
+- Physische Klamottenläden waren optional (AP 9) — umgesetzt in Phase 77 (`docs/PHASE77_KLAMOTTEN_RESEARCH.md`).
 - Balance-Werte sind Startwerte; Feel = Spieltest (Nutzer).
 
 ## 8. Quellen

@@ -10,7 +10,7 @@ extends RefCounted
 ##
 ## Kategorien (Meta "validation_category" am Asset-Root):
 ##   vehicle · vehicle_2wheeler · pedestrian · building_small
-##   building_large · prop_tree · prop_street · road_segment
+##   building_large · prop_tree · prop_street · prop_world · road_segment
 ## Assets ohne Meta laufen nur durch generische Checks
 ## (Skala/Determinante), NICHT durch Größenprofile → keine
 ## False-Positives auf fremden Nodes.
@@ -77,7 +77,11 @@ const PROFILES: Dictionary = {
 		"check_factor": true, "pivot_mode": "ground_zero", "max_pivot_offset": 0.55,
 	},
 	"pedestrian": {
-		"min": Vector3(0.35, 1.2, 0.35), "max": Vector3(0.9, 2.2, 0.8),
+		# Tiefe z: 0.25 m statt 0.35 m. Die Profile stammen aus der Zeit der
+		# prozeduralen Kastenfiguren; die GLB-Menschen (Phase 52) sind in der
+		# Stand-Animation 0,24–0,40 m tief (22 Modelle vermessen, 2026-12-07).
+		# Breite x bleibt 0.35 m: 0,46–0,58 m in der Stand-Animation.
+		"min": Vector3(0.35, 1.2, 0.25), "max": Vector3(0.9, 2.2, 0.8),
 		"check_factor": true, "pivot_mode": "origin_relative", "max_pivot_offset": 0.35,
 	},
 	"building_small": {
@@ -91,6 +95,10 @@ const PROFILES: Dictionary = {
 	"prop_tree": {
 		"min": Vector3(0.5, 2.0, 0.5), "max": Vector3(7.0, 12.0, 7.0),
 		"check_factor": true, "pivot_mode": "origin_relative", "max_pivot_offset": 0.2,
+	},
+	"prop_world": {
+		"min": Vector3(0.5, 0.5, 0.5), "max": Vector3(10.0, 9.0, 10.0),
+		"check_factor": false, "pivot_mode": "ground_zero", "max_pivot_offset": 0.25,
 	},
 	"prop_street": {
 		"min": Vector3(0.1, 0.1, 0.1), "max": Vector3(1.6, 1.7, 1.6),

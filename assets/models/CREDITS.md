@@ -199,6 +199,10 @@ Modellbestand ~195k Tris, 33 MB (Ziel < 250 MB, Hardlimit 25 MB/Datei).
   Kopfbedeckungen `hat-cap`/`hat-hard`, 32/48 Tris).
 - Aus dem Car-Kit wurde der reine Würfel `box.glb` (12 Tris, kein Lkw-Körper)
   ebenso verworfen wie `boat-row-small.glb` (Orientierung/Größe unpassend).
+- Aus dem Blaster-Kit wurden die vier Alternativ-Receiver `blaster-a…d` nicht
+  übernommen (Sci-Fi-Optik passt nicht ins Berlin-Setting, kein Code-Pfad nutzte
+  sie — Audit „toter Speicher"); erhalten sind die Modul-Teile (Mündung,
+  Visier, Magazin).
 
 | Datei | Original (Kit) | Verwendung |
 |---|---|---|
@@ -223,7 +227,6 @@ Modellbestand ~195k Tris, 33 MB (Ziel < 250 MB, Hardlimit 25 MB/Datei).
 | `vehicles/boat_speed_a.glb` | watercraft/boat-speed-a | Motorboot |
 | `vehicles/boat_speed_c.glb` | watercraft/boat-speed-c | Motorboot (Variante) |
 | `vehicles/boat_fishing_small.glb` | watercraft/boat-fishing-small | Fischerboot |
-| `weapons/blaster_a..d.glb` | blaster/blaster-a…d | Alternativ-Receiver (Bastelsystem) |
 | `weapons/silencer_small.glb` | blaster/silencer-small | Mündungsmodul |
 | `weapons/silencer_large.glb` | blaster/silencer-larger | Mündungsmodul (groß) |
 | `weapons/scope_small.glb` | blaster/scope-small | Visier-Modul (rot) |

@@ -40,7 +40,7 @@ func _ready() -> void:
 ## Blase für einen Sprecher anfordern. Gibt die Blasen-ID zurück
 ## (≥ 0) oder -1 bei ungültigem Sprecher. Bei vollem Pool wird die
 ## weitausliegendste aktive Blase freigegeben (relevanteste gewinnt).
-func acquire(speaker: Node3D, tag: String, text: String, accent: Color, duration: float) -> int:
+func acquire(speaker: Node3D, tag: String, text: String, meaning: String, accent: Color, duration: float) -> int:
 	if speaker == null or not is_instance_valid(speaker):
 		return -1
 	if _active.size() >= MAX_BUBBLES:
@@ -49,9 +49,12 @@ func acquire(speaker: Node3D, tag: String, text: String, accent: Color, duration
 	var bubble := _obtain_bubble()
 	var tag_lbl := bubble.get_node("VBox/Tag") as Label
 	var text_lbl := bubble.get_node("VBox/Text") as Label
+	var meaning_lbl := bubble.get_node("VBox/Meaning") as Label
 	tag_lbl.text = tag
 	tag_lbl.add_theme_color_override("font_color", accent)
 	text_lbl.text = text
+	meaning_lbl.text = "SINNGEMÄSS · %s" % meaning
+	meaning_lbl.visible = not meaning.strip_edges().is_empty()
 	# Rahmen der Stimmung färben (geteilte StyleBox duplizieren).
 	var panel_style := bubble.get_theme_stylebox("panel")
 	if panel_style is StyleBoxFlat:
@@ -67,6 +70,7 @@ func acquire(speaker: Node3D, tag: String, text: String, accent: Color, duration
 		"speaker": speaker,
 		"node": bubble,
 		"text": text,
+		"meaning": meaning,
 		"time_left": maxf(duration, 0.4),
 		"fade": 0.0,
 	})
@@ -74,7 +78,11 @@ func acquire(speaker: Node3D, tag: String, text: String, accent: Color, duration
 
 
 ## Blasen eines Sprechers freigeben (Abbruch/Wechsel/Despawn).
-func release_speaker(speaker: Node3D) -> void:
+## Der Sprecher darf schon freigegeben sein (Variant statt Node3D: ein Cast
+## auf ein freigegebenes Objekt bricht die aufrufende Funktion ab).
+func release_speaker(speaker: Variant) -> void:
+	if not is_instance_valid(speaker):
+		return
 	for i in range(_active.size() - 1, -1, -1):
 		if _active[i].get("speaker") == speaker:
 			_release_index(i)
@@ -96,17 +104,32 @@ func get_active_count() -> int:
 
 
 ## Für Tests/Diagnose: Text der aktiven Blase eines Sprechers (oder "").
-func bubble_text_for(speaker: Node3D) -> String:
+func bubble_text_for(speaker: Variant) -> String:
+	if not is_instance_valid(speaker):
+		return ""
 	for entry in _active:
 		if entry.get("speaker") == speaker:
 			return str(entry.get("text", ""))
 	return ""
 
 
-func bubble_node_for(speaker: Node3D) -> Control:
+func bubble_meaning_for(speaker: Variant) -> String:
+	if not is_instance_valid(speaker):
+		return ""
 	for entry in _active:
 		if entry.get("speaker") == speaker:
-			return entry.get("node") as Control
+			return str(entry.get("meaning", ""))
+	return ""
+
+
+func bubble_node_for(speaker: Variant) -> Control:
+	if not is_instance_valid(speaker):
+		return null
+	for entry in _active:
+		if entry.get("speaker") == speaker:
+			var raw: Variant = entry.get("node")
+			if is_instance_valid(raw):
+				return raw as Control
 	return null
 
 
@@ -118,11 +141,21 @@ func _process(delta: float) -> void:
 	# Distanz-Alpha + Projektion + Lebenszeit.
 	for i in range(_active.size() - 1, -1, -1):
 		var entry := _active[i]
-		var speaker: Node3D = entry.get("speaker") as Node3D
-		if speaker == null or not is_instance_valid(speaker) or not speaker.is_inside_tree():
+		# Erst Gültigkeit prüfen, dann casten: ein Cast auf ein freigegebenes
+		# Objekt bricht die ganze Funktion ab (die Blase bliebe sonst hängen).
+		var raw_speaker: Variant = entry.get("speaker")
+		if not is_instance_valid(raw_speaker):
 			_release_index(i)
 			continue
-		var bubble: Control = entry.get("node") as Control
+		var speaker := raw_speaker as Node3D
+		if speaker == null or not speaker.is_inside_tree():
+			_release_index(i)
+			continue
+		var raw_bubble: Variant = entry.get("node")
+		if not is_instance_valid(raw_bubble):
+			_release_index(i)
+			continue
+		var bubble := raw_bubble as Control
 		var anchor := speaker.global_position + ANCHOR_OFFSET
 		var screen := Vector2(-1.0, -1.0)
 		var dist := 0.0
@@ -172,7 +205,10 @@ func _process(delta: float) -> void:
 func _separate_overlaps(viewport_size: Vector2) -> void:
 	var items: Array = []
 	for entry in _active:
-		var b := entry.get("node") as Control
+		var raw: Variant = entry.get("node")
+		if not is_instance_valid(raw):
+			continue
+		var b := raw as Control
 		if b != null and b.visible:
 			items.append(b)
 	if items.size() < 2:
@@ -207,11 +243,13 @@ func _release_index(index: int) -> void:
 	if index < 0 or index >= _active.size():
 		return
 	var entry := _active[index]
-	var bubble := entry.get("node") as Control
-	if bubble != null:
-		bubble.visible = false
-		bubble.modulate.a = 0.0
-		_pool.append(bubble)
+	var raw: Variant = entry.get("node")
+	if is_instance_valid(raw):
+		var bubble := raw as Control
+		if bubble != null:
+			bubble.visible = false
+			bubble.modulate.a = 0.0
+			_pool.append(bubble)
 	_active.remove_at(index)
 
 
@@ -223,8 +261,11 @@ func _farthest_active_index() -> int:
 	var best := 0
 	var best_d := -1.0
 	for i in _active.size():
-		var speaker: Node3D = _active[i].get("speaker") as Node3D
-		if speaker == null:
+		var raw: Variant = _active[i].get("speaker")
+		if not is_instance_valid(raw):
+			return i
+		var speaker := raw as Node3D
+		if speaker == null or not speaker.is_inside_tree():
 			return i
 		var d := speaker.global_position.distance_to(ref)
 		if d > best_d:

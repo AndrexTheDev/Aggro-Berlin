@@ -6,7 +6,7 @@ extends Node
 ## Läuft als normale Szene (Autoloads zuerst), prüft: Szene lädt,
 ## Player existiert, Grabber greift/wirft ein Prop, Physik bewegt es.
 ## Gibt PASS/FAIL aus und beendet mit Exit-Code 0/1.
-## PERFORMANCE: endet nach ~3 s (180 Frames @60fps), kein Render-Output.
+## PERFORMANCE: endet nach ~3,7 s (220 Frames @60fps), kein Render-Output.
 ## ============================================================
 
 var _frames: int = 0
@@ -14,6 +14,7 @@ var _player: PlayerController = null
 var _grabber: PhysicsGrabber = null
 var _test_barrel: RigidBody3D = null
 var _kick_barrel: RigidBody3D = null
+var _kick_check_done: bool = false
 var _world: Node = null
 var _failures: Array[String] = []
 
@@ -78,30 +79,38 @@ func _process(_delta: float) -> void:
 		var kick_barrel := PropFactory.spawn_barrel(_world, _player.global_position + Vector3(0, 0.5, -1.2))
 		kick_barrel.gravity_scale = 0.0
 		_player._try_kick()
-		# Nach ein paar Frames Bewegung prüfen (bei Frame 150).
 		_kick_barrel = kick_barrel
-	if _frames == 150 and _kick_barrel != null and is_instance_valid(_kick_barrel) and _player != null:
-		var kicked := _kick_barrel.global_position.distance_to(_player.global_position) > 1.4
-		if kicked:
-			print("[SMOKE] Tritt-Impuls OK")
-		else:
-			_fail("Tritt hat Prop nicht weggestoßen")
-	# Nach 160 Frames: Ducken testen.
-	if _frames == 160 and _player != null:
+		_check_kick_after_animation()
+	# Nach 180 Frames: Ducken testen.
+	if _frames == 180 and _player != null:
 		_player._toggle_crouch()
 		if _player._crouching:
 			print("[SMOKE] Ducken OK")
 		else:
 			_fail("Ducken fehlgeschlagen")
-	# Nach 200 Frames: fertig.
-	if _frames >= 200:
+	# Nach 220 Frames: fertig.
+	if _frames >= 220 and _kick_check_done:
 		if _failures.is_empty():
-			print("[SMOKE] PASS — Alle Checks grün (200 Frames: Laden, Greifen, Wurf, Kamera, Tritt, Ducken)")
+			print("[SMOKE] PASS — Alle Checks grün (220 Frames: Laden, Greifen, Wurf, Kamera, Tritt, Ducken)")
 			get_tree().quit(0)
 		else:
 			for f in _failures:
 				printerr("[SMOKE] FAIL: " + f)
 			get_tree().quit(1)
+
+
+func _check_kick_after_animation() -> void:
+	# Kick-Clip-Hit liegt bei 0,28 s; anschließend mehrere echte Physik-Ticks zulassen.
+	await get_tree().create_timer(0.55).timeout
+	if _kick_barrel != null and is_instance_valid(_kick_barrel) and _player != null:
+		var kicked := _kick_barrel.global_position.distance_to(_player.global_position) > 1.4
+		if kicked:
+			print("[SMOKE] Tritt-Impuls OK (nach Clip-Event)")
+		else:
+			_fail("Tritt hat Prop nicht weggestoßen")
+	else:
+		_fail("Tritt-Prop wurde vor der Event-Prüfung freigegeben")
+	_kick_check_done = true
 
 
 func _fail(msg: String) -> void:

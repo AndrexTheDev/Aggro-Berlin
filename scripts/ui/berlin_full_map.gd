@@ -12,27 +12,213 @@ extends Control
 ## ============================================================
 
 const EXTENT := 1700.0
+const ZOOM_MIN := 1.0
+const ZOOM_MAX := 4.0
+const ZOOM_STEP := 1.25
+const CONTROLLER_PAN_SPEED := 560.0
 
+var _controller_stick := Vector2.ZERO
+var _controller_dpad := Vector2.ZERO
+var _controller_left_trigger := 0.0
+var _controller_right_trigger := 0.0
 var _hover_name: String = ""
+var _zoom := 1.0
+var _map_center_world := Vector2.ZERO
+var _dragging := false
+var _last_drag_pos := Vector2.ZERO
 
 
 func _ready() -> void:
-	# Passt in den Pause-Tab (780×600-Panel); das N-Overlay setzt eigene Offsets.
-	custom_minimum_size = Vector2(700, 430)
+	# Parent (Pause-Tab oder Schnellkarte) bestimmt die Fläche; keine
+	# feste Mindestgröße, die auf kleinen Fenstern aus dem Viewport ragen kann.
+	custom_minimum_size = Vector2(1, 1)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	focus_mode = Control.FOCUS_ALL
 	gui_input.connect(_on_gui_input)
+	resized.connect(_on_resized)
+	focus_exited.connect(_reset_controller_input)
 
 
-## Control hat kein mouse_moved-Signal -> gui_input mit MouseMotion.
+func _process(delta: float) -> void:
+	if not has_focus():
+		return
+	_apply_controller_navigation(delta)
+
+
+## Gemeinsame Navigation separat halten, damit die Fokus-Sperre im normalen
+## UI-Pfad erhalten bleibt und die Achsenwirkung im Headless-Test deterministisch
+## ohne ein simuliertes Window-Fokusereignis geprüft werden kann.
+func _apply_controller_navigation(delta: float) -> void:
+	var pan := _controller_stick + _controller_dpad
+	if pan.length() > 1.0:
+		pan = pan.normalized()
+	if pan.length_squared() > 0.01:
+		pan_by_screen(-pan * CONTROLLER_PAN_SPEED * delta)
+	var zoom := _controller_right_trigger - _controller_left_trigger
+	if absf(zoom) > 0.12:
+		var next_zoom := _zoom * pow(ZOOM_STEP, zoom * delta * 4.0)
+		zoom_at(next_zoom, size * 0.5)
+
+
+func _reset_controller_input() -> void:
+	_controller_stick = Vector2.ZERO
+	_controller_dpad = Vector2.ZERO
+	_controller_left_trigger = 0.0
+	_controller_right_trigger = 0.0
+
+
+func _on_resized() -> void:
+	_clamp_map_center()
+	queue_redraw()
+
+
+## Joypad-Achsen werden zentral verarbeitet, da GUI-Fokusrouting nicht alle Motion-Events zustellt.
+func _input(event: InputEvent) -> void:
+	if not has_focus():
+		return
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		if _handle_controller_input(event):
+			get_viewport().set_input_as_handled()
+
+
+func _handle_controller_input(event: InputEvent) -> bool:
+	var pad_button := event as InputEventJoypadButton
+	if pad_button != null:
+		var direction := -1.0 if pad_button.pressed else 0.0
+		match pad_button.button_index:
+			JOY_BUTTON_DPAD_LEFT:
+				_controller_dpad.x = direction
+				return true
+			JOY_BUTTON_DPAD_RIGHT:
+				_controller_dpad.x = -direction
+				return true
+			JOY_BUTTON_DPAD_UP:
+				_controller_dpad.y = direction
+				return true
+			JOY_BUTTON_DPAD_DOWN:
+				_controller_dpad.y = -direction
+				return true
+			JOY_BUTTON_Y:
+				if pad_button.pressed:
+					_map_center_world = Vector2.ZERO
+					_clamp_map_center()
+					queue_redraw()
+					_refresh_hover()
+				return true
+		return false
+	var pad_motion := event as InputEventJoypadMotion
+	if pad_motion == null:
+		return false
+	match pad_motion.axis:
+		JOY_AXIS_LEFT_X:
+			_controller_stick.x = pad_motion.axis_value
+			return true
+		JOY_AXIS_LEFT_Y:
+			_controller_stick.y = pad_motion.axis_value
+			return true
+		JOY_AXIS_TRIGGER_LEFT:
+			_controller_left_trigger = maxf(pad_motion.axis_value, 0.0)
+			return true
+		JOY_AXIS_TRIGGER_RIGHT:
+			_controller_right_trigger = maxf(pad_motion.axis_value, 0.0)
+			return true
+	return false
+
+
+## Maus: Rad zoomt, Ziehen verschiebt; Hover bleibt an dieselbe Transformation gebunden.
 func _on_gui_input(event: InputEvent) -> void:
+	var button := event as InputEventMouseButton
+	if button != null:
+		if button.button_index == MOUSE_BUTTON_WHEEL_UP and button.pressed:
+			zoom_at(_zoom * ZOOM_STEP, button.position)
+			accept_event()
+		elif button.button_index == MOUSE_BUTTON_WHEEL_DOWN and button.pressed:
+			zoom_at(_zoom / ZOOM_STEP, button.position)
+			accept_event()
+		elif button.button_index == MOUSE_BUTTON_LEFT:
+			_dragging = button.pressed
+			_last_drag_pos = button.position
+			accept_event()
+		return
 	var mm := event as InputEventMouseMotion
 	if mm != null:
+		if _dragging:
+			pan_by_screen(mm.position - _last_drag_pos)
+			_last_drag_pos = mm.position
+			return
+		_last_drag_pos = mm.position
 		_on_mouse_moved(mm.position)
 
 
+func set_zoom_level(value: float) -> void:
+	_zoom = clampf(value, ZOOM_MIN, ZOOM_MAX)
+	_clamp_map_center()
+	queue_redraw()
+	_refresh_hover()
+
+
+func zoom_at(value: float, screen_pos: Vector2) -> void:
+	var anchor_world := screen_to_world(screen_pos)
+	_zoom = clampf(value, ZOOM_MIN, ZOOM_MAX)
+	var scale := _base_scale() * _zoom
+	if scale > 0.0:
+		var screen_center := Vector2(size.x * 0.5, size.y * 0.5)
+		_map_center_world = anchor_world - (screen_pos - screen_center) / scale
+	_clamp_map_center()
+	queue_redraw()
+	_refresh_hover()
+
+
+func pan_by_screen(delta: Vector2) -> void:
+	var scale := _base_scale() * _zoom
+	if scale <= 0.0:
+		return
+	_map_center_world -= delta / scale
+	_clamp_map_center()
+	queue_redraw()
+	_refresh_hover()
+
+
+func _refresh_hover() -> void:
+	if is_inside_tree():
+		_on_mouse_moved(get_local_mouse_position())
+
+
+func world_to_screen(world_pos: Vector2) -> Vector2:
+	var scale := _base_scale() * _zoom
+	var center := Vector2(size.x * 0.5, (size.y - 40.0) * 0.5 + 20.0) \
+		- _map_center_world * scale
+	return center + world_pos * scale
+
+
+func screen_to_world(screen_pos: Vector2) -> Vector2:
+	var scale := _base_scale() * _zoom
+	if scale <= 0.0:
+		return Vector2.ZERO
+	return (screen_pos - world_to_screen(Vector2.ZERO)) / scale
+
+
+func _base_scale() -> float:
+	return maxf(minf(size.x, size.y - 40.0), 0.0) / (2.0 * EXTENT)
+
+
+func _clamp_map_center() -> void:
+	var base := _base_scale()
+	if base <= 0.0:
+		_map_center_world = Vector2.ZERO
+		return
+	var half_visible_x := size.x / (2.0 * base * _zoom)
+	var half_visible_z := maxf(size.y - 40.0, 0.0) / (2.0 * base * _zoom)
+	var limit_x := maxf(EXTENT - half_visible_x, 0.0)
+	var limit_z := maxf(EXTENT - half_visible_z, 0.0)
+	_map_center_world.x = clampf(_map_center_world.x, -limit_x, limit_x)
+	_map_center_world.y = clampf(_map_center_world.y, -limit_z, limit_z)
+
+
 func _on_mouse_moved(pos: Vector2) -> void:
-	var scale := minf(size.x, size.y - 40.0) / (2.0 * EXTENT)
-	var center := Vector2(size.x * 0.5, (size.y - 40.0) * 0.5 + 20.0)
+	var scale := _base_scale() * _zoom
+	var center := Vector2(size.x * 0.5, (size.y - 40.0) * 0.5 + 20.0) \
+		- _map_center_world * scale
 	var best := ""
 	var best_d := 14.0
 	for p in BerlinPOI.CATALOG:
@@ -51,6 +237,24 @@ func _on_mouse_moved(pos: Vector2) -> void:
 		if d2 < best_d:
 			best_d = d2
 			best = "Hehler: %s" % str(s["name"])
+	# Phase 76: Verstecke (Hover-Name) + Kiez-Konflikt.
+	var ps := get_tree().get_first_node_in_group("property_system") if is_inside_tree() else null
+	for p in PropertyLib.CATALOG:
+		var pp2: Vector3 = p["pos"]
+		var c3 := center + Vector2(pp2.x, pp2.z) * scale
+		var d3 := c3.distance_to(pos)
+		if d3 < best_d:
+			best_d = d3
+			var mine := ps != null and bool(ps.call("is_owned", str(p["id"])))
+			best = "%s%s" % [str(p["name"]), " (dein Versteck)" if mine else " (zu verkaufen)"]
+	var kc := get_tree().get_first_node_in_group("kiez_conflict") if is_inside_tree() else null
+	if kc != null and bool(kc.call("is_active")):
+		var kp: Vector3 = kc.call("get_pos")
+		var c4 := center + Vector2(kp.x, kp.z) * scale
+		var d4 := c4.distance_to(pos)
+		if d4 < best_d:
+			best_d = d4
+			best = str(kc.call("status_text"))
 	if best != _hover_name:
 		_hover_name = best
 		queue_redraw()
@@ -74,11 +278,14 @@ func refresh() -> void:
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.03, 0.04, 0.07, 0.97), true)
 	draw_rect(Rect2(Vector2.ZERO, size), Color(0.3, 0.35, 0.4, 0.9), false, 2.0)
-	var scale := minf(size.x, size.y - 40.0) / (2.0 * EXTENT)
-	var center := Vector2(size.x * 0.5, (size.y - 40.0) * 0.5 + 20.0)
+	var scale := _base_scale() * _zoom
+	var center := Vector2(size.x * 0.5, (size.y - 40.0) * 0.5 + 20.0) \
+		- _map_center_world * scale
 	var font := ThemeDB.fallback_font
 	# Titel.
 	draw_string(font, Vector2(14, 20), "BERLIN & UMLAND — VOLLKARTE", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.9, 0.92, 1.0))
+	draw_string(font, Vector2(14, 38), "Rad/LT/RT: Zoom  ·  Ziehen/LS/D-Pad: Verschieben  ·  Y: Mitte",
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.7, 0.78, 0.86, 0.9))
 	# Bezirke + Namen.
 	for d in BerlinMap.DISTRICTS:
 		var c := center + Vector2(d[0], d[1]) * scale
@@ -100,6 +307,10 @@ func _draw() -> void:
 	for p in BerlinPOI.CATALOG:
 		var pp: Vector3 = p["pos"]
 		var c := center + Vector2(pp.x, pp.z) * scale
+		if not Game.is_discovered(str(p["id"])):
+			# Phase 76: unentdeckt = kleines graues Quadrat.
+			draw_rect(Rect2(c - Vector2(2, 2), Vector2(4, 4)), MapMarkers.COL_UNKNOWN, true)
+			continue
 		if int(p["type"]) == BerlinPOI.Type.POLIZEI and icon_police != null:
 			draw_texture_rect(icon_police, Rect2(c - Vector2(7, 7), Vector2(14, 14)), false)
 		elif int(p["type"]) == BerlinPOI.Type.KRANKENHAUS and icon_health != null:
@@ -113,6 +324,22 @@ func _draw() -> void:
 		var c := center + Vector2(fp.x, fp.z) * scale
 		draw_colored_polygon(PackedVector2Array([c + Vector2(0, -5), c + Vector2(5, 0),
 			c + Vector2(0, 5), c + Vector2(-5, 0)]), Color(0.75, 0.4, 0.95, 0.95))
+	# Phase 76: Verstecke als Haus-Symbole (eigene grün, aktives mit Ring,
+	# zu verkaufen grau) + Kiez-Konflikt (Kreuz im Ring).
+	var ps := get_tree().get_first_node_in_group("property_system")
+	var active_id := str(ps.get("safehouse_id")) if ps != null else ""
+	for p in PropertyLib.CATALOG:
+		var pid := str(p["id"])
+		var hp: Vector3 = p["pos"]
+		var hc2 := center + Vector2(hp.x, hp.z) * scale
+		var mine := ps != null and bool(ps.call("is_owned", pid))
+		MapMarkers.house(self, hc2, 6.0, MapMarkers.COL_OWNED if mine else MapMarkers.COL_FOR_SALE)
+		if pid == active_id:
+			MapMarkers.active_ring(self, hc2, 10.0)
+	var kc := get_tree().get_first_node_in_group("kiez_conflict")
+	if kc != null and bool(kc.call("is_active")):
+		var kp: Vector3 = kc.call("get_pos")
+		MapMarkers.conflict(self, center + Vector2(kp.x, kp.z) * scale, 9.0, MapMarkers.COL_CONFLICT)
 	# Auftragsziel (grüner Ring + Karten-Pin, Phase 42 CC0).
 	if has_node("/root/Missions"):
 		var ms := get_node("/root/Missions")
@@ -158,6 +385,13 @@ func _draw() -> void:
 	draw_colored_polygon(PackedVector2Array([hc + Vector2(0, -5), hc + Vector2(5, 0),
 		hc + Vector2(0, 5), hc + Vector2(-5, 0)]), Color(0.75, 0.4, 0.95, 0.95))
 	draw_string(font, Vector2(lx + 14, ly), "Hehler", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.8, 0.85, 0.9))
+	# Phase 76: Legende Versteck (Haus) + Kiez-Konflikt (Kreuz im Ring).
+	lx += 62.0
+	MapMarkers.house(self, Vector2(lx + 5, ly - 3), 5.0, MapMarkers.COL_OWNED)
+	draw_string(font, Vector2(lx + 14, ly), "Versteck", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.8, 0.85, 0.9))
+	lx += 57.0
+	MapMarkers.conflict(self, Vector2(lx + 5, ly - 4), 5.0, MapMarkers.COL_CONFLICT)
+	draw_string(font, Vector2(lx + 14, ly), "Konflikt", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.8, 0.85, 0.9))
 
 
 func _poly(line: PackedVector2Array, center: Vector2, scale: float) -> PackedVector2Array:

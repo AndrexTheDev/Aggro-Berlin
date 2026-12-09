@@ -141,6 +141,6 @@ geschrieben statt `Tier.VERBUENDET`, dadurch brach schon das Laden von `game.gd`
 
 - Fraktions-NPCs nutzen den vorhandenen Schuss-Angriff (8 Schaden, 0,8 s Cooldown) — kein
   Nahkampf-Verhalten (kommt mit Phase 75).
-- Kiez-Konflikt-Ereignis, Kartenmarker und Klamottenläden: Phase 76.
+- Kiez-Konflikt-Ereignis und Kartenmarker: Phase 76. Klamottenläden: Phase 77.
 - Sprechblase = 1 `Label3D` je Fraktions-NPC (nur sichtbar, wenn gesprochen wird).
 - `scripts/npc/npc_ai.gd` wächst auf 672 Zeilen (Audit: Warnung „Monolith > 500", kein Fehler).

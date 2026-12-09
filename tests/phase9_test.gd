@@ -61,7 +61,7 @@ func _check_catalog() -> void:
 		ids[id] = true
 	# Phase 11: Typkatalog wächst (Werkstatt) -> gegen das Enum prüfen, nicht hart pinnen.
 	if types.size() == BerlinPOI.Type.size():
-		print("[P9] Alle %d Ortstypen OK (Späti…BER + Werkstatt)" % types.size())
+		print("[P9] Alle %d Ortstypen OK (Späti…Klamottenladen)" % types.size())
 	else:
 		_fail("Nur %d von %d Typen" % [types.size(), BerlinPOI.Type.size()])
 	# Keine Überlappung mit Wahrzeichen (< 40 m) oder anderen POIs (< 25 m).

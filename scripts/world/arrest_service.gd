@@ -110,7 +110,7 @@ func _resist_arrest() -> void:
 	_resist_cooldown = ArrestLib.RESIST_COOLDOWN
 	_label.visible = false
 	var target := ArrestLib.resist_heat(Game.wanted_level)
-	Game.add_crime(maxf(0.0, target - Game.wanted_heat))
+	Game.raise_heat_to(target)   # Phase 69: Zielwert, kein Rausch-Faktor
 	Game.show_hint("Widerstand! Losgerissen — Fahndung +1★.", 2.5)
 
 
@@ -170,6 +170,11 @@ func _busted(car: SandboxVehicle) -> void:
 		if imp != null and imp.has_method("impound"):
 			imp.call("impound", car)
 	_player.arrest_respawn(station)
+	# Phase 69: pro Policy beschlagnahmbare Substanzen (Vorrat + laufender Rausch).
+	var drugs := _player.last_confiscated
+	var extra := ""
+	if not drugs.is_empty():
+		extra = " Substanzen beschlagnahmt (%s)." % _drug_text(drugs)
 	Game.clear_wanted()
 	Game.start_probation()   # Phase 30: Bewährung nach Busted
 	_times += 1
@@ -179,12 +184,23 @@ func _busted(car: SandboxVehicle) -> void:
 	_cop_hurt = false
 	_label.visible = false
 	if not taken.is_empty():
-		Game.show_hint("VERHAFTET — Kaution €%d, heiße Ware beschlagnahmt (%s). Nächste Wache."
-			% [fine, GoodsLib.summary(taken)], 4.5)
+		Game.show_hint("VERHAFTET — Kaution €%d, heiße Ware beschlagnahmt (%s).%s Nächste Wache."
+			% [fine, GoodsLib.summary(taken), extra], 4.5)
 	elif confiscated:
-		Game.show_hint("VERHAFTET — Kaution €%d, Waffe beschlagnahmt (Asservatenkammer). Nächste Wache." % fine, 4.0)
+		Game.show_hint("VERHAFTET — Kaution €%d, Waffe beschlagnahmt (Asservatenkammer).%s Nächste Wache."
+			% [fine, extra], 4.0)
 	else:
-		Game.show_hint("VERHAFTET — Kaution €%d, Munition konfisziert. Nächste Wache." % fine, 4.0)
+		Game.show_hint("VERHAFTET — Kaution €%d, Munition konfisziert.%s Nächste Wache." % [fine, extra], 4.0)
+
+
+## Beschlagnahme-Hinweis aus einem {id: Stück}-Dict gemäß Policy.
+func _drug_text(drugs: Dictionary) -> String:
+	var parts: Array[String] = []
+	for id in IntoxLib.ids():
+		var n := int(drugs.get(id, 0))
+		if n > 0 and IntoxLib.confiscate_on_arrest(id):
+			parts.append("%s ×%d" % [IntoxLib.name_of(id), n])
+	return ", ".join(parts)
 
 
 func _driven_car() -> SandboxVehicle:

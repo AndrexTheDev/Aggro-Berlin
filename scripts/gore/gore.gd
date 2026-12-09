@@ -1334,6 +1334,9 @@ func explode(pos: Vector3, radius: float = 5.0, force: float = 14.0, damage: flo
 		_explode_query.shape = _explode_shape
 		_explode_query.collision_mask = 4 | 8 | 16
 		_explode_query.collide_with_bodies = true
+	# Phase 80: Explosion zündet Benzin-/Alkoholspuren in der Nähe.
+	for t in get_tree().get_nodes_in_group("trail_system"):
+		t.call("ignite_at", pos, radius * 0.6, by_player)
 	_explode_shape.radius = radius
 	_explode_query.transform = Transform3D(Basis(), pos)
 	var hits := world.direct_space_state.intersect_shape(_explode_query, 32)
@@ -1359,7 +1362,7 @@ func explode(pos: Vector3, radius: float = 5.0, force: float = 14.0, damage: flo
 	# Phase 65: radialer Schrapnell-/Blutfontänen-Sprühstoß.
 	spawn_streaks(pos, Vector3.UP, 14, 6.0, 13.0, 1.5, 0.95)
 	Game.add_shake(0.6)
-	Game.add_crime(15.0)   # Phase 5: Explosion ist ein Verbrechen.
+	Game.add_crime(15.0, pos, "explosion")   # Phase 5/74: Explosion ist ein Verbrechen (Zeugen zählen).
 	Game.emit_danger(pos, true)
 	if WaterLib.is_water(Vector2(pos.x, pos.z)) and pos.y < WaterLib.surface_y(Vector2(pos.x, pos.z), WaterLib.t):
 		Sound.play_explosion_underwater(pos)   # Phase 61: gedämpfte Unterwasser-Detonation

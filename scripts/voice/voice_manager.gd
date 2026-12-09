@@ -13,8 +13,8 @@ extends Node
 ##   * MAX_VOICE_DISTANCE (40 m) zur Kamera — darüber: still;
 ##   * MAX_BUBBLES (6) Sprechblasen (SpeechBubbleController, Pooling);
 ##   * bei vollem Voice-Budget verliert die ÄLTESTE Stimme.
-## Kurz-HUD (dezente Funk-/Radio-Textzeile): eigene CanvasLayer,
-## nur während/kurz nach Durchsagen sichtbar.
+## Kurz-HUD (dezente Funk-/Radio-Zeilen für Simlish + Bedeutung): eigene
+## CanvasLayer, nur während/kurz nach Durchsagen sichtbar.
 ## ============================================================
 
 signal voice_started(speaker: Node3D, utterance_id: int, text: String)
@@ -31,8 +31,10 @@ var _bubbles: SpeechBubbleController = null
 var _radio: RadioCommsSystem = null
 var _hud_layer: CanvasLayer = null
 var _hud_label: Label = null
+var _hud_meaning_label: Label = null
 var _hud_timer := 0.0
 var _hud_channel := ""
+var _ui_voice: Dictionary = {}   # {id, player} — nicht-räumliche Stimme (Cutscene/Telefon)
 
 
 func _ready() -> void:
@@ -54,8 +56,8 @@ func _ready() -> void:
 ## Lässt einen NPC eine Berliner Sim-Äußerung samt Sprechblase
 ## ausgeben. Gibt eine utterance_id ≥ 0 zurück, oder -1 wenn der
 ## Sprecher ungültig / zu weit weg ist. voice_seed = 0 → Auto-Seed
-## (deterministisch pro Aufruf-Reihenfolge). custom_text != "" erzwingt
-## den angezeigten Text (Bank wird ignoriert).
+## (deterministisch pro Aufruf-Reihenfolge). custom_text != "" steuert die
+## Wortzahl der Simlish-Äußerung und wird separat als Klartext-Bedeutung gezeigt.
 func say_npc(speaker_node: Node3D, archetype: String = "kiez_passant",
 		context: String = "idle", mood: String = "neutral",
 		voice_seed: int = 0, custom_text: String = "") -> int:
@@ -73,6 +75,8 @@ func say_npc(speaker_node: Node3D, archetype: String = "kiez_passant",
 		seed = _auto_seed(archetype, context, mood)
 
 	var built := BerlinDialogueBank.build_utterance(archetype, context, mood, seed, custom_text)
+	var shown_text := str(built.get("text", ""))
+	var meaning := BerlinDialogueBank.meaning_for(context, mood, custom_text)
 	# VoiceManager ist die einzige Stelle, die den Engine-Render anstößt.
 	var engine := SimVoiceEngine.new(seed, str(built.get("archetype", "kiez_passant")))
 	var syl: Array = built.get("syllables", [])
@@ -85,7 +89,8 @@ func say_npc(speaker_node: Node3D, archetype: String = "kiez_passant",
 	_next_utterance_id += 1
 	var player := AudioStreamPlayer3D.new()
 	player.stream = stream
-	player.bus = "Master"
+	player.bus = Sound.EXTERIOR_BUS
+	player.area_mask = Sound.get_acoustic_area_mask()
 	player.unit_size = 3.2
 	player.max_distance = 60.0
 	player.volume_db = -4.0
@@ -99,22 +104,65 @@ func say_npc(speaker_node: Node3D, archetype: String = "kiez_passant",
 		"player": player,
 		"time_left": dur,
 	})
-	_bubbles.acquire(speaker_node, str(built.get("bubble_tag", "KIEZ")),
-		str(built.get("text", "")), built.get("accent", Color.WHITE), dur + BUBBLE_EXTRA_S)
+	_bubbles.acquire(speaker_node, str(built.get("bubble_tag", "")),
+		shown_text, meaning, built.get("accent", Color.WHITE), dur + BUBBLE_EXTRA_S)
 	# Phase 64: Lip-Sync (Visme-Engine im Rig; Timing = Stream-Dauer, Silben
 	# aus der BerlinDialogueBank). Nur wenn der Sprecher den Handshake kann.
 	if speaker_node.has_method("start_lipsync"):
 		speaker_node.call("start_lipsync", syl, dur, seed)
-	voice_started.emit(speaker_node, id, str(built.get("text", "")))
+	voice_started.emit(speaker_node, id, shown_text)
 	return id
 
 
 ## Stoppt ALLE laufenden Äußerungen eines Sprechers (Blase + Ton).
-func stop_speaking(speaker_node: Node3D) -> void:
+## Der Sprecher darf schon freigegeben sein (Variant statt Node3D: ein Cast
+## auf ein freigegebenes Objekt bricht die aufrufende Funktion ab).
+func stop_speaking(speaker_node: Variant) -> void:
+	if not is_instance_valid(speaker_node):
+		return
 	for i in range(_active.size() - 1, -1, -1):
 		var entry := _active[i] as Dictionary
 		if entry.get("speaker") == speaker_node:
 			_end_utterance(int(entry.get("id", -1)))
+
+
+## Nicht-räumliche Stimme für Cutscene-Untertitel, Telefon und HUD-Hinweise.
+## Liefert {"id", "text", "duration"} — text ist Simlish. Eine laufende
+## UI-Stimme wird ersetzt (stop_ui).
+func say_ui(archetype: String = "kiez_passant", context: String = "idle",
+		mood: String = "neutral", voice_seed: int = 0, min_words: int = 0,
+		max_words: int = 0) -> Dictionary:
+	var seed := voice_seed
+	if seed == 0:
+		seed = _auto_seed(archetype, context, mood)
+	var built := BerlinDialogueBank.build_utterance(archetype, context, mood, seed, "", min_words, max_words)
+	var engine := SimVoiceEngine.new(seed, str(built.get("archetype", "kiez_passant")))
+	var syl: Array = built.get("syllables", [])
+	var stream := engine.render_utterance(syl, str(built.get("mood", "neutral")))
+	if stream == null:
+		return {}
+	stop_ui()
+	var player := AudioStreamPlayer.new()
+	player.stream = stream
+	player.bus = "Master"
+	player.volume_db = -3.0
+	add_child(player)
+	player.play()
+	var id := _next_utterance_id
+	_next_utterance_id += 1
+	_ui_voice = {"id": id, "player": player}
+	return {"id": id, "text": str(built.get("text", "")),
+		"duration": SimVoiceEngine.stream_duration_seconds(stream)}
+
+
+## Bricht die nicht-räumliche Stimme ab (Cutscene-Ende, Telefon auflegen).
+func stop_ui() -> void:
+	if _ui_voice.is_empty():
+		return
+	var player: Variant = _ui_voice.get("player")
+	if player != null and is_instance_valid(player):
+		(player as Node).queue_free()
+	_ui_voice = {}
 
 
 ## Autoradio / KiezFunk: context = "traffic" | "weather" | "kiez".
@@ -149,6 +197,9 @@ func get_bubble_controller() -> SpeechBubbleController:
 func get_radio_hud_text() -> String:
 	return _hud_label.text if _hud_label != null else ""
 
+func get_radio_hud_meaning() -> String:
+	return _hud_meaning_label.text if _hud_meaning_label != null else ""
+
 func is_radio_hud_visible() -> bool:
 	return _hud_layer != null and _hud_layer.visible
 
@@ -161,8 +212,14 @@ func _process(delta: float) -> void:
 	# Abgelaufene Äußerungen freigeben + tote Sprecher entsorgen.
 	for i in range(_active.size() - 1, -1, -1):
 		var entry := _active[i] as Dictionary
-		var speaker: Node3D = entry.get("speaker") as Node3D
-		if speaker == null or not is_instance_valid(speaker) or not speaker.is_inside_tree():
+		# Erst Gültigkeit prüfen, dann casten: ein Cast auf ein freigegebenes
+		# Objekt bricht die ganze Funktion ab (die Stimme bliebe sonst hängen).
+		var raw_speaker: Variant = entry.get("speaker")
+		if not is_instance_valid(raw_speaker):
+			_end_utterance(int(entry.get("id", -1)))
+			continue
+		var speaker := raw_speaker as Node3D
+		if speaker == null or not speaker.is_inside_tree():
 			_end_utterance(int(entry.get("id", -1)))
 			continue
 		var t_left := float(entry.get("time_left", 0.0)) - delta
@@ -182,17 +239,26 @@ func _end_utterance(id: int) -> void:
 		var entry := _active[i] as Dictionary
 		if int(entry.get("id", -1)) != id:
 			continue
-		var speaker: Node3D = entry.get("speaker") as Node3D
-		var player: AudioStreamPlayer3D = entry.get("player") as AudioStreamPlayer3D
-		if player != null and is_instance_valid(player):
+		# Sprecher und Player können schon freigegeben sein (Despawn) — erst
+		# prüfen, dann casten (ein Cast auf ein freigegebenes Objekt bricht
+		# die Funktion ab und der Eintrag bliebe in der Liste).
+		var raw_speaker: Variant = entry.get("speaker")
+		var raw_player: Variant = entry.get("player")
+		var speaker: Node3D = null
+		var player: AudioStreamPlayer3D = null
+		if is_instance_valid(raw_speaker):
+			speaker = raw_speaker as Node3D
+		if is_instance_valid(raw_player):
+			player = raw_player as AudioStreamPlayer3D
+		if player != null:
 			player.stop()
 			player.queue_free()
-		if speaker != null and is_instance_valid(speaker) and _bubbles != null:
+		if speaker != null and _bubbles != null:
 			_bubbles.release_speaker(speaker)
-		if speaker != null and is_instance_valid(speaker) and speaker.has_method("stop_lipsync"):
+		if speaker != null and speaker.has_method("stop_lipsync"):
 			speaker.call("stop_lipsync")
 		_active.remove_at(i)
-		if speaker != null and is_instance_valid(speaker):
+		if speaker != null:
 			voice_finished.emit(speaker, id)
 		return
 
@@ -225,9 +291,20 @@ func _build_hud() -> void:
 	_hud_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	_hud_label.add_theme_constant_override("outline_size", 4)
 	_hud_layer.add_child(_hud_label)
+	_hud_meaning_label = Label.new()
+	_hud_meaning_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_hud_meaning_label.position = Vector2(-500, 68)
+	_hud_meaning_label.size = Vector2(1000, 24)
+	_hud_meaning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hud_meaning_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_hud_meaning_label.add_theme_font_size_override("font_size", 12)
+	_hud_meaning_label.add_theme_color_override("font_color", Color(0.88, 0.91, 0.94, 0.98))
+	_hud_meaning_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	_hud_meaning_label.add_theme_constant_override("outline_size", 4)
+	_hud_layer.add_child(_hud_meaning_label)
 
 
-func _on_broadcast_started(channel: String, tag: String, text: String) -> void:
+func _on_broadcast_started(channel: String, tag: String, text: String, meaning: String) -> void:
 	if _hud_label == null:
 		return
 	_hud_channel = channel
@@ -240,6 +317,7 @@ func _on_broadcast_started(channel: String, tag: String, text: String) -> void:
 		"CarRadio":
 			prefix = "[RADIO KiezFunk 98,2]"
 	_hud_label.text = "%s %s" % [prefix, text]
+	_hud_meaning_label.text = "SINNGEMÄSS · %s" % meaning
 	_hud_label.add_theme_color_override("font_color", _hud_color_for(channel))
 	_hud_timer = 3.2   # kurz über das Durchsage-Ende hinaus sichtbar
 	if _hud_layer != null:

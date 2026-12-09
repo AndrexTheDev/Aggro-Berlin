@@ -16,7 +16,7 @@ extends RefCounted
 ##    distanz-basiertes Streaming, 1 Material pro Mesh-Gruppe.
 ## ============================================================
 
-enum Type { SPAETI, DOENER, SUPERMARKT, POLIZEI, BAHNHOF, UBAHNHOF, FLUGHAFEN, KRANKENHAUS, WERKSTATT, REEDEREI, IMMOBILIEN, FLUGPLATZ, WAFFENLADEN }
+enum Type { SPAETI, DOENER, SUPERMARKT, POLIZEI, BAHNHOF, UBAHNHOF, FLUGHAFEN, KRANKENHAUS, WERKSTATT, REEDEREI, IMMOBILIEN, FLUGPLATZ, WAFFENLADEN, LAGERHALLE, TANKSTELLE, SCHROTTHANDEL, APOTHEKE, KLAMOTTEN }
 
 ## Feste POIs: id, Name (überspitzt), Typ, Position, Größe (w,h,d), Bezirk.
 ## Tür zeigt nach -Z (wie die Gebäude-Hüllen des Streamers).
@@ -214,6 +214,29 @@ static var CATALOG: Array[Dictionary] = [
 		"type": Type.IMMOBILIEN, "pos": Vector3(1036, 0, -180), "size": Vector3(16, 6, 12),
 		"district": "Marzahn",
 	},
+	# Phase 74: Verstecke ohne Geschäftsmodell (Lagen aus PropertyLib, per
+	# tests/phase74_test geprüft: Land, ≥ 25 m zu POIs, ≥ 40 m zu Landmarken,
+	# nicht im Straßenkorridor).
+	{
+		"id": "prop_bude_neukoelln", "name": "Hinterhof-Bude Neukölln (zu verkaufen)",
+		"type": Type.IMMOBILIEN, "pos": Vector3(340, 0, 690), "size": Vector3(8, 4, 7),
+		"district": "Neukölln",
+	},
+	{
+		"id": "prop_garage_kreuzberg", "name": "Garage am Landwehrkanal (zu verkaufen)",
+		"type": Type.IMMOBILIEN, "pos": Vector3(-200, 0, 380), "size": Vector3(10, 5, 8),
+		"district": "Kreuzberg",
+	},
+	{
+		"id": "prop_wohnung_charlotte", "name": "Altbau-Apartment Charlottenburg (zu verkaufen)",
+		"type": Type.IMMOBILIEN, "pos": Vector3(-900, 0, 300), "size": Vector3(14, 12, 12),
+		"district": "Charlottenburg",
+	},
+	{
+		"id": "prop_villa_grunewald", "name": "Stadtvilla Grunewald (zu verkaufen)",
+		"type": Type.IMMOBILIEN, "pos": Vector3(-1076, 0, 320), "size": Vector3(18, 6, 14),
+		"district": "Grunewald",
+	},
 	# Phase 31: Ammu-Nation (Waffenladen) — 2 Filialen, GTA-Waffenkette.
 	{
 		"id": "ammu_mitte", "name": "Ammu-Nation Mitte — Eisen & Argumente",
@@ -224,6 +247,59 @@ static var CATALOG: Array[Dictionary] = [
 		"id": "ammu_neukoelln", "name": "Ammu-Nation Neukölln — Zielwasser seit 1990",
 		"type": Type.WAFFENLADEN, "pos": Vector3(-400, 0, 380), "size": Vector3(14, 5, 12),
 		"district": "Neukölln",
+	},
+	# Phase 73: Beute-Orte — Lagerhallen, Tankstellen, Schrotthandel, Apotheke.
+	# Positionen geprüft (Land, nicht im Straßenraster, Abstand zu POIs/Landmarken/
+	# Hehler-Spots); Industrie-Chunks haben eine Fahrbahn entlang X in der Mitte,
+	# die Hallen liegen deshalb nördlich/südlich davon.
+	{
+		"id": "lager_obsch", "name": "Lagerhalle Oberschöneweide — 24 Paletten, 0 Fenster",
+		"type": Type.LAGERHALLE, "pos": Vector3(976, 0, 874), "size": Vector3(28, 8, 16),
+		"district": "Oberschöneweide",
+	},
+	{
+		"id": "lager_wittenau", "name": "Lagerhalle Wittenau — Diebstahl lohnt sich",
+		"type": Type.LAGERHALLE, "pos": Vector3(-944, 0, -618), "size": Vector3(28, 8, 16),
+		"district": "Wittenau",
+	},
+	{
+		"id": "schrott_lichtenberg", "name": "Schrotthandel Lichtenberg — Zahlt nur Bares",
+		"type": Type.SCHROTTHANDEL, "pos": Vector3(700, 0, -110), "size": Vector3(24, 6, 18),
+		"district": "Lichtenberg",
+	},
+	{
+		"id": "tankstelle_neukoelln", "name": "Tankstelle Neukölln — Luft und Benzin",
+		"type": Type.TANKSTELLE, "pos": Vector3(300, 0, 724), "size": Vector3(16, 5, 12),
+		"district": "Neukölln",
+	},
+	{
+		"id": "tankstelle_spandau", "name": "Tankstelle Spandau — Letzte Zapfsäule vor dem Wald",
+		"type": Type.TANKSTELLE, "pos": Vector3(-1214, 0, -214), "size": Vector3(16, 5, 12),
+		"district": "Spandau",
+	},
+	{
+		"id": "apotheke_kotti", "name": "Apotheke am Kotti — Rezept? Welches Rezept?",
+		"type": Type.APOTHEKE, "pos": Vector3(80, 0, 346), "size": Vector3(12, 4.5, 9),
+		"district": "Kreuzberg",
+	},
+	# Phase 77: Klamottenläden (AP 9) — 3 Filialen in Altbau-Chunks.
+	# Positionen geprüft (kein Wasser, abseits benannter Straßen, Abstand zu
+	# POIs >= 40 m / Landmarken >= 60 m / Startbahn); GEN_VERSION 7 räumt die
+	# Flächen im Chunk-Cache frei.
+	{
+		"id": "klamotten_neukoelln", "name": "Kiez-Klamotten Neukölln — Hoodies & Haltung",
+		"type": Type.KLAMOTTEN, "pos": Vector3(384, 0, 716), "size": Vector3(10, 4.5, 8),
+		"district": "Neukölln",
+	},
+	{
+		"id": "klamotten_mitte", "name": "Textilhaus Mitte — Anzug von der Stange",
+		"type": Type.KLAMOTTEN, "pos": Vector3(-112, 0, -52), "size": Vector3(10, 4.5, 8),
+		"district": "Mitte",
+	},
+	{
+		"id": "klamotten_kreuzberg", "name": "Secondhand Kreuzberg — Kapuze hoch, Blicke runter",
+		"type": Type.KLAMOTTEN, "pos": Vector3(-112, 0, 384), "size": Vector3(10, 4.5, 8),
+		"district": "Kreuzberg",
 	},
 ]
 
@@ -243,6 +319,11 @@ static func color_for(type: int) -> Color:
 		Type.IMMOBILIEN: return Color(0.95, 0.55, 0.15)
 		Type.FLUGPLATZ: return Color(0.7, 0.8, 0.95)
 		Type.WAFFENLADEN: return Color(0.85, 0.3, 0.5)
+		Type.LAGERHALLE: return Color(0.75, 0.78, 0.82)
+		Type.TANKSTELLE: return Color(0.95, 0.45, 0.2)
+		Type.SCHROTTHANDEL: return Color(0.7, 0.5, 0.35)
+		Type.APOTHEKE: return Color(0.95, 0.3, 0.35)
+		Type.KLAMOTTEN: return Color(0.8, 0.4, 0.95)
 	return Color(0.8, 0.8, 0.8)
 
 
@@ -261,6 +342,11 @@ static func type_name(type: int) -> String:
 		Type.IMMOBILIEN: return "Immobilie"
 		Type.FLUGPLATZ: return "Flugplatz"
 		Type.WAFFENLADEN: return "Ammu-Nation"
+		Type.LAGERHALLE: return "Lagerhalle"
+		Type.TANKSTELLE: return "Tankstelle"
+		Type.SCHROTTHANDEL: return "Schrotthandel"
+		Type.APOTHEKE: return "Apotheke"
+		Type.KLAMOTTEN: return "Klamottenladen"
 	return "Ort"
 
 
@@ -279,6 +365,11 @@ static func sign_mat(type: int) -> String:
 		Type.IMMOBILIEN: return "poi_yellow"
 		Type.FLUGPLATZ: return "poi_white"
 		Type.WAFFENLADEN: return "poi_red"
+		Type.LAGERHALLE: return "poi_dark"
+		Type.TANKSTELLE: return "poi_yellow"
+		Type.SCHROTTHANDEL: return "poi_dark"
+		Type.APOTHEKE: return "poi_red"
+		Type.KLAMOTTEN: return "poi_violet"
 	return "poi_white"
 
 

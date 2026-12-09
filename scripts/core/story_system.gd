@@ -24,6 +24,12 @@ signal cutscene_finished(contact_id: String)
 const LINE_TIME := 4.0
 const CAM_LERP := 2.6
 const LETTERBOX := 0.11
+## Simlinerisch bleibt prozedurales Audio; jede Story-Zeile enthält zusätzlich
+## authored deutschen Untertiteltext. Kameraeinstellung steuert Ton und Länge.
+const LINE_MOOD := {"wide": "neutral", "close": "genervt", "low": "empört"}
+const LINE_WORDS := {"wide": [6, 9], "close": [6, 9], "low": [3, 5]}
+const VOICE := {"murat": "spaeti_besitzer", "ronny": "kiez_passant",
+	"jenny": "clubgaenger", "du": "kurier_radler"}
 
 ## Kontakte: Bosse haben Kapitel (Auftragskette), Services eine Aktion.
 static var CONTACTS: Array[Dictionary] = [
@@ -33,19 +39,19 @@ static var CONTACTS: Array[Dictionary] = [
 			{
 				"mission": "delivery_oberbaum",
 				"lines": [
-					["Murat", "Hör zu, Kleiner. Die Ware muss über die Oberbaumbrücke. Heute Nacht.", "wide"],
-					["Murat", "Nimm einen Wagen. Und wenn die Grünen fragen: Du lieferst Döner.", "close"],
-					["Du", "Döner. Klar. Und wenn jemand schießt?", "low"],
-					["Murat", "Dann lieferst du schneller.", "wide"],
+					["Murat", "wide", "Ich brauche eine schnelle Lieferung zur Oberbaumbrücke."],
+					["Murat", "close", "Nimm einen Wagen und fahr direkt zur Brücke."],
+					["Du", "low", "Verstanden. Ich bringe die Lieferung zur Oberbaumbrücke."],
+					["Murat", "wide", "Gut. Der Auftrag ist klar: Fahr zur Oberbaumbrücke."],
 				],
 			},
 			{
 				"mission": "target_rathaus",
 				"lines": [
-					["Murat", "Sauber geliefert. Aber da ist einer am Roten Rathaus, der redet zu viel.", "wide"],
-					["Murat", "Er kennt meine Lager. Und meine Preise. Beides bleibt in der Familie.", "close"],
-					["Du", "Ich rede mit ihm.", "low"],
-					["Murat", "Reden. Genau. Nimm was mit, das überzeugt.", "wide"],
+					["Murat", "wide", "Ein Schuldner drückt sich am Roten Rathaus."],
+					["Murat", "close", "Sorg dafür, dass er seine Schulden nicht länger ignoriert."],
+					["Du", "low", "Ich kümmere mich um das Ziel am Rathaus."],
+					["Murat", "wide", "Dann ist die Sache am Roten Rathaus erledigt."],
 				],
 			},
 		],
@@ -56,16 +62,16 @@ static var CONTACTS: Array[Dictionary] = [
 			{
 				"mission": "sabotage_schoeneweide",
 				"lines": [
-					["Ronny", "Oberschöneweide. Die haben meine Halle dichtgemacht. Drei Akten, drei Öfen.", "wide"],
-					["Ronny", "Mach sie kaputt. Aber laut, ja? Die sollen wissen, wer es war.", "close"],
-					["Du", "Laut kann ich.", "low"],
+					["Ronny", "wide", "Auf der Brache in Schöneweide stehen drei Gasflaschen."],
+					["Ronny", "close", "Spreng sie, bevor die Konkurrenz dort Fuß fasst."],
+					["Du", "low", "Drei Gasflaschen. Ich weiß, was zu tun ist."],
 				],
 			},
 			{
 				"mission": "delivery_turm",
 				"lines": [
-					["Ronny", "Die Halle brennt noch. Gut. Jetzt die Lieferung zum Fernsehturm.", "wide"],
-					["Ronny", "Touristen gucken weg, das ist der Trick. Fahr zügig, der Lift wartet nicht.", "close"],
+					["Ronny", "wide", "Ich brauche eine Lieferung am Fernsehturm."],
+					["Ronny", "close", "Nimm einen Wagen und bring sie nach Mitte."],
 				],
 			},
 		],
@@ -76,18 +82,18 @@ static var CONTACTS: Array[Dictionary] = [
 			{
 				"mission": "escape_safehouse",
 				"lines": [
-					["Jenny", "Sie haben dein Safehouse. Abschnitt 53, zwei Streifen, ein sehr schlechter Tag.", "wide"],
-					["Jenny", "Fahr raus aus dem Kiez und schüttel sie ab. Dann bist du wieder ein Geist.", "close"],
-					["Du", "Und wenn sie dranbleiben?", "low"],
-					["Jenny", "Dann fahr schneller als dein Ruf.", "wide"],
+					["Jenny", "wide", "Du hast zu viel Aufmerksamkeit auf dich gezogen."],
+					["Jenny", "close", "Warte, bis die Polizei dich nicht mehr sucht."],
+					["Du", "low", "Ich tauche unter und komme zurück, wenn es sicher ist."],
+					["Jenny", "wide", "Gut. Dann können wir wieder an die Arbeit."],
 				],
 			},
 			{
 				"mission": "target_checkpoint",
 				"lines": [
-					["Jenny", "Letzter Job. Am Checkpoint steht der, der dich verkauft hat.", "wide"],
-					["Jenny", "Danach gehört der Kiez uns. Und du bekommst deinen Anteil.", "close"],
-					["Du", "Dann machen wir es ordentlich.", "low"],
+					["Jenny", "wide", "Am Checkpoint Charlie wartet ein wichtiges Ziel."],
+					["Jenny", "close", "Schalte es aus und behalte die Umgebung im Blick."],
+					["Du", "low", "Verstanden. Ich erledige den Auftrag am Checkpoint."],
 				],
 			},
 		],
@@ -113,6 +119,7 @@ var _layer: CanvasLayer = null
 var _root: Control = null
 var _speaker: Label = null
 var _text: Label = null
+var _simlish_text: Label = null
 var _progress_label: Label = null
 var _cam: Camera3D = null
 var _prev_cam: Camera3D = null
@@ -124,6 +131,11 @@ var _pending_mission: String = ""
 var _cam_target: Vector3 = Vector3.ZERO
 var _look_target: Vector3 = Vector3.ZERO
 var _focus: Vector3 = Vector3.ZERO
+var _chapter: int = 0
+var _line_time: float = LINE_TIME
+var _world_mode: bool = false
+var _world_speaker: Node3D = null
+var _world_player: Node3D = null
 
 
 func _ready() -> void:
@@ -153,28 +165,38 @@ func _build_ui() -> void:
 	var bottom := ColorRect.new()
 	bottom.color = Color(0, 0, 0, 1)
 	bottom.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	bottom.offset_top = -80.0
+	bottom.offset_top = -112.0
 	_root.add_child(bottom)
 	_speaker = Label.new()
 	_speaker.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_speaker.offset_top = -152.0
+	_speaker.offset_top = -198.0
 	_speaker.offset_left = 60.0
-	_speaker.offset_bottom = -126.0
+	_speaker.offset_bottom = -174.0
 	_speaker.add_theme_font_size_override("font_size", 20)
 	_speaker.add_theme_color_override("font_color", Color(1.0, 0.85, 0.35))
 	_root.add_child(_speaker)
+	_simlish_text = Label.new()
+	_simlish_text.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
+	_simlish_text.offset_top = -171.0
+	_simlish_text.offset_left = 60.0
+	_simlish_text.offset_right = -60.0
+	_simlish_text.offset_bottom = -149.0
+	_simlish_text.add_theme_font_size_override("font_size", 13)
+	_simlish_text.add_theme_color_override("font_color", Color(0.62, 0.72, 0.82, 0.92))
+	_root.add_child(_simlish_text)
 	_text = Label.new()
 	_text.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	_text.offset_top = -124.0
+	_text.offset_top = -145.0
 	_text.offset_left = 60.0
 	_text.offset_right = -60.0
-	_text.offset_bottom = -86.0
+	_text.offset_bottom = -99.0
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_text.add_theme_font_size_override("font_size", 18)
+	_text.add_theme_font_size_override("font_size", 20)
+	_text.add_theme_color_override("font_color", Color(0.98, 0.98, 0.96))
 	_root.add_child(_text)
 	_progress_label = Label.new()
 	_progress_label.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_progress_label.position = Vector2(-260, -74)
+	_progress_label.position = Vector2(-260, -91)
 	_progress_label.add_theme_font_size_override("font_size", 13)
 	_progress_label.add_theme_color_override("font_color", Color(0.7, 0.75, 0.8))
 	_progress_label.text = "[E] weiter"
@@ -293,13 +315,16 @@ func call_contact(id: String) -> void:
 	var idx := get_chapter(id)
 	var chapters: Array = c["chapters"]
 	if idx >= chapters.size():
-		Game.show_hint("%s: Der Kiez gehört dir. Ruf mich, wenn es brennt." % str(c["name"]), 3.5)
+		_say_aloud(str(c["id"]), "%s: " % str(c["name"]), "entspannt", 4, 7)
 		return
 	start_cutscene(id, idx)
 
 
-## Cutscene starten: Letterbox, Kamerafahrt, Untertitel-Zeilen.
-func start_cutscene(contact_id: String, chapter: int) -> void:
+## Telefon-Cutscene (bestehender Ablauf) oder Welt-Cutscene mit Kontakt und Spieler.
+func start_cutscene(contact_id: String, chapter: int, world_speaker: Node3D = null,
+		world_player: Node3D = null) -> void:
+	if Game.cutscene_active:
+		return
 	var c := contact_by_id(contact_id)
 	if c.is_empty() or not c.has("chapters"):
 		return
@@ -307,8 +332,12 @@ func start_cutscene(contact_id: String, chapter: int) -> void:
 	if chapter < 0 or chapter >= chapters.size():
 		return
 	var ch: Dictionary = chapters[chapter]
+	_world_speaker = world_speaker if is_instance_valid(world_speaker) else null
+	_world_player = world_player if is_instance_valid(world_player) else null
+	_world_mode = _world_speaker != null and _world_player != null
 	_contact_id = contact_id
 	_lines = ch["lines"]
+	_chapter = chapter
 	_pending_mission = str(ch["mission"])
 	_index = 0
 	_timer = 0.0
@@ -326,9 +355,18 @@ func start_cutscene(contact_id: String, chapter: int) -> void:
 		if host == null:
 			host = get_parent()
 		host.add_child(_cam)
-	_apply_shot(str(_lines[0][2]), true)
+	_apply_shot(str(_lines[0][1]), true)
 	_cam.make_current()
 	_show_line()
+
+
+func start_world_cutscene(contact_id: String, chapter: int, speaker: Node3D,
+		player: Node3D) -> bool:
+	if (speaker == null or player == null or not is_instance_valid(speaker)
+			or not is_instance_valid(player)):
+		return false
+	start_cutscene(contact_id, chapter, speaker, player)
+	return Game.cutscene_active and _world_mode
 
 
 ## Eine Zeile weiter (E / Klick / Ablauf der Zeit).
@@ -340,7 +378,7 @@ func advance() -> void:
 	if _index >= _lines.size():
 		end_cutscene()
 		return
-	_apply_shot(str(_lines[_index][2]), false)
+	_apply_shot(str(_lines[_index][1]), false)
 	_show_line()
 
 
@@ -348,8 +386,17 @@ func advance() -> void:
 func end_cutscene() -> void:
 	if not Game.cutscene_active:
 		return
+	_set_world_contact_talking(false)
 	Game.cutscene_active = false
 	_layer.visible = false
+	var vm := get_node_or_null("/root/VoiceManager")
+	if vm != null and vm.has_method("stop_ui"):
+		vm.call("stop_ui")
+	if _world_mode and vm != null and vm.has_method("stop_speaking"):
+		if _world_speaker != null and is_instance_valid(_world_speaker):
+			vm.call("stop_speaking", _world_speaker)
+		if _world_player != null and is_instance_valid(_world_player):
+			vm.call("stop_speaking", _world_player)
 	if _prev_cam != null and is_instance_valid(_prev_cam):
 		_prev_cam.make_current()
 	_prev_cam = null
@@ -357,6 +404,9 @@ func end_cutscene() -> void:
 	var mission := _pending_mission
 	_pending_mission = ""
 	_contact_id = ""
+	_world_mode = false
+	_world_speaker = null
+	_world_player = null
 	emit_signal("cutscene_finished", cid)
 	if mission != "" and has_node("/root/Missions"):
 		get_node("/root/Missions").accept_mission(mission)
@@ -384,14 +434,97 @@ func get_camera() -> Camera3D:
 
 func _show_line() -> void:
 	var line: Array = _lines[_index]
-	_speaker.text = str(line[0]).to_upper()
-	_text.text = str(line[1])
+	var who := str(line[0])
+	var shot := str(line[1])
+	_speaker.text = who.to_upper()
+	if _world_mode:
+		var contact := contact_by_id(_contact_id)
+		_set_world_contact_talking(who.to_lower() == str(contact.get("name", "")).to_lower())
+	var arch := _voice_for(who)
+	var mood := str(LINE_MOOD.get(shot, "neutral"))
+	var bounds: Array = LINE_WORDS.get(shot, [4, 7])
+	var seed := hash("story:%s:%d:%d" % [_contact_id, _chapter, _index])
+	var text := str(SimlishPhrase.phrase(arch, "idle", mood, seed, "",
+		int(bounds[0]), int(bounds[1]))["text"])
+	var dialogue := str(line[2]).strip_edges() if line.size() > 2 else ""
+	if dialogue.is_empty():
+		dialogue = "Für diese Zeile liegt noch kein deutscher Untertitel vor."
+	_text.text = dialogue
+	_simlish_text.text = "SIMLISH · %s" % text
+	_line_time = LINE_TIME
+	var vm := get_node_or_null("/root/VoiceManager")
+	var spatial_voice_started := false
+	if _world_mode and vm != null and vm.has_method("say_npc"):
+		var contact_name := str(contact_by_id(_contact_id).get("name", "")).to_lower()
+		var voice_speaker: Node3D = _world_player
+		if who.to_lower() == contact_name:
+			voice_speaker = _world_speaker
+		if vm.has_method("stop_speaking"):
+			if _world_speaker != null and is_instance_valid(_world_speaker):
+				vm.call("stop_speaking", _world_speaker)
+			if _world_player != null and is_instance_valid(_world_player):
+				vm.call("stop_speaking", _world_player)
+		if voice_speaker != null and is_instance_valid(voice_speaker):
+			spatial_voice_started = int(vm.call("say_npc", voice_speaker, arch, "idle", mood,
+				seed, dialogue)) >= 0
+	if not spatial_voice_started and vm != null and vm.has_method("say_ui"):
+		var said: Dictionary = vm.call("say_ui", arch, "idle", mood, seed,
+			int(bounds[0]), int(bounds[1]))
+		_line_time = maxf(LINE_TIME, float(said.get("duration", 0.0)) + 0.8)
 	_progress_label.text = "[E] weiter   %d/%d" % [_index + 1, _lines.size()]
+
+
+func _set_world_contact_talking(talking: bool) -> void:
+	if _world_speaker == null or not is_instance_valid(_world_speaker):
+		return
+	if _world_speaker.has_method("set_talking"):
+		_world_speaker.call("set_talking", talking)
+	elif _world_speaker.has_method("play_clip"):
+		_world_speaker.call("play_clip", "talk_calm" if talking else "idle_stand", 0.18)
+
+
+## Stimm-Archetyp zum Sprechernamen.
+func _voice_for(who: String) -> String:
+	return str(VOICE.get(who.to_lower(), "kiez_passant"))
+
+
+## Spricht eine einzelne Simlish-Zeile (nicht-räumlich) und zeigt sie im HUD.
+func _say_aloud(contact_id: String, prefix: String, mood: String, min_words: int, max_words: int) -> void:
+	var arch := _voice_for(contact_id)
+	var seed := hash("story-aloud:%s:%d" % [contact_id, get_chapter(contact_id)])
+	var text := str(SimlishPhrase.phrase(arch, "idle", mood, seed, "", min_words, max_words)["text"])
+	var vm := get_node_or_null("/root/VoiceManager")
+	if vm != null and vm.has_method("say_ui"):
+		vm.call("say_ui", arch, "idle", mood, seed, min_words, max_words)
+	Game.show_hint("%s%s" % [prefix, text], 3.5)
 
 
 ## Kamerafahrt relativ zum Spieler (GTA5: wide / close / low).
 func _apply_shot(shot: String, snap: bool) -> void:
 	if _cam == null:
+		return
+	if _world_mode and _world_speaker != null and _world_player != null \
+			and is_instance_valid(_world_speaker) and is_instance_valid(_world_player):
+		var speaker_pos := _world_speaker.global_position
+		var player_pos := _world_player.global_position
+		var axis := speaker_pos - player_pos
+		axis.y = 0.0
+		axis = axis.normalized() if axis.length_squared() > 0.001 else Vector3.FORWARD
+		var side := Vector3.UP.cross(axis).normalized()
+		var midpoint := (speaker_pos + player_pos) * 0.5
+		match shot:
+			"close":
+				_cam_target = speaker_pos - axis * 2.3 + side * 0.25 + Vector3.UP * 1.45
+				_look_target = speaker_pos + Vector3.UP * 1.35
+			"low":
+				_cam_target = player_pos - axis * 1.8 + side * 0.5 + Vector3.UP * 0.72
+				_look_target = speaker_pos + Vector3.UP * 1.2
+			_:
+				_cam_target = midpoint - axis * 6.0 + side * 3.0 + Vector3.UP * 3.2
+				_look_target = midpoint + Vector3.UP * 1.1
+		if snap:
+			_cam.global_position = _cam_target
+		_update_camera(1.0)
 		return
 	match shot:
 		"close":
@@ -433,7 +566,7 @@ func _process(delta: float) -> void:
 	if Input.is_action_just_pressed("interact") or Input.is_action_just_pressed("ui_accept"):
 		advance()
 		return
-	if _timer >= LINE_TIME:
+	if _timer >= _line_time:
 		advance()
 
 

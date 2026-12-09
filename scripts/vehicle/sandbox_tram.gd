@@ -25,8 +25,14 @@ var _state: int = 0                # 0 = Fahrt, 1 = Halt (Dwell)
 var _dwell: float = 0.0
 var _driver: PlayerController = null
 var _camera: Camera3D = null
+var _camera_rig: Node3D = null
+var _camera_look: VehicleCameraLook = null
 var _ai_ray: PhysicsRayQueryParameters3D = null
 var _last_station: String = ""
+# Phase 87 (Audio): Motor, Hupe, Türen.
+var _audio: VehicleAudio = null
+var _audio_timer: float = 0.0
+var _audio_near: bool = false
 
 
 func _init() -> void:
@@ -40,10 +46,13 @@ func _init() -> void:
 func _ready() -> void:
 	add_to_group("tram")
 	add_to_group("interactable_tram")
+	add_to_group("surfable")   # Phase 81: Dach-Surfen
 	_build_model()
 	_ai_ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1 | 4 | 16)
 	_ai_ray.exclude = [get_rid()]
 	_apply_transform()
+	_audio = VehicleAudio.new(self, "engine_tram")   # Phase 87 (Audio)
+	_audio.max_distance = 110.0
 
 
 func _build_model() -> void:
@@ -112,22 +121,48 @@ func _build_model() -> void:
 	zone.add_child(zc)
 	add_child(zone)
 	zone.body_entered.connect(_on_crush_body)
-	# Verfolgerkamera (hinter dem Wagen, Vorwärts = +Z).
+	# Phase 81: Dachleitern an beiden Stirnseiten (E klettert aufs Dach).
+	for end in [-1.0, 1.0]:
+		var ladder := SurfLadder.new()
+		ladder.vehicle = self
+		ladder.size = Vector3(1.2, 3.0, 0.4)
+		ladder.position = Vector3(0.0, 1.5, float(end) * 9.4)
+		ladder.roof_local = Vector3(0.0, 3.06, float(end) * 7.8)
+		add_child(ladder)
+	# Yaw-Mount am bisherigen Look-Ziel; Startansicht bleibt unverändert.
+	_camera_rig = Node3D.new()
+	_camera_rig.position = Vector3(0, 1.0, 2.0)
+	add_child(_camera_rig)
 	_camera = Camera3D.new()
-	_camera.position = Vector3(0, 5.0, -16.0)
+	_camera.position = Vector3(0, 4.0, -18.0)
 	_camera.fov = 72.0
 	_camera.far = 700.0
-	add_child(_camera)
-	_camera.look_at_from_position(_camera.position, Vector3(0, 1.0, 2.0), Vector3.UP)
+	_camera_rig.add_child(_camera)
+	_camera.look_at(_camera_rig.global_position, Vector3.UP)
+	_camera_look = VehicleCameraLook.new()
+	_camera_look.setup(_camera_rig, _camera)
 
 
 func _physics_process(delta: float) -> void:
+	if _camera_look != null:
+		_camera_look.update(delta, mode == Mode.PLAYER and _driver != null and not Game.input_blocked())
 	if mode == Mode.PLAYER and _driver != null:
 		_drive_player(delta)
 	else:
 		_drive_ai(delta)
 	s = fposmod(s + speed * delta, TramLib.TOTAL_LEN)
 	_apply_transform()
+	# Phase 87 (Audio): Motor heult mit dem Tempo, Hupe für den Fahrer.
+	# KI-Trams klingen nur in Kameranähe (Loop-Budget).
+	if _audio != null:
+		_audio_timer -= delta
+		if _audio_timer <= 0.0:
+			_audio_timer = 0.5
+			var cam := get_viewport().get_camera_3d()
+			_audio_near = cam != null and global_position.distance_to(cam.global_position) <= 150.0
+		_audio.tick(delta, absf(speed) > 0.3 and _audio_near,
+			clampf(absf(speed) / TramLib.MAX_SPEED, 0.0, 1.0), 0.6)
+		_audio.horn(_driver != null and not Game.input_blocked() and Input.is_action_pressed("horn"), delta)
 
 
 func _apply_transform() -> void:
@@ -143,6 +178,7 @@ func _drive_ai(delta: float) -> void:
 		_dwell -= delta
 		if _dwell <= 0.0:
 			_state = 0
+			Sound.play_door(global_position, false)   # Phase 87: Türen schließen
 		return
 	var target := TramLib.next_station_s(s)
 	var dist := target - s
@@ -162,6 +198,7 @@ func _drive_ai(delta: float) -> void:
 		speed = 0.0
 		_state = 1
 		_dwell = TramLib.DWELL
+		Sound.play_train_door(global_position)   # Phase 87: Türen öffnen (Piepen, Druckluft)
 		_last_station = str(TramLib.STATIONS[TramLib.station_near(s, 2.0)]["name"])
 		_apply_transform()
 
@@ -206,7 +243,7 @@ func on_interact(player: Node) -> void:
 	p.process_mode = Node.PROCESS_MODE_DISABLED
 	p.visible = false
 	_camera.make_current()
-	Game.show_hint("Tram M10: W/S Gas/Bremse entlang der Schiene | E aussteigen", 3.5)
+	Game.show_hint("Tram M10: W/S Gas/Bremse | RS Blick | E aussteigen", 3.5)
 
 
 func _exit() -> void:
@@ -219,7 +256,14 @@ func _exit() -> void:
 	p.visible = true
 	p.global_position = global_position + global_transform.basis.x * 2.5 + Vector3.UP * 0.6
 	p.get_camera().make_current()
+	if _audio != null:
+		_audio.tick(0.0, false, 0.0, 0.0)
 	Game.show_hint("Tram verlassen — KI fährt die Linie weiter", 1.5)
+
+
+func _exit_tree() -> void:
+	if _audio != null:
+		_audio.stop_all()
 
 
 ## GTA-Tram ist unzerstörbar — Schaden wirkungslos.
@@ -263,6 +307,17 @@ func set_s(new_s: float) -> void:
 	speed = 0.0
 	_state = 0
 	_apply_transform()
+
+
+## Phase 81: Dachleiter am Heck (i = 0) bzw. an der Front (i = 1).
+func get_ladder(i: int = 0) -> SurfLadder:
+	var n := 0
+	for c in get_children():
+		if c is SurfLadder:
+			if n == i:
+				return c
+			n += 1
+	return null
 
 
 func get_interact_hint() -> String:

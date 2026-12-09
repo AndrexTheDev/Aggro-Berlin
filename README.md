@@ -21,7 +21,40 @@ liegen aggregiert in **`THIRD_PARTY_NOTICES.md`**, Herkunft im Detail in
 den jeweiligen `CREDITS.md`. Audio ist bewusst vollständig prozedural
 (`SoundLib`), Himmel dynamisch (Tag/Nacht) — keine Fremd-Audios/HDRIs.
 
-## Status: Phase 1–63 + Validate grün (alle CI-Suites grün — 2026-12-07, P1–P54 Run 47721605925, P55 Run 47730825556, P56 Run 47732956773, P57 Run 47733593454, P58 Run 47734323760, P59 Run 47735196875, P60 Run 47735652279, P61 Run 47736175303, P62 Run 47736714772, P63 Run 47737127121; Phase 46 = HL2-Physik-Komplettpaket (Jolt-Sleep-Budget verifiziert, WaterLib-Strömung/Auftrieb, Prop-Buoyancy 'buoyant'-Gruppe mit Pontton-Kraft, HL2-Physgun-Impacts in NPCs/Gasflaschen, phase46_test in Slice f) + Phase 47 = HL2-Grafik-Invarianten & Detailpass (docs/PHASE47_AUDIT.md: GLB-Dreiecks-Audit 122.441 Tris, Fassaden PBR-Roughness + Detail-Normal, HAZARD 512², Teich/Polizei-Klarlack, phase47_test in Slice f) + Phase 48 = HL2-Stadtboden & Waffenfinish (docs/PHASE48_RESEARCH.md: Berliner Gehweg — PavingStones001 CC0 als PBR-Streifen je Straßen-Chunk, gunmetal PBR-Roughness/Metallic, phase48_test in Slice f; PBR jetzt 34 PNGs / ~9.7 MB, Cap 10 MB dokumentiert) + Phase 49 = HL2-Finish (docs/PHASE49_RESEARCH.md: Fahrzeuglack metallic 0.45 / roughness 0.35 und Waffenstahl 0.70 / 0.30 in SkinLib, polierter Chrome/Sport-Felgenstahl + matte Reifen in WheelLib, Polizei-Heli-Enamel, Trailer-Frachtkiste; phase49_test in Slice f; 0 neue Dateien, 0 Draw Calls, Mensch/Stoff/POI unverändert) + Phase 50 = Legacy-Textur-Bereinigung (docs/PHASE50_RESEARCH.md: 10 unbenutzte Phase-32-Fallbacks entfernt — Loader-Check; phase32_test 16→6 PNGs, Budget 700→400 KB; 0 Code-Änderungen) + Phase 51 = Downtown-Tower-LoD (docs/PHASE51_RESEARCH.md: GLB ab 100→120 m per FADE_SELF auf 12-Tris-Box (exakte GLB-AABB, facade_platte, kein Schatten), phase51_test in Slice f; Bestandsfehler gefixt: Tower-Collider war seit Phase 42 nie zugewiesen); Phase 45 = HL2-Grafikpaket (Aniso 4x, Debanding, HDR-Glow-Lampen, Kino-Vignette, phase45_test in slice f); Asset-Detail-Audit (Textur-Nähte, Fassaden-Details, Locomotion) + **Phase 43 = CC0-Gras-PBR-Import (Grass001, CC0-1.0)** + **Phase 44 = CC0-Vollaustausch der Rest-Oberflächen (Rust002/Rock001/Fabric001 + Grass001-AO; Fassaden prozedural mit 512²-Detail; phase34-Cap 7→9 MB, 31 PNGs; Details docs/ASSET_RESEARCH_2026-12.md)** — Validate exit=0, 0 ERRORs / 2 gewollte WARNs; **Phase 42**=UI-Detail: 10 CC0-Icons (Pause/KiezFon/HUD/Mission-Passed/Vollkarte), weiche Gore-Partikel, SoundLib Clip 16 `ui_click` (Pause/KiezFon-Tick), echte CC0-Vegetation (q-nature150 MultiMesh), 3 CC0-Downtown-Tower am Potsdamer Platz (LOD0), SoundLib Clips 16–19 (Menü-Tick, Münze, Kasse, Auftrags-Dreiklang); **Berliner Funk-System (VoiceManager)**: Simlinerisch-NPC-Stimmen (seed-deterministisch) + BVG-/S-Bahn-Durchsagen + Polizeifunk + KiezFunk-Autoradio (3 eigene Busse, Priorität Police > Transit > Radio, 0 Assets — Details `docs/VOICE_SYSTEM.md`)) + **Phase 52 = echtes CC0-GLB-Menschenmodell** (Skinned + 10 AnimationClips, tief-dupliziert, Face-Blendshapes, Crowd-Varianten — `docs/PHASE52_RESEARCH.md`), **Phase 53/54 = Actionfilm-Gore** (arterieller Spritzer, Blutnebel, Bleeder, Eingeweide/Knochen-Splitter, 4 Todes-Posen, Face-FX, Blendshape-Compilefixes — `docs/PHASE53_FACE_GORE_HL2_RESEARCH.md`, `tests/phase54_test.gd`) und **Phase 55 = Physik & Ragdoll für ALLE NPCs**: GLB-Skelett-Drive per Pose-Override (echtes Modell bleibt durchgehend sichtbar), abgetrennte GLB-Teile als echtes Mesh + RigidBody3D (Pool 12), LOD-Kette nah→fern→nah ohne Pop, Respawn mit `clear_bones_global_pose_override` — `docs/PHASE55_PHYSICS_RAGDOLL_RESEARCH.md`, `tests/phase55_test.gd` in Slice f) + **Phase 56 = Spielertod = physikalisches Leichen-Event** (GTA-Wasted: Tod erzwingt Third-Person-Death-Cam, GLB-Ragdoll des Spielers aus dem Gore-Pool mit Treffer-Impuls, Blutpfütze + Shake, Respawn gibt Ragdoll frei + `reset_bind_pose` — `docs/PHASE56_RESEARCH.md`, `tests/phase56_test.gd` in Slice f) + **Phase 57 = Gore/Ragdoll-Politur** (zweite Blut-Decal-Ebene: eigener Ring-Buffer MAX_BLOOD_POOLS=24 für Todes-Blutpfützen — kein Ring-Konflikt/Z-Fight mit den 150 Splats, z=0.025, neue Getter + Perf-HUD; `docs/PHASE57_RESEARCH.md`, `tests/phase57_test.gd` in Slice f) + **Phase 58 = perf_probe-Baseline im CI** (`-- p11` als eigene `perf_probe_p11`-Annotation; Δ zu Vollausbau dokumentiert: +27 Surfaces / +1.292 Tris / +2,9 MB — `docs/PHASE58_RESEARCH.md`), **Phase 59 = Spieler-Tod-Dismemberment** (GLB-Abtrennung am Spieler wie NPCs, Kopf erzwingt Tod — `docs/PHASE59_RESEARCH.md`, `tests/phase59_test.gd`), **Phase 60 = Polizei-Zielwahl** (GTA-gerecht: bewaffnete Gang-Mitglieder im Feuergefecht zuerst, Fallback Spieler — `docs/PHASE60_RESEARCH.md`, `tests/phase60_test.gd`), **Phase 61 = Komfort-Audio** (SoundLib 19→22: splash/explosion_underwater/grenade_throw; Verdrahtung Schwimmen/Explosion/Granatenwurf — `docs/PHASE61_RESEARCH.md`, `tests/phase61_test.gd`), **Phase 62 = Fleisch-Cap am abgetrennten GLB-Teil** (CutCap, beidseitig — `docs/PHASE62_RESEARCH.md`, `tests/phase62_test.gd`) und **Phase 63 = Fahrzeug-Suspension-Tuning** (Achsspreizung 45/55 Auto, 60/65 Bike — Feel, nicht headless verifizierbar — `docs/PHASE63_RESEARCH.md`, `tests/phase63_test.gd`))
+
+## Phase 88: NPC-Animationsbibliothek (verifiziert)
+
+Die bestehenden GLB-Rigs bleiben erhalten; der prozedurale Mixer ergänzt sie um **183 Posen und 96 Clips**. Die Vorschau auditiert alle 30 Figuren, darunter 22 native `sentar`-Tracks und 8 prozedurale Sitz-Fallbacks. Ruhende Parkbesucher können zeitlich begrenzt sechs orientierte, reservierte Parkplätze nutzen. Der Godot-4.7.2-Workflow [Run 48091721228](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48091721228) bestätigt 333 fehlerfrei geladene Skripte und 10/10 Phase-88-Headless-Checks. Details: [`docs/PHASE88_NPC_ANIMATION.md`](docs/PHASE88_NPC_ANIMATION.md).
+
+## Phase 89: Cutscenes direkt aus der Spielwelt (verifiziert)
+
+Die Story-Kontakte Murat, Ronny und Jenny erscheinen nahe ihren Berliner Treffpunkten als sichtbare, raycast-interagierbare Figuren. E startet die bestehende Dialog-/Missionskette mit auf Sprecher und Spieler gestagter Kamera, räumlichen Stimmen und NPC-Talk-Posen; die Kontakte werden distanzbasiert gestreamt. Der KiezFon-Einstieg bleibt als Fallback erhalten. Der Godot-4.7.2-Workflow [Run 48095092365](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48095092365) ist grün; Details: [`docs/PHASE89_WORLD_CUTSCENES.md`](docs/PHASE89_WORLD_CUTSCENES.md).
+
+## Phase 90: Welt-Props (verifiziert)
+
+Chunks erhalten seltene, deterministische Ruinen und Wracks im Industriegebiet sowie Treehouses im Wald. Die Landmarken werden nur in LOD0 als statische, kollidierbare Low-Poly-Meshes aufgebaut; das bestehende Chunk-Binärschema und die Welt-Layout-Seeds bleiben erhalten. `GEN_VERSION` 8 erneuert den Cache. `phase90_test` prüft Verteilung, deterministische Daten, Binär-Roundtrip und den Streamer-Spawn. Der vollständige Godot-4.7.2-Workflow [Run 48108489371](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48108489371) ist grün, einschließlich Phase-90-Test, Validate und übriger Matrix-Jobs. Details: [`docs/PHASE90_WORLD_PROPS.md`](docs/PHASE90_WORLD_PROPS.md).
+
+## Phase 91: NPC-Locomotion-Hysterese (verifiziert)
+
+Idle/Walk/Run wechseln jetzt mit getrennten Eintritts- und Austrittsschwellen. Das reduziert Clip-Flattern bei schwankender Bewegung und unbeabsichtigtes Aufstehen bei geringer Restbewegung. `phase91_test` prüft die Übergänge in Slice `v`; der vollständige Godot-4.7.2-Workflow [Run 48118455946](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48118455946) ist grün. Godot-Render-Screenshots waren in dieser Sandbox nicht möglich (kein lokaler Godot-Runner/Display); Renderwege und Grenzen: [`docs/SCREENSHOT_RENDERING.md`](docs/SCREENSHOT_RENDERING.md). Dies ist ein erster Locomotion-Polish, kein vollständiger Animationsausbau oder GTA-V-Paritätsanspruch. Details: [`docs/PHASE91_NPC_LOCOMOTION.md`](docs/PHASE91_NPC_LOCOMOTION.md).
+
+## Phase 92: Bullet Time (erste Implementierung; Godot-4.7.2-CI grün)
+
+Q aktiviert für drei Echtzeit-Sekunden Zeitlupe mit 0,35× Simulationstempo, sanften Übergängen und 10 Sekunden Cooldown. Menü, Pause, Cutscene oder Tod stellen Normalzeit wieder her. `phase92_test` prüft die Zustandsfolge; vollständiges Audio-/UI-/Physik-Tuning und Multiplayer-Regeln bleiben offen. Details: [`docs/PHASE92_SLOW_MOTION.md`](docs/PHASE92_SLOW_MOTION.md).
+
+## Phase 93: Wetter (erste spielbare Ausbaustufe; Godot-4.7.2-CI grün)
+
+Deterministische Wetterwechsel (klar, bewölkt, Regen, Nebel, Sturm) mit 12-Sekunden-Blends, Day/Night-Integration und qualitätsgebremsten Regenpartikeln. Wetterzustand wird gespeichert; `phase93_test` ist in CI-Slice `x`; der vollständige Godot-4.7.2-Lauf [48128097895](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48128097895) ist grün. Ein kollisionsbasierter Decken-Ray stoppt Partikel unter World-Layer-Dächern; Innenraumgeometrie braucht noch verlässliche Zonen. Nasse Oberflächen, Wind, Blitz/Audio und Fahrverhalten bleiben offen. Details: [`docs/PHASE93_WEATHER.md`](docs/PHASE93_WEATHER.md). Online-Koop ist weiterhin nicht implementiert.
+
+## Audio-Raumakustik: erster Werkstatt-Slice
+
+Die überdachte Werkstatthalle routet räumliche Quellen auf einen Interior-Reverb-Send; beim
+Betreten werden Außengeräusche über 0,4 s gefiltert und leicht abgesenkt. UI, Funk und Musik
+bleiben unverändert. `phase95_test` prüft Busse, Hall-Send und Ein-/Austritt; echte Hörtests
+und Low-Spec-Audio-Profiling stehen noch aus. Recherche, Inventar und offene Schritte:
+[`docs/ACOUSTIC_SPACES_RESEARCH.md`](docs/ACOUSTIC_SPACES_RESEARCH.md).
+
+## Status: Phase 1–77 + Validate grün (alle CI-Suites grün — 2026-12-07, P1–P54 Run 47721605925, P55 Run 47730825556, P56 Run 47732956773, P57 Run 47733593454, P58 Run 47734323760, P59 Run 47735196875, P60 Run 47735652279, P61 Run 47736175303, P62 Run 47736714772, P63 Run 47737127121; Phase 46 = HL2-Physik-Komplettpaket (Jolt-Sleep-Budget verifiziert, WaterLib-Strömung/Auftrieb, Prop-Buoyancy 'buoyant'-Gruppe mit Pontton-Kraft, HL2-Physgun-Impacts in NPCs/Gasflaschen, phase46_test in Slice f) + Phase 47 = HL2-Grafik-Invarianten & Detailpass (docs/PHASE47_AUDIT.md: GLB-Dreiecks-Audit 122.441 Tris, Fassaden PBR-Roughness + Detail-Normal, HAZARD 512², Teich/Polizei-Klarlack, phase47_test in Slice f) + Phase 48 = HL2-Stadtboden & Waffenfinish (docs/PHASE48_RESEARCH.md: Berliner Gehweg — PavingStones001 CC0 als PBR-Streifen je Straßen-Chunk, gunmetal PBR-Roughness/Metallic, phase48_test in Slice f; PBR jetzt 34 PNGs / ~9.7 MB, Cap 10 MB dokumentiert) + Phase 49 = HL2-Finish (docs/PHASE49_RESEARCH.md: Fahrzeuglack metallic 0.45 / roughness 0.35 und Waffenstahl 0.70 / 0.30 in SkinLib, polierter Chrome/Sport-Felgenstahl + matte Reifen in WheelLib, Polizei-Heli-Enamel, Trailer-Frachtkiste; phase49_test in Slice f; 0 neue Dateien, 0 Draw Calls, Mensch/Stoff/POI unverändert) + Phase 50 = Legacy-Textur-Bereinigung (docs/PHASE50_RESEARCH.md: 10 unbenutzte Phase-32-Fallbacks entfernt — Loader-Check; phase32_test 16→6 PNGs, Budget 700→400 KB; 0 Code-Änderungen) + Phase 51 = Downtown-Tower-LoD (docs/PHASE51_RESEARCH.md: GLB ab 100→120 m per FADE_SELF auf 12-Tris-Box (exakte GLB-AABB, facade_platte, kein Schatten), phase51_test in Slice f; Bestandsfehler gefixt: Tower-Collider war seit Phase 42 nie zugewiesen); Phase 45 = HL2-Grafikpaket (Aniso 4x, Debanding, HDR-Glow-Lampen, Kino-Vignette, phase45_test in slice f); Asset-Detail-Audit (Textur-Nähte, Fassaden-Details, Locomotion) + **Phase 43 = CC0-Gras-PBR-Import (Grass001, CC0-1.0)** + **Phase 44 = CC0-Vollaustausch der Rest-Oberflächen (Rust002/Rock001/Fabric001 + Grass001-AO; Fassaden prozedural mit 512²-Detail; phase34-Cap 7→9 MB, 31 PNGs; Details docs/ASSET_RESEARCH_2026-12.md)** — Validate exit=0, 0 ERRORs / 2 gewollte WARNs; **Phase 42**=UI-Detail: 10 CC0-Icons (Pause/KiezFon/HUD/Mission-Passed/Vollkarte), weiche Gore-Partikel, SoundLib Clip 16 `ui_click` (Pause/KiezFon-Tick), echte CC0-Vegetation (q-nature150 MultiMesh), 3 CC0-Downtown-Tower am Potsdamer Platz (LOD0), SoundLib Clips 16–19 (Menü-Tick, Münze, Kasse, Auftrags-Dreiklang); **Berliner Funk-System (VoiceManager)**: Simlinerisch-NPC-Stimmen (seed-deterministisch) + BVG-/S-Bahn-Durchsagen + Polizeifunk + KiezFunk-Autoradio (3 eigene Busse, Priorität Police > Transit > Radio, 0 Assets — Details `docs/VOICE_SYSTEM.md`)) + **Phase 52 = echtes CC0-GLB-Menschenmodell** (Skinned + 10 AnimationClips, tief-dupliziert, Face-Blendshapes, Crowd-Varianten — `docs/PHASE52_RESEARCH.md`), **Phase 53/54 = Actionfilm-Gore** (arterieller Spritzer, Blutnebel, Bleeder, Eingeweide/Knochen-Splitter, 4 Todes-Posen, Face-FX, Blendshape-Compilefixes — `docs/PHASE53_FACE_GORE_HL2_RESEARCH.md`, `tests/phase54_test.gd`) und **Phase 55 = Physik & Ragdoll für ALLE NPCs**: GLB-Skelett-Drive per Pose-Override (echtes Modell bleibt durchgehend sichtbar), abgetrennte GLB-Teile als echtes Mesh + RigidBody3D (Pool 12), LOD-Kette nah→fern→nah ohne Pop, Respawn mit `clear_bones_global_pose_override` — `docs/PHASE55_PHYSICS_RAGDOLL_RESEARCH.md`, `tests/phase55_test.gd` in Slice f) + **Phase 56 = Spielertod = physikalisches Leichen-Event** (GTA-Wasted: Tod erzwingt Third-Person-Death-Cam, GLB-Ragdoll des Spielers aus dem Gore-Pool mit Treffer-Impuls, Blutpfütze + Shake, Respawn gibt Ragdoll frei + `reset_bind_pose` — `docs/PHASE56_RESEARCH.md`, `tests/phase56_test.gd` in Slice f) + **Phase 57 = Gore/Ragdoll-Politur** (zweite Blut-Decal-Ebene: eigener Ring-Buffer MAX_BLOOD_POOLS=24 für Todes-Blutpfützen — kein Ring-Konflikt/Z-Fight mit den 150 Splats, z=0.025, neue Getter + Perf-HUD; `docs/PHASE57_RESEARCH.md`, `tests/phase57_test.gd` in Slice f) + **Phase 58 = perf_probe-Baseline im CI** (`-- p11` als eigene `perf_probe_p11`-Annotation; Δ zu Vollausbau dokumentiert: +27 Surfaces / +1.292 Tris / +2,9 MB — `docs/PHASE58_RESEARCH.md`), **Phase 59 = Spieler-Tod-Dismemberment** (GLB-Abtrennung am Spieler wie NPCs, Kopf erzwingt Tod — `docs/PHASE59_RESEARCH.md`, `tests/phase59_test.gd`), **Phase 60 = Polizei-Zielwahl** (GTA-gerecht: bewaffnete Gang-Mitglieder im Feuergefecht zuerst, Fallback Spieler — `docs/PHASE60_RESEARCH.md`, `tests/phase60_test.gd`), **Phase 61 = Komfort-Audio** (SoundLib 19→22: splash/explosion_underwater/grenade_throw; Verdrahtung Schwimmen/Explosion/Granatenwurf — `docs/PHASE61_RESEARCH.md`, `tests/phase61_test.gd`), **Phase 62 = Fleisch-Cap am abgetrennten GLB-Teil** (CutCap, beidseitig — `docs/PHASE62_RESEARCH.md`, `tests/phase62_test.gd`) und **Phase 63 = Fahrzeug-Suspension-Tuning** (Achsspreizung 45/55 Auto, 60/65 Bike — Feel, nicht headless verifizierbar — `docs/PHASE63_RESEARCH.md`, `tests/phase63_test.gd`)) — **Stand 2026-12-07:** Phasen 64–77 ebenfalls grün (Körperzustand, Rausch, Klamotten, Kiez-Ruf, Hehler-Netz, Beute-Inventar, Immobilien, Nahkampf, Integration, Klamottenläden — `docs/PHASE70…77_*_RESEARCH.md`); letzter Lauf 47927202104 zu Commit `f969b02`: 13 Jobs grün, Audit 0 Fehler / 22 Warnungen, Validate 0 Fehler.
 
 **Phase 1** (Fundament), **Phase 2** (Animation/Gore), **Phase 3**
 (Waffen-Werkbank), **Phase 4** (Open-World-Streaming), **Phase 5**
@@ -2154,3 +2187,71 @@ Torch CC0, beide 2D) wurde nur als **Idee** übernommen — die Flammen sind
 eigener emissiver Mesh-Code. **PYROLUX Lite** und **GameIdea Fire VFX** sind
 zwar prozedural, aber **Do-not-redistribute** → als Code-Quelle ausgeschlossen.
 Kein C#, keine GDExtension, keine Fremdassets.
+
+
+---
+
+# Phase 86: Autoradio — drei prozedurale Sender + Ordner-Sender
+
+Beim Einsteigen ins Auto läuft das Radio los, **U** schaltet den Sender weiter.
+
+| Sender | Stil | Tempo |
+|---|---|---|
+| KiezFunk 98,2 | Untergrund-HipHop der 90er (Boom-Bap mit Swing, Rhodes-Akkorde, Vinyl-Knistern, Scratch) | 90 BPM |
+| Kotti 130 | Techno/Elektro der 2000er (Kick auf jeder Eins, Rumble-Bass, Acid-Linie, Stabs mit Echo) | 130 BPM |
+| Yaam Riddim | Reggae/Dancehall (One-Drop, Steppers, Dancehall/Dembow) | 75 / 96 BPM |
+| Eigene Dateien | MP3/OGG/WAV aus `user://radio` und `res://music` | — |
+
+Die drei Musiksender werden vollständig im Code erzeugt (`scripts/audio/`), es liegen keine
+Audiodateien im Repo. Tracks entstehen im Hintergrund-Thread, damit das Spiel nicht ruckelt.
+Eigene Dateien: Ordner `radio` im Benutzerverzeichnis anlegen (Windows:
+`%APPDATA%\Godot\app_userdata\<Projekt>\radio`) und MP3s hineinkopieren.
+
+# Phase 87: Simlish-Dialoge und fehlende Sounds
+
+Sämtliche Dialoge sind jetzt prozedurales Simlish: NPC-Stimmen, Fraktions-Sprechblasen,
+Funk-Durchsagen (Polizei, BVG/S-Bahn, Autoradio), die Untertitel der Story-Cutscenes und
+das Telefon. Gesprochen wird über die Sim-Stimmen-Engine, in den Sprechblasen steht
+dasselbe Simlish — kein deutscher oder englischer Klartext mehr.
+
+* **Satzbau** (`scripts/voice/simlish_phrase.gd`): Jedes Wort besteht aus 1–3 Silben
+  (Anfang + Vokal + Endung) mit demselben Vokal; dazu kommt je nach Stimmung ein Ausruf
+  („genervt“, „panisch“, „empört“ …). Jeder Archetyp hat ein eigenes Klangbild
+  (Polizei hart, Rentner weich, Kurier schnell).
+* **Keine echten Wörter** (`scripts/voice/simlish_avoid.gd`): Der Generator würfelt ein
+  Wort so lange neu, bis es nicht auf der Sperrliste steht; findet er nach 10 Versuchen
+  nichts, wächst das Wort um eine Silbe (bis 3) — kurze Kombinationen sind in irgendeiner
+  Sprache fast immer echte Wörter, lange fast nie. Die Liste enthält alle
+  Wörter aus Häufigkeitslisten von 100+ Sprachen, die das Silbenmuster erfüllen
+  (Deutsch 400.000, Englisch 200.000, Türkisch/Arabisch/Russisch/Polnisch/Französisch/
+  Spanisch/Italienisch/Niederländisch/Kurdisch je 30.000 …), plus eine Hand-Ergänzung.
+  Erzeugt wird sie mit `python3 tools/simlish_avoid_build.py` (braucht `wordfreq`).
+* **Anlass-Texte** (z. B. eine lange Durchsage) steuern nur noch die Wortzahl, nie den
+  Inhalt. Die früheren deutschen Phrasen-Tabellen wurden entfernt.
+* **Sprechblasen** zeigen Simlish mit Stimmungs-Symbol und -Farbe; Fraktions-NPCs
+  sprechen jetzt auch hörbar (vorher nur Textblase).
+* **Cutscenes** (`StorySystem`): Untertitel und Stimme sind Simlish, die Zeilendauer
+  richtet sich nach der Sprachlänge.
+
+## Fehlende Sounds (Phase 87, Audio)
+
+Die Sound-Bibliothek (`scripts/core/sound_lib.gd`) hat jetzt 43 statt 28 prozedurale
+Clips. Neu sind die Dauerschall-Schleifen und die Ereignis-Sounds, die bisher fehlten:
+
+* **Motor-Schleifen** für Auto, Motorrad, Tram, Boot, Heli, Flugzeug und Panzer
+  (nahtlos, Tonhöhe = Drehzahl, Lautstärke = Last) und das **Martinshorn** der Polizei.
+* **Hupe** (im Fahrzeug Taste H), **Reifenquietschen** (Handbrems-Drift, hartes Einlenken
+  bei Tempo, durchdrehende Low-Grip-Reifen), **Türen** beim Ein- und Aussteigen,
+  **U-Bahn-Türen** (Piepen, Druckluft, Einrasten) an jeder Tram-Station.
+* **Nachladen** und **leerer Abzug** bei Schusswaffen, **Hieb-Whoosh** im Nahkampf.
+* **Dauerschall-Budget**: `Sound.attach_loop()` erlaubt höchstens 8 gleichzeitige Loops;
+  Sirenen und der Spielermotor haben Vorrang und verdrängen den entferntesten
+  Verkehrs-Loop. KI-Fahrzeuge klingen nur in Kameranähe. Beim Despawn (Pool) verstummen
+  sie (`VehicleAudio.stop_all()`), freigegebene Fahrzeuge hinterlassen keine Loops.
+* `scripts/vehicle/vehicle_audio.gd` bündelt das je Fahrzeug (Auto, Motorrad, Tram, Boot,
+  Heli, Flugzeug, Panzer, Polizei-Heli).
+
+Test: `tests/phase87_test.gd` (20.000 erzeugte Wörter + 18.000 Ausrufe gegen die
+Sperrliste, 294 Äußerungen der Bank-Matrix, Fraktions-Blasen, Cutscene, Funk, UI-Stimme,
+NPC-Blase, Aufräumen nach Despawn, 43 Clips/7 nahtlose Schleifen, Loop-Budget und
+Vorrang, Ereignis-Sounds).

@@ -32,6 +32,7 @@ var _rig: HumanoidRig
 var _ragdoll: Ragdoll = null
 var _target: Vector3 = Vector3.ZERO
 var _idle_timer: float = 0.0
+var _sit_time_left: float = 0.0
 var _gravity: float = 9.8
 var _spawn_pos: Vector3 = Vector3.ZERO
 var _wander_center: Vector3 = Vector3.ZERO
@@ -51,7 +52,13 @@ static var force_procedural: bool = false
 ## vom Spieler gefahrene Fahrzeuge setzen das Flag unmittelbar vor dem
 ## apply_damage-Aufruf auf true und danach wieder auf false.
 static var attacker_is_player: bool = false
+## Phase 76: false = dieser Tod wird dem Spieler NICHT als Verbrechen
+## angerechnet (Kiez-Konflikt: ein NPC tötet den anderen).
+var crime_on_death: bool = true
 var _collision: CollisionShape3D
+## Phase 73: Beute der Leiche (einmal bei Tod gewürfelt, beim Plündern geleert).
+var loot: Dictionary = {}
+var _loot_point: CorpseLootPoint = null
 ## Phase 38: Distanz-Akkumulator für NPC-Fußschritt-Cadenz.
 var _step_acc: float = 0.0
 ## Phase 53: gespeicherter Death-Style (aus letztem Treffer abgeleitet).
@@ -67,6 +74,12 @@ const PERSONALITIES := {
 	"polizei": {"toughness": 5, "pride": 8, "nerve": 3, "death_bias": "forward"},
 	"gangster": {"toughness": 7, "pride": 6, "nerve": 4, "death_bias": "forward"},
 }
+
+
+## Phase 84: Lasso — true, solange die Figur am Seil hängt (keine eigene KI).
+var lassoed: bool = false
+## Vom LassoSystem gesetzte Zuggeschwindigkeit (m/s), gilt nur bei lassoed.
+var _lasso_pull: Vector3 = Vector3.ZERO
 
 
 func _ready() -> void:
@@ -86,6 +99,9 @@ func _ready() -> void:
 	add_child(_collision)
 	_rig = _make_rig()
 	add_child(_rig)
+	if _rig is GLBHumanoidRig:
+		var idle_clips := ["idle_stand", "idle_crossed", "idle_hips", "idle_pockets", "idle_watch", "idle_look_around", "idle_phone"]
+		(_rig as GLBHumanoidRig).set_idle_variant(idle_clips[_rng.randi() % idle_clips.size()])
 	add_to_group("npc")
 	_spawn_pos = global_position
 	_wander_center = global_position
@@ -94,6 +110,9 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	if _dead:
+		return
+	if _rig.is_sitting():
+		_tick_sitting_physics(delta)
 		return
 	# --- Minimaler Wander-AI (Phase 5 ersetzt dies durch die volle FSM) ---
 	var to_target := _target - global_position
@@ -138,6 +157,44 @@ func _physics_process(delta: float) -> void:
 		_rig.aim_head(_player.global_position + Vector3.UP * 1.6, delta * 4.0)
 
 
+## Einen NPC an einen bereitgestellten Sitz-Marker setzen. ParkSystem/POI-Code
+## liefert den Welt-Transform; Rig/Collision-/Pool-Schnittstellen bleiben erhalten.
+func sit_at(seat_transform: Transform3D, pose_clip: String = "sit_relaxed",
+		duration: float = 0.0) -> bool:
+	var vehicle_state: Variant = get("in_vehicle")
+	if (_dead or lassoed or (vehicle_state != null and bool(vehicle_state))
+			or not _rig.set_sitting(true, pose_clip)):
+		return false
+	global_transform = seat_transform
+	velocity = Vector3.ZERO
+	_sit_time_left = maxf(duration, 0.0)
+	return true
+
+
+func stand_up() -> void:
+	_sit_time_left = 0.0
+	_rig.set_sitting(false)
+
+
+func is_sitting() -> bool:
+	return _rig != null and _rig.is_sitting()
+
+
+func _tick_sitting_physics(delta: float) -> void:
+	if _sit_time_left > 0.0:
+		_sit_time_left = maxf(_sit_time_left - delta, 0.0)
+		if _sit_time_left <= 0.0:
+			stand_up()
+	velocity.x = move_toward(velocity.x, 0.0, 8.0 * delta)
+	velocity.z = move_toward(velocity.z, 0.0, 8.0 * delta)
+	if not is_on_floor():
+		velocity.y -= _gravity * delta
+	else:
+		velocity.y = maxf(velocity.y, 0.0)
+	move_and_slide()
+	_rig.update_locomotion(delta, 0.0)
+
+
 ## Modell-Wahl vor Rig-Bau (NPC: zufälliger Zivilist; NpcAI: Polizei bei Bedarf).
 func _choose_model_id() -> String:
 	var list: Array = SkinLib.NPC_CIVILIAN_IDS
@@ -164,14 +221,23 @@ func _pick_target() -> void:
 
 
 ## Zentrale Damage-Schnittstelle (auch von Waffen/Explosionen in P3/P5 genutzt).
-func apply_damage(amount: float, hit_pos: Vector3, dir: Vector3, type: String = "bullet", can_dismember: bool = false) -> void:
+func apply_damage(amount: float, hit_pos: Vector3, dir: Vector3,
+		type: String = "bullet", can_dismember: bool = false) -> void:
 	if _dead:
 		return
+	if _rig.is_sitting():
+		stand_up()
 	health -= amount * damage_scale
 	# Wunde in Rig-lokalen Koordinaten (klebt am Körper).
 	_rig.add_wound(_rig.to_local(hit_pos), 0.10)
 	# Phase 36: prozedurale Hit-Reaktion (Treffer-Rückstoß).
 	_rig.flinch(dir, clampf(amount * 0.025 + 0.15, 0.2, 1.0))
+	# Phase 88: kurze Bone-Pose für sichtbare Trefferarten. Der eigentliche
+	# Schaden bleibt unverändert; heftige Treffer behalten den Death-Flow.
+	if amount < 25.0 and _rig is GLBHumanoidRig:
+		var local_hit := _rig.to_local(hit_pos)
+		var hit_clip := "hit_head" if local_hit.y >= 1.35 else ("hit_gut" if local_hit.y >= 0.70 else "stagger_back")
+		(_rig as GLBHumanoidRig).play_clip(hit_clip, 0.06, true)
 	# Phase 53: Gesicht (Schmerz/Grimasse), Blutnebel/Arterienstrahl, Tropfen-Spur.
 	if amount >= 45.0:
 		_rig.face_pulse("pain", 1.0, 1.1)
@@ -305,10 +371,11 @@ func _spawn_ground_decal(hit_pos: Vector3) -> void:
 
 
 ## Vom PlayerController-Tritt aufgerufen.
-func on_kicked(from_pos: Vector3) -> void:
+func on_kicked(from_pos: Vector3, melee_factor: float = 1.0) -> void:
 	var dir := (global_position - from_pos).normalized()
 	attacker_is_player = true   # Phase 71: Tritt des Spielers zählt für den Kiez-Ruf
-	apply_damage(30.0, global_position + Vector3.UP * 1.0 + dir * 0.3, dir, "kick", false)
+	# Phase 69: melee_factor = Nahkampf-Faktor des Spielers (Rausch).
+	apply_damage(30.0 * melee_factor, global_position + Vector3.UP * 1.0 + dir * 0.3, dir, "kick", false)
 	attacker_is_player = false
 	velocity += dir * 4.0 + Vector3.UP * 1.5
 	Game.show_hint("Tritt!", 0.4)
@@ -344,6 +411,7 @@ func die(dir: Vector3, hit_pos: Vector3, impulse_scale: float = 1.0, style: Stri
 	if _dead:
 		return
 	Gore.unregister_bleeder(self)
+	stand_up()
 	_rig.set_face_talking(false)
 	_rig.face_stop_lipsync()
 	_rig.set_face_expression("dead")
@@ -356,12 +424,19 @@ func die(dir: Vector3, hit_pos: Vector3, impulse_scale: float = 1.0, style: Stri
 	velocity = Vector3.ZERO
 	_death_impulse = dir * 7.0 * clampf(impulse_scale, 0.25, 3.0) + Vector3.UP * 2.5
 	_death_hit = hit_pos
-	Game.add_crime(25.0)   # Phase 5: NPC-Tod erhöht Wanted-Level.
-	# Phase 29: Criminal-Profile — Cop-Tod wiegt schwerer als Zivilist.
-	# is_police lebt in NpcAI (Subklasse); nackte NpcDummys liefern null.
-	var pol: Variant = get("is_police")
-	Game.report_kill(pol != null and bool(pol))
+	# Phase 74: Ort mitgeben — Leichenfund bleibt +25, legt aber eine
+	# Täterbeschreibung an, wenn Zeugen in der Nähe sind.
+	# Phase 76: Im Kiez-Konflikt ist ein Tod durch die andere Fraktion kein
+	# Verbrechen des Spielers (crime_on_death = false, gesetzt in NpcAI).
+	if crime_on_death:
+		Game.add_crime(25.0, global_position, "kill")
+		# Phase 29: Criminal-Profile — Cop-Tod wiegt schwerer als Zivilist.
+		# is_police lebt in NpcAI (Subklasse); nackte NpcDummys liefern null.
+		var pol: Variant = get("is_police")
+		Game.report_kill(pol != null and bool(pol))
 	Gore.register_corpse(self)
+	_roll_loot()
+	_attach_loot_point()
 	# Phase 35: Blutpfütze an der Todesstelle (HL2-Gore-Verbesserung).
 	Gore.spawn_blood_pool(Vector3(global_position.x, 0.03, global_position.z), randf_range(1.5, 2.2))
 	var d := 1e9
@@ -381,6 +456,7 @@ func die(dir: Vector3, hit_pos: Vector3, impulse_scale: float = 1.0, style: Stri
 func set_corpse_lod(dist: float) -> void:
 	if not _dead:
 		return
+	_sync_loot_point()
 	if _rig.is_glb():
 		# Phase 55: GLB-Leiche — das ECHTE Modell bleibt sichtbar; die 10
 		# Ragdoll-Bodies treiben das Skeleton3D (Pose-Override), physikalisch.
@@ -440,14 +516,22 @@ func set_corpse_lod(dist: float) -> void:
 
 ## Pool-Reuse: dieselbe Node wird wiederbelebt (kein queue_free).
 func respawn() -> void:
+	stand_up()
 	if _ragdoll != null:
 		Gore.release_ragdoll(_ragdoll)
 		_ragdoll = null
 	Gore.unregister_corpse(self)
 	Gore.unregister_bleeder(self)
+	# Phase 73: Leichen-Beute und E-Punkt gehören zur Leiche, nicht zum Pool.
+	loot = {}
+	if _loot_point != null and is_instance_valid(_loot_point):
+		_loot_point.queue_free()
+	_loot_point = null
 	_death_style_pref = "back"
 	_rig.reset_bind_pose()
 	_rig.visible = true
+	lassoed = false
+	_lasso_pull = Vector3.ZERO
 	health = MAX_HEALTH
 	damage_scale = 1.0
 	_dead = false
@@ -462,6 +546,62 @@ func respawn() -> void:
 
 func is_dead() -> bool:
 	return _dead
+
+
+# ------------------------------------------------------------
+# Phase 73: Leichen-Beute
+# ------------------------------------------------------------
+
+## Beute einmal bei Tod würfeln (Art: Polizei / Fraktion / Zivilist).
+## Nutzt den pro Instanz geseedeten _rng (wander_seed + Instanz-Zähler aus
+## _ready) — Leichen-Beute ist damit zwischen Laeufen reproduzierbar; ein
+## eigenes randomize() hier war die einzige unseedete Zufallsquelle im Projekt.
+func _roll_loot() -> void:
+	var kind := "civ"
+	var pol: Variant = get("is_police")
+	if pol != null and bool(pol):
+		kind = "cop"
+	else:
+		var fac: Variant = get("faction")
+		if fac is String and str(fac) != "":
+			kind = str(fac)
+	loot = LootLib.roll_corpse(kind, _rng)
+
+
+## E-Punkt (Layer 32) an der Leiche — die Leiche selbst hat keine Kollision.
+func _attach_loot_point() -> void:
+	if _loot_point != null and is_instance_valid(_loot_point):
+		return
+	_loot_point = CorpseLootPoint.new()
+	_loot_point.npc = self
+	add_child(_loot_point)
+
+
+## Vom CorpseLootPoint (E): Loot-Menü für diese Leiche öffnen.
+func loot_corpse(_player: Node) -> void:
+	if not _dead:
+		return
+	var sys := get_tree().get_first_node_in_group("loot_system")
+	if sys != null and sys.has_method("open_corpse"):
+		sys.call("open_corpse", self)
+
+
+## LootSystem schreibt den geplünderten Inhalt zurück.
+func commit_loot(counts: Dictionary) -> void:
+	loot = counts
+
+
+## E-Punkt folgt dem Rumpf (Ragdoll oder Rig), 4 Hz aus set_corpse_lod.
+func _sync_loot_point() -> void:
+	if _loot_point == null or not is_instance_valid(_loot_point):
+		return
+	var src: Node3D = null
+	if _ragdoll != null and is_instance_valid(_ragdoll) and _ragdoll.active:
+		src = _ragdoll.bones.get("body")
+	if src == null and _rig != null:
+		src = _rig.bones.get("body")
+	if src != null and is_instance_valid(src):
+		_loot_point.global_position = src.global_position
 
 
 func get_rig() -> HumanoidRig:

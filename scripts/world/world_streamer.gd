@@ -588,6 +588,12 @@ func _add_props(root: Node3D, data: WorldChunk) -> void:
 			0: PropFactory.spawn_barrel(root, pos)
 			1: PropFactory.spawn_crate(root, pos)
 			2: PropFactory.spawn_tire(root, pos)
+			3, 4, 5:
+				var feature := WorldFeatureFactory.build(typ, hash(Vector3i(data.coord.x, data.coord.y, i + 900)))
+				if feature != null:
+					feature.position = pos
+					feature.rotation.y = float(hash(Vector3i(data.coord.x, data.coord.y, i + 1700)) % 6283) / 1000.0
+					root.add_child(feature)
 
 
 ## Phase 12: Berliner Straßenmöbel (OSM2World-Taxonomie, prozedural).
@@ -757,10 +763,10 @@ func _update_interiors() -> void:
 			if _interiors.size() >= MAX_INTERIORS:
 				return
 			if door["pos"].distance_to(ppos) < INTERIOR_ENTER:
-				_spawn_interior(key, door)
+				_spawn_interior(key, door, int(entry["data"].zone))
 
 
-func _spawn_interior(key: String, door: Dictionary) -> void:
+func _spawn_interior(key: String, door: Dictionary, zone: int = -1) -> void:
 	var room := Node3D.new()
 	room.position = door["center"]
 	room.rotation.y = door["rot"]
@@ -773,7 +779,9 @@ func _spawn_interior(key: String, door: Dictionary) -> void:
 	floor_mi.material_override = MatLib.get_mat("concrete")
 	floor_mi.position = Vector3(0, 0.05, 0)
 	room.add_child(floor_mi)
-	PropFactory.spawn_crate(room, Vector3(size.x * 0.25, 0.3, size.z * 0.2))
+	# Phase 74: Deko-Kiste nach vorne rechts — nicht mehr auf der X-Achse der
+	# zweiten Loot-Kiste (Rückwand), sonst berühren sie sich in flachen Räumen.
+	PropFactory.spawn_crate(room, Vector3(size.x * 0.3, 0.3, -size.z * 0.15))
 	PropFactory.spawn_barrel(room, Vector3(-size.x * 0.25, 0.5, -size.z * 0.1))
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color(1.0, 0.85, 0.6)
@@ -784,6 +792,28 @@ func _spawn_interior(key: String, door: Dictionary) -> void:
 	room.add_child(lamp)
 	add_child(room)
 	_interiors[key] = room
+	# Phase 73: Beute im Gebäude — 1–2 Container an der Rückwand, per
+	# Tür-Schlüssel stabil gewürfelt (gleiches Haus = gleiche Beute).
+	var ls := get_tree().get_first_node_in_group("loot_system")
+	if ls != null and ls.has_method("populate"):
+		var rng := RandomNumberGenerator.new()
+		rng.seed = hash(key)
+		var loc := "buero"
+		match zone:
+			WorldChunk.Zone.ALTBAU: loc = "altbau"
+			WorldChunk.Zone.PLATTENBAU: loc = "platte"
+			WorldChunk.Zone.INDUSTRIAL: loc = "industrie"
+		var kinds: Array[String] = ["cabinet", "locker", "shelf", "crate_small", "toolbox"]
+		var spots: Array = [{
+			"type": kinds[rng.randi_range(0, kinds.size() - 1)],
+			"pos": Vector3(-size.x * 0.25, 0.0, size.z * 0.5 - 0.8), "rot": 0.0,
+		}]
+		if rng.randf() < 0.5:
+			spots.append({
+				"type": "crate" if rng.randf() < 0.5 else "barrel",
+				"pos": Vector3(size.x * 0.25, 0.0, size.z * 0.5 - 0.9), "rot": rng.randf() * TAU,
+			})
+		ls.call("populate", spots, room, "b_" + key, loc, 1)
 
 
 # ------------------------------------------------------------

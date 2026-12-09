@@ -78,7 +78,7 @@ func get_wheel_skin(kind: String = "default") -> Dictionary:
 	var sz := aabb.size
 	var u := 0.7 / maxf(sz.y, 0.0001)
 	var center := aabb.position + sz * 0.5
-	var out := _bake_transform(mesh, Vector3(u, u, u), -center * u)
+	var out := SkinUtil.bake_transform(mesh, Vector3(u, u, u), -center * u)
 	var data := {"mesh": out}
 	_cache[id] = data
 	return data
@@ -132,7 +132,52 @@ func get_prop_skin(name: String, target_w: float = 0.26) -> Dictionary:
 	var sz := aabb.size
 	var u := target_w / maxf(sz.x, 0.0001)
 	var center := aabb.position + sz * 0.5
-	var out := _bake_transform(mesh, Vector3(u, u, u), Vector3(-center.x * u, -aabb.position.y * u, -center.z * u))
+	var out := SkinUtil.bake_transform(mesh, Vector3(u, u, u), Vector3(-center.x * u, -aabb.position.y * u, -center.z * u))
+	var data := {"mesh": out}
+	_cache[id] = data
+	return data
+
+
+## Phase 73: Loot-/Innenraum-Modelle (KayKit, CC0 — siehe
+## assets/models/loot/CREDITS.md). name z. B. "prop_crate_wood".
+## Uniform auf target_w (Breite) skaliert, Unterkante auf y = 0, X/Z zentriert.
+## {} wenn das Modell fehlt -> der Aufrufer nimmt eine prozedurale Box.
+func get_loot_skin(name: String, target_w: float) -> Dictionary:
+	var id := "loot/" + name
+	if _cache.has(id):
+		return _cache[id]
+	var raw := _load_merged(id, false, "")
+	if raw.is_empty():
+		_cache[id] = {}
+		return {}
+	var mesh: ArrayMesh = raw["mesh"]
+	var aabb := mesh.get_aabb()
+	var sz := aabb.size
+	var u := target_w / maxf(sz.x, 0.0001)
+	var center := aabb.position + sz * 0.5
+	var out := SkinUtil.bake_transform(mesh, Vector3(u, u, u), Vector3(-center.x * u, -aabb.position.y * u, -center.z * u))
+	var data := {"mesh": out}
+	_cache[id] = data
+	return data
+
+
+## Phase 74: Möbel-Skin (Safehouse-Innenraum) — wie get_loot_skin, aber
+## eigener Cache-Namensraum, damit Möbelbreiten nicht mit Container-Skins
+## kollidieren. Breite (X) wird auf target_w skaliert, Fußpunkt auf y = 0.
+func get_furniture_skin(name: String, target_w: float) -> Dictionary:
+	var id := "furn/" + name
+	if _cache.has(id):
+		return _cache[id]
+	var raw := _load_merged("loot/" + name, false, "")
+	if raw.is_empty():
+		_cache[id] = {}
+		return {}
+	var mesh: ArrayMesh = raw["mesh"]
+	var aabb := mesh.get_aabb()
+	var sz := aabb.size
+	var u := target_w / maxf(sz.x, 0.0001)
+	var center := aabb.position + sz * 0.5
+	var out := SkinUtil.bake_transform(mesh, Vector3(u, u, u), Vector3(-center.x * u, -aabb.position.y * u, -center.z * u))
 	var data := {"mesh": out}
 	_cache[id] = data
 	return data
@@ -242,32 +287,13 @@ func build_receiver_skin(type: String) -> Node3D:
 	var sz := aabb.size
 	var u := target_len / maxf(sz.z, 0.0001)
 	var center := aabb.position + sz * 0.5
-	var out := _bake_transform(mesh, Vector3(u, u, u), -center * u)
+	var out := SkinUtil.bake_transform(mesh, Vector3(u, u, u), -center * u)
 	var root := Node3D.new()
 	var mi := MeshInstance3D.new()
 	mi.mesh = out
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(mi)
 	return root
-
-
-## Ordnet eine WeaponResource einem Skin-Typ zu (anhand des Namens).
-## Liefert "" für nicht gemappte Waffen (Manipulator etc.) -> Fallback.
-func weapon_type_for(w: WeaponResource) -> String:
-	if w == null:
-		return ""
-	var n := w.display_name.to_lower()
-	# Reihenfolge wichtig: "Maschinenpistole" enthält "pistole", "Pumpgun"
-	# enthält "mp" — daher Shotgun/SMG/Rifle VOR Pistol prüfen.
-	if n.contains("pump") or n.contains("shotgun") or n.contains("schrot"):
-		return "shotgun"
-	if n.contains("maschinenpistole") or n.contains("smg") or n.contains("mp"):
-		return "smg"
-	if n.contains("ak") or n.contains("sturm") or n.contains("rifle") or n.contains("gewehr") or n.contains("carbine"):
-		return "rifle"
-	if n.contains("pistole") or n.contains("pistol") or n.contains("revolver"):
-		return "pistol"
-	return ""
 
 
 func loaded_model_count() -> int:
@@ -326,13 +352,13 @@ func _get_textured_human(id: String) -> Dictionary:
 				var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX] if arr[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
 				var has_norm := norms.size() == verts.size()
 				var has_uv := uvs.size() == verts.size()
-				var order: PackedInt32Array = idx if idx.size() > 0 else _seq(verts.size())
+				var order: PackedInt32Array = idx if idx.size() > 0 else SkinUtil.seq(verts.size())
 				for i in order:
 					st.set_normal((xf.basis * norms[i]).normalized() if has_norm else Vector3.UP)
 					var uv := uvs[i] if has_uv else Vector2.ZERO
 					if has_uv:
 						st.set_uv(uv)
-					st.set_color(_sample_tex(tex_img, uv))
+					st.set_color(SkinUtil.sample_tex(tex_img, uv))
 					st.add_vertex(xf * verts[i])
 				any = true
 	root.free()
@@ -366,24 +392,6 @@ func _get_textured_human(id: String) -> Dictionary:
 	return data
 
 
-## Sequenz-Index (für Meshes ohne Index-Buffer).
-func _seq(n: int) -> PackedInt32Array:
-	var a := PackedInt32Array()
-	a.resize(n)
-	for i in n:
-		a[i] = i
-	return a
-
-
-## Textur-Farbe an UV sampeln (für gebackene Vertex-Colors). Grau ohne Textur.
-func _sample_tex(img: Image, uv: Vector2) -> Color:
-	if img == null:
-		return Color(0.7, 0.7, 0.7)
-	var px := clampi(int(uv.x * img.get_width()), 0, img.get_width() - 1)
-	var py := clampi(int(uv.y * img.get_height()), 0, img.get_height() - 1)
-	return img.get_pixel(px, py)
-
-
 func _get_normalized(id: String, target: Vector3, base_y: float, uniform: bool, finish: String = "", human: bool = false, center_y: bool = false) -> Dictionary:
 	if _cache.has(id):
 		return _cache[id]
@@ -408,44 +416,10 @@ func _get_normalized(id: String, target: Vector3, base_y: float, uniform: bool, 
 	# center_y). append_from erhält die gebackenen Vertex-Colors.
 	var center := aabb.position + sz * 0.5
 	var ty := (base_y - aabb.position.y * s.y) if not center_y else (-center.y * s.y)
-	var out := _bake_transform(mesh, s, Vector3(-center.x * s.x, ty, -center.z * s.z))
+	var out := SkinUtil.bake_transform(mesh, s, Vector3(-center.x * s.x, ty, -center.z * s.z))
 	var data := {"mesh": out}
 	_cache[id] = data
 	return data
-
-
-## Skaliert ein gemergtes ArrayMesh um s und versetzt es um offset.
-## Oberflächen, Originalmaterialien und UVs bleiben erhalten (1:1).
-func _bake_transform(mesh: ArrayMesh, s: Vector3, offset: Vector3) -> ArrayMesh:
-	var out := ArrayMesh.new()
-	var inv := Vector3(1.0 / maxf(s.x, 1e-6), 1.0 / maxf(s.y, 1e-6), 1.0 / maxf(s.z, 1e-6))
-	for i in mesh.get_surface_count():
-		var arr := mesh.surface_get_arrays(i)
-		var src_v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-		var nv := PackedVector3Array()
-		nv.resize(src_v.size())
-		for j in src_v.size():
-			nv[j] = offset + src_v[j] * s
-		var src_n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL] if arr[Mesh.ARRAY_NORMAL] != null else PackedVector3Array()
-		var nn := PackedVector3Array()
-		nn.resize(src_v.size())
-		if src_n.size() == src_v.size():
-			for j in src_n.size():
-				nn[j] = (src_n[j] * inv).normalized()
-		else:
-			for j in nn.size():
-				nn[j] = Vector3.UP
-		var surf := []
-		surf.resize(Mesh.ARRAY_MAX)
-		surf[Mesh.ARRAY_VERTEX] = nv
-		surf[Mesh.ARRAY_NORMAL] = nn
-		if arr[Mesh.ARRAY_TEX_UV] != null:
-			surf[Mesh.ARRAY_TEX_UV] = arr[Mesh.ARRAY_TEX_UV]
-		if arr[Mesh.ARRAY_INDEX] != null and arr[Mesh.ARRAY_INDEX].size() > 0:
-			surf[Mesh.ARRAY_INDEX] = arr[Mesh.ARRAY_INDEX]
-		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, surf)
-		out.surface_set_material(i, mesh.surface_get_material(i))
-	return out
 
 
 ## Lädt ein GLB und merged alle GLB-Primitive in EIN ArrayMesh — aber mit
@@ -523,17 +497,3 @@ func _load_merged(id: String, human: bool, finish: String = "") -> Dictionary:
 		return {}
 	_loaded += 1
 	return {"mesh": mesh, "material": null}
-
-
-## Menschen-Teile nach Namen einfärben (Haut/Shirt/Hose). Color(-1) = unmapped.
-func _human_part_color(n: String) -> Color:
-	var l := n.to_lower()
-	if l.contains("head"):
-		return Color(0.85, 0.65, 0.50)
-	if l.contains("arm") or l.contains("hand"):
-		return Color(0.82, 0.62, 0.48)
-	if l.contains("torso") or l.contains("body") or l.contains("chest"):
-		return Color(0.30, 0.40, 0.55)
-	if l.contains("leg") or l.contains("foot") or l.contains("shoe"):
-		return Color(0.20, 0.20, 0.26)
-	return Color(-1, -1, -1)

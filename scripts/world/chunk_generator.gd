@@ -16,7 +16,7 @@ const WORLD_SEED := 20261204
 ## Generierungs-Version: invalidiert den Platten-Cache, wenn sich die
 ## Erzeugungs-LOGIK ändert (z. B. Startbahn-Freihaltung), OHNE das
 ## Welt-Layout neu zu würfeln. Der RNG hängt nur am Layout-Seed.
-const GEN_VERSION := 5  # +Props weichen Gebäuden aus (Skip ohne Re-Roll) und ROAD-Gebäude meiden den Fahrbahn-Korridor (Re-Roll in 8 Versuchen, sonst Entfall); Gebäude-Überlappung unverändert abgewiesen. Layout-Seed stabil — Welt bleibt, nur Cache neu.
+const GEN_VERSION := 8  # Phase 90: deterministische Ruinen, Wracks und Treehouses; Cache erneuern, Layout-Seed und bestehende Gebäude stabil lassen. Vorher: 7 = Phase 77 (Kleidungsläden); 6 = Phase 73; 5 = Gebäude-/Prop-Abstandsregeln.
 
 
 ## Cache-Seed trägt Karten- UND Generierungs-Version: alte Caches werden
@@ -86,8 +86,10 @@ static func generate(coord: Vector2i, world_seed: int = WORLD_SEED) -> WorldChun
 			_buildings(c, rng, origin, half, rng.randi_range(1, 2), Vector2(16, 24), Vector2(7, 11), 2)
 			_props(c, rng, origin, half, rng.randi_range(4, 8))
 			c.has_road = true
+			_add_world_feature(c, rng, origin, half)
 		WorldChunk.Zone.FOREST:
 			_trees(c, rng, origin, half, rng.randi_range(45, 75))
+			_add_world_feature(c, rng, origin, half)
 		WorldChunk.Zone.LAKE:
 			c.has_water = true
 			_trees(c, rng, origin, half, rng.randi_range(6, 12))
@@ -159,6 +161,56 @@ static func _buildings(c: WorldChunk, rng: RandomNumberGenerator, origin: Vector
 		var ez_f := absf(sin(rot)) * w * 0.5 + absf(cos(rot)) * d * 0.5
 		placed.append([px, pz, ex_f, ez_f])
 		c.buildings.append_array([px, pz, w, h, d, rot, float(module), 1.0])
+
+
+## Sparse, deterministic landmarks: at most one per chunk. Their type is
+## encoded in the existing four-float prop record, so the binary schema stays
+## unchanged; GEN_VERSION invalidates stale generated chunks.
+static func _add_world_feature(c: WorldChunk, rng: RandomNumberGenerator, origin: Vector3, half: float) -> void:
+	var kind := -1
+	match c.zone:
+		WorldChunk.Zone.INDUSTRIAL:
+			if rng.randf() >= 0.48:
+				return
+			kind = WorldFeatureFactory.RUIN if rng.randf() < 0.52 else WorldFeatureFactory.WRECKED_CAR
+		WorldChunk.Zone.FOREST:
+			if rng.randf() >= 0.12:
+				return
+			kind = WorldFeatureFactory.TREEHOUSE
+		_:
+			return
+	var clearance := 4.2 if kind == WorldFeatureFactory.RUIN else (3.0 if kind == WorldFeatureFactory.WRECKED_CAR else 2.8)
+	for _attempt in 8:
+		var px := origin.x + rng.randf_range(-half + clearance + 1.0, half - clearance - 1.0)
+		var pz := origin.z + rng.randf_range(-half + clearance + 1.0, half - clearance - 1.0)
+		if BerlinPOI.blocks(Vector2(px, pz), clearance + 1.0) \
+				or Airfield.blocks_runway(Vector2(px, pz), clearance + 1.0):
+			continue
+		if c.has_road:
+			var along_z := c.coord.x % 4 == 0 and c.coord.y % 4 != 0
+			var cross := absf(px - origin.x) if along_z else absf(pz - origin.z)
+			if cross < 8.5 + clearance:
+				continue
+		if _inside_any_building(c, px, pz, clearance):
+			continue
+		var blocked_by_prop := false
+		for i in c.prop_count():
+			var b := i * 4
+			if Vector2(px - c.props[b + 1], pz - c.props[b + 3]).length() < clearance + 1.2:
+				blocked_by_prop = true
+				break
+		if blocked_by_prop:
+			continue
+		if kind == WorldFeatureFactory.TREEHOUSE:
+			var tree_too_close := false
+			for tree in c.trees:
+				if Vector2(px - tree.x, pz - tree.z).length() < 1.8:
+					tree_too_close = true
+					break
+			if tree_too_close:
+				continue
+		c.props.append_array([float(kind), px, 0.0, pz])
+		return
 
 
 ## Props (barrel/crate/tire) vs. Gebäude-Grundflächen — Rotations-AABB

@@ -80,7 +80,7 @@ func _manage() -> void:
 			if npc.faction != "":
 				fac += 1
 	# Phase 31: Tagesplan — nachts weniger Passanten, Rush-Hour voll.
-	var target_civ := LifeLib.civ_target(MAX_CIV, _current_hour())
+	var target_civ := LifeLib.civ_target(int(round(MAX_CIV * Game.gfx_npc_density())), _current_hour())   # Phase 78
 	while civ < target_civ:
 		var fid := _roll_faction(ppos, fac)
 		_spawn(false, ppos, fid)
@@ -97,8 +97,12 @@ func _manage() -> void:
 				_active.remove_at(i)
 				civ -= 1
 	var target_pol := clampi(Game.wanted_level - 1, 0, MAX_POL)
+	# Phase 74: ohne Sichtlinie spawnen Cops um die letzte bekannte Position.
+	var pol_pos := ppos
+	if Game.heat_lkp_valid and not Game.heat_seen:
+		pol_pos = Game.heat_lkp
 	while pol < target_pol:
-		_spawn(true, ppos)
+		_spawn(true, pol_pos)
 		pol += 1
 	if pol > target_pol:
 		for i in range(_active.size() - 1, -1, -1):
@@ -300,3 +304,16 @@ func get_faction_count() -> int:
 
 func force_manage() -> void:
 	_manage()
+
+
+## Phase 76: Boden-Auflösung für fremde Systeme (Kiez-Konflikt-Spot).
+## Rückgabe {pos: Vector3} oder {} (Wasser, Gebäude, Landmark).
+func ground_at(candidate: Vector3) -> Dictionary:
+	return _resolve_ground(candidate)
+
+
+## Phase 76: NPC zurück in den Pool geben (nach Kiez-Konflikt).
+func recycle(npc: NpcAI) -> void:
+	if npc == null or not is_instance_valid(npc):
+		return
+	_despawn(npc)

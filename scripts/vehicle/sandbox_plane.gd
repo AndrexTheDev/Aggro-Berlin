@@ -33,6 +33,8 @@ var plane_id: String = ""
 var gear_down: bool = true
 var _driver: PlayerController = null
 var _camera: Camera3D = null
+var _camera_rig: Node3D = null
+var _camera_look: VehicleCameraLook = null
 var _throttle: float = 0.0
 var _pitch_in: float = 0.0
 var _roll_in: float = 0.0
@@ -45,6 +47,8 @@ var _last_sink: float = 0.0
 var _was_airborne: bool = false
 var _crashed: bool = false
 var _chute_given: bool = false
+# Phase 87 (Audio): Propeller/Motor.
+var _audio: VehicleAudio = null
 var _height_cache: float = 0.0
 var _pending_crash: float = 0.0
 
@@ -81,6 +85,8 @@ func _ready() -> void:
 	_build_mesh()
 	_build_colliders()
 	_build_camera()
+	_audio = VehicleAudio.new(self, "engine_plane")   # Phase 87 (Audio)
+	_audio.max_distance = 240.0
 	_ground_ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, 1 | 4)
 	_ground_ray.exclude = [get_rid()]
 	body_entered.connect(_on_body_entered)
@@ -156,11 +162,15 @@ func _sphere_col(at: Vector3, radius: float) -> void:
 
 
 func _build_camera() -> void:
+	_camera_rig = Node3D.new()
+	add_child(_camera_rig)
 	_camera = Camera3D.new()
 	_camera.position = Vector3(0, 4.2, 16.0)
 	_camera.rotation.x = deg_to_rad(-10.0)
 	_camera.far = 4000.0
-	add_child(_camera)
+	_camera_rig.add_child(_camera)
+	_camera_look = VehicleCameraLook.new()
+	_camera_look.setup(_camera_rig, _camera)
 
 
 func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
@@ -218,6 +228,10 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 func _physics_process(_delta: float) -> void:
 	if _crashed:
 		return
+	# Phase 87 (Audio): Propeller läuft, solange der Pilot drin sitzt.
+	if _audio != null:
+		var on := drive_mode == DriveMode.PLAYER and _driver != null
+		_audio.tick(_delta, on, clampf(0.3 + 0.7 * _throttle, 0.0, 1.0), 0.35 + 0.65 * _throttle)
 	_ground_ray.from = global_position
 	_ground_ray.to = global_position + Vector3.DOWN * (GEAR_HEIGHT + 0.35)
 	var hit := get_world_3d().direct_space_state.intersect_ray(_ground_ray)
@@ -241,6 +255,11 @@ func _physics_process(_delta: float) -> void:
 
 
 func _read_input() -> void:
+	if Game.input_blocked():
+		_pitch_in = 0.0
+		_roll_in = 0.0
+		_yaw_in = 0.0
+		return
 	# Gas: Shift hoch, Strg runter (crouch ist am Boden belegt, im
 	# Flugzeug ist der Spieler deaktiviert — kein Konflikt).
 	if Input.is_action_pressed("sprint"):
@@ -273,6 +292,8 @@ func _crash(speed: float) -> void:
 		return
 	_crashed = true
 	crashed.emit(speed)
+	if _audio != null:
+		_audio.stop_all()   # Phase 87: Propeller verstummt
 	Gore.explode(global_position, 6.0, 60.0)
 	Game.emit_danger(global_position, true)
 	if _driver != null:
@@ -309,7 +330,7 @@ func on_interact(player: Node) -> void:
 	if p.get_parachute() != null and not p.get_parachute().has_chute:
 		p.get_parachute().has_chute = true
 		_chute_given = true
-	Game.show_hint("Flugzeug: Shift/Strg Gas | W/S Nicken | A/D Rollen | Q/X Gieren | L Fahrwerk | E raus", 5.0)
+	Game.show_hint("Flugzeug: Shift/Strg Gas | W/S Nicken | A/D Rollen | Q/X Gieren | RS Blick | L Fahrwerk | E raus", 5.0)
 
 
 func _exit() -> void:
@@ -359,8 +380,10 @@ func _height_at(pos: Vector3) -> float:
 	return pos.y - (hit["position"] as Vector3).y
 
 
-func _process(_delta: float) -> void:
-	if _driver == null:
+func _process(delta: float) -> void:
+	if _camera_look != null:
+		_camera_look.update(delta, drive_mode == DriveMode.PLAYER and _driver != null and not Game.input_blocked())
+	if _driver == null or Game.input_blocked():
 		return
 	if Input.is_action_just_pressed("interact"):
 		_exit()

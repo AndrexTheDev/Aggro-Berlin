@@ -16,6 +16,7 @@ extends RigidBody3D
 
 const BARREL_LEN := 3.0
 const HULL_SIZE := Vector3(3.4, 1.2, 6.2)
+const CONTROLLER_LOOK_SPEED := 2.2
 
 var tank_id: String = ""
 var health: float = TankLib.TANK_HEALTH
@@ -32,6 +33,8 @@ var _shells_fired: int = 0
 var _cam_mount: Node3D = null
 var _cam_yaw: float = 0.0
 var _cam_pitch: float = -0.22
+# Phase 87 (Audio): Ketten-/Motorlauf.
+var _audio: VehicleAudio = null
 
 
 func _init() -> void:
@@ -60,6 +63,9 @@ func _ready() -> void:
 	physics_material_override = pm
 	_build_model()
 	body_entered.connect(_on_body_entered)
+	_audio = VehicleAudio.new(self, "engine_car")   # Phase 87 (Audio)
+	_audio.base_pitch = 0.62
+	_audio.max_distance = 90.0
 	# Crush-Zone für Fußgänger (Area statt Körperkontakt — siehe _init).
 	var zone := Area3D.new()
 	zone.name = "CrushZone"
@@ -174,16 +180,40 @@ func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
 
 func _process(delta: float) -> void:
 	_reload = maxf(0.0, _reload - delta)
+	# Phase 87 (Audio): Motor läuft, solange der Fahrer drin sitzt.
+	if _audio != null:
+		var on := _driver != null and not _destroyed
+		_audio.tick(delta, on, VehicleAudio.car_rpm(_last_speed, _throttle if on else 0.0),
+			(0.5 + 0.5 * absf(_throttle)) if on else 0.0)
 	if _driver == null or _destroyed:
 		return
+	if not Game.input_blocked():
+		_apply_controller_camera_look(delta)
 	_aim_turret()
+	if Game.input_blocked():
+		return
 	if Input.is_action_just_pressed("interact"):
 		_exit()
 	elif Input.is_action_just_pressed("throw"):
 		fire()
 
 
-## Maus-Look: Kamera schwenkt/nickt, Turm folgt (nur beim Fahren).
+## Rechter Stick: dieselbe Kamera-/Turmsteuerung wie Maus-Look (nur beim Fahren).
+func _apply_controller_camera_look(delta: float) -> void:
+	var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+	if look.length_squared() < 0.0001:
+		return
+	var look_speed := CONTROLLER_LOOK_SPEED * Game.controller_sensitivity
+	_cam_yaw -= look.x * look_speed * delta
+	var pitch_input := look.y
+	if Game.invert_y:
+		pitch_input = -pitch_input
+	_cam_pitch = clampf(_cam_pitch - pitch_input * look_speed * delta, -0.9, 0.35)
+	_cam_mount.rotation.y = _cam_yaw
+	_camera.rotation.x = _cam_pitch
+
+
+## Maus-Look bleibt parallel verfügbar; Maus und Stick nutzen dasselbe Ziel.
 func _unhandled_input(event: InputEvent) -> void:
 	if _driver == null or _destroyed or Game.input_blocked():
 		return
@@ -310,7 +340,7 @@ func on_interact(player: Node) -> void:
 	p.process_mode = Node.PROCESS_MODE_DISABLED
 	p.visible = false
 	_camera.make_current()
-	Game.show_hint("Panzer: WASD fahren | Maus zielen | [LMB] Kanone | E aussteigen", 4.0)
+	Game.show_hint("Panzer: WASD/LS fahren | Maus/RS zielen | LMB/RT Kanone | E aussteigen", 4.0)
 
 
 func _exit() -> void:
@@ -331,6 +361,11 @@ func _exit() -> void:
 
 func is_driven() -> bool:
 	return _driver != null
+
+
+func _exit_tree() -> void:
+	if _audio != null:
+		_audio.stop_all()
 
 
 func get_speed() -> float:

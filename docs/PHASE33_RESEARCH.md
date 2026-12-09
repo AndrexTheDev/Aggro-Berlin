@@ -68,10 +68,13 @@ Anforderung: klein, frei, repo-sicher, über erlaubte Hosts ladbar, self-contain
 - `get_vehicle_skin(role) -> {mesh, material}` (sedan/police/taxi, normalisiert).
 - `get_human_skin() -> {mesh, material}` (1.8 m, Vertex-Colors nach Teilen).
 - `build_weapon_skin(type) -> Node3D` (Body-Mesh + Muzzle-Marker; pistol/smg/shotgun/rifle).
-- `weapon_type_for(w) -> String` (Namens-Mapping, "" = Fallback).
+- `weapon_type_for(w) -> String` (Namens-Mapping, "" = Fallback) — seit 2026-12-07
+  in `SkinUtil` (zustandslos, aus `SkinLib` ausgelagert).
 - `loaded_model_count() -> int`.
 - Intern: `_load_merged(id, human)` (GLB → 1 Mesh + Vertex-Colors),
-  `_get_normalized(...)` (Maß-Baking), `_human_part_color(name)`.
+  `_get_normalized(...)` (Maß-Baking). Helfer ohne Zustand (`seq`, `sample_tex`,
+  `bake_transform`) liegen in `skin_util.gd`; `_human_part_color` war toter Code
+  und wurde entfernt.
 
 ## F. Umsetzung und Verifikation
 **Gebaut:** 8 CC0-GLBs unter `assets/models/` (+ CREDITS.md), `SkinLib`-Autoload,

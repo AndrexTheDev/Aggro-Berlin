@@ -36,6 +36,7 @@ const FOV_NORMAL := 75.0
 const FOV_SPRINT := 84.0
 const THIRD_PERSON_DIST := 3.2
 const CAM_SWITCH_SPEED := 10.0
+const CONTROLLER_LOOK_SPEED := 2.2  # radians/second at full stick deflection.
 
 # --- Tritt ---
 const KICK_RANGE := 1.9
@@ -75,6 +76,10 @@ var gravity: float = 9.8
 var _coyote: float = 0.0
 var _jump_buffer: float = 0.0
 var _kick_cooldown: float = 0.0
+var _kick_combo_index: int = 0
+var _pending_kick: Dictionary = {}
+var _kick_token: int = 0
+const KICK_EVENT_TIMEOUT := 0.75
 ## Phase 37 (HL2/GTA-Kern): Fahr-Impakt-Betäubung. Während _hit_stun > 0
 ## ignoriert der Spieler Bewegungs-Input (Sturz-/Taumeln-Gefühl),
 ## Schwerkraft und Kamera-Shake laufen normal weiter.
@@ -136,6 +141,12 @@ var _weapon_system: WeaponSystem = null
 var _body: BodySystem = null
 var _clothing: ClothingSystem = null
 var _faction: FactionSystem = null
+var _pee: PeeSystem = null   # Phase 79
+var _surf: SurfSystem = null   # Phase 81: Dach-Surfen
+var _lasso: LassoSystem = null   # Phase 84: Lasso/Abschleppseil
+var _mantle_anchor: Node3D = null   # Phase 81: Fahrzeug, an dem das Kletterziel hängt
+var _mantle_local: Vector3 = Vector3.ZERO
+var _mantle_dur: float = MANTLE_TIME
 # Phase 5: Spieler-Gesundheit (Polizei/NPC-Angriffe), Respawn bei Tod.
 var health: float = 100.0
 var _player_dead: bool = false
@@ -173,6 +184,9 @@ func _ready() -> void:
 	_weapon_system = WeaponSystem.new()
 	add_child(_weapon_system)
 	_weapon_system.setup(self, _camera, _viewmodel, _body_mesh, _grabber)
+	var player_mesh := _body_mesh as PlayerBodyMesh
+	if player_mesh != null and not player_mesh.action_event.is_connected(_on_body_action_event):
+		player_mesh.action_event.connect(_on_body_action_event)
 	# Phase 14: Kampf-Feel — Deckung, Ziel-Assist, Granaten.
 	_cover = CoverSystem.new()
 	add_child(_cover)
@@ -200,6 +214,23 @@ func _ready() -> void:
 	_faction = FactionSystem.new()
 	_faction.name = "FactionSystem"
 	add_child(_faction)
+	# Phase 79: Pinkeln (Postal 2) — [K] halten.
+	_pee = PeeSystem.new()
+	_pee.name = "PeeSystem"
+	add_child(_pee)
+	_pee.setup(self, _camera)
+	# Phase 81: Dach-Surfen. Die eingebaute Plattform-Mitnahme darf Tram und
+	# S-Bahn (Ebene 16) NICHT zusätzlich tragen — das macht SurfSystem exakt.
+	_surf = SurfSystem.new()
+	_surf.name = "SurfSystem"
+	add_child(_surf)
+	_surf.setup(self)
+	platform_floor_layers = 1 | 4 | 8
+	# Phase 84: Lasso (Figuren) und Abschleppseil (Fahrzeuge) — [I].
+	_lasso = LassoSystem.new()
+	_lasso.name = "LassoSystem"
+	add_child(_lasso)
+	_lasso.setup(self, _camera)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -240,14 +271,28 @@ func _unhandled_input(event: InputEvent) -> void:
 			_toggle_crouch()
 
 
+func _apply_controller_look(delta: float) -> void:
+	var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
+	if look.length_squared() < 0.0001:
+		return
+	var look_speed := CONTROLLER_LOOK_SPEED * Game.controller_sensitivity
+	rotate_y(-look.x * look_speed * delta)
+	var dy := look.y
+	if Game.invert_y:
+		dy = -dy
+	_pitch = clampf(_pitch - dy * look_speed * delta, -1.45, 1.45)
+	_pivot.rotation.x = _pitch
+
+
 func _physics_process(delta: float) -> void:
-	if Game.workbench_active or Game.mission_menu_active or Game.travel_menu_active or Game.weapon_wheel_active or Game.transit_riding:
-		return   # Werkbank-/Auftragsmenü: Spieler eingefroren.
+	if Game.input_blocked():
+		return   # Menüs/Overlay/Cutscene/Fahrt: keine Bewegung hinter der UI.
 	if _player_dead:
 		_respawn_timer -= delta
 		if _respawn_timer <= 0.0:
 			_respawn()
 		return
+	_apply_controller_look(delta)
 	if _move_state == MoveState.MANTLING:
 		_process_mantle(delta)
 		return
@@ -428,7 +473,7 @@ func _process(delta: float) -> void:
 	_spring.spring_length = _cam_dist
 
 	# --- FOV: Sprint-Boost + sanfte Rückkehr ---
-	_fov_target = FOV_SPRINT if _sprinting else FOV_NORMAL
+	_fov_target = (FOV_SPRINT if _sprinting else FOV_NORMAL) + Game.fx_fov + Game.gfx_fov_offset()   # Phase 69: Rausch, Phase 78: Sichtfeld
 	_camera.fov = lerpf(_camera.fov, _fov_target, delta * 6.0)
 
 	# --- Tritt-Animation (Viewmodel-Bein) ---
@@ -460,7 +505,8 @@ func _update_water_state() -> bool:
 	var was := _in_water
 	_in_water = false
 	_head_under = false
-	if not WaterLib.is_water(xz):
+	# Phase 81: unter dem Flussbett (S-Bahn-Tunnel) ist kein Wasser.
+	if not WaterLib.is_water(xz) or global_position.y < WaterLib.bed_y(xz) - 1.0:
 		if was:
 			_leave_water()
 		return false
@@ -743,6 +789,8 @@ func _try_mantle() -> bool:
 	_mantle_up = Vector3(global_position.x, ledge.y + 0.05, global_position.z)
 	_mantle_to = ledge + fwd * 0.45 + Vector3.UP * 0.05
 	_mantle_t = 0.0
+	_mantle_anchor = null
+	_mantle_dur = MANTLE_TIME
 	_move_state = MoveState.MANTLING
 	velocity = Vector3.ZERO
 	if _body != null:
@@ -753,31 +801,102 @@ func _try_mantle() -> bool:
 func _process_mantle(delta: float) -> void:
 	# Phase 70: unbewegliche Klamotten (Mantel, Daunenjacke) verlangsamen das Hochziehen.
 	var mob := _body.mobility if _body != null else 1.0
-	_mantle_t += delta / (MANTLE_TIME / clampf(mob, 0.9, 1.05))
+	_mantle_t += delta / (_mantle_dur / clampf(mob, 0.9, 1.05))
 	var t := clampf(_mantle_t, 0.0, 1.0)
 	# Zweiphasige Kurve: erst hoch (0-0.55), dann vor (0.45-1.0), smoothstep.
 	var up_t := smoothstep(0.0, 0.6, t)
 	var fwd_t := smoothstep(0.4, 1.0, t)
-	var pos := _mantle_from.lerp(_mantle_up, up_t)
-	pos = pos.lerp(_mantle_to, fwd_t)
-	# Bewegung über move_and_collide statt Teleport -> keine Tunneling-Fehler.
-	var motion := pos - global_position
-	if motion.length_squared() > 0.000001:
-		move_and_collide(motion)
+	if _mantle_anchor != null and is_instance_valid(_mantle_anchor):
+		# Phase 81: Leiter-Aufstieg im Fahrzeug-Raum — das Ziel wandert mit
+		# dem Zug mit, der Weg führt außen hoch und dann aufs Dach.
+		var xf := _mantle_anchor.global_transform
+		var lf := xf.affine_inverse() * _mantle_from
+		var lu := Vector3(lf.x, _mantle_local.y, lf.z)
+		global_position = xf * lf.lerp(lu, up_t).lerp(_mantle_local, fwd_t)
+	else:
+		var pos := _mantle_from.lerp(_mantle_up, up_t)
+		pos = pos.lerp(_mantle_to, fwd_t)
+		# Bewegung über move_and_collide statt Teleport -> keine Tunneling-Fehler.
+		var motion := pos - global_position
+		if motion.length_squared() > 0.000001:
+			move_and_collide(motion)
 	if t >= 1.0:
 		_move_state = MoveState.NORMAL
 		velocity = Vector3.ZERO
+		_mantle_anchor = null
+		_mantle_dur = MANTLE_TIME
 
 
-## Nahkampf-Tritt: Sphere-Query NUR im Tritt-Frame, Impuls auf alle Props.
-## Shape + Query werden gecacht (keine Allokation, auch nicht pro Tritt).
+## Phase 81: Über eine Dachleiter aufs Fahrzeugdach klettern. `local` ist
+## der Zielpunkt in Fahrzeug-Koordinaten (wandert mit dem Fahrzeug mit).
+func climb_to(anchor: Node3D, local: Vector3) -> bool:
+	if _player_dead or anchor == null or not is_instance_valid(anchor):
+		return false
+	if _move_state == MoveState.MANTLING or is_in_water():
+		return false
+	_mantle_anchor = anchor
+	_mantle_local = local
+	_mantle_from = global_position
+	_mantle_t = 0.0
+	_mantle_dur = 1.0
+	_move_state = MoveState.MANTLING
+	velocity = Vector3.ZERO
+	return true
+
+
+func is_mantling() -> bool:
+	return _move_state == MoveState.MANTLING
+
+
+## Nahkampf-Tritt: FP sofort, TP am `hit`-Event des Kick-Clips; ein gecachter
+## Sphere-Query prüft das Trefferfenster einmalig, nie im Dauer-Polling.
 func _try_kick() -> void:
-	if _kick_cooldown > 0.0 or _move_state == MoveState.MANTLING:
+	if _kick_cooldown > 0.0 or _move_state == MoveState.MANTLING or _player_dead \
+			or not _pending_kick.is_empty():
 		return
 	_kick_cooldown = KICK_COOLDOWN
 	_kick_anim = 1.0
 	if _body != null:
-		_body.spend(BodyLib.COST_KICK)   # Phase 68
+		_body.spend(BodyLib.COST_KICK)
+	var melee := _body.intox_melee if _body != null else 1.0
+	_kick_combo_index += 1
+	var clip := PlayerBodyMesh.kick_clip_for(_kick_combo_index - 1)
+	_kick_token += 1
+	var token := _kick_token
+	var animated := false
+	var player_mesh := _body_mesh as PlayerBodyMesh
+	if player_mesh != null:
+		_pending_kick = {"clip": clip, "melee": melee, "token": token}
+		animated = player_mesh.play_kick_animation(_kick_combo_index - 1)
+	if animated:
+		_fallback_pending_kick(token)
+	else:
+		_pending_kick.clear()
+		_resolve_kick(melee)
+
+
+func _on_body_action_event(clip_name: String, event_name: String) -> void:
+	if _pending_kick.is_empty() or event_name != "hit":
+		return
+	if str(_pending_kick.get("clip", "")) == clip_name:
+		_complete_pending_kick()
+
+
+func _fallback_pending_kick(token: int) -> void:
+	await get_tree().create_timer(KICK_EVENT_TIMEOUT).timeout
+	if int(_pending_kick.get("token", -1)) == token:
+		_complete_pending_kick()
+
+
+func _complete_pending_kick() -> void:
+	var melee := float(_pending_kick.get("melee", 1.0))
+	_pending_kick.clear()
+	_resolve_kick(melee)
+
+
+func _resolve_kick(melee: float) -> void:
+	if _player_dead:
+		return
 	if _kick_query == null:
 		_kick_shape = SphereShape3D.new()
 		_kick_shape.radius = KICK_RADIUS
@@ -793,14 +912,14 @@ func _try_kick() -> void:
 	for hit in hits:
 		var collider: Object = hit.get("collider")
 		if collider is RigidBody3D:
-			var body := collider as RigidBody3D
-			var dir := (body.global_position - global_position)
+			var rb := collider as RigidBody3D
+			var dir := rb.global_position - global_position
 			dir.y = 0.0
 			dir = dir.normalized() + Vector3.UP * 0.35
-			body.apply_central_impulse(dir.normalized() * KICK_IMPULSE * body.mass)
+			rb.apply_central_impulse(dir.normalized() * KICK_IMPULSE * rb.mass * melee)
 			Game.show_hint("Tritt!", 0.4)
 		elif collider is Node and collider.has_method("on_kicked"):
-			collider.call("on_kicked", global_position)
+			collider.call("on_kicked", global_position, melee)
 			# Phase 10: Getretener NPC = Gang-Ziel.
 			if collider is Node3D and (collider as Node).is_in_group("npc"):
 				Game.notify_enemy(collider as Node3D)
@@ -835,6 +954,18 @@ func get_clothing_system() -> ClothingSystem:
 
 
 ## Phase 71: Kiez-Ruf.
+func get_pee_system() -> PeeSystem:
+	return _pee
+
+
+func get_surf_system() -> SurfSystem:
+	return _surf
+
+
+func get_lasso_system() -> LassoSystem:
+	return _lasso
+
+
 func get_faction_system() -> FactionSystem:
 	return _faction
 
@@ -844,6 +975,9 @@ func get_body_mesh() -> PlayerBodyMesh:
 	return _body_mesh as PlayerBodyMesh
 
 
+## Phase 69: bei der letzten Verhaftung beschlagnahmte Substanzen (id -> Stück).
+var last_confiscated: Dictionary = {}
+
 ## Phase 27: Busted-Respawn am Revier (ArrestService): volle HP, Munition
 ## konfisziert (GTA: ammo + armor weg), Position/Velocity hart gesetzt.
 func arrest_respawn(station_pos: Vector3) -> void:
@@ -852,6 +986,13 @@ func arrest_respawn(station_pos: Vector3) -> void:
 	health = 100.0
 	if _body != null:
 		_body.reset()   # Phase 68: Verletzungen/Ausdauer weg
+	# Phase 69: bei Busted greifen die Beschlagnahmeregeln pro Substanz.
+	last_confiscated = {}
+	var ix := get_tree().get_first_node_in_group("intox_system")
+	if ix != null and ix.has_method("confiscate_for_arrest"):
+		var taken: Variant = ix.call("confiscate_for_arrest")
+		if taken is Dictionary:
+			last_confiscated = taken
 	global_position = station_pos
 	velocity = Vector3.ZERO
 	_air_peak_sink = 0.0
@@ -1014,6 +1155,10 @@ func _respawn() -> void:
 	health = 100.0
 	if _body != null:
 		_body.reset()   # Phase 68
+	# Phase 69: Tod/Respawn — Rausch und Kater weg, Vorrat bleibt.
+	var ix := get_tree().get_first_node_in_group("intox_system")
+	if ix != null and ix.has_method("clear_all"):
+		ix.call("clear_all")
 	Game.armor = 0.0   # Phase 31: Schutzweste bei Wasted weg (GTA)
 	# Phase 15: gekauftes Safehouse wird zum Startpunkt (GTA5-Regel).
 	var target := _spawn_pos

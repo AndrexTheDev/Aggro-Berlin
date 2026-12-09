@@ -1,7 +1,7 @@
 extends Node
 ## ============================================================
-## Phase-40-Headless-Test: „Panik-Schrei“ (Panic voice, Sound 15; seit Phase 42: Clips 16–19, seit Phase 61: Clips 20–22)
-##  (A) SoundLib-Kontrakt: 22 Clips inkl. „scream“ (22050 Hz mono,
+## Phase-40-Headless-Test: „Panik-Schrei“ (Panic voice, Sound 15; seit Phase 42: Clips 16–19, seit Phase 61: Clips 20–22, seit Phase 69: Clips 23–28, seit Phase 87: Clips 29–43)
+##  (A) SoundLib-Kontrakt: 43 Clips inkl. „scream“ (22050 Hz mono,
 ##      Länge 0,95 s, nicht still), Gesamtumfang aller PCM-Daten.
 ##  (B) Sound-Autoload: get_stream("scream"), play_scream-Cooldown —
 ##      erster Schrei true, sofortiger zweiter false, Zähler +1;
@@ -65,15 +65,15 @@ func _process(_delta: float) -> void:
 ## (A) SoundLib: reine Synthese — Kontrakt ohne Welt.
 func _check_soundlib_contract() -> void:
 	var ids: Array = SoundLib.IDS
-	if ids.size() != 22:
-		_fail("SoundLib.IDS != 22 (%d)" % ids.size())
+	if ids.size() != 43:
+		_fail("SoundLib.IDS != 43 (%d)" % ids.size())
 	else:
-		_ok("SoundLib.IDS=22 OK (inkl. scream, ui_click, coin_in, register, mission_pass, splash, explosion_underwater, grenade_throw P61)")
+		_ok("SoundLib.IDS=43 OK (inkl. scream, ui_click, coin_in, register, mission_pass, splash, explosion_underwater, grenade_throw P61, heartbeat/tinnitus/breath P69, Motor/Sirene/Hupe/Türen P87)")
 	if not ids.has("scream"):
 		_fail("scream fehlt in IDS")
 	var built := SoundLib.build_all()
-	if built.size() != 22:
-		_fail("build_all() != 22 Streams (%d)" % built.size())
+	if built.size() != 43:
+		_fail("build_all() != 43 Streams (%d)" % built.size())
 	var scream: Variant = built.get("scream")
 	if not (scream is AudioStreamWAV):
 		_fail("scream kein AudioStreamWAV")
@@ -104,7 +104,7 @@ func _check_soundlib_contract() -> void:
 		var s: Variant = built.get(id)
 		if s is AudioStreamWAV:
 			total += (s as AudioStreamWAV).data.size()
-	_ok("Gesamtumfang PCM: %.1f KB (22 Clips)" % [total / 1024.0])
+	_ok("Gesamtumfang PCM: %.1f KB (43 Clips)" % [total / 1024.0])
 
 
 func _setup_arena() -> void:

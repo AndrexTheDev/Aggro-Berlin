@@ -131,14 +131,19 @@ func _check_simlish_determinism() -> void:
 	if str(a) != str(b):
 		_fail("simlish_syllables nicht deterministisch: %s vs %s" % [a, b])
 		return
-	if NpcAI.AMBIENT_TALK.is_empty():
-		_fail("AMBIENT_TALK leer")
-		return
-	for t in NpcAI.AMBIENT_TALK:
-		if BerlinDialogueBank.simlish_syllables(str(t), 1).is_empty():
-			_fail("Ambient-Text erzeugt keine Silben: '%s'" % t)
+	# Phase 87: Es gibt keine Klartext-Tabelle mehr — Anlass-Texte steuern
+	# nur noch die Wortzahl, die Silben sind immer erfundenes Simlish.
+	var texte := ["na mensch wie gehts denn so", "Ey, kiek uff de Straße, wa!", "kurz"]
+	for t in texte:
+		var syl: Array = BerlinDialogueBank.simlish_syllables(t, 1)
+		if syl.is_empty():
+			_fail("Anlass-Text erzeugt keine Silben: '%s'" % t)
 			return
-	_ok("Simlish deterministisch + Ambient-Texte verwertbar (%d Saetze)" % NpcAI.AMBIENT_TALK.size())
+		for s in syl:
+			if not str(s).is_valid_identifier() or str(s).length() < 2:
+				_fail("Ungültige Silbe '%s' (Anlass '%s')" % [str(s), t])
+				return
+	_ok("Simlish deterministisch + Anlass-Texte verwertbar (%d Texte)" % texte.size())
 
 
 ## (E) Persoenlichkeit: Archetyp->Trait + Tod-Bias.

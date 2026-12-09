@@ -103,6 +103,10 @@ func deactivate() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not _active:
 		return
+	if event.is_action_pressed("ui_cancel"):
+		deactivate()
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var m := event as InputEventMouseMotion
 		_yaw -= m.relative.x * 0.006

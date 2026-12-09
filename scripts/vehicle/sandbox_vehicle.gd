@@ -22,6 +22,7 @@ const MIN_STEER_FACTOR := 0.28
 const BRAKE_FORCE := 60.0
 const HANDBRAKE_SLIP := 0.6
 const GRIP_SLIP := 3.2
+const TOW_SLIP := 0.6   # Phase 84: Reifen rutschen am Abschleppseil
 const CRASH_SPEED := 10.0
 const PANEL_COOLDOWN := 0.6
 ## Phase 37 (HL2/GTA-Kern): Ab dieser Geschwindigkeit ist ein Fahrzeug-
@@ -33,9 +34,14 @@ const FLESH_MIN_SPEED := 5.0
 ## engem Kontakt, erlaubt aber das Niedermähen einer Gruppe (GTA).
 const FLESH_PER_VICTIM_GRACE := 1.0
 const FLESH_MAX_TRACKED := 32
+## Phase 87 (Audio): KI-Fahrzeuge klingen nur in Kameranähe (Loop-Budget).
+const AI_AUDIO_RANGE := 45.0
+const AI_SIREN_RANGE := 140.0
 
 var _driver: PlayerController = null
 var _camera: Camera3D
+var _camera_rig: Node3D
+var _camera_look: VehicleCameraLook
 var _wheels: Array[VehicleWheel3D] = []
 var _rear_wheels: Array[VehicleWheel3D] = []
 var _last_speed: float = 0.0
@@ -48,6 +54,9 @@ var _panel_index: int = 0
 # Phase 6: KI-Fahrmodi — Verkehr (Spurfolge) und Polizei-Verfolgung.
 enum DriveMode { PLAYER, TRAFFIC, POLICE }
 var drive_mode: DriveMode = DriveMode.PLAYER
+## Phase 84: Abschleppseil — true, solange der Wagen am Seil hängt.
+var towed: bool = false
+var _towed_applied: bool = false
 var is_police_car: bool = false
 # Phase 11: Tuning-Upgrades (Motor/Lackierung/Panzerung), persistierbar.
 var vehicle_id: String = ""
@@ -55,6 +64,7 @@ var engine_level: int = 0
 var armor_level: int = 0
 var paint_color: Color = Color(0, 0, 0)   # (0,0,0) = Standard-Lack (Metal/Polizei)
 var _chassis_mi: MeshInstance3D = null
+var _trunk: VehicleTrunk = null   # Phase 83: Kofferraum am Heck
 # Phase 33: Low-Poly-Karosserie-Skin (CC0-GLB). Das Modell bringt seine
 # Oberflächen-Materialien mit (eingebettete Colormap-Textur bzw. flache
 # Farben); Lackierung läuft über Surface-Override-Materialien.
@@ -91,6 +101,14 @@ var _lane_dir: Vector3 = Vector3.RIGHT   # Verkehrs-Fahrtrichtung (±X)
 var _lane_z: float = 0.0                 # Spur-Mittenlinie (Welt-Z)
 var _chase_target: Node3D = null         # Polizei-Ziel (Spieler)
 var _ai_ray: PhysicsRayQueryParameters3D
+# Phase 87 (Audio): Motor, Hupe, Reifen, Türen, Sirene.
+var _audio: VehicleAudio = null
+var _audio_timer: float = 0.0
+var _audio_near: bool = false
+var _siren_near: bool = false
+var _last_throttle: float = 0.0
+var _skid_active: bool = false
+var _skid_intensity: float = 0.0
 
 
 func _ready() -> void:
@@ -110,6 +128,17 @@ func _ready() -> void:
 	_build_chassis()
 	_build_wheels()
 	_build_camera()
+	# Phase 87 (Audio): Motor-Schleife + Ereignis-Sounds. Der Prüftakt der
+	# KI-Fahrzeuge ist nach Instanz-ID versetzt (keine Lastspitzen).
+	_audio = VehicleAudio.new(self, "engine_car")
+	_audio.base_pitch = _engine_pitch_for(vehicle_id)
+	_audio_timer = fmod(float(get_instance_id()), 10.0) * 0.05
+	# Phase 83: Kofferraum am Heck (E öffnet das Beute-Menü).
+	_trunk = VehicleTrunk.new()
+	_trunk.vehicle = self
+	_trunk.vehicle_id = vehicle_id
+	_trunk.position = Vector3(0, 0.6, 1.95)
+	add_child(_trunk)
 	# Abwerfbare Karosserie-Panels (Positionen am Chassis).
 	_panel_slots = [
 		{"pos": Vector3(0, 0.55, -1.5), "size": Vector3(1.5, 0.1, 0.8)},   # Motorhaube
@@ -242,22 +271,45 @@ func _build_wheels() -> void:
 
 
 func _build_camera() -> void:
+	# Yaw-Mount am bisherigen Look-Ziel: Stick-Orbit erhält denselben Startblick.
+	_camera_rig = Node3D.new()
+	_camera_rig.position = Vector3(0, 0.5, 0)
+	add_child(_camera_rig)
 	_camera = Camera3D.new()
-	# Verfolgerkamera HINTER dem Wagen (Vorwärts = +Z).
-	_camera.position = Vector3(0, 3.2, -7.0)
+	_camera.position = Vector3(0, 2.7, -7.0)
 	_camera.fov = 70.0
 	_camera.far = 700.0
-	add_child(_camera)
-	_camera.look_at_from_position(_camera.position, Vector3(0, 0.5, 0), Vector3.UP)
+	_camera_rig.add_child(_camera)
+	_camera.look_at(_camera_rig.global_position, Vector3.UP)
+	_camera_look = VehicleCameraLook.new()
+	_camera_look.setup(_camera_rig, _camera)
 
 
 func _physics_process(delta: float) -> void:
 	_panel_cooldown = maxf(0.0, _panel_cooldown - delta)
 	_flesh_clock += delta
 	_last_speed = linear_velocity.length()
+	_tick_audio(delta)
+	if _camera_look != null:
+		_camera_look.update(delta, _driver != null and not Game.input_blocked())
 	# Phase 25: Reifenrauch nur unter Spieler-Kontrolle (KI raucht nicht).
 	if drive_mode != DriveMode.PLAYER and _smoke_mi != null:
 		_smoke_mi.visible = false
+	if towed:
+		# Phase 84: Abschleppseil — Antrieb, Bremse und Lenkung ruhen, die Reifen
+		# rutschen, damit der Wagen in jede Richtung mitgeht. Die Zugkraft kommt
+		# vom LassoSystem.
+		engine_force = 0.0
+		brake = 0.0
+		steering = 0.0
+		for w in _wheels:
+			w.wheel_friction_slip = TOW_SLIP
+		_towed_applied = true
+		return
+	if _towed_applied:
+		for w in _wheels:
+			w.wheel_friction_slip = GRIP_SLIP
+		_towed_applied = false
 	match drive_mode:
 		DriveMode.PLAYER:
 			_drive_player()
@@ -276,11 +328,14 @@ func _drive_player() -> void:
 		engine_force = 0.0
 		brake = 2.0
 		steering = 0.0
+		_last_throttle = 0.0
+		_skid_active = false
 		if _smoke_mi != null:
 			_smoke_mi.visible = false
 		return
 	var throttle := Input.get_axis("move_back", "move_forward")
 	var steer := Input.get_axis("move_right", "move_left")
+	_last_throttle = throttle
 	# Geschwindigkeitsabhängige Kraft (weniger Schub bei Tempo).
 	var speed_factor := clampf(1.0 - _last_speed / 40.0, 0.2, 1.0)
 	# Phase 11: Motor-Tuning (+25 % Schub pro Stufe).
@@ -300,6 +355,12 @@ func _drive_player() -> void:
 		w.wheel_friction_slip = HANDBRAKE_SLIP if handbrake else grip
 		w.brake = BRAKE_FORCE if handbrake else 0.0
 	_update_tire_smoke(handbrake, steer)
+	# Phase 87 (Audio): Reifenquietschen — Handbrems-Drift, hartes Einlenken
+	# bei Tempo, durchdrehende Low-Grip-Reifen.
+	_skid_active = (handbrake and _last_speed > 4.0) \
+		or (absf(steer) > 0.35 and _last_speed > 15.0) \
+		or (tires_low_grip and absf(throttle) > 0.8 and _last_speed < 6.0)
+	_skid_intensity = clampf(_last_speed / 18.0, 0.35, 1.0)
 	# Phase 28: Lowrider-Hydraulik (B tippen = Hop, B + WASD = Tilt).
 	_tick_hydraulic(get_physics_process_delta_time(), throttle, steer)
 	if Input.is_action_just_pressed("interact"):
@@ -640,7 +701,14 @@ func on_interact(player: Node) -> void:
 	p.process_mode = Node.PROCESS_MODE_DISABLED
 	p.visible = false
 	_camera.make_current()
-	Game.show_hint("Fahrzeug: WASD fahren | Space Handbremse (Drift) | E aussteigen", 3.0)
+	Game.show_hint("Fahrzeug: WASD/LS fahren | RS Blick | Space Handbremse | H Hupe | E aussteigen | U Radio", 3.5)
+	# Phase 87 (Audio): Tür auf, Motor läuft los.
+	if _audio != null:
+		_audio.base_pitch = _engine_pitch_for(vehicle_id)
+		_audio.door(true)
+	# Phase 86: Autoradio läuft los (Senderwechsel mit U).
+	if has_node("/root/Radio"):
+		get_node("/root/Radio").call("on_enter_vehicle", self)
 
 
 func _exit() -> void:
@@ -654,7 +722,15 @@ func _exit() -> void:
 	p.get_camera().make_current()
 	engine_force = 0.0
 	brake = BRAKE_FORCE
+	_last_throttle = 0.0
+	_skid_active = false
 	Game.show_hint("Ausgestiegen", 1.0)
+	# Phase 87 (Audio): Tür zu, Motor aus.
+	if _audio != null:
+		_audio.door(false)
+		_audio.tick(0.0, false, 0.0, 0.0)
+	if has_node("/root/Radio"):
+		get_node("/root/Radio").call("on_exit_vehicle", self)
 
 
 func _on_body_entered(body: Node) -> void:
@@ -722,6 +798,88 @@ func _detach_panel() -> void:
 
 func is_driven() -> bool:
 	return _driver != null
+
+
+## ------------------------------------------------------------
+## Phase 87 (Audio)
+## ------------------------------------------------------------
+
+## Motor/Sirene/Hupe/Reifen. KI-Fahrzeuge klingen nur in Kameranähe
+## (Loop-Budget); Spielermotor und Sirenen haben Vorrang.
+func _tick_audio(delta: float) -> void:
+	if _audio == null:
+		return
+	if drive_mode == DriveMode.PLAYER:
+		var on := _driver != null
+		var throttle := _last_throttle if on else 0.0
+		_audio.tick(delta, on, VehicleAudio.car_rpm(_last_speed, throttle),
+			(0.35 + 0.65 * absf(throttle)) if on else 0.0)
+		_audio.horn(on and not Game.input_blocked() and Input.is_action_pressed("horn"), delta)
+		_audio.skid(on and _skid_active, _skid_intensity, delta)
+		_audio.siren(false)
+		return
+	_audio_timer -= delta
+	if _audio_timer <= 0.0:
+		_audio_timer = 0.5
+		_audio_near = _near_camera(AI_AUDIO_RANGE)
+		_siren_near = _near_camera(AI_SIREN_RANGE)
+		_audio.base_pitch = _engine_pitch_for(vehicle_id)
+	var police := drive_mode == DriveMode.POLICE
+	var moving := _last_speed > 0.4
+	# Polizei: Sirene statt Motor (spart einen Loop-Slot je Wagen).
+	_audio.tick(delta, _audio_near and moving and not police,
+		VehicleAudio.car_rpm(_last_speed, 0.5 if moving else 0.0), 0.55)
+	_audio.siren(police and _siren_near)
+
+
+func _near_camera(range_m: float) -> bool:
+	if not is_inside_tree():
+		return false
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return false   # Headless/Tests: KI-Fahrzeuge bleiben stumm
+	return global_position.distance_to(cam.global_position) <= range_m
+
+
+## Grund-Tonhöhe des Motors nach Fahrzeugtyp (LKW tiefer, Sportwagen höher).
+func _engine_pitch_for(id: String) -> float:
+	if id.contains("truck") or id.contains("lkw") or id.contains("firetruck") \
+			or id.contains("feuerwehr") or id.contains("ambulance") or id.contains("rettung") \
+			or id.contains("garbage") or id.contains("muell") or id.contains("tow") \
+			or id.contains("van") or id.contains("transporter") or id.contains("deliver") \
+			or id.contains("liefer"):
+		return 0.80
+	if id.contains("race") or id.contains("renner") or id.contains("sport") or id.contains("flitzer"):
+		return 1.18
+	return 1.0
+
+
+## Dauerschall beenden (Pooling/Despawn durch den TrafficManager).
+func stop_audio() -> void:
+	if _audio != null:
+		_audio.stop_all()
+
+
+## Audio-Status (Tests/Diagnose).
+func get_audio() -> VehicleAudio:
+	return _audio
+
+
+func _exit_tree() -> void:
+	if _audio != null:
+		_audio.stop_all()
+
+
+## Phase 83: Kofferraum (legt ihn beim ersten Aufruf an, gleicht die ID ab).
+func get_trunk() -> VehicleTrunk:
+	if _trunk == null:
+		_trunk = VehicleTrunk.new()
+		_trunk.vehicle = self
+		_trunk.position = Vector3(0, 0.6, 1.95)
+		add_child(_trunk)
+	if _trunk.vehicle_id != vehicle_id:
+		_trunk.set_vehicle_id(vehicle_id)
+	return _trunk
 
 
 func get_speed() -> float:

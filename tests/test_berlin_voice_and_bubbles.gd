@@ -4,16 +4,17 @@ extends Node
 ##  (A) VoiceManager / RadioCommsSystem / SimVoiceEngine /
 ##      BerlinDialogueBank initialisieren ohne Fehler.
 ##  (B) Bank-Matrix: 7 Archetypen × 7 Kontexte × 6 Stimmungen →
-##      gültiger Text, Silben, finite Dauer; Determinismus.
+##      gültiger Simlish-Text, verständliche Einordnung, Silben, finite
+##      Dauer; Determinismus; Anlass-Text steuert Wortzahl und Einordnung.
 ##  (C) Engine: WAV 22050 Hz mono 16-bit, nicht still,
 ##      deterministisch (gleiches Seed → identische Bytes).
-##  (D) Sprechblasen: say_npc() aktiviert Blase + Text; stop_speaking()
-##      gibt sauber frei; Custom-Text-Pfad; Pool wächst nicht.
+##  (D) Sprechblasen: say_npc() aktiviert Blase + Simlish + Bedeutung;
+##      stop_speaking() gibt sauber frei; Pool wächst nicht.
 ##  (E) Radio: Busse PoliceDispatch / TransitPA / CarRadio mit
 ##      Effektketten; Priorität 3 > 2 > 1 inkl. Unterbrechen/Resume.
 ##  (F) announce_transit(station_node, "M10") → Tag M10, Text gesetzt.
 ##  (G) Hör-/Budget: 8 gleichzeitige Sprecher → ≤ 6 aktive Stimmen.
-##  (H) Radio-HUD-Zeile: zeigt Text während Durchsage.
+##  (H) Radio-HUD: zeigt Simlish und separate deutsche Bedeutungszeile.
 ## Start: godot --headless --path . res://tests/test_berlin_voice_and_bubbles.tscn
 ## ============================================================
 
@@ -93,6 +94,7 @@ func _check_bank_matrix() -> void:
 				var u := BerlinDialogueBank.build_utterance(arch, ctx, md, 1234)
 				var text := str(u.get("text", ""))
 				var simlish := str(u.get("simlish", ""))
+				var meaning := BerlinDialogueBank.meaning_for(ctx, md)
 				var syllables: Array = u.get("syllables", [])
 				var dur := float(u.get("duration", 0.0))
 				if text.strip_edges().is_empty():
@@ -104,7 +106,10 @@ func _check_bank_matrix() -> void:
 				if not is_finite(dur) or dur <= 0.0:
 					nan_hits += 1
 					continue
-				if not simlish.contains("•"):
+				if not _looks_simlish(text):
+					nan_hits += 1
+					continue
+				if meaning.strip_edges().is_empty():
 					nan_hits += 1
 					continue
 				checked += 1
@@ -121,13 +126,21 @@ func _check_bank_matrix() -> void:
 		_fail("Determinismus verletzt (gleiche Seeds, andere Äußerung)")
 	else:
 		_ok("Determinismus OK (Seed 777 → identische Äußerung)")
-	# Custom-Text-Pfad: Text exakt übernommen (kein Prefix).
+	# Anlass-Text-Pfad: steuert nur die Wortzahl, der Inhalt bleibt Simlish.
 	var c := BerlinDialogueBank.build_utterance("kiez_passant", "idle", "panisch", 5,
 		"Dit is'n Test, wa!")
-	if str(c.get("text", "")) != "Dit is'n Test, wa!":
-		_fail("Custom-Text nicht exakt übernommen: '%s'" % str(c.get("text", "")))
+	var c_text := str(c.get("text", ""))
+	var c_words := c_text.split(" ", false).size()
+	if c_text.contains("Test") or not _looks_simlish(c_text):
+		_fail("Anlass-Text ist als Klartext durchgeschlagen: '%s'" % c_text)
+	elif c_words < 4 or c_words > 6:
+		_fail("Wortzahl des Anlasses nicht übernommen (4–6 erwartet, %d: '%s')" % [c_words, c_text])
+	elif BerlinDialogueBank.meaning_for("idle", "panisch", "Dit is'n Test, wa!") != "Dit is'n Test, wa!":
+		_fail("Authored Klartext nicht als verständliche Bedeutung übernommen")
+	elif BerlinDialogueBank.meaning_for("bump", "genervt").is_empty():
+		_fail("Kontext-Einordnung fehlt")
 	else:
-		_ok("Custom-Text-Pfad OK (kein Mood-Prefix bei Custom-Text)")
+		_ok("Anlass-Text-Pfad OK (Simlish bleibt generiert; Klartext separat verständlich)")
 	# estimate_duration robust (Tempo = 0 → kein NaN).
 	if not is_finite(BerlinDialogueBank.estimate_duration(4, 0.0)):
 		_fail("estimate_duration produziert NaN bei Tempo 0")
@@ -198,12 +211,13 @@ func _check_bubble_flow() -> void:
 			_fail("Aktive Stimmen != 1 nach say_npc (%d)" % vm.get_active_voice_count())
 		else:
 			_ok("say_npc() OK (utterance #%d, 1 aktive Stimme)" % id)
-		var shown: Variant = vm.get_bubble_controller().bubble_text_for(speaker)
-		if shown != str(u.get("text")):
-			_fail("Blasen-Text falsch.\n  erwartet: %s\n  gezeigt:  %s" % [
-				str(u.get("text")), shown])
+		var controller: Variant = vm.get_bubble_controller()
+		var shown: Variant = controller.bubble_text_for(speaker)
+		var meaning: String = controller.bubble_meaning_for(speaker)
+		if shown != str(u.get("text")) or not _looks_simlish(str(shown)) or meaning.is_empty():
+			_fail("Sprechblase braucht Simlish und verständliche Einordnung.\n  Simlish: %s\n  Bedeutung: %s" % [shown, meaning])
 		else:
-			_ok("Sprechblase zeigt korrekt den Berliner Klartext")
+			_ok("Sprechblase zeigt Simlish + Einordnung ('%s' / '%s')" % [str(shown), meaning])
 	# Blase sichtbar & über Speaker gebunden.
 	var bubble: Variant = vm.get_bubble_controller().bubble_node_for(speaker)
 	if bubble == null:
@@ -220,11 +234,15 @@ func _check_bubble_flow() -> void:
 	if id2 < 0:
 		_fail("say_npc(custom_text) lieferte -1")
 	else:
-		var shown2: Variant = vm.get_bubble_controller().bubble_text_for(speaker)
-		if not shown2.contains("Ey, kiek uff de Straße"):
-			_fail("Custom-Text nicht in Blase: '%s'" % shown2)
+		var controller2: Variant = vm.get_bubble_controller()
+		var shown2: Variant = controller2.bubble_text_for(speaker)
+		var meaning2: String = controller2.bubble_meaning_for(speaker)
+		if str(shown2).contains("Straße") or not _looks_simlish(str(shown2)):
+			_fail("Klartext ist in Simlish-Zeile gelandet: '%s'" % shown2)
+		elif meaning2 != "Ey, kiek uff de Straße, wa!":
+			_fail("Authored Anlass-Klartext fehlt als Begleittext: '%s'" % meaning2)
 		else:
-			_ok("Custom-Text-Blase OK ('Ey, kiek uff de Straße, wa!')")
+			_ok("Anlass-Blase OK (Simlish + authored Klartext getrennt)")
 	vm.stop_speaking(speaker)
 	# Pool wächst nicht unbegrenzt über Zyklen.
 	for i in 3:
@@ -307,8 +325,8 @@ func _check_radio_priority() -> void:
 	radio.clear_queue()
 
 
-func _on_test_broadcast_started(channel: String, tag: String, text: String) -> void:
-	_radio_events.append({"channel": channel, "tag": tag, "text": text})
+func _on_test_broadcast_started(channel: String, tag: String, text: String, meaning: String) -> void:
+	_radio_events.append({"channel": channel, "tag": tag, "text": text, "meaning": meaning})
 
 
 func _on_test_broadcast_preempted(channel: String, _text: String) -> void:
@@ -339,8 +357,12 @@ func _check_transit_announce() -> void:
 			_fail("Transit-Tag != M10 (tag=%s)" % str(started.get("tag", "")))
 		elif str(started.get("text", "")).strip_edges().is_empty():
 			_fail("Transit-Text leer")
+		elif not _looks_simlish(str(started.get("text", ""))):
+			_fail("Transit-Text ist kein Simlish: '%s'" % str(started.get("text", "")))
+		elif str(started.get("meaning", "")).strip_edges().is_empty():
+			_fail("Transit-Begleittext fehlt für die Linie M10")
 		else:
-			_ok("announce_transit OK (Linie M10, Text gesetzt, Kanal TransitPA)")
+			_ok("announce_transit OK (Simlish + Bedeutungszeile, Linie M10, Kanal TransitPA)")
 	radio.stop_all()
 	radio.clear_queue()
 	station.queue_free()
@@ -386,14 +408,94 @@ func _check_radio_hud() -> void:
 		_fail("broadcast_radio lieferte -1")
 		return
 	var hud_text: Variant = vm.get_radio_hud_text()
+	var hud_meaning: String = vm.get_radio_hud_meaning()
 	if not vm.is_radio_hud_visible():
 		_fail("Radio-HUD nicht sichtbar während Durchsage")
-	elif not hud_text.contains("KiezFunk Probelauf Neunneunzig"):
-		_fail("Radio-HUD zeigt falschen Text: '%s'" % hud_text)
+	elif hud_text.contains("Probelauf") or not _looks_simlish(_hud_body(hud_text)):
+		_fail("Radio-HUD-Simlish-Zeile enthält Klartext: '%s'" % hud_text)
+	elif not hud_meaning.contains("Probelauf") or not hud_meaning.begins_with("SINNGEMÄSS · "):
+		_fail("Radio-HUD zeigt Klartext nicht separat: '%s'" % hud_meaning)
 	else:
-		_ok("Radio-HUD OK ('%s'…)" % hud_text.substr(0, 40))
+		_ok("Radio-HUD OK (Simlish + separate Bedeutung: '%s')" % hud_meaning)
 	radio.stop_all()
 	radio.clear_queue()
+
+
+## Echte Sprachbrocken, die in Simlish nie vorkommen dürfen (unabhängig von
+## der Sperrliste des Generators — häufige deutsche und englische Wörter).
+const REAL_WORDS := [
+	"der", "das", "den", "dem", "du", "wir", "was", "wer", "wo", "war", "hat", "bin",
+	"los", "mit", "mal", "nur", "hin", "her", "bei", "mir", "dir", "gut", "neu", "rot",
+	"tot", "drei", "man", "mein", "dein", "sein", "kein", "nein", "bein", "heil", "geil",
+	"weil", "seit", "fein", "rein", "seil", "heim", "faul", "leer", "leim", "keil", "beil",
+	"reis", "reit", "keim", "reim", "wein", "pein", "lein", "hein", "hai", "mai", "blei",
+	"brei", "boot", "zoo", "cool", "fool", "pool", "tool", "wool", "stool", "room", "boom",
+	"zoom", "loom", "moon", "noon", "soon", "boon", "goon", "loon", "toon", "door", "floor",
+	"poor", "moor", "boor", "book", "cook", "look", "nook", "rook", "took", "hook", "brook",
+	"crook", "shoot", "hoot", "loot", "moot", "root", "soot", "toot", "foot", "treu", "heul",
+	"keul", "beut", "reut", "leut", "heut", "deut", "haus", "maus", "laus", "kraus", "braun",
+	"saun", "staun", "kaun", "faun", "neun", "not", "for", "but", "his", "her", "she", "him",
+	"get", "has", "let", "put", "see", "got", "men", "run", "set", "far", "lot", "sit", "ten",
+	"sun", "bus", "mom", "son", "gum", "hen", "bat", "rat", "bee", "fun", "tan", "pan", "van",
+	"fan", "ban", "ran", "plan", "shin", "shot", "star", "stem", "tree", "green", "never",
+	"better", "server", "london", "song", "long", "plus", "net", "les", "been", "blau", "grau",
+	"schau", "stau", "flau", "glau", "plau", "brau", "krau", "trau", "drau", "skau", "strau",
+	"mau", "lau", "rau", "sau", "tau", "wau", "zau", "fau", "gau", "hau", "jau", "vau", "dau",
+	"kau", "bau", "nau", "pau", "chau", "shau", "maumau", "kokos", "kokon", "popo", "pipi",
+	"mama", "papa", "kaka", "dodo", "bubu", "didi", "bibi", "titi", "fifi", "kiki", "lili",
+	"mimi", "nini", "riri", "sisi", "wiwi", "zizi", "jiji", "vivi", "hihi", "haha", "hehe",
+	"hoho", "bebe", "pepe", "tete", "dada", "baba", "nana", "lala", "tata", "sasa", "wawa",
+	"zaza", "jaja", "fafa", "gaga", "vava", "rara", "kuku", "gugu", "lulu", "mumu", "nunu",
+	"pupu", "ruru", "susu", "tutu", "wuwu", "zuzu", "fufu", "juju", "vuvu", "huhu", "bobo",
+	"gogo", "koko", "lolo", "momo", "nono", "roro", "soso", "toto", "wowo", "zozo", "fofo",
+	"jojo", "vovo", "dudu", "dede", "gege", "keke", "lele", "meme", "nene", "rere", "sese",
+	"wewe", "zeze", "fefe", "jeje", "veve", "husch", "tusch", "wusch", "dusch", "kusch",
+	"drusch", "lasch", "fesch", "resch", "rasch", "wasch", "tisch", "fisch", "wisch", "misch",
+	"busch", "nisch", "disch", "gisch", "lisch", "risch", "krisch", "drisch", "trisch",
+	"grisch", "glisch", "blisch", "plisch", "skisch", "stisch", "flisch", "brisch", "tasch",
+	"basch", "gasch", "kasch", "masch", "nasch", "pasch", "sasch", "sesch", "desch", "tesch",
+	"mesch", "nesch", "vesch", "wesch", "zesch", "hesch", "jesch", "gesch", "kesch", "lesch",
+	"besch", "zasch", "fasch", "brusch", "krusch", "grusch", "trusch", "glusch", "blusch",
+	"plusch", "flusch", "skusch", "stusch", "chusch", "shusch", "baus", "baur", "baut", "baum",
+	"beil", "beim", "beben", "bebel", "becher", "besen", "beten", "betet", "besser", "beste",
+	"bestes", "bester", "bestem", "bengel", "kaut", "kaum", "staat", "kaas", "baas", "maan",
+	"baan", "haan", "gaan", "staan", "maak", "haak", "zaak", "taak", "raam", "naam", "kraam",
+	"haar", "saal", "maal", "paar", "maar", "waar", "daar", "jaar", "vaak", "maat", "haat",
+	"saat", "laat", "baat", "graat", "plaat", "blaat", "skaat", "maas", "haas", "paas", "raas",
+	"saas", "waas", "gaas", "vaas", "daas", "laas", "naas", "braas", "kraas", "draas", "graas",
+	"glaas", "plaas", "blaas", "staas", "skaas", "sheet", "meet", "feel", "heel", "keel", "reel",
+	"peel", "seem", "deem", "team", "beam", "seam", "ream", "lean", "mean", "bean", "keen",
+	"seen", "teen", "ween", "beer", "deer", "jeer", "meer", "peer", "seer", "teer", "veer",
+	"weer", "zeer", "cheer", "sheer", "steer", "geek", "leek", "meek", "peek", "reek", "seek",
+	"week", "feet", "beet", "keet", "leet", "peet", "reet", "weet", "skeet", "fleet", "glee",
+	"flee", "dree", "gree", "skee", "dee", "kee", "mee", "nee", "ree", "zee", "vee", "hee",
+	"jee", "chee", "shee", "bree", "kree", "moo", "poo", "too", "boo", "woo", "goo", "hoo",
+	"loo", "roo", "soo", "noo", "koo", "doo", "foo", "joo", "voo", "choo", "shoo", "pee",
+	"wee", "fee", "lee", "gee", "tee",
+]
+
+
+## Text sieht nach Simlish aus: nur Buchstaben, Leerzeichen und Satzzeichen,
+## kein einziges echtes Wort.
+func _looks_simlish(text: String) -> bool:
+	var t := text.strip_edges()
+	if t.is_empty():
+		return false
+	var allowed := "abcdefghijklmnopqrstuvwxyz .!?"
+	for i in t.length():
+		if not allowed.contains(t[i].to_lower()):
+			return false
+	for w in t.to_lower().split(" ", false):
+		var bare := w.trim_suffix("!").trim_suffix(".").trim_suffix("?")
+		if REAL_WORDS.has(bare):
+			return false
+	return true
+
+
+## Text hinter dem Kanal-Präfix "[…] ".
+func _hud_body(hud_text: String) -> String:
+	var i := hud_text.find("] ")
+	return hud_text.substr(i + 2) if i >= 0 else hud_text
 
 
 func _finish() -> void:

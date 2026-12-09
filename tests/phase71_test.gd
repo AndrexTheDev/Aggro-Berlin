@@ -420,6 +420,18 @@ func _check_look_resonance() -> void:
 	_mark("look")
 
 
+## Sprechblase sichtbar? Seit Phase 87 zeigt der VoiceManager die Blase
+## (3D-Blase am Sprecher); ohne VoiceManager/außer Hörweite die Label3D-Blase
+## des NPC selbst.
+func _has_bubble(n: NpcAI) -> bool:
+	if n._bubble != null and n._bubble.visible:
+		return true
+	var vm := get_node_or_null("/root/VoiceManager")
+	if vm != null and vm.has_method("get_bubble_controller"):
+		return str(vm.get_bubble_controller().bubble_text_for(n)) != ""
+	return false
+
+
 func _check_npc_reaction() -> void:
 	_reset_factions()
 	Game.clear_wanted()
@@ -433,8 +445,8 @@ func _check_npc_reaction() -> void:
 	# Unerwünscht: Pöbelei (Sprechblase), kein Angriff
 	_fs.rep["links"] = -30.0
 	n._tick_faction()
-	if n.get_state() != NpcAI.State.ALLTAG or n._bubble == null or not n._bubble.visible:
-		_fail("Unerwünscht: keine Pöbelei (state=%d, Blase=%s)" % [n.get_state(), str(n._bubble != null and n._bubble.visible)])
+	if n.get_state() != NpcAI.State.ALLTAG or not _has_bubble(n):
+		_fail("Unerwünscht: keine Pöbelei (state=%d, Blase=%s)" % [n.get_state(), str(_has_bubble(n))])
 		return
 	# Todfeind tags: Pöbelei; nachts: Angriff
 	_fs.rep["links"] = -80.0
@@ -540,8 +552,8 @@ func _check_missions() -> void:
 	if ms.get_active_id() != "":
 		ms.abort_mission()   # geladener Spielstand könnte einen Auftrag mitbringen
 	_reset_factions()
-	if MissionSystem.CATALOG.size() != 10 or ms.get_available_catalog().size() != 6:
-		_fail("Auftrags-Katalog falsch (%d gesamt, %d verfügbar)" % [MissionSystem.CATALOG.size(), ms.get_available_catalog().size()])
+	if MissionCatalog.CATALOG.size() != 10 or ms.get_available_catalog().size() != 6:
+		_fail("Auftrags-Katalog falsch (%d gesamt, %d verfügbar)" % [MissionCatalog.CATALOG.size(), ms.get_available_catalog().size()])
 		return
 	ms.accept_mission("links_flugblaetter")
 	if ms.get_active_id() != "":

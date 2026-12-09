@@ -18,6 +18,10 @@ extends RefCounted
 ##  * Collision Layer: Bit-Belegung jenseits der benannten 3D-Physics-Layer
 ##  * Gruppen: abgefragte Gruppe ohne einzigen Provider (ERROR),
 ##    definierte Gruppe ohne einzige Abfrage (WARN)
+##  * GLB-Knotenstruktur (JSON-Chunk jeder .glb): ein Knoten darf hoechstens
+##    einen Elternknoten haben (ERROR — Godot meldet beim Laden „node already
+##    has a parent" und baut die Szene doppelt auf), jeder Knoten muss von
+##    einer Szenenwurzel erreichbar sein (WARN — Export-Reste wie tmpParent)
 ## Laufzeit/Simulation:
 ##  * Jede .tscn laedt als PackedScene (headless, ohne Instanziierung —
 ##    Instanziierung schwerer Welten ist Aufgabe der Phasentests)
@@ -39,41 +43,46 @@ static func run(report) -> void:
     Crumb.mark("scene: files gelistet %d gd / %d tscn" % [gd_files.size(), tscn_files.size()])
     print("[AUDIT] Szene-Integrität startet: %d .gd, %d .tscn" % [gd_files.size(), tscn_files.size()])
     var t := Time.get_ticks_msec()
-    print("[AUDIT] Phase 1/7 Ressourcenpfade …")
+    print("[AUDIT] Phase 1/8 Ressourcenpfade …")
     Crumb.mark("phase1 start")
     _check_resource_paths(report, gd_files, tscn_files)
     print("[AUDIT] Ressourcenpfade ok (%d ms)" % (Time.get_ticks_msec() - t)); t = Time.get_ticks_msec()
     Crumb.mark("phase1 done")
-    print("[AUDIT] Phase 2/7 Szenen-Graph …")
+    print("[AUDIT] Phase 2/8 Szenen-Graph …")
     Crumb.mark("phase2 start")
     _check_tscn(report, tscn_files)
     Crumb.mark("phase2 done")
     print("[AUDIT] Szenen-Graph ok (%d ms)" % (Time.get_ticks_msec() - t)); t = Time.get_ticks_msec()
-    print("[AUDIT] Phase 3/7 Autoloads …")
+    print("[AUDIT] Phase 3/8 Autoloads …")
     Crumb.mark("phase3 start")
     _check_autoloads(report, godot_txt, gd_files)
     Crumb.mark("phase3 done")
     print("[AUDIT] Autoloads ok (%d ms)" % (Time.get_ticks_msec() - t)); t = Time.get_ticks_msec()
-    print("[AUDIT] Phase 4/7 Input-Map …")
+    print("[AUDIT] Phase 4/8 Input-Map …")
     Crumb.mark("phase4 start")
     _check_input_actions(report, godot_txt, gd_files)
     Crumb.mark("phase4 done")
     print("[AUDIT] Input-Map ok (%d ms)" % (Time.get_ticks_msec() - t)); t = Time.get_ticks_msec()
-    print("[AUDIT] Phase 5/7 Collision-Layer …")
+    print("[AUDIT] Phase 5/8 Collision-Layer …")
     Crumb.mark("phase5 start")
     _check_collision_layers(report, godot_txt, gd_files, tscn_files)
     Crumb.mark("phase5 done")
     print("[AUDIT] Collision-Layer ok (%d ms)" % (Time.get_ticks_msec() - t)); t = Time.get_ticks_msec()
-    print("[AUDIT] Phase 6/7 Gruppen …")
+    print("[AUDIT] Phase 6/8 Gruppen …")
     Crumb.mark("phase6 start")
     _check_groups(report, gd_files, tscn_files)
     Crumb.mark("phase6 done")
     print("[AUDIT] Gruppen ok (%d ms)" % (Time.get_ticks_msec() - t)); t = Time.get_ticks_msec()
-    print("[AUDIT] Phase 7/7 Szenen-Laden …")
+    print("[AUDIT] Phase 7/8 Szenen-Laden …")
     Crumb.mark("phase7 start")
     _check_tscn_loadable(report, tscn_files)
     Crumb.mark("phase7 done")
-    print("[AUDIT] Szenen-Laden ok (%d ms)" % (Time.get_ticks_msec() - t))
+    print("[AUDIT] Szenen-Laden ok (%d ms)" % (Time.get_ticks_msec() - t)); t = Time.get_ticks_msec()
+    print("[AUDIT] Phase 8/8 GLB-Struktur …")
+    Crumb.mark("phase8 start")
+    _check_glb_structure(report)
+    Crumb.mark("phase8 done")
+    print("[AUDIT] GLB-Struktur ok (%d ms)" % (Time.get_ticks_msec() - t))
 
 
 ## ---------- Hilfsfunktionen ----------
@@ -543,3 +552,67 @@ static func _check_tscn_loadable(report, tscn_files: Array) -> void:
         if ps == null:
             report.error("[laufzeit] Szenen-Laden", f, "", "PackedScene konnte headless nicht geladen werden — fehlende/kaputte Ressource oder Parse-Fehler")
     print("[AUDIT]   Szenen-Laden: %d Szenen geprueft" % i)
+
+
+## ---------- 8) GLB-Knotenstruktur ----------
+## Liest nur den JSON-Chunk (kein GLTFDocument, kein Import noetig).
+static func _check_glb_structure(report) -> void:
+    var files := _list_files("res://assets/models", [".glb"])
+    for path in files:
+        var f := FileAccess.open(path, FileAccess.READ)
+        if f == null:
+            report.error("[statisch] GLB-Struktur", path, "", "Datei nicht lesbar")
+            continue
+        var bytes := f.get_buffer(f.get_length())
+        f.close()
+        if bytes.size() < 20 or bytes.slice(0, 4).get_string_from_ascii() != "glTF":
+            report.error("[statisch] GLB-Struktur", path, "", "Kein GLB-Header")
+            continue
+        var json_len := bytes.decode_u32(12)
+        if json_len <= 0 or 20 + json_len > bytes.size():
+            report.error("[statisch] GLB-Struktur", path, "", "JSON-Chunk-Laenge ungueltig")
+            continue
+        var parsed: Variant = JSON.parse_string(bytes.slice(20, 20 + json_len).get_string_from_utf8())
+        if typeof(parsed) != TYPE_DICTIONARY:
+            report.error("[statisch] GLB-Struktur", path, "", "JSON-Chunk nicht lesbar")
+            continue
+        var nodes: Array = parsed.get("nodes", [])
+        # Eltern-Zuordnung: doppelte Kind-Eintraege zaehlen
+        var parent := {}
+        var dup := 0
+        for i in nodes.size():
+            var nd: Dictionary = nodes[i]
+            for c in nd.get("children", []):
+                var ci := int(c)
+                if ci < 0 or ci >= nodes.size():
+                    report.error("[statisch] GLB-Struktur", path, "Knoten %d" % i, "Kind-Index %d ausserhalb der Knotenliste" % ci)
+                    continue
+                if parent.has(ci):
+                    dup += 1
+                else:
+                    parent[ci] = i
+        # Erreichbarkeit ab den Szenenwurzeln
+        var stack: Array = []
+        for s in parsed.get("scenes", []):
+            for r in s.get("nodes", []):
+                stack.append(int(r))
+        var reach := {}
+        while not stack.is_empty():
+            var i: int = stack.pop_back()
+            if reach.has(i) or i < 0 or i >= nodes.size():
+                continue
+            reach[i] = true
+            var nd: Dictionary = nodes[i]
+            for c in nd.get("children", []):
+                stack.append(int(c))
+        var orphans := 0
+        for i in nodes.size():
+            if not reach.has(i):
+                orphans += 1
+        if dup > 0:
+            report.error("[statisch] GLB-Struktur", path, "%d doppelt" % dup,
+                "Knoten mehrfach als Kind eingetragen — Godot meldet beim Laden einen Fehler und baut die Szene doppelt auf")
+        elif orphans > 0:
+            report.warn("[statisch] GLB-Struktur", path, "%d verwaist" % orphans,
+                "Knoten von keiner Szenenwurzel erreichbar (Export-Rest wie tmpParent)")
+

@@ -33,9 +33,9 @@ Blocking erst nach grüner Baseline, mit expliziter Freigabe).
 |---|---|
 | `res://scripts/validation/validation_config.gd` | **Alle** Schwellenwerte & Kategorie-Profile (`ValidationConfig`, `const`) — einzige Quelle |
 | `res://scripts/validation/validation_report.gd` | Befund-Sammler; Schema `{severity, category, node_path, position, message, metrics}`; Summary + JSON (`ValidationReport`) |
-| `res://scripts/validation/asset_validator.gd` | AssetValidator — Basis-Skala/Determinante aller Node3D; kombinierter AABB getaggter Assets vs. Profil; MultiMesh-Instanz-Skalen |
+| `res://scripts/validation/asset_validator.gd` | AssetValidator — Basis-Skala/Determinante aller Node3D; kombinierter AABB getaggter Assets vs. Profil (Skelett-Meshes in der **aktuellen Pose** gemessen, nicht in der Ruhepose); MultiMesh-Instanz-Skalen |
 | `res://scripts/validation/layout_validator.gd` | LayoutValidator — Daten-Modus (WorldChunk): Straßen-Streifen ↔ Gebäude (margin), paarweise Gebäude/Spawn/Ramp-Überlappung (räumlicher Hash, 32-m-Zellen), y-Höhenübergänge an Chunk-Grenzen (> 0.15 m) |
-| `res://scripts/validation/physics_validator.gd` | PhysicsValidator — fehlende `CollisionShape3D` (shape == null), Collider- vs. Visual-AABB-Volumen (Summe aller Shapes), Spawn-Freiraum via `collide_shape()` (Kontaktpunkte; `intersect_shape()` nur zur Collider-Diagnose), Boden-Raycast von oben |
+| `res://scripts/validation/physics_validator.gd` | PhysicsValidator — fehlende `CollisionShape3D` (shape == null), Collider- vs. **sichtbare** Visual-AABB (Union-AABB der Shapes für „winzig“, Shape-Summe für „riesig“), Spawn-Freiraum via `collide_shape()` (Kontaktpunkte; `intersect_shape()` nur zur Collider-Diagnose), Boden-Raycast von oben |
 | `res://tests/validate_world.gd` | Headless-CLI-Runner (SceneTree-Pattern wie `run_all_audits.gd`) |
 
 **Kartendaten ↔ Instanziierung:** Der Layout-Validator arbeitet auf den
@@ -60,7 +60,7 @@ ERROR**, unabhängig vom Profil. Darüber hinaus gilt ein Intervall mit
 | Profil | Soll-AABB (m) X/Y/Z (min…max) | Pivot-Erwartung |
 |---|---|---|
 | `vehicle` | 1.4/0.9/2.8 … 2.3/1.9/5.0 | Welt-AABB-Unterkante ≈ y=0 (±0.55; Radboden) |
-| `pedestrian` | 0.35/1.2/0.35 … 0.9/2.2/0.8 | lokale AABB-Unterkante ≈ 0 (±0.35) |
+| `pedestrian` | 0.35/1.2/**0.25** … 0.9/2.2/0.8 | lokale AABB-Unterkante ≈ 0 (±0.35); Tiefe min 0.25 m seit 2026-12-07 (GLB-Menschen sind in der Stand-Animation 0,24–0,40 m tief, 22 Modelle vermessen — die 0,35 m stammten von den Kastenfiguren) |
 | `building_small` | 8/5/5.5 … 17/19/12 | Welt-AABB-Unterkante ≈ y=0 (±0.1) |
 | `building_large` | 13/6/9 … 30/28/21 | Welt-AABB-Unterkante ≈ y=0 (±0.1) |
 | `prop_tree` | 0.5/2/0.5 … 7/12/7 | lokale AABB-Unterkante ≈ 0 (±0.2); MultiMesh: Grundmessung der gebackenen Mesh-AABB + Instanz-Skala/-Determinante |
@@ -73,7 +73,10 @@ Weitere Defaults in `validation_config.gd`:
 - `OVERLAP_MARGIN = 0.5` — AABB-Überlappungs-Margin (Gebäude/Spawn/Ramp)
 - `SPATIAL_CELL = 32.0` — Hash-Zellgröße der paarweisen Überlappungsprüfung
 - `COLLIDER_TINY_RATIO = 0.05` / `COLLIDER_HUGE_RATIO = 4.0` / `COLLIDER_HUGE_ERROR_RATIO = 8.0`
-  — Summe Shape-Volumen vs. Visual-AABB-Volumen (Winzig→WARN, …, >8×→ERROR)
+  — „winzig“: **Union-AABB** der Collider < 5 % des sichtbaren Hüllen-Volumens
+  (WARN) — Wand-Konstruktionen aus dünnen Wänden decken die Hülle ab und
+  sind damit nicht „winzig“. „riesig“: **Summe** der Shape-Volumen > 4×
+  (WARN) bzw. > 8× (ERROR).
 - `ABS_SCALE_MIN/MAX = 0.001 / 100.0` — Basis-Skala (ERROR)
 - `GROUND_HIT_MAX_DELTA = 1.5` — |Treffer-y − Spawn-y| (WARN)
 - `GROUND_RAY_UP = 60`, `GROUND_RAY_DOWN = 120` — Raycast von oben
@@ -125,16 +128,27 @@ Severity-Regeln:
 - y-Höhenübergänge: Wasser-/Ufer-Paare werden übersprungen (bewusster
   Sohlenwert); beidseitig nicht-Terrain-Chunks sind per Definition flach.
 - `road_segment` enthält keinen Faktor-Check (Streckenprofil, Aspekt variiert).
-- Collider-vs-Mesh-Vergleich ist volumetrisch über die Shape-Summe (keine
-  Oberflächen-/Formtreue-Prüfung).
+- Collider-vs-Mesh-Vergleich ist volumetrisch (keine Oberflächen-/Formtreue-
+  Prüfung): „winzig“ über die Union-AABB der Collider, „riesig“ über die
+  Summe der Shape-Volumen.
+- **Skelett-Meshes** (`MeshInstance3D` mit Knochen-Gewichten): `get_aabb()`
+  liefert die Ruhepose (Arme abgespreizt, 1,1–1,35 m breit). Der Validator
+  rechnet die Vertices in der aktuellen Pose durch — `p' = Σ wᵢ·(poseᵢ·restᵢ⁻¹)·p`,
+  dasselbe Verfahren wie `GLBHumanoidRig.extract_part()`. Steht kein Skelett
+  zur Verfügung, gilt weiterhin die Ruhepose.
+- Der **Physik-Check** zählt nur aktuell sichtbare Knoten
+  (`is_visible_in_tree()`): ein ausgeblendeter Fallschirm ist keine sichtbare
+  Hülle. Der **Asset-Check** misst die Geometrie unabhängig von der
+  Sichtbarkeit, damit auch gepoolte/versteckte Objekte geprüft werden.
 - Gebäude ↔ Fahrbahn-Befunde sind beim aktuellen Generator erwartet
   (Platzierung kennt den 8-m-Korridor nicht) — WARNs, keine Blocker.
 
 ## Validierungs-Status (CI-Lauf 2026-12-07, Seed 20261204)
 
-Stand: CI-Lauf `47678480555` (Commit `20fa27b`) — **Validate `exit=0`,
-0 ERRORs, 5 WARNs** (zuvor 10 ERRORs). Job weiterhin **non-blocking**,
-Freigabe fürs blocking-Schalten ist beim User. Alle Test-Suites grün.
+Stand: CI-Lauf `47932443016` (Commit `5520e4a`) — **Validate `exit=0`,
+0 ERRORs, 0 WARNs**, keine Skript- oder Engine-Fehler. Job weiterhin
+**non-blocking**, Freigabe fürs blocking-Schalten ist beim User.
+Alle Test-Suites grün.
 
 ### Behobene Befunde (chronologisch, 2026-12-07)
 
@@ -177,12 +191,19 @@ Freigabe fürs blocking-Schalten ist beim User. Alle Test-Suites grün.
 
 ### Verbleibende Befunde (Stand 2026-12-07, `exit=0`)
 
-Nur noch 2 WARNs — beide gewollt (vereinfachte Collider vs. Visual-Meshes):
+**Keine** — Lauf `47932443016` (Commit `5520e4a`): 0 ERRORs, 0 WARNs.
 
-- `Safehouse/Player` — Player-Kapsel (r=0.35, h=1.8) vs. Visual-Volumen
-  (0.9 %) — Capsule statt Knochen-Mesh, Design.
-- `POIManager/@StaticBody3D@1061` (Bahnhof/Späti-POI bei 160,−160) —
-  vereinfachte POI-Collider (3.9 % Volumen) — Design.
+Die drei bis dahin offenen WARNs waren Fehlalarme des Validators (behoben
+2026-12-07 in `0905e4a`/`5520e4a`):
+
+- `ValidationNpcFixture` „Asset außerhalb Profil-Toleranz: x=1.28" — gemessen
+  wurde die Ruhepose des GLB-Modells (Arme abgespreizt). Jetzt wird die
+  aktuelle Pose gemessen (0,46–0,58 m breit, 22 Modelle nachgerechnet); die
+  Untergrenze der Tiefe wurde an echte Menschen angepasst (0,35 → 0,25 m).
+- `Safehouse/Player` „Collider winzig (0,9 %)" — der ausgeblendete Fallschirm
+  (5,2 × 4,7 m) wurde als sichtbare Hülle mitgezählt.
+- `POIManager/@StaticBody3D@…` „Collider winzig (3,9 %)" — dünne Wände rund
+  um ein Gebäude; „winzig" misst jetzt die Union-AABB der Collider.
 
 ### Nicht-determinismus
 

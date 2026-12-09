@@ -371,8 +371,13 @@ ein Material + Aufsätze) und hängt ≤ 5 kleine Box-Meshes (Kapuze, Mütze, Br
 Rucksack, Kette) an die Bone-Pivots. Kosten: ≤ 6 zusätzliche Surfaces, nur am Spieler.
 
 **Kauf/Wechsel:** Kleiderschrank im Safehouse (vorhandener Spot) öffnet ein Menü (Slots, Sets,
-Kauf aus dem Katalog — Lieferung „heute noch" ins Versteck). KiezFon-Tab „Kiez" zeigt den
-aktuellen Look und die Werte. Physische Läden sind optional (AP 76).
+Kauf aus dem Katalog — Lieferung ins Versteck). KiezFon-Tab „Kiez“ zeigt den
+aktuellen Look und die Werte. **Physische Klamottenläden (Phase 77, AP 9):** drei begehbare
+POIs (`klamotten_neukoelln`, `klamotten_mitte`, `klamotten_kreuzberg`) mit eigenem Typ
+`KLAMOTTEN`; das Laden-Menü (`POIService._clothes_buttons`) verkauft Stücke und Sets zum
+Laden-Preis (`_price()`: Kiez-Ruf × Business-Look × Rausch), zieht Besessenes kostenlos an und
+hat eine Kasse zum Knacken. `ClothingSystem.buy(piece_id, price = -1)` nimmt dafür den Endpreis
+entgegen (`-1` = Katalogpreis, wie im Kleiderschrank).
 
 ### 3.4 Körperzustand, Verletzungen & Ausdauer
 
@@ -441,22 +446,25 @@ extends RefCounted
 ## social (Preise/Sympathie ±), sway (Kamera), fov (Grad), sat/contrast (Environment-Offset),
 ## vignette (Alpha-Offset).
 const SUBSTANCES: Array[Dictionary] = [
-    {"id": "alk_bier",    "name": "Sternburg Export",       "class": "alkohol",  "price": 2,  "legal": true,  "onset": 6.0,  "peak": 40.0,  "duration": 150.0, "comedown": 75.0,
+    {"id": "alk_bier",    "name": "Sternburg Export",       "class": "alkohol",  "price": 2,  "policy": {"use_illegal": false, "purchase_channels": ["retail"], "confiscate_on_arrest": false},  "onset": 6.0,  "peak": 40.0,  "duration": 150.0, "comedown": 75.0,
      "fx": {"speed": -0.03, "stamina_regen": -0.15, "pain": 0.7, "spread": 0.15, "melee": 0.10, "sway": 0.25, "social": 0.15, "fov": -1.0, "sat": -0.03, "vignette": 0.05},
      "down": {"stamina_regen": -0.35, "spread": 0.05, "vignette": 0.15, "speed": -0.04, "sat": -0.02}},
-    {"id": "alk_korn",    "name": "Korn",                   "class": "alkohol",  "price": 4,  "legal": true,  "onset": 4.0,  "peak": 60.0,  "duration": 180.0, "comedown": 110.0,
+    {"id": "alk_korn",    "name": "Korn",                   "class": "alkohol",  "price": 4,  "policy": {"use_illegal": false, "purchase_channels": ["retail"], "confiscate_on_arrest": false},  "onset": 4.0,  "peak": 60.0,  "duration": 180.0, "comedown": 110.0,
      "fx": {"speed": -0.05, "stamina_regen": -0.25, "pain": 0.6, "spread": 0.25, "melee": 0.15, "sway": 0.40, "social": 0.20, "fov": -2.0, "sat": -0.05, "vignette": 0.10},
      "down": {"stamina_regen": -0.45, "spread": 0.08, "vignette": 0.25, "speed": -0.06, "sat": -0.03}},
-    {"id": "beruhigung",  "name": "Beruhigungstabletten",   "class": "sedativ",  "price": 18, "legal": true,  "onset": 12.0, "peak": 120.0, "duration": 240.0, "comedown": 45.0,
+    {"id": "beruhigung",  "name": "Beruhigungstabletten",   "class": "sedativ",  "price": 18, "policy": {"use_illegal": false, "purchase_channels": ["retail"], "confiscate_on_arrest": false},  "onset": 12.0, "peak": 120.0, "duration": 240.0, "comedown": 45.0,
      "fx": {"speed": -0.06, "stamina_regen": -0.20, "pain": 0.5, "spread": -0.20, "sway": 0.05, "social": 0.05, "fov": -3.0, "sat": -0.05, "vignette": 0.10},
      "down": {"spread": 0.08, "sway": 0.10, "stamina_regen": -0.10}},
-    {"id": "koffein",     "name": "Koffein-Tabletten",      "class": "stimulans","price": 6,  "legal": true,  "onset": 5.0,  "peak": 60.0,  "duration": 150.0, "comedown": 20.0,
+    {"id": "koffein",     "name": "Koffein-Tabletten",      "class": "stimulans","price": 6,  "policy": {"use_illegal": false, "purchase_channels": ["retail"], "confiscate_on_arrest": false},  "onset": 5.0,  "peak": 60.0,  "duration": 150.0, "comedown": 20.0,
      "fx": {"stamina_regen": 0.25, "spread": 0.04, "fov": 1.0},
      "down": {"stamina_regen": -0.15}},
-    {"id": "speed",       "name": "Speed",                  "class": "stimulans","price": 35, "legal": false, "onset": 3.0,  "peak": 90.0,  "duration": 200.0, "comedown": 60.0,
+    {"id": "tabak",       "name": "Zigaretten (Schachtel)", "class": "stimulans","price": 8,  "policy": {"use_illegal": false, "purchase_channels": ["retail"], "confiscate_on_arrest": false},  "onset": 1.0,  "peak": 12.0,  "duration": 60.0,  "comedown": 18.0,
+     "fx": {"stamina_regen": -0.05, "sway": 0.04},
+     "down": {"stamina_regen": -0.03}},
+    {"id": "speed",       "name": "Speed",                  "class": "stimulans","price": 35, "policy": {"use_illegal": true, "purchase_channels": ["fence"], "confiscate_on_arrest": true}, "onset": 3.0,  "peak": 90.0,  "duration": 200.0, "comedown": 60.0,
      "fx": {"speed": 0.08, "stamina_regen": 0.50, "stamina_cost": -0.20, "pain": 0.4, "spread": 0.08, "melee": 0.15, "aggro": 0.30, "sway": 0.08, "fov": 4.0, "contrast": 0.03},
      "down": {"stamina_regen": -0.50, "speed": -0.06, "sat": -0.04, "vignette": 0.20, "sway": 0.10}},
-    {"id": "pille",       "name": "Pille",                  "class": "party",    "price": 40, "legal": false, "onset": 15.0, "peak": 150.0, "duration": 300.0, "comedown": 120.0,
+    {"id": "pille",       "name": "Pille",                  "class": "party",    "price": 40, "policy": {"use_illegal": true, "purchase_channels": ["fence"], "confiscate_on_arrest": true}, "onset": 15.0, "peak": 150.0, "duration": 300.0, "comedown": 120.0,
      "fx": {"speed": 0.02, "stamina_cost": -0.30, "pain": 0.3, "spread": 0.12, "social": 0.40, "sway": 0.20, "fov": 6.0, "sat": 0.02, "contrast": -0.02},
      "down": {"stamina_regen": -0.60, "speed": -0.05, "sat": -0.06, "vignette": 0.25}},
 ]
@@ -477,9 +485,10 @@ aber nicht dauerhaft.
 `stamina_regen −0.30`, Hinweis „Mischrausch — Kopf schwirrt". Keine Überdosis, kein Tod.
 Speed bei HP < 25: einmalig −5 HP.
 
-**Bezug:** Alkohol/Koffein in Späti/Döner/Kneipe (vorhandene Menüs), Beruhigung im Supermarkt,
-Speed/Pille über Untergrund- und Klan-Kontakte (Hehler-Menü, `legal = false`). Bei Busted werden
-illegale Substanzen konfisziert.
+**Bezug:** Alkohol/Koffein/Zigaretten im Späti (Bier auch Döner), Beruhigung im Supermarkt,
+Speed/Pille über Untergrund- und Klan-Kontakte (Fence-Kanal, strafbare Einnahme und Beschlagnahme laut Policy). Tabak-Kurven sind
+abstrahierte Spielwerte und keine medizinische Aussage. Bei Busted greift je Eintrag
+`confiscate_on_arrest`, unabhängig von strafbarer Einnahme oder Erwerbskanal.
 
 **Präsentation innerhalb des iGPU-Gesetzes:**
 
@@ -781,7 +790,7 @@ mit Defaults (leere Stash, Start-Ruf 0, Set „kiez", keine Verletzungen, kein R
 | `phase73` | Täterbeschreibung, `lkp`, `unseen_s`, Verdacht |
 | `phase74` | Stash je Immobilie, Ausbau-Status |
 | `phase75` | Nahkampf-Haltbarkeit, `gun_alert_s` |
-| `phase76` | Kiez-Tab-Status, Kartenmarker (entdeckte Spots), Tutorial-Flags |
+| `phase76` | Hinweis-Flags (`tutorial_seen`), Kartenmarker (entdeckte POIs), Kiez-Konflikt (nächster Termin, Zähler) |
 
 **HUD:** eine Statuszeile im vorhandenen `_hud_layer` (4 Hz): „Ausdauer ▮▮▮▯▯ · Bein verletzt ·
 Rausch: Speed · Kater 0:32 · GESUCHT: …". KiezFon-Tab „Kiez": Ruf, Inventar/Beute, Look, Zustand,
@@ -812,7 +821,8 @@ nur Syntax; kein lokales Godot. **CI komplett grün vor Merge; kein Force-Push; 
 
 **GDScript-Fallstricke (aus früheren Phasen):** kein `static const`; kein `:=` auf `Variant`
 (`Dictionary.get` immer mit `float()/int()/str()`); typisierte Arrays; keine Division durch
-Literal-Null (Audit).
+Literal-Null (Audit); `float`/`int` haben **keine** `is_equal_approx()`-Methode (nur `Color`/`Vector`
+— sonst global `is_equal_approx(a, b)` oder eigener `_near()`-Helfer).
 
 ---
 
@@ -829,19 +839,29 @@ werden müssen.
 | 3 | **70 — Klamotten** | 5 Slots, Katalog, Werte, Sets, Look-Signatur, Visualisierung, Kleiderschrank-Menü | `scripts/world/wardrobe_lib.gd`, `scripts/player/clothing_system.gd` | `humanoid_rig.gd`/`glb_humanoid_rig.gd` (pro-Slot-Material), `safehouse_spot.gd` (Kleiderschrank-Menü), `game.gd` (Migration `outfit_id`), `kiez_phone.gd` (Kiez-Tab) | `phase70_test` | Mittel: GLB-Rig-Teilzuordnung unbekannt → Fallback einplanen; `phase27_test` prüft `Game.outfit_id` + `OutfitLib.next_outfit_id/material_for` → entweder als dünnen Adapter behalten oder Test im selben Commit anpassen |
 | 4 | **71 — Fraktionen & Kiez-Ruf** | Ruf, Stufen, Spillover, Kiez-Präsenz/-Kontrolle, Fraktions-NPCs, Preise, Fraktions-Aufträge | `scripts/world/faction_lib.gd`, `faction_system.gd` | `npc_ai.gd` (`faction`, Reaktion), `npc_pool.gd` (Fraktions-Spawn, Cap 4), `mission_system.gd` (`faction`, `min_rep`), `poi_service.gd` (Preis-Faktor), `kiez_phone.gd` | `phase71_test` | Mittel: NPC-Pool-Caps; `GangSystem`-Namenskonflikt; Preisänderungen in POI-Tests prüfen |
 | 5 | **72 — Beute & Hehlerei** | Waren, Traglast, 6 Abgabeorte, Kurs/Sättigung, Aufpasser, Zuverlässigkeit; Verkauf gegen **Bargeld** (kein Schwarzgeld, keine Wäsche) | `scripts/world/goods_lib.gd`, `fence_lib.gd`, `fence_system.gd`, `fence_spot.gd` | `game.gd` (Traglast-Helfer, Save-Block), `poi_service.gd` (Raub → Ware + Bargeld), `arrest_service.gd` (heiße Ware konfiszieren), Karten-Marker | `phase72_test` | Mittel: Heist bleibt unverändert (`phase24_test` unberührt); Spot-Positionen gegen `BerlinPOI.blocks()`/Wasser validieren |
-| 6 | **73 — Fahndung & Abtauchen** | Sichtlinie, `lkp`, Beschreibung, Verdacht, Zeugen-Faktor, Fahrzeug-Signatur, HUD „GESUCHT" | `scripts/world/heat_lib.gd`, `heat_service.gd` | `game.gd` (`add_crime(pos, kind)`, Decay-Gate), `npc_ai.gd` (Ziel `lkp`), `npc_pool.gd` (Spawn um `lkp`), `weapon_system.gd` (Schuss-Meldung) | `phase73_test` | **Hoch:** Verhaltensänderung beim Decay; `phase23_test._check_wanted_decay` muss ohne Cops weiter abbauen |
-| 7 | **74 — Immobilien als Verstecke** | jede Immobilie = Versteck (entschieden), 3 Tier + 4 neue Objekte, Stash, Abtauchen | — (Erweiterung) | `property_lib.gd` (Katalog, `Kind`, Tier), `property_system.gd` (Interior-Streaming, Stash), `safehouse_lib.gd`, `safehouse_interior.gd` (Stash-Spot), `berlin_poi.gd` (4 POIs), `poi_builder.gd` | `phase74_test` | Mittel: **`phase22_test` erwartet genau 8 Objekte**; 4 neue POIs brauchen Interiors; Surface-Budget |
-| 8 | **75 — Nahkampf & Gewalt-Balance** | Fäuste/Flasche/Rohr/Schlagstock/Schläger, Haltbarkeit, Ausdauer-Kosten, Schusswaffen-Heat-Floor | `scripts/weapons/melee_lib.gd` | `weapon_system.gd` (Melee-Hieb), `weapon_wheel.gd` (Melee-Einträge), `game.gd` (`gun_alert_s`), `module_library.gd` | `phase75_test` | Mittel: Waffenrad/Equip-Logik; Balance gegen Schusswaffen |
-| 9 | **76 — Integration & Politur** | Kiez-Tab, Kartenmarker, Hinweise, Kiez-Konflikt-Ereignis, Klamottenläden (optional), Balance-Pass, Perf-Audit | — | `kiez_phone.gd`, `berlin_full_map.gd`/`berlin_minimap.gd`, `random_event_system.gd`, `perf_probe.gd` | `phase76_test` | Niedrig–Mittel: nur Querverdrahtung |
+| 6 | **74 — Fahndung & Abtauchen** ✅ | Sichtlinie, `lkp`, Beschreibung, Verdacht, Zeugen-Faktor, Fahrzeug-Signatur, HUD „GESUCHT" | `scripts/world/heat_lib.gd`, `heat_service.gd` | `game.gd` (`add_crime(pos, kind)`, Decay-Gate), `npc_ai.gd` (Ziel `lkp`), `npc_pool.gd` (Spawn um `lkp`) | `phase74_test` | **Hoch:** Verhaltensänderung beim Decay; `phase23_test._check_wanted_decay` muss ohne Cops weiter abbauen |
+| 7 | **74 — Immobilien als Verstecke** ✅ | jede Immobilie = Versteck (entschieden), 3 Tier + 4 neue Objekte, Stash, Abtauchen | — (Erweiterung) | `property_lib.gd` (Katalog, `Kind`, Tier), `property_system.gd` (Interior-Streaming, Stash), `safehouse_lib.gd`, `safehouse_interior.gd` (Stash-Spot), `berlin_poi.gd` (4 POIs), `poi_builder.gd` | `phase74_test` | Mittel: **`phase22_test` erwartet genau 8 Objekte** (→ 12 angepasst); 4 neue POIs brauchen Interiors; Surface-Budget |
+| 8 | **75 — Nahkampf & Gewalt-Balance** ✅ | Fäuste/Flasche/Rohr/Schlagstock/Schläger, Haltbarkeit, Ausdauer-Kosten, Schusswaffen-Heat-Floor | `scripts/weapons/melee_lib.gd` | `weapon_system.gd` (Melee-Hieb), `weapon_wheel.gd` (Melee-Einträge), `game.gd` (`gun_alert_s`), `module_library.gd` | `phase75_test` | Mittel: Waffenrad/Equip-Logik; Balance gegen Schusswaffen |
+| 9 | **76 — Integration & Politur** ✅ | Kiez-Tab, Kartenmarker, Hinweise, Kiez-Konflikt-Ereignis, Balance-Pass, Perf-Audit | `scripts/world/kiez_conflict_lib.gd`, `kiez_conflict.gd`, `scripts/ui/map_markers.gd` | `kiez_phone.gd`, `berlin_full_map.gd`/`berlin_minimap.gd`, `npc_ai.gd` (`State.KAMPF`), `npc_pool.gd`, `game.gd` (Hinweise, Entdeckung) | `phase76_test` | Niedrig–Mittel: nur Querverdrahtung |
+| 9 (Rest) | **77 — Klamottenläden** ✅ | POI-Typ `KLAMOTTEN` (3 Läden), Innenraum, Laden-Menü (Stücke, Sets, Kasse), Preise wie alle Läden, Hinweis | — (Erweiterung) | `berlin_poi.gd` (Typ, Katalog, Farbe, Schild), `poi_builder.gd` (`_klamotten`, `_rack`), `poi_service.gd` (`_clothes_buttons`), `poi_service_point.gd`, `clothing_system.gd` (`buy(piece_id, price)`), `loot_lib.gd`, `goods_lib.gd`, `mat_lib.gd` (`poi_violet`), `chunk_generator.gd` (`GEN_VERSION` 7), `game.gd` (Hinweis) | `phase77_test` | Niedrig: neuer Enum-Wert am Ende; `phase73_test` zählt Typen jetzt über `BerlinPOI.Type.size()` |
 
-**Abhängigkeiten:** 69 → 68 · 72 → 71 (+70 optional) · 73 → 70 (74 optional) · 74 → 72, 73, 70 ·
-75 → 68 · 76 → alle. 68, 70 und 71 sind unabhängig voneinander startbar.
+**Abhängigkeiten:** 69 → 68 · 72 → 71 (+70 optional) · 74 → 72, 73 (Loot), 70 · 75 → 68, 74 ·
+76 → alle. 68, 70 und 71 sind unabhängig voneinander startbar.
+
+**Nummerierung im Code (Stand 2026-12-07):** Code-73 ist das Loot-System (räumliche Erweiterung
+von Phase 72). Die AP 6 und 7 wurden gemeinsam als **Phase 74** umgesetzt
+(`docs/PHASE74_HIDEOUT_RESEARCH.md`, `phase74_test`, Save-Block `phase74`), weil das Versteck der
+Ort ist, an dem die Fahndung abklingt. **75 — Nahkampf & Gewalt-Balance**
+(`docs/PHASE75_MELEE_RESEARCH.md`) und **76 — Integration & Politur**
+(`docs/PHASE76_INTEGRATION_RESEARCH.md`) sind umgesetzt. **77 — Klamottenläden**
+(`docs/PHASE77_KLAMOTTEN_RESEARCH.md`, `phase77_test`, CI-Slice `i`) schließt den optionalen
+Rest aus AP 9 ab. Damit ist die Roadmap (AP 1–9) vollständig umgesetzt.
 
 **Entschieden (2026-12-07): MVP zuerst** — Umsetzung in der Reihenfolge AP 1 → 3 → 4 → 5
 (Phasen 68, 70, 71, 72): Körper/Ausdauer, Klamotten, Fraktionen, Hehlerei. Damit steht der
-Kern-Loop „Tat → Beute → Hehler → Ruf → Klamotten". Fahndung (6), Verstecke (7), Nahkampf (8) und
-Politur (9) folgen nach dem MVP; die Entscheidungen zu Fahndung (Decay-Stopp ab 2★) und Immobilien
-(vier neue Objekte) sind in diesem Entwurf bereits festgehalten.
+Kern-Loop „Tat → Beute → Hehler → Ruf → Klamotten“. Fahndung (6) und Verstecke (7) sind als
+Phase 74 umgesetzt, Nahkampf (8) und Politur (9) als Phasen 75/76, die Klamottenläden (Rest
+aus AP 9) als Phase 77.
 
 ---
 
@@ -860,8 +880,10 @@ Politur (9) folgen nach dem MVP; die Entscheidungen zu Fahndung (Decay-Stopp ab 
 
 - Inhaltliche Linie für die Fraktionen (fiktive Namen, keine realen Symbole/Personen, keine
   Verherrlichung) — im Entwurf so umgesetzt; Rückmeldung jederzeit.
-- Klamottenläden als begehbare POIs (AP 9, optional) oder reicht Kleiderschrank + KiezFon?
 - Detailwerte der Balance (Kurse, Schnitte, Heilzeiten) werden im Spieltest nachgezogen.
+
+**Umgesetzt (Phase 77, 2026-12-07):** Klamottenläden als begehbare POIs — zusätzlich zu
+Kleiderschrank und KiezFon.
 
 ## 11. Quellen
 

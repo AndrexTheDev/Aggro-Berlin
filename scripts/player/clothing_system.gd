@@ -93,12 +93,15 @@ func missing_for_set(set_id: String) -> Array[String]:
 	return out
 
 
-func buy(piece_id: String) -> bool:
+func buy(piece_id: String, price: int = -1) -> bool:
 	var p := WardrobeLib.piece(piece_id)
 	if p.is_empty() or owned.has(piece_id):
 		return false
-	if not Game.spend_money(int(p["price"])):
-		Game.show_hint("Zu wenig Geld für %s (€ %d)" % [str(p["name"]), int(p["price"])], 1.8)
+	# price < 0 = Katalogpreis; ein Aufrufer (Klamottenladen, Phase 77) kann
+	# den Endpreis mit Kiez-Ruf-/Business-Faktor übergeben.
+	var cost := int(p["price"]) if price < 0 else price
+	if not Game.spend_money(cost):
+		Game.show_hint("Zu wenig Geld für %s (€ %d)" % [str(p["name"]), cost], 1.8)
 		return false
 	owned[piece_id] = true
 	return equip(piece_id)

@@ -53,6 +53,18 @@ static func _immobilien(buckets: Dictionary, size: Vector3) -> Vector3:
 	return Vector3(0, 0, kz + 1.2)
 
 
+## Phase 74: Versteck-Innenraum (Bude/Garage/Wohnung/Haus) — kein Tresen,
+## kein Personal. Nur ein „Zu verkaufen"-Schild neben der Tür und eine
+## Fußmatte. Liefert den Service-Spot (Kauf/Verkauf) direkt an der Tür.
+static func _versteck(buckets: Dictionary, size: Vector3) -> Vector3:
+	var hx := size.x * 0.5
+	var hz := size.z * 0.5
+	_box(buckets, "poi_yellow", Transform3D(Basis(), Vector3(hx - 1.6, 1.7, -hz + 0.55)), Vector3(1.4, 0.7, 0.08))
+	_box(buckets, "poi_dark", Transform3D(Basis(), Vector3(hx - 1.6, 0.65, -hz + 0.55)), Vector3(0.08, 1.3, 0.08))
+	_box(buckets, "poi_dark", Transform3D(Basis(), Vector3(0.0, 0.07, -hz + 0.9)), Vector3(1.6, 0.03, 0.9))
+	return Vector3(hx - 1.6, 0, -hz + 1.4)
+
+
 ## Flugplatz-Terminal (Phase 15): Check-in-Tresen, Abflugtafel, Wartebänke,
 ## Gepäck. Die Startbahn selbst liegt draußen (Airfield-Node).
 static func _flugplatz(buckets: Dictionary, size: Vector3) -> Vector3:
@@ -87,6 +99,8 @@ static func build_shell(p: Dictionary) -> StaticBody3D:
 		BerlinPOI.Type.REEDEREI: wall_mat = "metal"
 		BerlinPOI.Type.FLUGPLATZ: wall_mat = "metal"
 		BerlinPOI.Type.IMMOBILIEN: wall_mat = "facade_platte"
+		BerlinPOI.Type.LAGERHALLE, BerlinPOI.Type.SCHROTTHANDEL: wall_mat = "metal"
+		BerlinPOI.Type.APOTHEKE: wall_mat = "poi_white"
 	var wall_st := SurfaceTool.new()
 	wall_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var roof_st := SurfaceTool.new()
@@ -151,51 +165,122 @@ static func build_interior(p: Dictionary) -> Node3D:
 		BerlinPOI.Type.WERKSTATT: floor_mat = "concrete"
 		BerlinPOI.Type.REEDEREI: floor_mat = "deck"
 		BerlinPOI.Type.WAFFENLADEN: floor_mat = "wood"
+		BerlinPOI.Type.KLAMOTTEN: floor_mat = "wood"
+		BerlinPOI.Type.LAGERHALLE, BerlinPOI.Type.SCHROTTHANDEL: floor_mat = "concrete"
 	_box(buckets, floor_mat, Transform3D(Basis(), Vector3(0, 0.05, 0)), Vector3(size.x - WALL_T * 2, 0.1, size.z - WALL_T * 2))
 	var keeper := Vector3.ZERO
 	var spots: Array[Vector3] = []
 	var police_life := false
+	# Phase 73: Loot-Spots (Typ, lokale Position, Drehung) — der POIManager
+	# setzt dort über das LootSystem die Behälter (siehe _spot).
+	var loot: Array = []
 	match type:
 		BerlinPOI.Type.SPAETI:
 			keeper = _spaeti(buckets, size)
 			spots = [Vector3(-2.0, 0, -1.0), Vector3(1.0, 0, 1.5), Vector3(-1.5, 0, 2.0)]
+			loot = [_spot("crate_small", -3.6, -3.0), _spot("cabinet", 3.9, -3.2)]
 		BerlinPOI.Type.DOENER:
 			keeper = _doener(buckets, size)
 			spots = [Vector3(-3.0, 0, -1.5), Vector3(0.0, 0, -2.0), Vector3(3.0, 0, -1.0)]
+			loot = [_spot("fridge", -5.3, 0.5, PI * 0.5), _spot("crate_small", 5.2, -3.3), _spot("cabinet", -5.0, -3.4)]
 		BerlinPOI.Type.SUPERMARKT:
 			keeper = _supermarkt(buckets, size)
 			spots = [Vector3(-5.0, 0, 0.0), Vector3(0.0, 0, 2.0), Vector3(5.0, 0, -1.0)]
+			loot = [_spot("crate", 9.8, -6.5), _spot("crate_small", 9.9, -5.2),
+				_spot("shelf", 9.9, 0.0, PI * 0.5), _spot("cabinet", -9.9, 1.0, PI * 0.5)]
 		BerlinPOI.Type.POLIZEI:
 			keeper = _polizei(buckets, size)
 			spots = [Vector3(-4.0, 0, -2.0), Vector3(4.0, 0, -2.0)]
 			police_life = true
+			loot = [_spot("locker", 8.3, 0.5, -PI * 0.5), _spot("locker", 8.3, 1.4, -PI * 0.5),
+				_spot("cabinet", 3.0, 6.3), _spot("safe", -2.0, 6.2)]
 		BerlinPOI.Type.BAHNHOF:
 			keeper = _bahnhof(buckets, size, false)
 			spots = [Vector3(-8.0, 0, 0.0), Vector3(0.0, 0, 1.0), Vector3(8.0, 0, 0.0)]
+			loot = [_spot("locker", -19.2, -4.0, PI * 0.5), _spot("locker", -19.2, -3.0, PI * 0.5),
+				_spot("locker", -19.2, -2.0, PI * 0.5), _spot("crate", 18.5, -9.5),
+				_spot("crate_small", 17.2, -10.3), _spot("shelf", 17.5, -3.0, PI * 0.5)]
 		BerlinPOI.Type.UBAHNHOF:
 			keeper = _bahnhof(buckets, size, true)
 			spots = [Vector3(-6.0, 0, 0.0), Vector3(0.0, 0, 0.5), Vector3(6.0, 0, 0.0)]
+			loot = [_spot("locker", 11.2, -1.5, -PI * 0.5), _spot("locker", 11.2, -0.6, -PI * 0.5),
+				_spot("crate", 10.5, -5.0), _spot("shelf", -11.2, 0.8, PI * 0.5)]
 		BerlinPOI.Type.KRANKENHAUS:
 			keeper = _krankenhaus(buckets, size)
 			spots = [Vector3(-6.0, 0, 0.0), Vector3(6.0, 0, 0.0)]
+			loot = [_spot("cabinet", -11.1, 6.9), _spot("medbox", 11.0, 7.2), _spot("medbox", 9.9, 7.2),
+				_spot("fridge", -11.3, 0.0, PI * 0.5)]
 		BerlinPOI.Type.FLUGHAFEN:
 			keeper = _flughafen(buckets, size)
 			spots = [Vector3(-12.0, 0, 2.0), Vector3(-4.0, 0, 4.0), Vector3(6.0, 0, 2.0), Vector3(14.0, 0, 4.0)]
+			loot = [_spot("locker", 29.2, -6.0, -PI * 0.5), _spot("locker", 29.2, -5.0, -PI * 0.5),
+				_spot("locker", 29.2, -4.3, -PI * 0.5), _spot("crate", 27.5, -12.5),
+				_spot("crate", 26.2, -12.8), _spot("crate_small", 25.0, -12.6),
+				_spot("shelf", -29.0, 6.0, PI * 0.5), _spot("cabinet", -29.0, 8.5, PI * 0.5)]
 		BerlinPOI.Type.WERKSTATT:
 			keeper = _werkstatt(buckets, size)
 			spots = [Vector3(-4.0, 0, 1.0), Vector3(4.0, 0, 2.0)]
+			loot = [_spot("toolbox", size.x * 0.5 - 3.4, -size.z * 0.5 + 4.0),
+				_spot("crate", -size.x * 0.5 + 2.5, 1.5), _spot("barrel", -size.x * 0.5 + 2.2, -3.5),
+				_spot("shelf", 0.0, size.z * 0.5 - 1.0)]
 		BerlinPOI.Type.REEDEREI:
 			keeper = _reederei(buckets, size)
 			spots = [Vector3(-4.0, 0, 1.5), Vector3(3.0, 0, 2.0)]
+			loot = [_spot("crate", -size.x * 0.5 + 1.0, 4.5), _spot("barrel", -size.x * 0.5 + 0.8, 3.2),
+				_spot("toolbox", size.x * 0.5 - 1.2, -3.0), _spot("shelf", 0.0, size.z * 0.5 - 0.7)]
 		BerlinPOI.Type.IMMOBILIEN:
-			keeper = _immobilien(buckets, size)
-			spots = [Vector3(-3.0, 0, 1.0), Vector3(3.0, 0, 1.5), Vector3(0.0, 0, 2.5)]
+			if PropertyLib.is_hideout(str(p["id"])):
+				# Phase 74: Versteck — leerer Raum + Kauf-Schild; die Möbel
+				# kommen mit dem Kauf (SafehouseInterior). Eine Kiste des
+				# Vormieters vorne links (verschwindet beim Kauf).
+				keeper = _versteck(buckets, size)
+				loot = [_spot("crate_small", -size.x * 0.5 + 0.8, -size.z * 0.5 + 0.8)]
+			else:
+				keeper = _immobilien(buckets, size)
+				spots = [Vector3(-3.0, 0, 1.0), Vector3(3.0, 0, 1.5), Vector3(0.0, 0, 2.5)]
+				loot = [_spot("cabinet", -size.x * 0.5 + 0.9, size.z * 0.5 - 0.6),
+					_spot("crate_small", size.x * 0.5 - 0.7, size.z * 0.5 - 0.7)]
+				if size.x >= 16.0:
+					loot.append(_spot("shelf", size.x * 0.5 - 0.6, 0.0, PI * 0.5))
+					loot.append(_spot("crate", -size.x * 0.5 + 1.0, 0.0))
 		BerlinPOI.Type.FLUGPLATZ:
 			keeper = _flugplatz(buckets, size)
 			spots = [Vector3(-6.0, 0, 2.0), Vector3(0.0, 0, 3.0), Vector3(6.0, 0, 2.0)]
+			loot = [_spot("locker", size.x * 0.5 - 0.8, 5.0, -PI * 0.5),
+				_spot("locker", size.x * 0.5 - 0.8, 6.0, -PI * 0.5),
+				_spot("crate", -size.x * 0.5 + 1.0, 6.5), _spot("shelf", 0.0, size.z * 0.5 - 0.7)]
 		BerlinPOI.Type.WAFFENLADEN:
 			keeper = _waffenladen(buckets, size)
 			spots = [Vector3(-3.0, 0, 1.0), Vector3(3.0, 0, 1.0)]
+			loot = [_spot("locker", 5.0, 5.2), _spot("locker", 4.2, 5.2), _spot("safe", -5.0, 5.2),
+				_spot("cabinet", -4.0, 5.3)]
+		BerlinPOI.Type.LAGERHALLE:
+			keeper = _lagerhalle(buckets, size)
+			spots = [Vector3(0, 0, 1.0), Vector3(6.0, 0, 3.0), Vector3(-4.0, 0, -1.0)]
+			loot = [_spot("pallet", -11.0, 5.5), _spot("pallet", -9.2, 5.5), _spot("crate", -6.5, 6.3),
+				_spot("crate", -5.2, 6.3), _spot("barrel", -3.0, 6.6), _spot("shelf", 2.5, 7.4),
+				_spot("shelf", 5.0, 7.4), _spot("toolbox", 12.5, 2.0)]
+		BerlinPOI.Type.SCHROTTHANDEL:
+			keeper = _schrotthandel(buckets, size)
+			spots = [Vector3(0, 0, 0.0), Vector3(3.0, 0, 2.0), Vector3(-3.0, 0, 3.0)]
+			loot = [_spot("crate", 4.8, 7.6), _spot("crate", 3.5, 7.7), _spot("pallet", 0.5, 7.3),
+				_spot("barrel", -1.6, 8.0), _spot("barrel", -2.6, 8.0), _spot("crate_small", -10.8, 7.6),
+				_spot("toolbox", 5.5, -7.6), _spot("shelf", -11.2, 0.5, PI * 0.5)]
+		BerlinPOI.Type.TANKSTELLE:
+			keeper = _tankstelle(buckets, size)
+			spots = [Vector3(-2.0, 0, -1.5), Vector3(2.5, 0, -2.5)]
+			loot = [_spot("shelf", -6.9, 0.5, PI * 0.5), _spot("fridge", 6.9, -1.5, -PI * 0.5),
+				_spot("crate", 6.5, 4.5), _spot("toolbox", 5.5, 5.3), _spot("barrel", -6.5, 5.0)]
+		BerlinPOI.Type.APOTHEKE:
+			keeper = _apotheke(buckets, size)
+			spots = [Vector3(-2.0, 0, -1.5), Vector3(2.0, 0, -2.5)]
+			loot = [_spot("medbox", 3.2, 3.9), _spot("medbox", 4.0, 3.9), _spot("cabinet", 5.05, 3.8),
+				_spot("fridge", 5.3, -1.0, -PI * 0.5), _spot("safe", -5.2, -3.4)]
+		BerlinPOI.Type.KLAMOTTEN:
+			keeper = _klamotten(buckets, size)
+			spots = [Vector3(-1.5, 0, -0.5), Vector3(0.5, 0, 1.0)]
+			loot = [_spot("shelf", -3.6, 3.2), _spot("cabinet", -4.0, 0.0, PI * 0.5),
+				_spot("crate_small", 4.1, 0.2)]
 	# Buckets committen: 1 Mesh + 1 Material pro Bucket (wenige Draw Calls).
 	for mat_name in buckets:
 		var st: SurfaceTool = buckets[mat_name]
@@ -222,6 +307,7 @@ static func build_interior(p: Dictionary) -> Node3D:
 	root.set_meta("keeper_spot", keeper)
 	root.set_meta("life_spots", spots)
 	root.set_meta("police_life", police_life)
+	root.set_meta("loot_spots", loot)
 	return root
 
 
@@ -522,6 +608,114 @@ static func _werkstatt(b: Dictionary, size: Vector3) -> Vector3:
 	# Ölflecken/Bodenmarkierung (dunkles Band vor der Bühne).
 	_box(b, "poi_dark", Transform3D(Basis(), Vector3(0, 0.11, -size.z * 0.2)), Vector3(6.0, 0.02, 0.4))
 	return desk
+
+
+# ------------------------------------------------------------
+# Phase 73: Loot-Orte (die Beute selbst setzt das LootSystem als
+# Container an die Loot-Spots — hier nur die "leere" Halle)
+# ------------------------------------------------------------
+
+## Loot-Spot: Containertyp, lokale Position (x, z) im Innenraum, Drehung.
+static func _spot(ctype: String, x: float, z: float, rot: float = 0.0) -> Dictionary:
+	return {"type": ctype, "pos": Vector3(x, 0.0, z), "rot": rot}
+
+
+## Lagerhalle: kleiner Bürotresen vorne links, Hallenlampen, gelbe
+## Bodenmarkierung der Ladezone. Paletten/Kisten/Fässer/Regale = Loot.
+static func _lagerhalle(b: Dictionary, size: Vector3) -> Vector3:
+	var desk := Vector3(-size.x * 0.5 + 4.0, 0, -size.z * 0.5 + 2.5)
+	_box(b, "metal", Transform3D(Basis(), desk + Vector3(0, 0.55, 0)), Vector3(3.0, 1.1, 0.9))
+	_box(b, "poi_yellow", Transform3D(Basis(), desk + Vector3(0, 1.15, 0)), Vector3(3.0, 0.1, 1.0))
+	_box(b, "poi_dark", Transform3D(Basis(), desk + Vector3(0.8, 1.35, 0)), Vector3(0.5, 0.35, 0.4))   # Kasse
+	for i in 3:
+		var x := -size.x * 0.3 + float(i) * size.x * 0.3
+		_box(b, "lamp", Transform3D(Basis(), Vector3(x, size.y - 1.0, 0)), Vector3(3.0, 0.15, 0.5))
+	for sx in [-1.0, 1.0]:
+		var side: float = sx
+		_box(b, "poi_yellow", Transform3D(Basis(), Vector3(side * size.x * 0.32, 0.11, size.z * 0.5 - 3.4)), Vector3(0.2, 0.02, 5.0))
+	return desk
+
+
+## Schrotthandel: Wellblechhalle mit Bürotresen, Schrottberg hinten
+## rechts, Kranbahn unter dem Dach. Kisten/Fässer/Paletten = Loot.
+static func _schrotthandel(b: Dictionary, size: Vector3) -> Vector3:
+	var desk := Vector3(-size.x * 0.5 + 4.0, 0, -size.z * 0.5 + 2.5)
+	_box(b, "rust", Transform3D(Basis(), desk + Vector3(0, 0.55, 0)), Vector3(3.0, 1.1, 0.9))
+	_box(b, "poi_yellow", Transform3D(Basis(), desk + Vector3(0, 1.15, 0)), Vector3(3.0, 0.1, 1.0))
+	_box(b, "rust", Transform3D(Basis(), Vector3(size.x * 0.5 - 3.0, 0.6, size.z * 0.5 - 2.0)), Vector3(4.0, 1.2, 3.0))
+	_box(b, "metal", Transform3D(Basis(), Vector3(size.x * 0.5 - 3.4, 1.6, size.z * 0.5 - 1.8)), Vector3(2.0, 0.8, 1.6))
+	_box(b, "poi_dark", Transform3D(Basis(), Vector3(size.x * 0.5 - 2.4, 2.3, size.z * 0.5 - 2.2)), Vector3(1.0, 0.6, 1.0))
+	_box(b, "poi_yellow", Transform3D(Basis(), Vector3(0, size.y - 1.2, 0)), Vector3(size.x - 2.0, 0.4, 0.5))
+	_box(b, "lamp", Transform3D(Basis(), Vector3(0, size.y - 1.6, 0)), Vector3(2.0, 0.15, 0.5))
+	return desk
+
+
+## Tankstelle: Shop mit Kassentresen hinten, Zigarettenregal dahinter,
+## Kaffeeautomat. Regal/Kühlschrank/Kiste = Loot.
+static func _tankstelle(b: Dictionary, size: Vector3) -> Vector3:
+	var counter := Vector3(0, 0, size.z * 0.5 - 2.6)
+	_box(b, "poi_red", Transform3D(Basis(), counter + Vector3(0, 0.55, 0)), Vector3(5.0, 1.1, 0.9))
+	_box(b, "poi_white", Transform3D(Basis(), counter + Vector3(0, 1.15, 0)), Vector3(5.0, 0.1, 1.0))
+	_box(b, "poi_dark", Transform3D(Basis(), counter + Vector3(-1.4, 1.3, 0)), Vector3(0.5, 0.35, 0.4))   # Kasse
+	_box(b, "poi_dark", Transform3D(Basis(), counter + Vector3(1.5, 1.4, 0.1)), Vector3(0.6, 0.6, 0.5))  # Kaffeeautomat
+	_shelf(b, Vector3(0, 0, size.z * 0.5 - 0.6), size.x * 0.5, 2.0, 0.4)
+	var cols: Array[String] = ["poi_yellow", "poi_red", "poi_green", "poi_blue"]
+	for i in 4:
+		var x := -size.x * 0.18 + float(i) * size.x * 0.12
+		_box(b, cols[i], Transform3D(Basis(), Vector3(x, 1.4, size.z * 0.5 - 0.6)), Vector3(0.5, 0.3, 0.3))
+	return counter
+
+
+## Apotheke: HV-Tresen, Arzneiregale an der Rückwand, grünes Kreuz.
+## Sanitätskästen/Schrank/Kühlschrank/Tresor = Loot.
+static func _apotheke(b: Dictionary, size: Vector3) -> Vector3:
+	var counter := Vector3(0, 0, size.z * 0.5 - 2.9)
+	_box(b, "poi_white", Transform3D(Basis(), counter + Vector3(0, 0.55, 0)), Vector3(4.0, 1.1, 0.9))
+	_box(b, "poi_red", Transform3D(Basis(), counter + Vector3(0, 0.75, -0.46)), Vector3(4.0, 0.2, 0.04))
+	_box(b, "poi_dark", Transform3D(Basis(), counter + Vector3(1.2, 1.3, 0)), Vector3(0.5, 0.35, 0.4))   # Kasse
+	for i in 3:
+		var x := -size.x * 0.3 + float(i) * size.x * 0.22
+		_shelf(b, Vector3(x, 0, size.z * 0.5 - 0.6), 2.2, 2.0, 0.4)
+	_box(b, "poi_green", Transform3D(Basis(), Vector3(0, size.y - 1.0, size.z * 0.5 - WALL_T - 0.1)), Vector3(1.2, 0.35, 0.1))
+	_box(b, "poi_green", Transform3D(Basis(), Vector3(0, size.y - 1.0, size.z * 0.5 - WALL_T - 0.1)), Vector3(0.35, 1.2, 0.1))
+	return counter
+
+
+## Klamottenladen (Phase 77): Kasse hinten rechts, Kleiderstange an der
+## Rückwand + an der linken Wand, Umkleide mit Vorhang vorne rechts,
+## Spiegel an der Umkleidewand, Neon über der Kasse.
+static func _klamotten(b: Dictionary, size: Vector3) -> Vector3:
+	var counter := Vector3(size.x * 0.25, 0, size.z * 0.5 - 1.6)
+	_box(b, "wood", Transform3D(Basis(), counter + Vector3(0, 0.55, 0)), Vector3(3.0, 1.1, 0.8))
+	_box(b, "poi_dark", Transform3D(Basis(), counter + Vector3(0.8, 1.25, 0)), Vector3(0.5, 0.35, 0.4))   # Kasse
+	_rack(b, Vector3(-0.9, 0, size.z * 0.5 - 0.65), 2.6, true)
+	_rack(b, Vector3(-size.x * 0.5 + 0.7, 0, -2.2), 1.6, false)
+	# Umkleide (vorne rechts): Trennwand entlang Z, Vorhang halb offen,
+	# Spiegel auf der Ladenseite. Keine Collider — der Laden bleibt begehbar.
+	var ux := size.x * 0.5 - 1.9          # x der Trennwand
+	var uz := -size.z * 0.5 + 0.45        # knapp hinter der Vorderwand
+	var cw := size.x * 0.5 - WALL_T - ux  # Breite der Kabine bis zur Außenwand
+	_box(b, "poi_white", Transform3D(Basis(), Vector3(ux, 1.1, uz + 0.95)), Vector3(0.08, 2.2, 1.9))
+	_box(b, "poi_violet", Transform3D(Basis(), Vector3(ux + cw * 0.225, 1.05, uz + 1.9)), Vector3(cw * 0.45, 2.0, 0.05))
+	_box(b, "glass", Transform3D(Basis(), Vector3(ux - 0.06, 1.2, uz + 0.95)), Vector3(0.04, 1.6, 0.8))
+	_box(b, "neon", Transform3D(Basis(), counter + Vector3(0, 2.6, 0)), Vector3(2.6, 0.12, 0.12))
+	return counter
+
+
+## Kleiderstange: Stange auf zwei Füßen + hängende Teile in wechselnden
+## Farben. along_x = Stange läuft entlang X, sonst entlang Z.
+static func _rack(b: Dictionary, pos: Vector3, length: float, along_x: bool) -> void:
+	var cols: Array[String] = ["poi_red", "poi_blue", "poi_yellow", "poi_white", "poi_green", "poi_violet"]
+	var dir := Vector3(1, 0, 0) if along_x else Vector3(0, 0, 1)
+	var bar := Vector3(length, 0.05, 0.05) if along_x else Vector3(0.05, 0.05, length)
+	_box(b, "metal", Transform3D(Basis(), pos + Vector3(0, 1.75, 0)), bar)
+	for s in [-1.0, 1.0]:
+		_box(b, "metal", Transform3D(Basis(), pos + dir * (float(s) * length * 0.5) + Vector3(0, 0.875, 0)), Vector3(0.05, 1.75, 0.05))
+	var n := int(length / 0.32)
+	for i in n:
+		var along := -length * 0.5 + 0.2 + float(i) * (length - 0.4) / float(maxi(1, n - 1))
+		var g := Vector3(0.06, 0.9, 0.44) if along_x else Vector3(0.44, 0.9, 0.06)
+		_box(b, cols[i % cols.size()], Transform3D(Basis(), pos + dir * along + Vector3(0, 1.25, 0)), g)
 
 
 # ------------------------------------------------------------

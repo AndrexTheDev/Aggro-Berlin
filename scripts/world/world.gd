@@ -18,6 +18,7 @@ func _ready() -> void:
 	# Nebel leichter als im Safehouse, damit die Ferne sichtbar bleibt,
 	# aber die Streaming-Grenze im Fog-Horizont verschwindet.
 	for we in find_children("*", "WorldEnvironment", true, false):
+		we.add_to_group(GraphicsSettings.GROUP_ENV)   # Phase 78
 		var env: Environment = (we as WorldEnvironment).environment
 		if env != null:
 			# Phase 35 (HL2-Look): etwas mehr Distanz-Haze + aerial perspective
@@ -27,6 +28,7 @@ func _ready() -> void:
 			env.fog_aerial_perspective = 0.6
 	# Schatten-Distanz der Sonne für Open World erhöhen (weiterhin 2 Cascades, 2048²).
 	for sun in find_children("*", "DirectionalLight3D", true, false):
+		sun.add_to_group(GraphicsSettings.GROUP_LIGHT)   # Phase 78
 		(sun as DirectionalLight3D).directional_shadow_max_distance = 120.0
 	# Phase 5: gepoolte NPCs + Raycast-Wheel-Fahrzeuge in der Welt.
 	var pool := NpcPool.new()
@@ -67,10 +69,22 @@ func _ready() -> void:
 	var pois := POIManager.new()
 	pois.name = "POIManager"
 	add_child(pois)
+	# Phase 89: Story-Kontakte als sichtbare, raycast-interagierbare Welt-NPCs.
+	var world_story := WorldStorySystem.new()
+	world_story.name = "WorldStorySystem"
+	add_child(world_story)
 	# Phase 10: Tag/Nacht + Himmel, benutzbare Bahnen, Gang, Waffenrad.
 	var day_night := DayNight.new()
 	day_night.name = "DayNight"
 	add_child(day_night)
+	# Phase 93: deterministic weather state and bounded, quality-scaled precipitation.
+	var weather := WeatherSystem.new()
+	weather.name = "WeatherSystem"
+	add_child(weather)
+	# Phase 69: Rausch & Kater — Kurven (1 Hz), Toleranz, Kamera-/Farb-FX.
+	var intox := IntoxSystem.new()
+	intox.name = "IntoxSystem"
+	add_child(intox)
 	var transit := TransitSystem.new()
 	transit.name = "TransitSystem"
 	add_child(transit)
@@ -87,6 +101,10 @@ func _ready() -> void:
 	var wheel := WeaponWheel.new()
 	wheel.name = "WeaponWheel"
 	add_child(wheel)
+	# Phase 98: Controller-Utility-Radial — bestätigt Aktionen erst nach Auswahl.
+	var utility_wheel := UtilityWheel.new()
+	utility_wheel.name = "UtilityWheel"
+	add_child(utility_wheel)
 	# Phase 15: Luft & Eigentum — Flugplatz mit Flugzeug, Immobilien.
 	var airfield := Airfield.new()
 	airfield.name = "Airfield"
@@ -94,6 +112,11 @@ func _ready() -> void:
 	var props := PropertySystem.new()
 	props.name = "PropertySystem"
 	add_child(props)
+	# Phase 74: Fahndung & Abtauchen — Sichtlinie, letzte bekannte Position,
+	# Täterbeschreibung + Verdacht (4 Hz, ≤ 5 Raycasts je Tick).
+	var heat := HeatService.new()
+	heat.name = "HeatService"
+	add_child(heat)
 	# Phase 16: Straße & Zufall — BVG-Busse, Taxi, Zufalls-Events.
 	var buses := TransitBus.new()
 	buses.name = "TransitBus"
@@ -104,6 +127,10 @@ func _ready() -> void:
 	var events := RandomEventSystem.new()
 	events.name = "RandomEventSystem"
 	add_child(events)
+	# Phase 76: Kiez-Konflikt — wöchentliches Ereignis (1 Hz, 2 + 2 NPCs).
+	var conflict := KiezConflictSystem.new()
+	conflict.name = "KiezConflictSystem"
+	add_child(conflict)
 	# Phase 17: Hubschrauber & Luftmissionen — Flugschule am Tempelhofer Feld.
 	var flight_school := FlightSchool.new()
 	flight_school.name = "FlightSchool"
@@ -190,6 +217,10 @@ func _ready() -> void:
 	var fence := FenceSystem.new()
 	fence.name = "FenceSystem"
 	add_child(fence)
+	# Phase 73: Beute — Container in Innenräumen, Leichen, zerstörte Kisten.
+	var loot := LootSystem.new()
+	loot.name = "LootSystem"
+	add_child(loot)
 	# Phase 31: Metropole — Börse (LCN/BAWSAQ) + belebte Fern-Crowd.
 	var stocks := StockService.new()
 	stocks.name = "StockService"
@@ -205,3 +236,10 @@ func _ready() -> void:
 		Game.show_hint("Spielstand geladen — willkommen zurück in Berlin", 2.5)
 	else:
 		Game.show_hint("Willkommen in Berlin — P: KiezFon (Murat anrufen) | N: Karte | F5 speichern", 4.5)
+
+	# Phase 80: Benzin-/Alkoholspuren (legen, anzünden, löschen).
+	var trails := TrailSystem.new()
+	trails.name = "TrailSystem"
+	add_child(trails)
+	# Phase 78: Grafik-Einstellungen anwenden, sobald die Welt steht.
+	Game.apply_graphics()
