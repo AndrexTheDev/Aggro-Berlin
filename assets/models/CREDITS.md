@@ -1,8 +1,11 @@
 # Low-Poly-Modell-Assets — Provenienz & Lizenz
 
-Alle Modelle in diesem Ordner sind **CC0 1.0 Universal (Public Domain)**.
-Freie Nutzung (auch kommerziell), Veränderung und Weitergabe erlaubt; keine
-Namensnennung erforderlich. Diese Datei dokumentiert die Herkunft.
+Die unten aufgeführten importierten Fremdmodelle sind **CC0 1.0 Universal
+(Public Domain)**. Sie dürfen frei (auch kommerziell) genutzt, verändert und
+weitergegeben werden; Namensnennung ist nicht erforderlich. Projekt-eigene
+Blender-Bauten unter `generated/` sind davon getrennt und werden hier nicht
+als CC0 oder Drittanbieter-Assets ausgewiesen; ihre Build-Quelle und ihr Status
+werden in einem eigenen Abschnitt dokumentiert.
 
 ## Quelle
 - **Sammlung:** `Touhid-HZ/shooter-asset-library` — 3.300+ CC0-GLBs, repackt
@@ -13,6 +16,16 @@ Namensnennung erforderlich. Diese Datei dokumentiert die Herkunft.
 - **Bezug:** ausschließlich die 8 benötigten GLB-Dateien über die GitHub-API
   (`api.github.com/.../contents/assets/<kategorie>/<datei>.glb`, base64),
   **nicht** das 274-MB-Gesamt-Repo.
+
+## Projekt-eigene Blender-Modelle (`generated/`)
+
+Der erste Build-Batch ist als reproduzierbarer Generator vorbereitet, aber noch
+nicht gebaut oder in Godot zugewiesen. `tools/blender/scripts/build_aircraft_batch.py`
+erzeugt die `.blend`-Quellen und GLBs für Kleinflugzeug, zivilen Helikopter und
+Polizeihubschrauber. Diese Geometrie ist projekt-eigen und verwendet keine
+Drittanbieter-Meshes oder Texturen; sie wird daher nicht unter die unten
+aufgeführten Fremdmodell-CC0-Nachweise subsumiert. Die Freigabe/Projektlizenz
+ist separat zu dokumentieren, bevor die GLBs verteilt oder integriert werden.
 
 ## Importierte Modelle (17 GLBs, ~2.466 KB)
 | Datei | Original | Autor | Kategorie |

@@ -14,7 +14,7 @@ python3.11 -m venv .venv-blender
 .venv-blender/bin/python tools/blender/smoke_test.py
 ```
 
-The smoke test uses `tools/blender/scripts/blender_mesh_utils.py` to create a beveled bmesh box with Principled material, recalculate/weld its topology, create UVs, validate manifold/area/triangle counters, move the pivot to the ground, apply transforms, save a `.blend` source, and export a binary glTF 2.0 (`.glb`). By default, outputs are temporary; `--output-glb PATH` keeps a validated GLB at a caller-selected path for an engine import test. GitHub Actions then imports the exported GLB into the project with Godot 4.7.2, instantiates it as a `PackedScene`, and verifies the mesh surface and material. The helper-inclusive Blender-to-Godot path passed on Ubuntu 24.04 in run `48291396055` for commit `d59fe4d`; the prior Godot regression workflow passed on commit `eab2108` in run `48289799922`. The interactive sandbox still cannot import `bpy` because its system image lacks `libXrender.so.1`.
+The smoke test uses `tools/blender/scripts/blender_mesh_utils.py` to create a beveled bmesh box with Principled material, recalculate/weld its topology, create UVs, validate manifold/area/triangle counters, move the pivot to the ground, apply transforms, save a `.blend` source, and export a binary glTF 2.0 (`.glb`). By default, outputs are temporary; `--output-glb PATH` keeps a validated GLB at a caller-selected path for an engine import test. The first asset builder, `tools/blender/scripts/build_aircraft_batch.py`, creates the small-aircraft, helicopter, and police-helicopter visual GLBs plus deterministic `.blend` sources. It checks manifold topology, UV presence, 200–5,000 triangle budgets, ground contact pivots, and separated helicopter rotor-pivot nodes. GitHub Actions imports the smoke GLB and all three aircraft models into the project with Godot 4.7.2, instantiates each as a `PackedScene`, and verifies mesh surfaces/materials, triangle counts, and rotor node names. The existing helper-inclusive Blender-to-Godot path passed on Ubuntu 24.04 in run `48291396055` for commit `d59fe4d`; this aircraft batch still requires a fresh CI run before any game integration. The interactive sandbox still cannot import `bpy` because its system image lacks `libXrender.so.1`.
 
 ## Repository layout
 
@@ -22,7 +22,7 @@ The smoke test uses `tools/blender/scripts/blender_mesh_utils.py` to create a be
 - `assets/models/generated/` — final `.glb` assets imported by Godot (source scripts and credits remain in the repo).
 - `docs/PROCEDURAL_3D_MIGRATION_INVENTORY.md` — source audit, priorities, target paths, and the first three-asset batch proposal.
 
-No asset-family build script or game model has been generated yet; the current GLB is only temporary CI test geometry.
+The aircraft build script is now present, but no asset-family GLB has been accepted or wired into gameplay yet. The GLBs and `.blend` sources are generated and exposed as a short-lived CI artifact; they remain outside the repository until the Blender and Godot checks pass and the visual/fit review is accepted. The current smoke GLB remains temporary test geometry.
 
 ## Asset build / review protocol
 

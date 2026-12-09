@@ -1,6 +1,23 @@
 extends SceneTree
 
 const SMOKE_GLB := "res://tests/blender_pipeline_smoke.glb"
+const AIRCRAFT_ASSETS := [
+	{
+		"path": "res://assets/models/generated/vehicles/small_aircraft_lod0.glb",
+		"name": "small_aircraft",
+		"rotors": false,
+	},
+	{
+		"path": "res://assets/models/generated/vehicles/helicopter_lod0.glb",
+		"name": "helicopter",
+		"rotors": true,
+	},
+	{
+		"path": "res://assets/models/generated/vehicles/police_helicopter_lod0.glb",
+		"name": "police_helicopter",
+		"rotors": true,
+	},
+]
 
 
 func _initialize() -> void:
@@ -8,37 +25,79 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	var packed := ResourceLoader.load(SMOKE_GLB, "PackedScene") as PackedScene
-	if packed == null:
-		_fail("Godot did not import the headless Blender GLB as a PackedScene: " + SMOKE_GLB)
+	if not _check_scene(SMOKE_GLB, "smoke", false, 1, 1000, false):
 		return
-
-	var instance := packed.instantiate()
-	if instance == null:
-		_fail("Imported GLB PackedScene could not be instantiated")
-		return
-
-	var mesh_nodes := instance.find_children("*", "MeshInstance3D", true, false)
-	if mesh_nodes.is_empty():
-		instance.free()
-		_fail("Imported GLB scene contains no MeshInstance3D")
-		return
-
-	var mesh_instance := mesh_nodes[0] as MeshInstance3D
-	if mesh_instance.mesh == null or mesh_instance.mesh.get_surface_count() < 1:
-		instance.free()
-		_fail("Imported GLB mesh has no renderable surfaces")
-		return
-	if mesh_instance.mesh.surface_get_material(0) == null:
-		instance.free()
-		_fail("Imported GLB did not retain its exported Principled material")
-		return
-
-	print("GODOT_GLB_IMPORT_OK surfaces=%d" % mesh_instance.mesh.get_surface_count())
-	instance.free()
+	for asset in AIRCRAFT_ASSETS:
+		if not _check_scene(asset["path"], asset["name"], asset["rotors"], 200, 5000, true):
+			return
+	print("GODOT_GLB_IMPORT_OK smoke=1 aircraft=3")
 	quit(0)
 
 
-func _fail(message: String) -> void:
+func _check_scene(path: String, label: String, require_rotors: bool, min_triangles: int, max_triangles: int, check_ground_pivot: bool) -> bool:
+	var packed := ResourceLoader.load(path, "PackedScene") as PackedScene
+	if packed == null:
+		return _fail("Godot did not import %s as a PackedScene: %s" % [label, path])
+	var instance := packed.instantiate()
+	if instance == null:
+		return _fail("Could not instantiate %s" % label)
+	root.add_child(instance)
+	var mesh_nodes := instance.find_children("*", "MeshInstance3D", true, false)
+	if mesh_nodes.is_empty():
+		instance.queue_free()
+		return _fail("%s contains no MeshInstance3D" % label)
+	if label != "smoke" and mesh_nodes.size() > 6:
+		instance.queue_free()
+		return _fail("%s uses %d mesh nodes (maximum 6 per asset)" % [label, mesh_nodes.size()])
+	var triangles := 0
+	var material_count := 0
+	var bounds_min := Vector3(INF, INF, INF)
+	var bounds_max := Vector3(-INF, -INF, -INF)
+	for node in mesh_nodes:
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance.mesh == null or mesh_instance.mesh.get_surface_count() == 0:
+			instance.queue_free()
+			return _fail("%s has an empty MeshInstance3D: %s" % [label, node.name])
+		for surface in mesh_instance.mesh.get_surface_count():
+			var arrays := mesh_instance.mesh.surface_get_arrays(surface)
+			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays[Mesh.ARRAY_INDEX] != null else PackedInt32Array()
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			for vertex in vertices:
+				var world_point := mesh_instance.global_transform * vertex
+				bounds_min = Vector3(minf(bounds_min.x, world_point.x), minf(bounds_min.y, world_point.y), minf(bounds_min.z, world_point.z))
+				bounds_max = Vector3(maxf(bounds_max.x, world_point.x), maxf(bounds_max.y, world_point.y), maxf(bounds_max.z, world_point.z))
+			triangles += int(indices.size() / 3) if not indices.is_empty() else int(vertices.size() / 3)
+			if mesh_instance.mesh.surface_get_material(surface) != null:
+				material_count += 1
+	if triangles < min_triangles or triangles > max_triangles:
+		instance.queue_free()
+		return _fail("%s triangle budget is %d (expected %d..%d)" % [label, triangles, min_triangles, max_triangles])
+	if material_count == 0:
+		instance.queue_free()
+		return _fail("%s imported without any exported material" % label)
+	if material_count > 7:
+		instance.queue_free()
+		return _fail("%s uses %d material surfaces (maximum 7 per asset)" % [label, material_count])
+	if check_ground_pivot:
+		if absf(bounds_min.y) > 0.03:
+			instance.queue_free()
+			return _fail("%s ground pivot is %.3f m from the lowest mesh point" % [label, bounds_min.y])
+		var max_dimensions := Vector3(12.0, 4.0, 10.0) if label == "small_aircraft" else Vector3(11.0, 4.0, 10.0)
+		var dimensions := bounds_max - bounds_min
+		if dimensions.x > max_dimensions.x or dimensions.y > max_dimensions.y or dimensions.z > max_dimensions.z:
+			instance.queue_free()
+			return _fail("%s imported dimensions exceed budget: %s m" % [label, str(dimensions)])
+	if require_rotors:
+		for pivot_name in ["MainRotorPivot", "TailRotorPivot"]:
+			if instance.find_child(pivot_name, true, false) == null:
+				instance.queue_free()
+				return _fail("%s is missing named animated pivot %s" % [label, pivot_name])
+	print("GODOT_GLB_ASSET_OK name=%s meshes=%d triangles=%d materials=%d" % [label, mesh_nodes.size(), triangles, material_count])
+	instance.queue_free()
+	return true
+
+
+func _fail(message: String) -> bool:
 	push_error(message)
 	quit(1)
+	return false

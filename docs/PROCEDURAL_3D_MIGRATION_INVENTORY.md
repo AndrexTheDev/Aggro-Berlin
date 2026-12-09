@@ -82,6 +82,8 @@ Diese Konstruktionen werden ebenfalls von Godot-Primitiven/`SurfaceTool` erzeugt
 
 **Warum zuerst:** Diese drei fahrbaren, nahen Modelle werden derzeit tatsächlich aus wenigen Quadern/Primitiven gebaut und für Flugzeug/Helikopter ist im vorhandenen Fahrzeugordner kein passendes GLB nachgewiesen. Die vorhandene Spielphysik, Kamera, Kollisionen, Rotoranimation und Fahrzeugplatzierung bleiben in Godot. Vor dem Blender-Build zuerst freie CC0-Alternativen mit Primärlizenznachweis prüfen. Für die Geometrie gelten die Maße/Pivots aus den drei Generatoren; Blender-Skripte erzeugen LOD0 und getrennte rotierende Teile. Einen LOD1 nur nach Dreiecks-/Sichtweitenmessung ergänzen. Abnahme: GLB-Bounds/Pivots, sichtbares Cockpit in Ego-Kamera, Import-/Instanziierungstest in Godot, Rotorpivots, Kollision unverändert und In-Game-Screenshot. Maximal drei Modellierungsdurchläufe: Proportionen, Kanten/Komponenten, UV/Export.
 
+**Status:** Der deterministische Builder `tools/blender/scripts/build_aircraft_batch.py` und die Headless-Godot-Abnahme sind angelegt. Er erzeugt drei low-poly LOD0-Blockouts, speichert die `.blend`-Quellen im CI-Output und verlangt UVs, manifold Meshes, Kontaktpivot auf Z=0 sowie maximal 5.000 Tris. Die Assets sind noch **nicht gebaut/abgenommen und nicht zugewiesen**; erst nach erfolgreicher CI- und visueller Maßprüfung wird ein separates Runtime-Integrations-Batch angefasst. Der Rechner dieser Sitzung hat weder Blender `bpy`-Laufzeitbibliotheken noch Godot CLI, daher kann die neue Geometrie lokal nicht ausgeführt oder im Spiel betrachtet werden.
+
 ## Suchabdeckung: alle Trefferquellen (71 GDScripts)
 
 ```text
