@@ -294,13 +294,14 @@ Tests und Rebind-Persistenz.
 - Waffenrad ohne Maus: Taste halten, rechter Stick wählt Sektor, Loslassen rüstet aus;
   B bricht ab. Karte: Stick verschiebt, Trigger zoomt, A bestätigt einen Marker, Y zentriert,
   B schließt; Hover darf keine zwingende Funktion sein.
-- **Implementierter Teilinkrement:** Utility-Radial wird mit D-Pad-unten gehalten geöffnet,
-  wählt mit RS, bestätigt mit RT und bricht mit B oder Loslassen ab. Beim Ausführen schließt
-  zuerst das Modal und dispatcht danach eine einzelne bestehende InputMap-Aktion. Fußaktionen
-  (Tritt/Kamera/Zwei-Waffen/Zeitlupe/Ergeben/Crew/Lasso/Pinkeln) und Fahrzeugkontexte
-  (Aussteigen/Fahrwerk/Drehleiter/Hydraulik) sind angebunden; Phase 11 prüft Modalblock, Auswahl,
-  Bestätigung, B-Abbruch, Kameraaktion und Reset bei Joypad-Trennung. Granaten und gehaltene
-  Trail-/Statusaktionen bleiben wegen ihrer Hold-Semantik noch außerhalb des Radials.
+- **Implementierter Teilinkrement:** Utility-Radial wird über seine InputMap-Aktion gehalten
+  geöffnet; dynamische Textprompts lesen die aktuelle Öffnen-/Bestätigen-/Abbrechen-Belegung und
+  die Stickachsen zur Auswahl. Beim Ausführen schließt zuerst das Modal und dispatcht danach
+  eine einzelne bestehende InputMap-Aktion. Fußaktionen (Tritt/Kamera/Zwei-Waffen/Zeitlupe/
+  Ergeben/Crew/Lasso/Pinkeln) und Fahrzeugkontexte (Aussteigen/Fahrwerk/Drehleiter/Hydraulik)
+  sind angebunden; Phase 11 prüft Modalblock, Auswahl, Bestätigung, B-Abbruch, Kameraaktion,
+  Rebind-Prompt und Reset bei Joypad-Trennung. Granaten und gehaltene Trail-/Statusaktionen
+  bleiben wegen ihrer Hold-Semantik noch außerhalb des Radials.
 - On-Foot-/Fahrzeug-/Menü-Prompts zeigen immer den aktuellen Xbox-Glyph und die Aktion;
   Wechsel der Eingabequelle aktualisiert sie zuverlässig.
 
