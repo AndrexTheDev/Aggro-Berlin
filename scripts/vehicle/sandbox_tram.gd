@@ -24,6 +24,9 @@ var mode: Mode = Mode.AI
 var _state: int = 0                # 0 = Fahrt, 1 = Halt (Dwell)
 var _dwell: float = 0.0
 var _driver: PlayerController = null
+var _entry_transition := false
+var _entry_elapsed := 0.0
+const ENTRY_TRANSITION_DURATION := 0.52
 var _camera: Camera3D = null
 var _camera_rig: Node3D = null
 var _camera_look: VehicleCameraLook = null
@@ -216,6 +219,8 @@ func cycle_camera_view() -> int:
 
 
 func _physics_process(delta: float) -> void:
+	if _entry_transition:
+		_advance_entry_transition(delta)
 	if _camera_look != null:
 		_camera_look.update(delta, mode == Mode.PLAYER and _driver != null and not Game.input_blocked())
 	if mode == Mode.PLAYER and _driver != null:
@@ -277,6 +282,11 @@ func _drive_ai(delta: float) -> void:
 
 ## Spieler: W/S Gas/Bremse entlang der Schiene (kein Lenken nötig).
 func _drive_player(delta: float) -> void:
+	if _entry_transition:
+		speed = maxf(0.0, speed - TramLib.BRAKE * delta)
+		if not Game.input_blocked() and Input.is_action_just_pressed("interact"):
+			_exit()
+		return
 	if Game.input_blocked():
 		speed = maxf(0.0, speed - TramLib.BRAKE * delta)
 		return
@@ -305,41 +315,101 @@ func _on_crush_body(body: Node) -> void:
 # Ein-/Ausstieg + Unzerstörbarkeit
 # ------------------------------------------------------------
 
+func _advance_entry_transition(delta: float) -> void:
+	if _driver == null or not is_instance_valid(_driver) or _driver.is_dead():
+		_cancel_entry_transition()
+		return
+	_entry_elapsed += delta
+	if _entry_elapsed >= ENTRY_TRANSITION_DURATION:
+		_finish_entry_transition()
+
+
+func _finish_entry_transition() -> void:
+	if not _entry_transition or _driver == null or not is_instance_valid(_driver):
+		return
+	_entry_transition = false
+	_entry_elapsed = 0.0
+	_driver.set_interaction_locked(false)
+	_driver.process_mode = Node.PROCESS_MODE_DISABLED
+	_driver.visible = false
+	_camera.make_current()
+	Game.show_hint("Tram M10: W/S Gas/Bremse | RS Blick | V Kamera | E aussteigen", 3.5)
+
+
+func _cancel_entry_transition() -> void:
+	if not _entry_transition:
+		return
+	_entry_transition = false
+	_entry_elapsed = 0.0
+	var p := _driver
+	_driver = null
+	mode = Mode.AI
+	_camera_view = 0
+	_apply_camera_view()
+	if p != null and is_instance_valid(p):
+		p.set_interaction_locked(false)
+		p.process_mode = Node.PROCESS_MODE_INHERIT
+		p.visible = true
+		var body_mesh := p.get_body_mesh()
+		if body_mesh != null:
+			body_mesh.cancel_action_animation()
+		p.get_camera().make_current()
+
+
+func is_entry_transitioning() -> bool:
+	return _entry_transition
+
+
 func on_interact(player: Node) -> void:
 	if _driver != null:
 		return
 	var p := player as PlayerController
-	if p == null:
+	if p == null or p.is_dead() or p.is_interaction_locked() or p.process_mode == Node.PROCESS_MODE_DISABLED:
 		return
 	_driver = p
 	mode = Mode.PLAYER
 	_state = 0
 	_camera_view = 0
 	_apply_camera_view()
-	p.process_mode = Node.PROCESS_MODE_DISABLED
-	p.visible = false
-	_camera.make_current()
-	Game.show_hint("Tram M10: W/S Gas/Bremse | RS Blick | V Kamera | E aussteigen", 3.5)
+	_entry_elapsed = 0.0
+	_entry_transition = true
+	p.set_interaction_locked(true)
+	var body_mesh := p.get_body_mesh()
+	if body_mesh == null or not body_mesh.play_vehicle_transition(true):
+		_finish_entry_transition()
+	else:
+		Game.show_hint("Tram-Einstieg… [E] abbrechen", ENTRY_TRANSITION_DURATION + 0.3)
 
 
 func _exit() -> void:
 	if _driver == null:
 		return
 	var p := _driver
+	var was_entering := _entry_transition
+	_entry_transition = false
+	_entry_elapsed = 0.0
 	_driver = null
 	_camera_view = 0
 	_apply_camera_view()
 	mode = Mode.AI
+	p.set_interaction_locked(false)
 	p.process_mode = Node.PROCESS_MODE_INHERIT
 	p.visible = true
 	p.global_position = global_position + global_transform.basis.x * 2.5 + Vector3.UP * 0.6
+	var body_mesh := p.get_body_mesh()
+	if body_mesh != null:
+		if was_entering:
+			body_mesh.cancel_action_animation()
+		body_mesh.play_vehicle_transition(false)
 	p.get_camera().make_current()
-	if _audio != null:
+	if _audio != null and not was_entering:
 		_audio.tick(0.0, false, 0.0, 0.0)
-	Game.show_hint("Tram verlassen — KI fährt die Linie weiter", 1.5)
+	Game.show_hint("Tram-Einstieg abgebrochen" if was_entering else "Tram verlassen — KI fährt die Linie weiter", 1.5)
 
 
 func _exit_tree() -> void:
+	if _entry_transition:
+		_cancel_entry_transition()
 	if _audio != null:
 		_audio.stop_all()
 
