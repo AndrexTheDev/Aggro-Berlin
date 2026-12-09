@@ -18,6 +18,7 @@ var _root: PanelContainer = null
 var _tabs: HBoxContainer = null
 var _list: VBoxContainer = null
 var _clock_label: Label = null
+var _hint_label: Label = null
 var _dn_icon: TextureRect = null
 var _tab: int = 0
 var _clock_accum: float = 0.0
@@ -29,6 +30,8 @@ func _ready() -> void:
 	add_to_group("kiez_phone")
 	_build()
 	visible = false
+	if Gamepad != null and not Gamepad.joypad_binding_changed.is_connected(_on_joypad_binding_changed):
+		Gamepad.joypad_binding_changed.connect(_on_joypad_binding_changed)
 	# Phase 11: Anruf -> Story-Cutscene / Service (Autoload Story).
 	if has_node("/root/Story"):
 		call_contact.connect(get_node("/root/Story").call_contact)
@@ -98,12 +101,27 @@ func _build() -> void:
 	_list.add_theme_constant_override("separation", 4)
 	scroll.add_child(_list)
 
-	var hint := Label.new()
-	hint.text = "P / B / Esc: schließen • LB/RB: Tabs wechseln"
-	hint.add_theme_color_override("font_color", Color(0.5, 0.55, 0.6))
-	hint.add_theme_font_size_override("font_size", 11)
-	box.add_child(hint)
+	_hint_label = Label.new()
+	_hint_label.add_theme_color_override("font_color", Color(0.5, 0.55, 0.6))
+	_hint_label.add_theme_font_size_override("font_size", 11)
+	box.add_child(_hint_label)
+	_update_controller_hint()
 	_set_tab(0)
+
+
+func _update_controller_hint() -> void:
+	if _hint_label == null:
+		return
+	var close_label := Gamepad.joypad_action_label(&"ui_cancel", "B")
+	var next_tab := Gamepad.joypad_action_label(&"weapon_wheel", "LB")
+	var previous_tab := Gamepad.joypad_action_label(&"cover", "RB")
+	_hint_label.text = "P / %s schließen • %s/%s Tabs wechseln" % [
+		close_label, previous_tab, next_tab,
+	]
+
+
+func _on_joypad_binding_changed(_action: StringName) -> void:
+	_update_controller_hint()
 
 
 func _set_tab(tab: int) -> void:
@@ -299,6 +317,7 @@ func _on_accept(id: String) -> void:
 func open() -> void:
 	if Game.paused or Game.cutscene_active:
 		return
+	_update_controller_hint()
 	Game.phone_active = true
 	visible = true
 	_rebuild()

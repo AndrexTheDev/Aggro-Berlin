@@ -27,7 +27,8 @@ abgeschlossen.
   Events und Keyboard-/Mouse-Regression ab. `ui_cancel` schließt jetzt auch Pause/Werkbank/Schnellreise/
   Cutscene über den zuständigen Besitzer; Telefon/Karte/Tuning/Missionsmenü verarbeiten Cancel
   selbst. KiezFon, Pause und Missionsmenü erhalten jetzt Startfokus; LB/RB wechseln KiezFon-
-  und Pausetabs. Fahrzeugkameras sind jetzt source-seitig mit Right-Stick-Look ergänzt; der vollständige
+  und Pausetabs; der KiezFon-Hinweis aktualisiert seine Tab-/Schließenlabels nach Rebinding.
+  Fahrzeugkameras sind jetzt source-seitig mit Right-Stick-Look ergänzt; der vollständige
   Headless-Workflow inkl. Vehicle-Phasen ist auf dem aktuellen Branch-Head erfolgreich. Der
   Utility-Radial hat erste Foot-/Fahrzeugkontexte, aber
   seltene Trail-/Status-/Inventaraktionen, unbekannte Geräte-Rebinding und Fokuspfade übriger
