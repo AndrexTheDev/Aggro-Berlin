@@ -53,7 +53,7 @@ const MANTLE_TIME := 0.42
 
 enum CamMode { FIRST_PERSON, THIRD_PERSON_CLOSE, THIRD_PERSON_STANDARD, THIRD_PERSON_FAR }
 const CAM_MODE_COUNT := 4
-enum MoveState { NORMAL, MANTLING, SWIMMING }
+enum MoveState { NORMAL, MANTLING, SWIMMING, HOOD_SLIDE }
 
 # --- Phase 13: Schwimmen/Tauchen (GTA5-Soll, siehe docs/PHASE13_RESEARCH.md) ---
 const SWIM_SPEED := 2.6
@@ -109,6 +109,14 @@ var _mantle_t: float = 0.0
 var _mantle_from: Vector3 = Vector3.ZERO
 var _mantle_up: Vector3 = Vector3.ZERO
 var _mantle_to: Vector3 = Vector3.ZERO
+# Phase 97.3: kontextsensitive Hauben-Überquerung (fahrzeugrelativer Bogen).
+var _slide_vehicle: SandboxVehicle = null
+var _slide_from_local: Vector3 = Vector3.ZERO
+var _slide_control_local: Vector3 = Vector3.ZERO
+var _slide_to_local: Vector3 = Vector3.ZERO
+var _slide_elapsed: float = 0.0
+var _slide_duration: float = 0.82
+var _slide_saved_collision_mask: int = 0
 
 # Prozeduraler Headbob/Sway.
 var _bob_phase: float = 0.0
@@ -328,6 +336,9 @@ func _physics_process(delta: float) -> void:
 	if _move_state == MoveState.MANTLING:
 		_process_mantle(delta)
 		return
+	if _move_state == MoveState.HOOD_SLIDE:
+		_process_hood_slide(delta)
+		return
 	# Phase 13: Wasser hat Vorrang vor der normalen Bewegung.
 	if _update_water_state():
 		# Phase 15: Ein Sturz ins Wasser muss die Luft-Phase beenden,
@@ -420,7 +431,9 @@ func _physics_process(delta: float) -> void:
 
 	# --- Sprung (mit Buffer + Coyote) oder Mantling-Versuch ---
 	if _jump_buffer > 0.0:
-		if _coyote > 0.0:
+		if _coyote > 0.0 and _sprinting and _try_start_hood_slide():
+			_jump_buffer = 0.0
+		elif _coyote > 0.0:
 			velocity.y = JUMP_VELOCITY
 			_jump_buffer = 0.0
 			_coyote = 0.0
@@ -801,6 +814,86 @@ func _toggle_crouch() -> void:
 		_collision.position.y = CROUCH_HEIGHT * 0.5
 
 
+## Sprint-Sprung vor einer langsamen/stationären Sandbox-Limousine kann in
+## eine kurze, kollisionsbewahrende Hauben-Überquerung übergehen.
+func _try_start_hood_slide() -> bool:
+	if not is_on_floor() or _in_water or _player_dead or _move_state != MoveState.NORMAL:
+		return false
+	var best: SandboxVehicle = null
+	var best_path: Dictionary = {}
+	var best_distance := INF
+	for node in get_tree().get_nodes_in_group("vehicle"):
+		var vehicle := node as SandboxVehicle
+		if vehicle == null or not is_instance_valid(vehicle):
+			continue
+		var path := vehicle.get_hood_slide_path(self)
+		if path.is_empty():
+			continue
+		var d := global_position.distance_to(vehicle.global_position)
+		if d < best_distance:
+			best = vehicle
+			best_path = path
+			best_distance = d
+	if best == null:
+		return false
+	_slide_vehicle = best
+	_slide_from_local = best_path["from"]
+	_slide_control_local = best_path["control"]
+	_slide_to_local = best_path["to"]
+	_slide_elapsed = 0.0
+	_slide_duration = float(best_path.get("duration", 0.82))
+	_slide_saved_collision_mask = collision_mask
+	# During the bounded traversal, ignore only the supporting vehicle body;
+	# world, props and NPC collisions remain active and can safely abort it.
+	collision_mask = collision_mask & ~16
+	_move_state = MoveState.HOOD_SLIDE
+	_jump_buffer = 0.0
+	_coyote = 0.0
+	velocity = Vector3.ZERO
+	if _body != null:
+		_body.spend(BodyLib.COST_MANTLE)
+	var body_mesh := _body_mesh as PlayerBodyMesh
+	if body_mesh != null:
+		body_mesh.play_traversal_animation("slide", _slide_duration)
+	return true
+
+
+func _process_hood_slide(delta: float) -> void:
+	if _slide_vehicle == null or not is_instance_valid(_slide_vehicle):
+		_finish_hood_slide()
+		return
+	if _slide_vehicle.linear_velocity.length() > 5.0:
+		_finish_hood_slide()
+		return
+	_slide_elapsed += delta
+	var t := clampf(_slide_elapsed / maxf(_slide_duration, 0.1), 0.0, 1.0)
+	var eased := smoothstep(0.0, 1.0, t)
+	var inv := 1.0 - eased
+	var local_pos := _slide_from_local * (inv * inv) \
+		+ _slide_control_local * (2.0 * inv * eased) \
+		+ _slide_to_local * (eased * eased)
+	var target := _slide_vehicle.global_transform * local_pos
+	var motion := target - global_position
+	if motion.length_squared() > 0.000001 and move_and_collide(motion) != null:
+		_finish_hood_slide()
+		return
+	if t >= 1.0:
+		_finish_hood_slide()
+
+
+func _finish_hood_slide() -> void:
+	if _move_state != MoveState.HOOD_SLIDE:
+		return
+	collision_mask = _slide_saved_collision_mask
+	var body_mesh := _body_mesh as PlayerBodyMesh
+	if body_mesh != null:
+		body_mesh.cancel_action_animation()
+	_slide_vehicle = null
+	_slide_elapsed = 0.0
+	_move_state = MoveState.NORMAL
+	velocity = Vector3.ZERO
+
+
 ## Mantling: Front-Raycast trifft Wand, Top-Raycast findet Kante.
 func _try_mantle() -> bool:
 	_mantle_front.force_raycast_update()
@@ -881,6 +974,10 @@ func climb_to(anchor: Node3D, local: Vector3) -> bool:
 
 func is_mantling() -> bool:
 	return _move_state == MoveState.MANTLING
+
+
+func is_hood_sliding() -> bool:
+	return _move_state == MoveState.HOOD_SLIDE
 
 
 ## Nahkampf-Tritt: FP sofort, TP am `hit`-Event des Kick-Clips; ein gecachter
@@ -1108,6 +1205,7 @@ func _try_sever_limb(hit_pos: Vector3, dir: Vector3, amount: float, can_dismembe
 ## zieht auf Third-Person (eigenes Leichenbild sehen, GTA-„Wasted"), Blutpfütze
 ## an der Todesstelle. Respawn löst Ragdoll + Pose-Overrides.
 func _enter_death(dir: Vector3, hit_pos: Vector3) -> void:
+	_finish_hood_slide()
 	_player_dead = true
 	_respawn_timer = 2.0
 	_pre_death_cam_mode = cam_mode

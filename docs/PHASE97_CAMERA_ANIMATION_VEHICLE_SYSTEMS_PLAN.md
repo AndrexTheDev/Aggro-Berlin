@@ -27,13 +27,20 @@
 
 ## Umsetzungsstand
 
-97.1 ist im Workspace implementiert: die Kameraenum läuft durch Ego, Third-Person nah,
-Standard und weit; SpringArm-Abstand, Schulterversatz und Höhe werden sanft interpoliert.
-97.2 ist implementiert: das Ego-Viewmodel hat eine eigene prozedurale Mittelfinger-Silhouette
-und routet Geste, Schlag, Tritt sowie Konsum-Aktionen sichtbar in die Viewmodel-Pose.
-Der neue Godot-Headless-Slice muss vor Abschluss für den exakten Commit grün sein. Die
-manuelle Bild-/Kollisionsprüfung bleibt zusätzlich erforderlich. 97.3–97.5 sind noch Plan,
-keine Implementierung.
+97.1 und 97.2 sind implementiert und mit Godot-Headless geprüft (Run 48197507497,
+Commit 480fc25): vier Kamera-Modi sowie Ego-Viewmodel für die prozedurale
+Mittelfinger-Silhouette, Schlag, Tritt und Konsum-Aktionen.
+
+97.3 ist nun im Workspace implementiert: Sprint + Sprung in einem engen Anlaufkorridor
+vor einem quasi stehenden, haubentragenden Sandbox-PKW startet eine kurze
+fahrzeugrelative Bezier-Überquerung. Nur Fahrzeugkollision wird während des Bogens kurz ausgenommen;
+Welt-/Prop-/NPC-Kollisionen bleiben aktiv und brechen die Aktion bei Kontakt ab. Zu schnelle
+Autos, seitliche/zu breite/langsame Anläufe werden verworfen. Der neue Headless-Slice und
+die manuelle Kollisions-/Lesbarkeitsprüfung stehen noch aus.
+
+97.4–97.5 (Innenansichten aller Fahrzeugfamilien sowie lokalisierte Reifen-/Scheibenschäden)
+sind weiterhin Planung, keine Implementierung. Die manuelle Bild-/Kollisionsprüfung bleibt
+für alle Kameras und Aktionen erforderlich.
 
 ## Inkremente und Abnahme
 

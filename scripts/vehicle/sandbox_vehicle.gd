@@ -886,6 +886,33 @@ func get_speed() -> float:
 	return _last_speed
 
 
+## Hauben-Interaktionsvertrag für PlayerController. Die Aktion ist nur an der
+## Fahrzeugfront, bei geradem Sprintanlauf und quasi stehendem Auto verfügbar.
+## Punkte sind fahrzeuglokal, damit Physikbewegungen während des kurzen Clips
+## nicht zu Weltkoordinaten-Drift führen.
+func get_hood_slide_path(player: CharacterBody3D) -> Dictionary:
+	if player == null or not is_instance_valid(player):
+		return {}
+	for no_hood_type in ["bus", "tram", "rtw", "ambulance", "lfw", "firetruck", "tow", "truck", "lkw", "garbage", "muell", "van", "transporter", "delivery"]:
+		if vehicle_id.contains(no_hood_type):
+			return {}
+	if linear_velocity.length() > 2.0 or _last_speed > 2.0:
+		return {}
+	var local_player := to_local(player.global_position)
+	if local_player.z < -3.15 or local_player.z > -2.0 or absf(local_player.x) > 0.78:
+		return {}
+	var local_velocity := global_transform.basis.inverse() * player.velocity
+	if local_velocity.z < 2.4 or absf(local_velocity.x) > local_velocity.z * 0.65:
+		return {}
+	var side := 1.0 if local_player.x >= 0.0 else -1.0
+	return {
+		"from": local_player,
+		"control": Vector3(local_player.x * 0.35, local_player.y + 2.0, -1.35),
+		"to": Vector3(side * 1.38, local_player.y, -1.18),
+		"duration": 0.82,
+	}
+
+
 # ------------------------------------------------------------
 # Phase 11: Tuning-Upgrades (Motor / Lackierung / Panzerung)
 # ------------------------------------------------------------

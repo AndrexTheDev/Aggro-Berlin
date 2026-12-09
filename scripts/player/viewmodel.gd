@@ -134,6 +134,8 @@ func play_action(clip: String, duration: float) -> bool:
 		_action_kind = "kick"
 	elif clip == "consume_drink" or clip == "consume_smoke":
 		_action_kind = "consume"
+	elif clip == "slide":
+		_action_kind = "slide"
 	else:
 		return false
 	_action_time = 0.0
@@ -144,6 +146,13 @@ func play_action(clip: String, duration: float) -> bool:
 
 func play_gesture() -> bool:
 	return play_action("point", 1.45)
+
+
+func cancel_action() -> void:
+	_action_kind = ""
+	_action_time = 0.0
+	for digit in _gesture_digits:
+		digit.visible = false
 
 
 func _update_action_pose(delta: float) -> void:
@@ -179,6 +188,12 @@ func _update_action_pose(delta: float) -> void:
 			var lift := sin(progress * PI)
 			action_arm.position += Vector3(side_offset, 0.25 * lift, -0.08 * lift)
 			action_arm.rotation.x -= 0.40 * lift
+		"slide":
+			var brace := sin(progress * PI)
+			_arm_l.position += Vector3(-0.12 * brace, -0.08 * brace, -0.16 * brace)
+			_arm_r.position += Vector3(0.12 * brace, -0.08 * brace, -0.16 * brace)
+			_arm_l.rotation.z -= 0.25 * brace
+			_arm_r.rotation.z += 0.25 * brace
 		"kick":
 			pass # PlayerController supplies the synchronized boot swing value.
 	if _action_kind != "gesture":

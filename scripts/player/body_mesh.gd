@@ -140,6 +140,28 @@ func play_gesture_animation() -> bool:
 	return _play_player_action("point", GESTURE_ANIM_DURATION)
 
 
+## Kurze traversal/action-Pose; First-Person geht ans Viewmodel, Third-Person
+## nutzt ein vorhandenes Vollkörper-Fall-/Abfangprofil.
+func play_traversal_animation(action: String, duration: float) -> bool:
+	if _player != null and _player.is_first_person():
+		var vm := _player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D/Viewmodel") as Viewmodel
+		if vm != null:
+			vm.play_action(action, duration)
+		return false
+	return _play_player_action("fall", duration)
+
+
+func cancel_action_animation() -> void:
+	_action_clip_time = -1.0
+	_action_clip_duration = 0.0
+	if _player != null and _player.is_first_person():
+		var vm := _player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D/Viewmodel") as Viewmodel
+		if vm != null:
+			vm.cancel_action()
+	elif _rig != null:
+		_rig.stop_pose_clip(0.14)
+
+
 ## Für Phase-2-Spieler-Tod (später): Zugriff auf das Rig.
 func get_rig() -> HumanoidRig:
 	return _rig
