@@ -138,6 +138,12 @@ func _check_builders() -> void:
 					_fail("Döner-Tisch-Multimesh muss 3 Modelle in 1 Surface bündeln")
 				if stools.multimesh.instance_count != 6 or stools.multimesh.mesh.get_surface_count() != 1:
 					_fail("Döner-Hocker-Multimesh muss 6 Modelle in 1 Surface bündeln")
+		if t == BerlinPOI.Type.WAFFENLADEN:
+			var display := interior.get_node_or_null("POIAsset_rifle_display") as MultiMeshInstance3D
+			if display == null:
+				_fail("Waffenladen muss lizenzierte Waffenmodelle in den Verkaufsregalen zeigen")
+			elif display.multimesh.instance_count != 8 or display.multimesh.mesh.get_surface_count() != 4:
+				_fail("Waffenregal muss 8 echte Gewehre in einem vier-Surface-Multimesh zeigen")
 		interior.free()
 		# Phase 10: Züge baut jetzt das TransitSystem; build_train bleibt valide.
 		if BerlinPOI.is_travel(t) and t != BerlinPOI.Type.FLUGHAFEN:

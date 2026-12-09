@@ -250,7 +250,7 @@ static func build_interior(p: Dictionary) -> Node3D:
 				_spot("locker", size.x * 0.5 - 0.8, 6.0, -PI * 0.5),
 				_spot("crate", -size.x * 0.5 + 1.0, 6.5), _spot("shelf", 0.0, size.z * 0.5 - 0.7)]
 		BerlinPOI.Type.WAFFENLADEN:
-			keeper = _waffenladen(buckets, size)
+			keeper = _waffenladen(buckets, size, root)
 			spots = [Vector3(-3.0, 0, 1.0), Vector3(3.0, 0, 1.0)]
 			loot = [_spot("locker", 5.0, 5.2), _spot("locker", 4.2, 5.2), _spot("safe", -5.0, 5.2),
 				_spot("cabinet", -4.0, 5.3)]
@@ -480,17 +480,33 @@ static func _polizei(b: Dictionary, size: Vector3) -> Vector3:
 
 ## Phase 31: Ammu-Nation — Verkaufstresen + Waffenregale an den Wänden,
 ## Munitionskisten, Schutzwesten-Ständer. Alles gemergt (wenige Draw Calls).
-static func _waffenladen(b: Dictionary, size: Vector3) -> Vector3:
+static func _waffenladen(b: Dictionary, size: Vector3, root: Node3D) -> Vector3:
 	var desk := Vector3(0, 0, -size.z * 0.2)
 	_box(b, "wood", Transform3D(Basis(), desk + Vector3(0, 0.6, 0)), Vector3(4.5, 1.2, 1.0))
 	_box(b, "poi_dark", Transform3D(Basis(), desk + Vector3(0, 1.25, 0)), Vector3(4.5, 0.1, 1.1))
-	# Waffenregale links/rechts (vertikale Bretter + ausgestellte Waffen).
+	# Waffenregale links/rechts; Regal bleibt Code, ausgestellte Waffen kommen
+	# aus dem bereits lizenzierten Waffen-GLB statt aus dünnen Balken-Quadern.
+	var display_transforms: Array[Transform3D] = []
 	for side in [-1.0, 1.0]:
 		var wx: float = side * (size.x * 0.5 - 0.7)
 		_box(b, "wood", Transform3D(Basis(), Vector3(wx, 1.3, 0)), Vector3(0.3, 2.4, size.z * 0.7))
 		for i in 4:
 			var wz := -size.z * 0.25 + float(i) * size.z * 0.16
-			_box(b, "poi_dark", Transform3D(Basis(), Vector3(wx - side * 0.25, 1.4, wz)), Vector3(0.12, 0.12, 0.9))
+			display_transforms.append(Transform3D(Basis(), Vector3(wx - side * 0.25, 1.4, wz)))
+	var rifle_skin := SkinLib.build_weapon_skin("rifle")
+	var rifle_mesh: Mesh = null
+	if rifle_skin != null:
+		var rifle_visual := rifle_skin.get_node_or_null("Body") as MeshInstance3D
+		if rifle_visual != null:
+			rifle_mesh = rifle_visual.mesh
+	if rifle_mesh != null:
+		_add_poi_multimesh(root, "rifle_display", rifle_mesh, display_transforms)
+	else:
+		# Fallback nur bei fehlendem/ladefehlerhaftem Asset.
+		for transform in display_transforms:
+			_box(b, "poi_dark", transform, Vector3(0.12, 0.12, 0.9))
+	if rifle_skin != null:
+		rifle_skin.free()
 	# Munitionskisten hinter dem Tresen.
 	for i in 3:
 		var bx := -1.5 + float(i) * 1.5
