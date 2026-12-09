@@ -1,9 +1,11 @@
 # Textur-Assets — Provenienz & Lizenz
 
-Alle Texturen in diesem Ordner sind **CC0 1.0 Universal (Public Domain)**.
-Sie dürfen frei (auch kommerziell) genutzt, verändert und weitergegeben werden;
-eine Namensnennung ist nicht erforderlich. Diese Datei dokumentiert dennoch
-die Herkunft für die Nachvollziehbarkeit.
+Die aus Fremdquellen übernommenen Texturen hier sind **CC0 1.0 Universal
+(Public Domain)**. Die zwei eigens erzeugten Maps `detail_n.png` und
+`water_n.png` sind Projekt-Eigenkreationen und keine Drittanbieter-Assets.
+Dateiname, Quelle/URL, Lizenz und konkrete Verwendung jeder vorhandenen PNG
+stehen im [Datei-für-Datei-Lizenzregister](CREDITS_AND_LICENSES.md).
+Diese Datei hält ergänzend die ausführliche Provenienz der Legacy-Maps fest.
 
 ## Quelle
 - **Pack:** `andrewnakas/skate-base-cc0-pack` — „Original CC0 base assets for

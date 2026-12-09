@@ -1,8 +1,10 @@
 # PBR-Textur-Assets (Phase 34) — Provenienz & Lizenz
 
-Alle Maps in diesem Ordner sind **CC0 1.0 Universal (Public Domain)**.
+Alle Maps in diesem PBR-Unterordner sind **CC0 1.0 Universal (Public Domain)**.
 Freie Nutzung (auch kommerziell), Veränderung und Weitergabe erlaubt; keine
-Namensnennung erforderlich. Diese Datei dokumentiert die Herkunft.
+Namensnennung erforderlich. Das [Datei-für-Datei-Lizenzregister](../CREDITS_AND_LICENSES.md)
+führt für jede Map zusätzlich Dateiname, Quellen-URL, Lizenz und tatsächlichen
+Verwendungszweck auf. Diese Datei hält die ausführliche Set-Provenienz fest.
 
 ## Quelle
 - **Original:** [ambientCG](https://ambientcg.com) — scan-basierte, physikalisch
