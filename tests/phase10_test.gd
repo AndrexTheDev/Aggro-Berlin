@@ -37,6 +37,7 @@ func _process(_delta: float) -> void:
 		30: _check_hud()
 		40: _check_weapon_wheel()
 		50: _check_transit()
+		55: _check_transit_teardown()
 		60: _check_gang()
 		70: _check_persistence()
 		80: _finish()
@@ -230,6 +231,27 @@ func _check_transit() -> void:
 		_fail("Fahrpreis-Sperre fehlt")
 		Game.transit_riding = false
 	Game.money = 500
+
+
+func _check_transit_teardown() -> void:
+	Game.money = 100
+	_transit.force_arrive("U8")
+	_transit.board("U8")
+	if not _transit.is_riding() or not Game.transit_riding:
+		_fail("Transit-Teardown-Test konnte nicht einsteigen")
+		return
+	_transit.queue_free()
+	await get_tree().process_frame
+	if (
+		Game.transit_riding
+		or _player.is_interaction_locked()
+		or not _player.visible
+		or _player.process_mode != Node.PROCESS_MODE_INHERIT
+	):
+		_fail("Transit-Teardown hinterließ Player im gesperrten/unsichtbaren Zustand")
+		return
+	_transit = null
+	_ok("Transit-Teardown stellt Spieler und Fahrt-Flag wieder her")
 
 
 func _check_gang() -> void:

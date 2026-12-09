@@ -475,8 +475,27 @@ func _unhandled_input(event: InputEvent) -> void:
 # ------------------------------------------------------------
 
 func _exit_tree() -> void:
+	if _riding != "":
+		var t: Dictionary = _trains.get(_riding, {})
+		var train_node := t.get("node") as Node3D
+		if _player != null and is_instance_valid(_player):
+			if train_node != null and is_instance_valid(train_node):
+				_player.global_position = train_node.global_position + train_node.global_transform.basis.x * 2.5 + Vector3.UP * 0.5
+			_player.velocity = Vector3.ZERO
+			_player.process_mode = Node.PROCESS_MODE_INHERIT
+			_player.visible = true
+			_player.set_interaction_locked(false)
+			var rider_body := _player.get_body_mesh()
+			if rider_body != null:
+				rider_body.cancel_action_animation()
+			_player.get_camera().make_current()
+		Game.transit_riding = false
+		_riding = ""
 	if _transition_player != null and is_instance_valid(_transition_player):
 		_transition_player.set_interaction_locked(false)
+		var body_mesh := _transition_player.get_body_mesh()
+		if body_mesh != null:
+			body_mesh.cancel_action_animation()
 
 
 func is_riding() -> bool:

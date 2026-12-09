@@ -60,6 +60,7 @@ func _process(_delta: float) -> void:
 		200: _check_bus_board()
 		210: _check_bus_alight()
 		220: _check_bus_fare_lock()
+		225: _check_bus_teardown()
 		230: _check_taxi_call()
 		242: _check_taxi_board()
 		250: _check_taxi_broke()
@@ -288,6 +289,27 @@ func _check_bus_fare_lock() -> void:
 		Game.transit_riding = false
 		return
 	_ok("Bus-Fahrpreis-Sperre OK (€0 → kein Einstieg)")
+
+
+func _check_bus_teardown() -> void:
+	Game.money = 20
+	_bus.force_arrive("M41")
+	_bus.board("M41")
+	if not _bus.is_riding() or not Game.transit_riding:
+		_fail("Bus-Teardown-Test konnte nicht einsteigen")
+		return
+	_bus.queue_free()
+	await get_tree().process_frame
+	if (
+		Game.transit_riding
+		or _player.is_interaction_locked()
+		or not _player.visible
+		or _player.process_mode != Node.PROCESS_MODE_INHERIT
+	):
+		_fail("Bus-Teardown hinterließ Spieler im gesperrten/unsichtbaren Zustand")
+		return
+	_bus = null
+	_ok("Bus-Teardown stellt Spieler und Fahrt-Flag wieder her")
 
 
 # ------------------------------------------------------------
