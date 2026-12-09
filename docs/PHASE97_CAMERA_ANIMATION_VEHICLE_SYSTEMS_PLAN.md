@@ -85,12 +85,11 @@ Sicht-/Clipping-/Fahrtreffer-QA und ein Profiling auf Zielhardware bleiben offen
 
 ### Abnahme-Nachtrag (4bf847c)
 
-- Ego-Aktionsabbrüche sind jetzt an den Kameramoduswechsel gebunden: beim Verlassen
-  der Egoansicht werden Viewmodel-Finger/-Pose und Rig-Aktionsclip gemeinsam beendet;
-  bei der Rückkehr wird kein eingefrorener Viewmodel-Clip fortgesetzt. `phase109_test`
-  deckt aktive Geste, Geometrie-Aufräumen sowie Ego-Rückkehr ab; der vollständige
-  Godot-4.7.2-Workflow auf Commit `4bf847c` lief in Run `48274689612` mit 40 Jobs
-  ohne Fehlschlag.
+- Ego-Aktionsabbrüche sind an Kameramoduswechsel und Tod gebunden: beim Verlassen der
+  Egoansicht sowie im Third-Person-Tod werden Viewmodel-Finger/-Pose und Rig-Aktionsclip
+  beendet. `phase109_test` prüft Kamerarückkehr; `phase56_test` prüft nun den Tod mit
+  versteckter Ego-Geste. Der vollständige Godot-4.7.2-Workflow auf Commit `933dd4a`
+  (Run `48283029127`) ist erfolgreich.
 - Reifen-Regression `phase100_test` deckt den Übergang burst→removed, reduzierte
   Radphysik, Repair und Nicht-Persistenz bei Tuning-Load ab (Run `48276320455`, Commit
   `dc43e09`, erfolgreich).

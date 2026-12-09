@@ -14,6 +14,7 @@ func _ready() -> void:
 	_check("skin_window_metadata", source_has_windows, "skin merge should classify named or atlas-mapped glass as separate pane surfaces")
 	var road_roles := ["sedan", "police", "taxi", "suv", "sport", "ambulance", "firetruck", "garbage_truck", "delivery", "delivery_flat", "hatchback_sports", "suv_luxury", "sedan_sports", "truck", "truck_flat", "van", "race", "race_future"]
 	for role in road_roles:
+		_check("production_skin_role_%s" % role, SandboxVehicle.skin_role_for_vehicle_id(role, role == "police") == role, "production vehicle-id routing should resolve to the audited skin role")
 		var role_skin := SkinLib.get_vehicle_skin(role)
 		var role_sources: Array = role_skin.get("surface_sources", [])
 		var pane_count := 0

@@ -173,6 +173,45 @@ func _ready() -> void:
 	]
 
 
+static func skin_role_for_vehicle_id(id: String, police: bool = false) -> String:
+	if police:
+		return "police"
+	var key := id.to_lower()
+	if key.contains("taxi"):
+		return "taxi"
+	if key.contains("suv_lux"):
+		return "suv_luxury"
+	if key.contains("suv"):
+		return "suv"
+	if key.contains("sedan_sport"):
+		return "sedan_sports"
+	if key.contains("hatchback"):
+		return "hatchback_sports"
+	if key.contains("lfw") or key.contains("firetruck") or key.contains("feuerwehr"):
+		return "firetruck"
+	if key.contains("rtw") or key.contains("ambulance") or key.contains("rettung"):
+		return "ambulance"
+	if key.contains("garbage") or key.contains("muell"):
+		return "garbage_truck"
+	if key.contains("tow") or key.contains("truck_flat"):
+		return "truck_flat"
+	if key.contains("truck") or key.contains("lkw"):
+		return "truck"
+	if key.contains("delivery_flat"):
+		return "delivery_flat"
+	if key.contains("deliver") or key.contains("liefer"):
+		return "delivery"
+	if key.contains("van") or key.contains("transporter"):
+		return "van"
+	if key.contains("race_future"):
+		return "race_future"
+	if key.contains("race") or key.contains("renner"):
+		return "race"
+	if key.contains("sport") or key.contains("flitzer"):
+		return "sport"
+	return "sedan"
+
+
 func _build_chassis() -> void:
 	var col := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
@@ -187,41 +226,7 @@ func _build_chassis() -> void:
 	var mi := MeshInstance3D.new()
 	# Phase 33: Low-Poly-Karosserie (CC0-GLB) statt 2-Box-Körper; Collider/
 	# Räder/Physik bleiben unverändert. Fallback: prozedurales Mesh.
-	var role := "sedan"
-	if is_police_car:
-		role = "police"
-	elif vehicle_id.contains("taxi"):
-		role = "taxi"
-	elif vehicle_id.contains("suv"):
-		role = "suv"
-	elif vehicle_id.contains("sedan_sport"):
-		role = "sedan_sports"
-	elif vehicle_id.contains("hatchback"):
-		role = "hatchback_sports"
-	elif vehicle_id.contains("suv_lux"):
-		role = "suv_luxury"
-	elif vehicle_id.contains("lfw") or vehicle_id.contains("firetruck") or vehicle_id.contains("feuerwehr"):
-		role = "firetruck"
-	elif vehicle_id.contains("rtw") or vehicle_id.contains("ambulance") or vehicle_id.contains("rettung"):
-		role = "ambulance"
-	elif vehicle_id.contains("garbage") or vehicle_id.contains("muell"):
-		role = "garbage_truck"
-	elif vehicle_id.contains("tow") or vehicle_id.contains("truck_flat"):
-		role = "truck_flat"
-	elif vehicle_id.contains("truck") or vehicle_id.contains("lkw"):
-		role = "truck"
-	elif vehicle_id.contains("delivery_flat"):
-		role = "delivery_flat"
-	elif vehicle_id.contains("deliver") or vehicle_id.contains("liefer"):
-		role = "delivery"
-	elif vehicle_id.contains("van") or vehicle_id.contains("transporter"):
-		role = "van"
-	elif vehicle_id.contains("race_future"):
-		role = "race_future"
-	elif vehicle_id.contains("race") or vehicle_id.contains("renner"):
-		role = "race"
-	elif vehicle_id.contains("sport") or vehicle_id.contains("flitzer"):
-		role = "sport"
+	var role := skin_role_for_vehicle_id(vehicle_id, is_police_car)
 	var skin: Dictionary = SkinLib.get_vehicle_skin(role) if has_node("/root/SkinLib") else {}
 	var window_surface_indices: Array[int] = []
 	if not skin.is_empty():
