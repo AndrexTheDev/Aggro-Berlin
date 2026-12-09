@@ -83,12 +83,20 @@ static func _versteck(buckets: Dictionary, size: Vector3) -> Vector3:
 
 ## Flugplatz-Terminal (Phase 15): Check-in-Tresen, Abflugtafel, Wartebänke,
 ## Gepäck. Die Startbahn selbst liegt draußen (Airfield-Node).
-static func _flugplatz(buckets: Dictionary, size: Vector3) -> Vector3:
+static func _flugplatz(buckets: Dictionary, size: Vector3, root: Node3D) -> Vector3:
 	var kz := -size.z * 0.5 + 1.6
 	_box(buckets, "metal", Transform3D(Basis(), Vector3(0, 0.55, kz)), Vector3(6.0, 1.1, 1.0))
 	_box(buckets, "poi_dark", Transform3D(Basis(), Vector3(0, 2.4, kz - 0.6)), Vector3(5.0, 1.2, 0.15))
-	for x in [-5.0, 0.0, 5.0]:
-		_box(buckets, "poi_blue", Transform3D(Basis(), Vector3(x, 0.4, 3.0)), Vector3(2.0, 0.5, 0.6))
+	# Drei Wartesitze aus dem KayKit-Sofa; als statische Wiederholung gebündelt.
+	var couch_skin := SkinLib.get_furniture_skin("fb_couch", 2.0)
+	if not couch_skin.is_empty():
+		var couch_transforms: Array[Transform3D] = []
+		for x in [-5.0, 0.0, 5.0]:
+			couch_transforms.append(Transform3D(Basis(), Vector3(x, 0.0, 3.0)))
+		_add_poi_multimesh(root, "fb_couch", couch_skin["mesh"], couch_transforms)
+	else:
+		for x in [-5.0, 0.0, 5.0]:
+			_box(buckets, "poi_blue", Transform3D(Basis(), Vector3(x, 0.4, 3.0)), Vector3(2.0, 0.5, 0.6))
 	_box(buckets, "poi_red", Transform3D(Basis(), Vector3(-3.0, 0.3, 1.0)), Vector3(0.6, 0.6, 0.4))
 	_box(buckets, "poi_yellow", Transform3D(Basis(), Vector3(3.0, 0.3, 1.0)), Vector3(0.6, 0.6, 0.4))
 	return Vector3(0, 0, kz + 1.2)
@@ -260,7 +268,7 @@ static func build_interior(p: Dictionary) -> Node3D:
 					loot.append(_spot("shelf", size.x * 0.5 - 0.6, 0.0, PI * 0.5))
 					loot.append(_spot("crate", -size.x * 0.5 + 1.0, 0.0))
 		BerlinPOI.Type.FLUGPLATZ:
-			keeper = _flugplatz(buckets, size)
+			keeper = _flugplatz(buckets, size, root)
 			spots = [Vector3(-6.0, 0, 2.0), Vector3(0.0, 0, 3.0), Vector3(6.0, 0, 2.0)]
 			loot = [_spot("locker", size.x * 0.5 - 0.8, 5.0, -PI * 0.5),
 				_spot("locker", size.x * 0.5 - 0.8, 6.0, -PI * 0.5),
