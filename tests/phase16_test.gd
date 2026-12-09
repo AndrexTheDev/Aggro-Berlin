@@ -147,18 +147,32 @@ func _bike_enter() -> void:
 	_bike.sleeping = false
 	_bike.rotation = Vector3.ZERO
 	_bike.on_interact(_player)
+	if _bike.is_entry_transitioning():
+		if not _player.is_interaction_locked() or not _player.visible:
+			_fail("Motorrad-Einstieg muss Spieler sichtbar und Eingabe gesperrt halten")
+			return
+		_bike._exit()
+		if _bike.is_driven() or _player.is_interaction_locked() or not _player.visible:
+			_fail("Abbruch des Motorradeinstiegs hat Spielerzustand nicht zurückgesetzt")
+			return
+		_bike.on_interact(_player)
 
 
 func _check_bike_enter() -> void:
 	if not _bike.is_driven():
 		_fail("Motorrad nicht bestiegen")
 		return
+	if _bike.is_entry_transitioning():
+		if not _player.is_interaction_locked() or not _player.visible or _bike._rider.visible:
+			_fail("Motorrad-Einstiegsübergang zeigt nicht Spieler statt Fahrer")
+			return
+		_bike._advance_entry_transition(0.6)
 	if _player.process_mode != Node.PROCESS_MODE_DISABLED or _player.visible:
-		_fail("Spieler beim Fahren nicht deaktiviert")
+		_fail("Spieler nach Einstieg nicht deaktiviert")
 		return
 	if not _bike._rider.visible:
 		_fail("Fahrer-Mesh nicht sichtbar")
-	_ok("Motorrad-Einstieg OK (Fahrer sichtbar, Spieler deaktiviert)")
+	_ok("Motorrad-Einstieg OK (Übergang, Abbruch, Fahrer sichtbar)")
 
 
 func _bike_throttle() -> void:
@@ -216,6 +230,8 @@ func _check_bike_exit() -> void:
 
 func _check_bike_teardown() -> void:
 	_bike.on_interact(_player)
+	if _bike.is_entry_transitioning():
+		_bike._advance_entry_transition(0.6)
 	if not _bike.is_driven() or _player.process_mode != Node.PROCESS_MODE_DISABLED or _player.visible:
 		_fail("Motorrad-Teardown-Test konnte den Fahrer nicht binden")
 		return
@@ -226,6 +242,8 @@ func _check_bike_teardown() -> void:
 		_fail("Motorrad löste Fahrer bei Tod nicht sauber aus")
 		return
 	_bike.on_interact(_player)
+	if _bike.is_entry_transitioning():
+		_bike._advance_entry_transition(0.6)
 	if not _bike.is_driven():
 		_fail("Motorrad konnte nach Todestest nicht erneut betreten werden")
 		return

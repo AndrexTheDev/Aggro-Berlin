@@ -24,6 +24,10 @@ const ROLL_INERTIA := 60.0
 const PITCH_INERTIA := 90.0
 
 var _driver: PlayerController = null
+var _entry_transition := false
+var _entry_elapsed := 0.0
+var _entry_start_position := Vector3.ZERO
+const ENTRY_TRANSITION_DURATION := 0.52
 var _camera: Camera3D
 var _camera_rig: Node3D
 var _camera_look: VehicleCameraLook
@@ -224,6 +228,8 @@ func _apply_camera_view() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if _entry_transition:
+		_advance_entry_transition(delta)
 	if _driver != null and is_instance_valid(_driver) and _driver.is_dead():
 		_exit()
 	if _driver != null and not Game.input_blocked() and Input.is_action_just_pressed("camera_toggle"):
@@ -258,6 +264,14 @@ func _physics_process(delta: float) -> void:
 
 
 func _drive_player(delta: float) -> void:
+	if _entry_transition:
+		engine_force = 0.0
+		brake = BRAKE_FORCE
+		steering = 0.0
+		_last_throttle = 0.0
+		if not Game.input_blocked() and Input.is_action_just_pressed("interact"):
+			_exit()
+		return
 	var throttle := Input.get_axis("move_back", "move_forward")
 	var steer := Input.get_axis("move_right", "move_left")
 	_last_throttle = throttle
@@ -294,6 +308,56 @@ func _apply_wheelie(delta: float) -> void:
 	apply_torque(global_transform.basis.x * err * 30.0 * PITCH_INERTIA * delta)
 
 
+func _advance_entry_transition(delta: float) -> void:
+	if _driver == null or not is_instance_valid(_driver) or _driver.is_dead():
+		_cancel_entry_transition()
+		return
+	_entry_elapsed += delta
+	if _entry_elapsed >= ENTRY_TRANSITION_DURATION:
+		_finish_entry_transition()
+
+
+func _finish_entry_transition() -> void:
+	if not _entry_transition or _driver == null or not is_instance_valid(_driver):
+		return
+	_entry_transition = false
+	_entry_elapsed = 0.0
+	_driver.set_interaction_locked(false)
+	_driver.process_mode = Node.PROCESS_MODE_DISABLED
+	_driver.visible = false
+	_rider.visible = true
+	_camera.make_current()
+	Game.show_hint("Motorrad: WASD/LS fahren | RS Blick | V Ansicht | Gas = Wheelie | Space Bremse | E absteigen", 3.5)
+
+
+func _cancel_entry_transition() -> void:
+	if not _entry_transition:
+		return
+	_entry_transition = false
+	_entry_elapsed = 0.0
+	var p := _driver
+	_driver = null
+	_camera_view = 0
+	_apply_camera_view()
+	_rider.visible = false
+	if p != null and is_instance_valid(p):
+		p.set_interaction_locked(false)
+		p.process_mode = Node.PROCESS_MODE_INHERIT
+		p.visible = true
+		p.global_position = _entry_start_position
+		p.velocity = Vector3.ZERO
+		var body_mesh := p.get_body_mesh()
+		if body_mesh != null:
+			body_mesh.cancel_action_animation()
+		var player_camera := p.get_camera()
+		if player_camera != null:
+			player_camera.make_current()
+
+
+func is_entry_transitioning() -> bool:
+	return _entry_transition
+
+
 func on_interact(player: Node) -> void:
 	if _driver != null:
 		return
@@ -303,32 +367,48 @@ func on_interact(player: Node) -> void:
 	_driver = p
 	_camera_view = 0
 	_apply_camera_view()
-	p.process_mode = Node.PROCESS_MODE_DISABLED
-	p.visible = false
-	_rider.visible = true
-	_camera.make_current()
-	Game.show_hint("Motorrad: WASD/LS fahren | RS Blick | V Ansicht | Gas = Wheelie | Space Bremse | E absteigen", 3.5)
+	_entry_start_position = p.global_position
+	_entry_elapsed = 0.0
+	_entry_transition = true
+	p.set_interaction_locked(true)
+	var body_mesh := p.get_body_mesh()
+	if body_mesh == null or not body_mesh.play_vehicle_transition(true):
+		_finish_entry_transition()
+	else:
+		Game.show_hint("Motorrad-Einstieg… [E] abbrechen", ENTRY_TRANSITION_DURATION + 0.3)
 
 
 func _exit() -> void:
 	if _driver == null:
 		return
 	var p := _driver
+	var was_entering := _entry_transition
+	_entry_transition = false
+	_entry_elapsed = 0.0
 	_driver = null
 	_camera_view = 0
 	_apply_camera_view()
+	p.set_interaction_locked(false)
 	p.process_mode = Node.PROCESS_MODE_INHERIT
 	p.visible = true
 	_rider.visible = false
-	p.global_position = global_position + global_transform.basis.x * 1.6 + Vector3.UP * 0.5
+	p.global_position = _entry_start_position if was_entering else global_position + global_transform.basis.x * 1.6 + Vector3.UP * 0.5
 	p.velocity = Vector3.ZERO
-	p.get_camera().make_current()
+	var body_mesh := p.get_body_mesh()
+	if body_mesh != null:
+		if was_entering:
+			body_mesh.cancel_action_animation()
+		else:
+			body_mesh.play_vehicle_transition(false)
+	var player_camera := p.get_camera()
+	if player_camera != null:
+		player_camera.make_current()
 	engine_force = 0.0
 	brake = BRAKE_FORCE
 	_last_throttle = 0.0
 	if _audio != null:
 		_audio.tick(0.0, false, 0.0, 0.0)   # Phase 87: Motor aus
-	Game.show_hint("Abgestiegen", 1.0)
+	Game.show_hint("Einstieg abgebrochen" if was_entering else "Abgestiegen", 1.0)
 
 
 func _on_body_entered(body: Node) -> void:
@@ -352,7 +432,9 @@ func is_driven() -> bool:
 
 
 func _exit_tree() -> void:
-	if _driver != null and is_instance_valid(_driver):
+	if _entry_transition:
+		_cancel_entry_transition()
+	elif _driver != null and is_instance_valid(_driver):
 		var p := _driver
 		_driver = null
 		_camera_view = 0
