@@ -47,12 +47,24 @@ jobs:
             libxrender1 libxxf86vm1
       - name: Install pinned Blender Python module
         run: python -m pip install -r tools/blender/requirements.txt
-      - name: Export headless smoke GLB and first aircraft batch
+      - name: Export headless smoke GLB
         run: |
           python tools/blender/smoke_test.py --output-glb "$RUNNER_TEMP/blender-smoke.glb"
           cp "$RUNNER_TEMP/blender-smoke.glb" tests/blender_pipeline_smoke.glb
+      - name: Build and audit first aircraft batch
+        run: |
+          set -o pipefail
           python tools/blender/scripts/build_aircraft_batch.py \
-            --output-dir assets/models/generated/vehicles
+            --output-dir assets/models/generated/vehicles 2>&1 \
+            | tee "$RUNNER_TEMP/aircraft-build.log"
+      - name: Report aircraft build failure details
+        if: failure()
+        run: |
+          if [ -f "$RUNNER_TEMP/aircraft-build.log" ]; then
+            while IFS= read -r line; do
+              echo "::error title=Aircraft builder::$line"
+            done < <(tail -n 35 "$RUNNER_TEMP/aircraft-build.log")
+          fi
       - name: Cache Godot 4.7.2
         id: godot-cache
         uses: actions/cache@v4
