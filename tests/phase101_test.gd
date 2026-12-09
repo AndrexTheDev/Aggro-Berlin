@@ -27,6 +27,8 @@ func _ready() -> void:
 	car.position = Vector3(300.0, 0.8, 300.0)
 	add_child(car)
 	await get_tree().physics_frame
+	car.set_engine_level(2)
+	car.set_wheel_style("sport")
 	_check("independent_actual_panes", car._window_hit_zones.size() >= 4 and car._window_hit_zones.size() == car._window_visuals.size(), "passenger car should build independently hittable pane meshes from its source geometry")
 	_check("single_combined_glass_surface", car._combined_window_visual != null and car._combined_window_visual.mesh is ArrayMesh and (car._combined_window_visual.mesh as ArrayMesh).get_surface_count() == 1, "intact panes should share one transparent mesh surface per vehicle")
 	_check("opaque_window_surface_removed", car._chassis_mi.mesh.get_surface_count() < (skin["mesh"] as ArrayMesh).get_surface_count(), "opaque combined window surfaces should be removed so a broken pane becomes an opening")
@@ -38,6 +40,20 @@ func _ready() -> void:
 	_check("glass_breaks_to_opening", car.damage_window(0, 20.0, car._window_hit_zones[0].global_position, Vector3(0, 0, 1)) and car.get_window_state(0) == SandboxVehicle.WindowState.BROKEN and not car._window_visuals[0].visible and car._window_hit_zones[0].collision_layer == 0, "second hit should remove the pane and deactivate its hit zone")
 	_check("broken_pane_rebuild_keeps_single_surface", car._combined_window_visual.mesh is ArrayMesh and (car._combined_window_visual.mesh as ArrayMesh).get_surface_count() == 1, "breaking a pane should rebuild remaining glass without adding draw surfaces")
 	_check("projectile_aperture", car.is_broken_window_opening(car._window_hit_zones[0].global_position), "broken pane should expose a bounded projectile opening in the body collider")
+	car.damage_tire(0, SandboxVehicle.TIRE_MAX_HEALTH)
+	var garage_snapshot := GarageLib.snapshot(car)
+	var saved_vehicle_upgrades: Dictionary = garage_snapshot.get("upgrades", {})
+	_check("garage_snapshot_transient_damage", not saved_vehicle_upgrades.has("window_health") and not saved_vehicle_upgrades.has("window_states") and not saved_vehicle_upgrades.has("tire_health") and not saved_vehicle_upgrades.has("tire_states"), "garage/save snapshots should intentionally exclude transient broken-glass and tire states")
+	var restored_car := SandboxVehicle.new()
+	restored_car.vehicle_id = car.vehicle_id
+	restored_car.position = Vector3(340.0, 0.8, 300.0)
+	add_child(restored_car)
+	await get_tree().physics_frame
+	restored_car.apply_upgrade_data(saved_vehicle_upgrades)
+	var restored_tires_intact := true
+	for tire_index in 4:
+		restored_tires_intact = restored_tires_intact and restored_car.get_tire_state(tire_index) == SandboxVehicle.TireState.INTACT
+	_check("garage_load_restores_tuning_only", restored_car.get_window_state(0) == SandboxVehicle.WindowState.INTACT and restored_tires_intact and restored_car.engine_level == 2 and restored_car.wheel_style == "sport", "garage restore should preserve tuning while starting transient glass and tire damage clean")
 	car.repair_windows()
 	_check("window_repair", car.get_window_state(0) == SandboxVehicle.WindowState.INTACT and car._window_visuals[0].visible and car._window_hit_zones[0].collision_layer == SandboxVehicle.TIRE_HIT_LAYER, "repair API should restore the pane, hit zone, and health")
 	var upgrades := car.get_upgrade_data()
@@ -63,6 +79,7 @@ func _ready() -> void:
 		print("[P101] FAIL — %d errors: %s" % [_failures.size(), "; ".join(_failures)])
 	car.queue_free()
 	atlas_car.queue_free()
+	restored_car.queue_free()
 	get_tree().quit(0 if _failures.is_empty() else 1)
 
 
