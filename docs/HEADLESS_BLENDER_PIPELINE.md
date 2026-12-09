@@ -14,7 +14,7 @@ python3.11 -m venv .venv-blender
 .venv-blender/bin/python tools/blender/smoke_test.py
 ```
 
-The smoke test uses the Blender Python API to create a mesh with a Principled BSDF material, save a `.blend` source, export a binary glTF 2.0 (`.glb`), and validate the GLB header and scene/material/mesh records. Outputs are temporary and do not alter game assets. It must pass on the Linux asset-build runner before any Blender-generated model is accepted. Install any missing host-level Blender shared libraries on the runner image rather than silently skipping the test.
+The smoke test uses the Blender Python API to create a mesh with a Principled BSDF material, save a `.blend` source, export a binary glTF 2.0 (`.glb`), and validate the GLB header and scene/material/mesh records. Outputs are temporary and do not alter game assets. It passed on GitHub Actions Ubuntu 24.04 in run `48289227616` for commit `cbc59fa`; the Linux asset-build workflow installs host-level Blender shared libraries rather than silently skipping the test. The interactive sandbox still cannot import `bpy` because its system image lacks `libXrender.so.1`.
 
 ## Asset build / review protocol
 
