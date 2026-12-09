@@ -87,8 +87,17 @@ jobs:
             --headless --editor --path . --import --quit
       - name: Load and instantiate the imported GLB
         run: |
+          set -o pipefail
           "$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64" \
-            --headless --path . --script res://tests/blender_glb_import_test.gd
+            --headless --path . --script res://tests/blender_glb_import_test.gd 2>&1 \
+            | tee "$RUNNER_TEMP/godot-import-test.log"
+      - name: Report Godot import test failure details
+        if: failure()
+        run: |
+          if [ -f "$RUNNER_TEMP/godot-import-test.log" ]; then
+            summary="$(tail -n 45 "$RUNNER_TEMP/godot-import-test.log" | paste -sd ' ' - | sed 's/%/%25/g')"
+            echo "::error title=Godot import test log::$summary"
+          fi
       - name: Upload generated aircraft batch for review
         if: always() && hashFiles('assets/models/generated/vehicles/*.glb') != ''
         uses: actions/upload-artifact@v4
