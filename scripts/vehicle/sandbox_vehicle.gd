@@ -92,6 +92,8 @@ var window_states: Array[int] = []
 var _window_hit_zones: Array[Area3D] = []
 var _window_hit_sizes: Array[Vector3] = []
 var _window_visuals: Array[MeshInstance3D] = []
+var _window_pane_meshes: Array[ArrayMesh] = []
+var _combined_window_visual: MeshInstance3D = null
 var _window_crack_visuals: Array[MeshInstance3D] = []
 var _window_crack_material: StandardMaterial3D = null
 ## Phase 24: Panzerfeste Reifen (Bulletproof Tires) — immun gegen Projektil/Spike.
@@ -343,6 +345,11 @@ func _build_breakable_windows(surface_indices: Array[int]) -> void:
 	glass.roughness = 0.18
 	glass.metallic = 0.12
 	glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_combined_window_visual = MeshInstance3D.new()
+	_combined_window_visual.name = "BreakableWindowGlass"
+	_combined_window_visual.material_override = glass
+	_combined_window_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_combined_window_visual)
 	for source_index in surface_indices:
 		var pane_mesh := ArrayMesh.new()
 		pane_mesh.add_surface_from_arrays(source_mesh.surface_get_primitive_type(source_index), source_mesh.surface_get_arrays(source_index))
@@ -350,13 +357,12 @@ func _build_breakable_windows(surface_indices: Array[int]) -> void:
 		if pane_bounds.size.length_squared() < 0.0001:
 			continue
 		var pane_name := "WindowPane_%d" % _window_visuals.size()
-		var pane := MeshInstance3D.new()
-		pane.name = pane_name
-		pane.mesh = pane_mesh
-		pane.material_override = glass
-		pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(pane)
-		_window_visuals.append(pane)
+		_window_pane_meshes.append(pane_mesh)
+		# Lightweight visibility proxy preserves per-pane state without a draw call.
+		var pane_proxy := MeshInstance3D.new()
+		pane_proxy.name = pane_name
+		add_child(pane_proxy)
+		_window_visuals.append(pane_proxy)
 		_window_crack_visuals.append(null)
 		var size := pane_bounds.size
 		size.x = maxf(size.x, 0.10)
@@ -381,23 +387,41 @@ func _build_breakable_windows(surface_indices: Array[int]) -> void:
 		_window_hit_sizes.append(size)
 		window_health.append(WINDOW_MAX_HEALTH)
 		window_states.append(WindowState.INTACT)
+	_rebuild_window_visual_mesh()
 
 
-func _build_glass_quad(points: Array) -> ArrayMesh:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var p0: Vector3 = points[0]
-	var p1: Vector3 = points[1]
-	var p2: Vector3 = points[2]
-	var n := (p1 - p0).cross(p2 - p0).normalized()
-	var order := [0, 1, 2, 0, 2, 3]
-	var uv := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
-	for i in order.size():
-		var vertex_index: int = order[i]
-		st.set_normal(n)
-		st.set_uv(uv[vertex_index])
-		st.add_vertex(points[vertex_index])
-	return st.commit()
+func _rebuild_window_visual_mesh() -> void:
+	if _combined_window_visual == null:
+		return
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	for i in _window_pane_meshes.size():
+		if i < window_states.size() and window_states[i] == WindowState.BROKEN:
+			continue
+		var pane := _window_pane_meshes[i]
+		if pane.get_surface_count() == 0:
+			continue
+		var arrays := pane.surface_get_arrays(0)
+		var pane_vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var pane_normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		vertices.append_array(pane_vertices)
+		if pane_normals.size() == pane_vertices.size():
+			normals.append_array(pane_normals)
+		else:
+			for _vertex in pane_vertices:
+				normals.append(Vector3.UP)
+	if vertices.is_empty():
+		_combined_window_visual.mesh = null
+		_combined_window_visual.visible = false
+		return
+	var mesh_arrays := []
+	mesh_arrays.resize(Mesh.ARRAY_MAX)
+	mesh_arrays[Mesh.ARRAY_VERTEX] = vertices
+	mesh_arrays[Mesh.ARRAY_NORMAL] = normals
+	var combined_mesh := ArrayMesh.new()
+	combined_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, mesh_arrays)
+	_combined_window_visual.mesh = combined_mesh
+	_combined_window_visual.visible = true
 
 
 func _ensure_window_crack_visual(index: int) -> MeshInstance3D:
@@ -881,6 +905,7 @@ func damage_window(index: int, damage: float, hit_position: Vector3, hit_normal:
 		if _window_crack_visuals[index] != null:
 			_window_crack_visuals[index].visible = false
 		_window_hit_zones[index].collision_layer = 0
+		_rebuild_window_visual_mesh()
 		if has_node("/root/Destruction"):
 			get_node("/root/Destruction").spawn_debris_at(hit_position, "glass", 3)
 	elif window_health[index] <= WINDOW_CRACKED_HEALTH:
@@ -900,6 +925,7 @@ func repair_windows() -> void:
 			_window_crack_visuals[i].queue_free()
 			_window_crack_visuals[i] = null
 		_window_hit_zones[i].collision_layer = TIRE_HIT_LAYER
+	_rebuild_window_visual_mesh()
 
 
 func is_broken_window_opening(world_position: Vector3) -> bool:

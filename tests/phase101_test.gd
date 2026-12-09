@@ -21,12 +21,14 @@ func _ready() -> void:
 			if str(source).to_lower().contains("__glass_pane__"):
 				pane_count += 1
 		_check("atlas_glass_coverage_%s" % role, pane_count >= 1, "every road-vehicle skin must expose its actual glass triangles as separate pane surfaces")
+		_check("pane_count_budget_%s" % role, pane_count <= 12, "per-pane damage must remain within the 12-surface extraction budget")
 	var car := SandboxVehicle.new()
 	car.vehicle_id = "personal"
 	car.position = Vector3(300.0, 0.8, 300.0)
 	add_child(car)
 	await get_tree().physics_frame
 	_check("independent_actual_panes", car._window_hit_zones.size() >= 4 and car._window_hit_zones.size() == car._window_visuals.size(), "passenger car should build independently hittable pane meshes from its source geometry")
+	_check("single_combined_glass_surface", car._combined_window_visual != null and car._combined_window_visual.mesh is ArrayMesh and (car._combined_window_visual.mesh as ArrayMesh).get_surface_count() == 1, "intact panes should share one transparent mesh surface per vehicle")
 	_check("opaque_window_surface_removed", car._chassis_mi.mesh.get_surface_count() < (skin["mesh"] as ArrayMesh).get_surface_count(), "opaque combined window surfaces should be removed so a broken pane becomes an opening")
 	for i in car._window_hit_zones.size():
 		_check("window_part_type_%d" % i, car._window_hit_zones[i].get_meta("vehicle_part_type", "") == "window", "window Area must route to glass damage rather than tire damage")
@@ -34,6 +36,7 @@ func _ready() -> void:
 	_check("crack_state", car.damage_window(0, 20.0, car._window_hit_zones[0].global_position, Vector3(0, 0, 1)) and car.get_window_state(0) == SandboxVehicle.WindowState.CRACKED and car._window_crack_visuals[0].visible, "partial damage should render localized spiderweb cracks")
 	_check("neighbor_window_intact", car.get_window_state(1) == SandboxVehicle.WindowState.INTACT and car._window_visuals[1].visible, "a hit must not damage adjacent panes")
 	_check("glass_breaks_to_opening", car.damage_window(0, 20.0, car._window_hit_zones[0].global_position, Vector3(0, 0, 1)) and car.get_window_state(0) == SandboxVehicle.WindowState.BROKEN and not car._window_visuals[0].visible and car._window_hit_zones[0].collision_layer == 0, "second hit should remove the pane and deactivate its hit zone")
+	_check("broken_pane_rebuild_keeps_single_surface", car._combined_window_visual.mesh is ArrayMesh and (car._combined_window_visual.mesh as ArrayMesh).get_surface_count() == 1, "breaking a pane should rebuild remaining glass without adding draw surfaces")
 	_check("projectile_aperture", car.is_broken_window_opening(car._window_hit_zones[0].global_position), "broken pane should expose a bounded projectile opening in the body collider")
 	car.repair_windows()
 	_check("window_repair", car.get_window_state(0) == SandboxVehicle.WindowState.INTACT and car._window_visuals[0].visible and car._window_hit_zones[0].collision_layer == SandboxVehicle.TIRE_HIT_LAYER, "repair API should restore the pane, hit zone, and health")
@@ -49,6 +52,7 @@ func _ready() -> void:
 	if not atlas_car._window_hit_zones.is_empty():
 		var atlas_center := atlas_car._window_hit_zones[0].global_position
 		_check("atlas_pane_breaks", atlas_car.damage_window(0, 30.0, atlas_center, Vector3.FORWARD) and atlas_car.get_window_state(0) == SandboxVehicle.WindowState.BROKEN and not atlas_car._window_visuals[0].visible, "destroying an atlas pane must remove its actual source triangles rather than leave an opaque body behind")
+		_check("atlas_single_glass_surface", atlas_car._combined_window_visual.mesh is ArrayMesh and (atlas_car._combined_window_visual.mesh as ArrayMesh).get_surface_count() == 1, "atlas pane destruction should preserve one combined glass surface")
 		_check("atlas_projectile_aperture", atlas_car.is_broken_window_opening(atlas_center), "a broken atlas-derived pane should mark only its bounded opening as transparent to follow-up raycasts")
 		_check("atlas_neighbor_intact", atlas_car.get_window_state(1) == SandboxVehicle.WindowState.INTACT, "breaking one atlas pane must not destroy adjacent glass")
 		atlas_car.repair_windows()
