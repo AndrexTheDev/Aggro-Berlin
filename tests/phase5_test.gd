@@ -41,6 +41,7 @@ func _process(_delta: float) -> void:
 		180: _check_vehicle_enter()
 		210: _vehicle_throttle()
 		245: _check_vehicle_drive_crash()
+		250: _check_vehicle_teardown()
 		270: _finish()
 
 
@@ -199,6 +200,33 @@ func _check_vehicle_drive_crash() -> void:
 			body_mesh.get_rig().get_pose_clip() if body_mesh != null else "no body mesh",
 			_player.is_interaction_locked(),
 		])
+
+
+func _check_vehicle_teardown() -> void:
+	var transient_vehicle := SandboxVehicle.new()
+	transient_vehicle.position = _player.global_position + Vector3(3.0, 0.6, 0.0)
+	_world.add_child(transient_vehicle)
+	transient_vehicle.on_interact(_player)
+	if not transient_vehicle.is_driven():
+		_fail("Teardown-Testfahrzeug konnte Spieler nicht übernehmen")
+		return
+	if transient_vehicle.is_entry_transitioning():
+		transient_vehicle._finish_entry_transition()
+	if _player.process_mode != Node.PROCESS_MODE_DISABLED or _player.visible:
+		_fail("Teardown-Testfahrer wurde vor Entfernung nicht korrekt gebunden")
+		return
+	transient_vehicle.queue_free()
+	await get_tree().process_frame
+	if (
+		_player.process_mode != Node.PROCESS_MODE_INHERIT
+		or not _player.visible
+		or _player.is_interaction_locked()
+		or _player.get_camera() == null
+		or not _player.get_camera().current
+	):
+		_fail("Entferntes Fahrzeug ließ Spieler verborgen, gesperrt oder ohne Kamera zurück")
+		return
+	_ok("Fahrzeug-Teardown gibt Fahrer und Spielerkamera frei")
 
 
 func _finish() -> void:

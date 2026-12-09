@@ -1404,8 +1404,28 @@ func get_audio() -> VehicleAudio:
 func _exit_tree() -> void:
 	if _entry_transition:
 		_cancel_entry_transition()
+	elif _driver != null:
+		_restore_driver_on_teardown()
 	if _audio != null:
 		_audio.stop_all()
+
+
+func _restore_driver_on_teardown() -> void:
+	var p := _driver
+	_driver = null
+	if p == null or not is_instance_valid(p):
+		return
+	p.global_position = global_position + global_transform.basis.x * 2.2 + Vector3.UP * 0.5
+	p.velocity = Vector3.ZERO
+	p.process_mode = Node.PROCESS_MODE_INHERIT
+	p.visible = true
+	p.set_interaction_locked(false)
+	var body_mesh := p.get_body_mesh()
+	if body_mesh != null:
+		body_mesh.cancel_action_animation()
+	var player_camera := p.get_camera()
+	if player_camera != null:
+		player_camera.make_current()
 
 
 ## Phase 83: Kofferraum (legt ihn beim ersten Aufruf an, gleicht die ID ab).

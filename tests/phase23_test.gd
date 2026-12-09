@@ -47,6 +47,7 @@ func _process(_delta: float) -> void:
 		80: _tram_drive()
 		130: _check_tram_drive()
 		135: _check_tram_indestructible()
+		140: _check_tram_teardown()
 		145: _check_police_math()
 		155: _roadblock3()
 		165: _check_roadblock3()
@@ -204,6 +205,30 @@ func _check_tram_drive() -> void:
 		_fail("Ausstieg gibt Tram/Spielerzustand nicht sauber an KI zurück")
 		return
 	_ok("Tram-Fahren OK (Abbruch/Einstieg, W Gas, exit_car/Ausstieg → KI übernimmt)")
+
+
+func _check_tram_teardown() -> void:
+	_tram.on_interact(_player)
+	if not _tram.is_driven():
+		_fail("Tram-Teardown-Test konnte Spieler nicht übernehmen")
+		return
+	if _tram.is_entry_transitioning():
+		_tram._finish_entry_transition()
+	if _player.process_mode != Node.PROCESS_MODE_DISABLED or _player.visible:
+		_fail("Tram-Teardown-Testfahrer wurde vor Entfernung nicht korrekt gebunden")
+		return
+	_tram.queue_free()
+	await get_tree().process_frame
+	if (
+		_player.process_mode != Node.PROCESS_MODE_INHERIT
+		or not _player.visible
+		or _player.is_interaction_locked()
+		or _player.get_camera() == null
+		or not _player.get_camera().current
+	):
+		_fail("Entfernte Tram ließ Spieler/Steuerung in inkonsistentem Zustand zurück")
+		return
+	_ok("Tram-Teardown gibt Fahrer frei und übergibt Fahrmodus zurück an KI")
 
 
 func _check_tram_indestructible() -> void:
