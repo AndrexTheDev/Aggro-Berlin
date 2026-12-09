@@ -1,0 +1,54 @@
+# Projektweiter Lückenregister
+
+Stand: nach Merge von PR #7. Dieses Register ist der Einstieg für die
+systematische Restarbeit; es behauptet weder vollständige Spielreife noch GTA-Parität.
+Umsetzung in kleinen, überprüfbaren Änderungen. Ein Punkt gilt erst als geschlossen, wenn
+Implementierung, fokussierter Regressionstest und die jeweils nötige Laufzeit-/Hardware-QA
+belegt sind.
+
+## Verifizierte Basis
+
+- PR [#7](https://github.com/AndrexTheDev/Aggro-Berlin/pull/7) ist in `main` gemerged.
+- Vollständiger Headless-Workflow auf Branch-Head `fde28a9`: Run
+  [48405097716](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48405097716)
+  erfolgreich. Die Matrix enthält Tests bis Phase 109; `audit`, `validate`, `perf_probe`
+  und `phase15_probe` waren ebenfalls erfolgreich. Die Visual-Capture-Job-Ausführung war
+  erfolgreich; ein grüner Capture-Job ersetzt keine menschliche Sichtprüfung.
+- Die Tests belegen deterministische Verträge und Script-Load, nicht automatisch Bildqualität,
+  echtes Controllerverhalten, Audioeindruck oder Zielhardware-Performance.
+
+## Offene Punkte (priorisiert)
+
+| ID | Bereich | Befund / Abnahmekriterium | Status |
+|---|---|---|---|
+| G1 | Welt-/Spielumfang | Online-Koop ist nicht implementiert. Vor Features fehlen Autorität, Sessions, Replikation, Join/Reconnect, Hostverlust, Konfliktauflösung, Security- und Netzwerkbudgets. Erst einen separaten Zwei-Client-Vertical-Slice samt Latenz-/Verlusttests liefern. | Offen, großer Architekturblock; `ROADMAP_WORLD_SYSTEMS.md` Phase 94 |
+| G2 | Zielhardware / Performance | 60-FPS-/8-GB-iGPU-Ziel ist ein Projektgesetz, aber headless-Metriken ersetzen kein reproduzierbares Profil auf Zielgerät. Profile NPC-Animation, Chunk-Streaming, Wetter, Audio, Fahrzeuge und Renderer in klaren Szenarien; Grenzwerte und Messmethode festhalten. | Offen; Teilmessungen/`perf_probe` vorhanden |
+| G3 | Sichtprüfung | Kamera, Ego-Viewmodel, Hauben-Rutschen, Cockpits, Schäden an Reifen/Glas, NPC-Übergänge und kleine HUD-/Kartenlayouts brauchen Sicht-/Clipping-QA in GL Compatibility. Für Phase 91 existiert ein Renderer-Capture-Artefakt; Resultat ist nicht gleich visuell abgenommen. | Teilweise offen; `PHASE97_CAMERA_ANIMATION_VEHICLE_SYSTEMS_PLAN.md`, `SCREENSHOT_RENDERING.md` |
+| G4 | Controller-Parität | Kernbelegung, Sticks, Utility-Wheel und viele Fokuspfade sind implementiert und synthetisch geprüft. Unbekannte Geräte, vollständiges Rebinding, verbleibende Menüs/Workbench/Loot ohne Maus, Prompts/Glyphen, Hotplug-Randfälle und reale Xbox-360-/One-Geräte bleiben zu prüfen. | In Arbeit; `PHASE98_CONTROLLER_SUPPORT_PLAN.md` und `ROADMAP_WORLD_SYSTEMS.md` |
+| G5 | NPC-Animation | Hysterese, Pose-/Clip-Bibliothek und Capture-Pipeline sind abgesichert. Start/Stop, Kurven/Strafe/Steigung, Fußkontakt, Look-at, Interaktionsübergänge und CPU bei repräsentativer NPC-Zahl brauchen visuelle und Budget-Abnahme. | Teilweise offen; `ROADMAP_WORLD_SYSTEMS.md` Phase 91 |
+| G6 | Wetter / Akustik | Wetter-Slice ist headless-verifiziert; nasse Materialien, Wind, Blitz/Audio und wetterabhängige Akteure sind offen. Werkstatt-Akustik braucht Hörvergleich, Low-Spec-Profiling und weitere ausschließlich geometrisch begründete Innenraumzonen. | Teilweise offen; Phasen 93/95 |
+| G7 | Spielinhalte aus Ausbauauftrag | Roadmap markiert noch Substanzkatalog/Policies, abwechslungsreiche Nahkampfreaktionen, eingebettete Nebenmissionen/Geiselnahme und Tierwelt/Brandenburg-Ökologie. Recht/Lizenz, vorhandene Missions-/NPC-Architektur, deterministisches Streaming und Budget sind Akzeptanzbedingungen. | Offen/teilweise; `REQUESTED_WORLD_EXPANSION_ROADMAP.md` |
+| G8 | Blender-Assets | Die ersten deterministischen Flugzeug-, Straßenmöbel- und Fassaden-Batches bestehen strukturelle Blender-/Godot-Importtests, sind laut Inventar aber Review-Artefakte und nicht in Gameplay integriert. Lizenz-/Credit-, Bounds-, Pivot-, Import-, Laufzeit- und menschliche Sichtprüfung je Modellfamilie abschließen, bevor sie als fertige Spielassets gelten. | Prototypen vorhanden; `PROCEDURAL_3D_MIGRATION_INVENTORY.md` |
+| G9 | Doku-Konsistenz | Ältere README-Statusblöcke und Phasenpläne enthalten datierte Momentaufnahmen, die jüngerem Code/CI widersprechen können. Status nur mit Commit/Run belegen; historische Einträge nicht als aktuelle offene Arbeit lesen. | Laufend; bei jedem abgeschlossenen Inkrement mitpflegen |
+
+## Arbeitsreihenfolge
+
+1. Dieses Register und die jeweilige Roadmap synchron halten; zuerst den aktuellen, konkreten
+   Befund samt reproduzierbarem Test bestätigen.
+2. Kleine, lokal schließbare Funktionslücken mit Tests angehen (zuerst Controller- und
+   UI-End-to-End-Lücken, dann vorhandene Wetter-/Audio-/Animationsverträge).
+3. Parallel Renderer-Captures/Screenshots und reproduzierbare Performance-Probes verwenden;
+   offene manuelle Prüfungen bleiben als solche gekennzeichnet.
+4. Content-Expansion in den vorhandenen Missions-, Intox-, Faction- und Streaming-Systemen
+   inkrementell ausführen; keine parallelen Autoritäten oder ungeprüften Assets.
+5. Koop als eigenes Design-/Architekturprojekt behandeln. Nicht als „fertig“ zählen, solange
+   kein echter Zwei-Client-Lauf und keine Disconnect-/Security-/Budget-Abnahme existieren.
+
+## Definition „geschlossen“
+
+- Ein klarer Scope und Ablehnungs-/Abbruchpfade sind dokumentiert.
+- Fokus-Headless-Test und vollständiger CI-Workflow bestehen.
+- Falls Darstellung, Eingabegefühl, Audio oder Budget betroffen sind: Renderer-/Geräte-/Ziel-
+  hardware-Nachweis ist zusätzlich vorhanden; ansonsten steht der Rest ausdrücklich offen.
+- Credits/Lizenzen, Saves, Streaming-Cleanup und Kompatibilität sind passend geprüft.
+- Roadmap und README nennen den tatsächlichen Status samt Prüfbeleg.
