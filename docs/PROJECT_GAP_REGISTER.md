@@ -1,21 +1,22 @@
 # Projektweiter Lückenregister
 
-Stand: nach Merge von PR #7. Dieses Register ist der Einstieg für die
-systematische Restarbeit; es behauptet weder vollständige Spielreife noch GTA-Parität.
+Stand: nach Merge von PR #15 (Controller-Lootnavigation). Dieses Register ist der Einstieg
+für systematische Restarbeit; es behauptet weder vollständige Spielreife noch GTA-Parität.
 Umsetzung in kleinen, überprüfbaren Änderungen. Ein Punkt gilt erst als geschlossen, wenn
 Implementierung, fokussierter Regressionstest und die jeweils nötige Laufzeit-/Hardware-QA
 belegt sind.
 
 ## Verifizierte Basis
 
-- PR [#7](https://github.com/AndrexTheDev/Aggro-Berlin/pull/7) ist in `main` gemerged.
-- Vollständiger Headless-Workflow auf Branch-Head `fde28a9`: Run
-  [48405097716](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48405097716)
-  erfolgreich. Die Matrix enthält Tests bis Phase 109; `audit`, `validate`, `perf_probe`
-  und `phase15_probe` waren ebenfalls erfolgreich. Die Visual-Capture-Job-Ausführung war
-  erfolgreich; ein grüner Capture-Job ersetzt keine menschliche Sichtprüfung.
-- Die Tests belegen deterministische Verträge und Script-Load, nicht automatisch Bildqualität,
-  echtes Controllerverhalten, Audioeindruck oder Zielhardware-Performance.
+- Controller-Inkremente PR #12–#15 sind in `main` gemerged; PR #15 Merge-Commit:
+  `4fde4845a6973156f0aa67bae7fabb48e154c842`.
+- Vollständiger Headless-Workflow auf Branch-Commit `2690475`:
+  [Run 48421160696](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48421160696)
+  erfolgreich. Die Matrix enthält Phase 73 (Loot) und Phase 11 (Controller-Rebind) sowie
+  `audit`, `validate`, `perf_probe` und `phase15_probe`. Main-CI nach Merge läuft separat.
+- Tests belegen deterministische Verträge und Script-Load, nicht automatisch Bildqualität,
+  echtes Controllerverhalten, Audioeindruck oder Zielhardware-Performance; manuelle Prüfungen
+  bleiben in den jeweiligen Lücken explizit offen.
 
 ## Offene Punkte (priorisiert)
 
