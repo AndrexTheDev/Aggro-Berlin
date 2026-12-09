@@ -43,7 +43,8 @@ damit die Innenansicht nicht durch undurchsichtige Karosserieflächen blockiert 
 Kamerazustand und Test-Slice sind im Headless-Workflow erfolgreich (Run 48199702039,
 Commit 34a507f); Sichtfeld-/Clipping- und In-Game-Lesbarkeit müssen manuell geprüft werden.
 Motorräder erhalten nun zusätzlich eine prozedurale Fahrer-Cockpitansicht mit Lenkergriffen
-und Tacho; V wechselt mit der Verfolgeransicht. Der neue Headless-Slice ist noch zu validieren.
+und Live-Tacho; V wechselt mit der Verfolgeransicht. Der Headless-Test ist erfolgreich
+(Run 48204524231, Commit 41150e1); manuelle Sitz-/Sichtfeldprüfung bleibt offen.
 Busse, Transporter, Sonderfahrzeuge, Boote und Fluggeräte haben noch keine je passende
 Innenansicht.
 
