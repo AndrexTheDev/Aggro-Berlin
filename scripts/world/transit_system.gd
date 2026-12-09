@@ -59,6 +59,7 @@ func _build_train(line: Dictionary) -> void:
 	var id := str(line["id"])
 	var node := POIBuilder.build_train(bool(line["ubahn"]))
 	var door := TransitDoor.new()
+	door.name = "TransitDoor"
 	door.line_id = id
 	# Phase 81: Körper mit Dach (surfbar) + Dachleitern an beiden Enden.
 	var train_len := 16.0 if bool(line["ubahn"]) else 20.0

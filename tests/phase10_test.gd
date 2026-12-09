@@ -179,8 +179,13 @@ func _check_transit() -> void:
 	# Train's four double-leaf doors per side share the route stop state.
 	var train := _transit.get_train("U8")
 	var train_door := train.get_node_or_null("TransitDoor") as TransitDoor
-	if train_door == null or train_door.get_panel_instance_count() != 16 or not train_door.is_open():
-		_fail("U8-Schiebetüren fehlen oder sind nicht mit dem Halt synchron")
+	if train_door == null:
+		_fail("U8 TransitDoor-Node fehlt")
+		return
+	if train_door.get_panel_instance_count() != 16 or not train_door.is_open():
+		_fail("U8-Schiebetüren nicht bereit (panels=%d open=%s ratio=%.2f)" % [
+			train_door.get_panel_instance_count(), train_door.is_open(), train_door.get_open_ratio(),
+		])
 		return
 	# Fahrt: Zug bewegen, Spieler wird gekoppelt.
 	train.global_position = Vector3(200, 0.1, 300)
