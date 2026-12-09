@@ -800,7 +800,23 @@ var _controller_sens_slider: HSlider
 var _invert_check: CheckBox
 var _insult_rebind_button: Button
 var _awaiting_insult_rebind: bool = false
+var _controller_action_option: OptionButton
+var _controller_rebind_button: Button
+var _controller_reset_button: Button
+var _controller_cancel_button: Button
+var _controller_binding_status: Label
 var insult_keycode: int = KEY_V
+
+const CONTROLLER_REBIND_ACTIONS: Array[StringName] = [
+	&"interact", &"jump", &"reload", &"weapon_wheel", &"camera_toggle",
+	&"phone", &"full_map", &"pause", &"utility_radial",
+]
+const CONTROLLER_ACTION_LABELS := {
+	"interact": "Interagieren", "jump": "Springen", "reload": "Nachladen",
+	"weapon_wheel": "Waffenrad", "camera_toggle": "Kamera wechseln",
+	"phone": "KiezFon", "full_map": "Vollkarte", "pause": "Pause",
+	"utility_radial": "Aktionsradial",
+}
 var _crosshair: Control
 var _save_timer: float = 0.0
 var _district_timer: float = 0.0
@@ -824,6 +840,10 @@ func _ready() -> void:
 	_build_vignette()
 	_build_hud()
 	_build_pause_menu()
+	if not Gamepad.rebind_state_changed.is_connected(_on_controller_rebind_state_changed):
+		Gamepad.rebind_state_changed.connect(_on_controller_rebind_state_changed)
+	if not Gamepad.joypad_binding_changed.is_connected(_on_controller_binding_changed):
+		Gamepad.joypad_binding_changed.connect(_on_controller_binding_changed)
 	apply_graphics()   # Phase 78: Grafik-Standardwerte sofort setzen
 	# Wanted-HUD nur bei Level-Wechsel aktualisieren (Signal, kein Per-Frame-String).
 	wanted_changed.connect(_on_wanted_changed)
@@ -919,6 +939,98 @@ func _focus_pause_tab() -> void:
 		target.grab_focus()
 	elif _pause_resume != null:
 		_pause_resume.grab_focus()
+
+
+func _build_controller_rebind_controls(parent: VBoxContainer) -> void:
+	var label := Label.new()
+	label.text = "Controller-Belegung (Taste/Achse auswählen)"
+	parent.add_child(label)
+	_controller_action_option = OptionButton.new()
+	_controller_action_option.focus_mode = Control.FOCUS_ALL
+	for action in CONTROLLER_REBIND_ACTIONS:
+		if not InputMap.has_action(action):
+			continue
+		_controller_action_option.add_item(str(CONTROLLER_ACTION_LABELS.get(String(action), String(action))))
+		_controller_action_option.set_item_metadata(
+			_controller_action_option.get_item_count() - 1, action)
+	if _controller_action_option.get_item_count() > 0:
+		_controller_action_option.select(0)
+	parent.add_child(_controller_action_option)
+	_controller_action_option.item_selected.connect(func(_index: int) -> void:
+		_refresh_controller_rebind_controls())
+	_controller_binding_status = Label.new()
+	_controller_binding_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	parent.add_child(_controller_binding_status)
+	_controller_rebind_button = Button.new()
+	_controller_rebind_button.text = "Controller-Eingabe aufnehmen"
+	_controller_rebind_button.focus_mode = Control.FOCUS_ALL
+	_controller_rebind_button.pressed.connect(_on_controller_rebind_pressed)
+	parent.add_child(_controller_rebind_button)
+	_controller_reset_button = Button.new()
+	_controller_reset_button.text = "Projektbelegung wiederherstellen"
+	_controller_reset_button.focus_mode = Control.FOCUS_ALL
+	_controller_reset_button.pressed.connect(_on_controller_rebind_reset_pressed)
+	parent.add_child(_controller_reset_button)
+	_controller_cancel_button = Button.new()
+	_controller_cancel_button.text = "Aufnahme abbrechen"
+	_controller_cancel_button.focus_mode = Control.FOCUS_ALL
+	_controller_cancel_button.visible = false
+	_controller_cancel_button.pressed.connect(_on_controller_rebind_cancel_pressed)
+	parent.add_child(_controller_cancel_button)
+	_refresh_controller_rebind_controls()
+
+
+func _selected_controller_action() -> StringName:
+	if _controller_action_option == null or _controller_action_option.get_item_count() == 0:
+		return &""
+	return StringName(str(_controller_action_option.get_item_metadata(
+		_controller_action_option.selected)))
+
+
+func _refresh_controller_rebind_controls() -> void:
+	if _controller_binding_status == null:
+		return
+	var action := _selected_controller_action()
+	if action.is_empty():
+		_controller_binding_status.text = "Keine Controller-Aktionen verfügbar."
+		return
+	_controller_binding_status.text = "Aktuelle Belegung: %s" % Gamepad.joypad_binding_summary(action)
+	_controller_reset_button.disabled = not Gamepad.has_custom_joypad_binding(action)
+
+
+func _on_controller_rebind_pressed() -> void:
+	var action := _selected_controller_action()
+	if action.is_empty() or not Gamepad.begin_rebind(action):
+		return
+	_controller_binding_status.text = "Taste drücken oder Stick deutlich auslenken (Esc oder Abbrechen)."
+	show_hint("Controller-Eingabe aufnehmen — Esc oder Abbrechen beendet die Aufnahme", 3.0)
+
+
+func _on_controller_rebind_reset_pressed() -> void:
+	var action := _selected_controller_action()
+	if not action.is_empty():
+		Gamepad.reset_joypad_binding(action)
+		_refresh_controller_rebind_controls()
+
+
+func _on_controller_rebind_cancel_pressed() -> void:
+	Gamepad.cancel_rebind()
+	_refresh_controller_rebind_controls()
+
+
+func _on_controller_rebind_state_changed(action: StringName, active: bool) -> void:
+	if action != _selected_controller_action() or _controller_rebind_button == null:
+		return
+	_controller_cancel_button.visible = active
+	_controller_rebind_button.text = "Aufnahme aktiv — Esc oder Abbrechen" if active \
+		else "Controller-Eingabe aufnehmen"
+	if not active:
+		_refresh_controller_rebind_controls()
+
+
+func _on_controller_binding_changed(action: StringName) -> void:
+	if action == _selected_controller_action():
+		_refresh_controller_rebind_controls()
 
 
 func _find_focusable_control(node: Node) -> Control:
@@ -1114,6 +1226,7 @@ func _discover_nearby() -> void:
 func set_paused(value: bool) -> void:
 	if value:
 		save_game()   # Phase 7: beim Pausieren sichern (Berlin bleibt erhalten).
+		_refresh_controller_rebind_controls()
 		_update_pause_stats()
 		# Phase 11: Vollkarte + Einstellungen beim Öffnen aktualisieren.
 		if _full_map != null:
@@ -1126,6 +1239,8 @@ func set_paused(value: bool) -> void:
 			_invert_check.button_pressed = invert_y
 		if _gfx_menu != null:
 			_gfx_menu.refresh()
+	else:
+		Gamepad.cancel_rebind()
 	paused = value
 	get_tree().paused = value
 	_pause_layer.visible = value
@@ -2217,10 +2332,15 @@ func _build_pause_menu() -> void:
 	stats_tab.add_child(_pause_stats)
 
 	# Tab 3: Einstellungen (Maus-Sensitivität + Invert-Y, persistiert).
+	var settings_scroll := ScrollContainer.new()
+	settings_scroll.name = "Einstellungen"
+	settings_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	settings_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_pause_tabs.add_child(settings_scroll)
 	var set_tab := VBoxContainer.new()
-	set_tab.name = "Einstellungen"
+	set_tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	set_tab.add_theme_constant_override("separation", 10)
-	_pause_tabs.add_child(set_tab)
+	settings_scroll.add_child(set_tab)
 	var sens_label := Label.new()
 	sens_label.text = "Maus-Sensitivität"
 	set_tab.add_child(sens_label)
@@ -2255,6 +2375,7 @@ func _build_pause_menu() -> void:
 		show_hint("Neue Taste für die Geste drücken (Esc bricht ab)", 3.0))
 	set_tab.add_child(_insult_rebind_button)
 	set_insult_keycode(insult_keycode)
+	_build_controller_rebind_controls(set_tab)
 	# Phase 14: Ziel-Assist-Stärke.
 	var assist_label := Label.new()
 	assist_label.text = "Ziel-Assist"
