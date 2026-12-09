@@ -64,7 +64,9 @@ abgeschlossen.
   Diese Pfade sind im aktuellen vollständigen Godot-Headless-Workflow enthalten und bestanden.
 - Die Eingabe-Audit-Runde fand zuerst Funktionen außerhalb der damaligen InputMap. Werkbank-
   Aktionen sind inzwischen als 14 rebindbare Aktionen erfasst; D-Pad/A/B und rechter Stick
-  decken Slot-/Modulnavigation, Bestätigung, Abbruch und Inspektion ab. Verband, Schmerzmittel
+  decken Slot-/Modulnavigation, Bestätigung, Abbruch und Inspektion ab. Aktivierungs-Hinweis und
+  Werkbank-HUD lesen jetzt zusätzlich aktuelle Joypad-Belegungen für Crafting, Exit, Tuning,
+  Zerlegung, Manipulator, Module und optional remappte Slots. Verband, Schmerzmittel
   und Vorrat sind nun ebenfalls rebindbare InputMap-Aktionen (`N`, `B`, `M`), statt mit
   Alkohol/Zündung/Lasso auf T/Z/I zu kollidieren. `M` ist bewusst kontextabhängig: in der
   Werkbank baut es den Manipulator, außerhalb davon nimmt es eine Substanz aus dem Vorrat; die
@@ -95,7 +97,7 @@ abgeschlossen.
   ab. Der rechte Stick ist nun auch in Auto/SUV/Truck, Motorrad, Tram, Boot, Flugzeug und Heli an
   deren eigenen Kamera-Rigs angeschlossen; der Panzer nutzt denselben Look-Speed separat für seine
   vorhandene Maus-/Turmkamera und hat in Phase 22 einen synthetischen Axis-Aktions-Test. Der
-  vollständige Branch-Workflow auf `2690475` bestand ([Run 48421160696](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48421160696)); physische Eingabe und
+  vollständige Branch-Workflow auf `646450e` bestand ([Run 48424933585](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48424933585)); physische Eingabe und
   Komfort müssen auf echten Geräten separat geprüft werden. `GamepadService` erkennt zuletzt
   verwendete Eingabequelle, verbundene Geräte, Joypad-Name/GUID
   und Godots Known-Layout-Status; tatsächliches Hotplug bleibt hardwareseitig ungetestet.

@@ -82,7 +82,7 @@ func activate(player: PlayerController) -> void:
 	_auto_rotate = true
 	_rebuild_preview()
 	_update_hud()
-	Game.show_hint("Werkbank — Maus/RS: drehen | D-Pad: Slot/Modul | A: bauen | B: fertig | 1-7, T/G, Tab, M: weitere Funktionen", 5.0)
+	Game.show_hint("Werkbank — " + _controls_hint(), 5.0)
 
 
 func deactivate() -> void:
@@ -264,7 +264,7 @@ func craft_manipulator() -> void:
 	_working = ModuleLibrary.build_manipulator()
 	_rebuild_preview()
 	_update_hud()
-	Game.show_hint("Gravitations-Manipulator gebaut! [Esc] zum Ausrüsten", 1.5)
+	Game.show_hint("Gravitations-Manipulator gebaut! [%s] zum Ausrüsten" % _key_action_prompt(&"ui_cancel", "Esc"), 1.5)
 
 
 func _rebuild_preview() -> void:
@@ -298,6 +298,44 @@ func _build_hud() -> void:
 	panel.add_child(_info)
 
 
+func _joypad_prompt(action: StringName, fallback: String) -> String:
+	if Gamepad == null:
+		return fallback
+	return Gamepad.joypad_action_label(action, fallback)
+
+
+func _key_action_prompt(action: StringName, key_label: String) -> String:
+	if Gamepad == null:
+		return key_label
+	var pad_label := Gamepad.joypad_binding_summary(action)
+	if pad_label == "Nicht belegt":
+		return key_label
+	return "%s (Pad %s)" % [key_label, pad_label]
+
+
+func _controls_hint() -> String:
+	var slots := "D-Pad/1–7"
+	if Gamepad != null:
+		var slot_bindings: Array[String] = []
+		for slot_index in range(7):
+			var action := StringName("workbench_slot_%d" % (slot_index + 1))
+			var pad_label := Gamepad.joypad_binding_summary(action)
+			if pad_label != "Nicht belegt":
+				slot_bindings.append("%d:%s" % [slot_index + 1, pad_label])
+		if not slot_bindings.is_empty():
+			slots += " / Pad " + ", ".join(slot_bindings)
+	var craft := "%s / %s" % [_key_action_prompt(&"workbench_craft", "F"), _joypad_prompt(&"ui_accept", "A")]
+	var modules := "%s/%s" % [
+		_key_action_prompt(&"workbench_module_previous", "Q"),
+		_key_action_prompt(&"workbench_module_next", "E"),
+	]
+	return "Maus/RS drehen | %s Slot | %s Modul | Bauen %s | Beenden Esc/%s | Tuning %s/%s | Zerlegung %s | Manipulator %s" % [
+		slots, modules, craft, _joypad_prompt(&"ui_cancel", "B"),
+		_key_action_prompt(&"workbench_tune_up", "T"), _key_action_prompt(&"workbench_tune_down", "G"),
+		_key_action_prompt(&"workbench_disassemble", "Tab"), _key_action_prompt(&"workbench_manipulator", "M"),
+	]
+
+
 func _update_hud() -> void:
 	if _info == null:
 		return
@@ -322,8 +360,8 @@ func _update_hud() -> void:
 	var comp_line := ""
 	for id in ModuleLibrary.COMPONENTS:
 		comp_line += "%s:%d  " % [Game.component_name(id), int(Game.components.get(id, 0))]
-	_info.text = "[b]WERKBANK — Hybrid-Crafting[/b]\nSlot [color=#ffcc00]%d: %s[/color]  |  Kandidat: [color=#66ccff]%s[/color]\n%s\n\n[b]Waffe:[/b] %s\n\n[b]Komponenten:[/b] %s\n\n[color=#aaaaaa]Maus drehen | Rad Zoom | 1-7 Slot | Q/E Modul | F bauen | T/G Tuning | Tab Zerlegung | M Manipulator | Esc fertig[/color]" % [
-		_slot + 1, slot_name, cand, recipe_txt, _working.summary(), comp_line]
+	_info.text = "[b]WERKBANK — Hybrid-Crafting[/b]\nSlot [color=#ffcc00]%d: %s[/color]  |  Kandidat: [color=#66ccff]%s[/color]\n%s\n\n[b]Waffe:[/b] %s\n\n[b]Komponenten:[/b] %s\n\n[color=#aaaaaa]Rad Zoom | %s[/color]" % [
+		_slot + 1, slot_name, cand, recipe_txt, _working.summary(), comp_line, _controls_hint()]
 
 
 # ------------------------------------------------------------
