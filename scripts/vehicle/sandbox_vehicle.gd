@@ -42,6 +42,8 @@ var _driver: PlayerController = null
 var _camera: Camera3D
 var _camera_rig: Node3D
 var _camera_look: VehicleCameraLook
+var _interior_root: Node3D
+var _camera_view: int = 0 # 0 = chase, 1 = cockpit
 var _wheels: Array[VehicleWheel3D] = []
 var _rear_wheels: Array[VehicleWheel3D] = []
 var _last_speed: float = 0.0
@@ -128,6 +130,7 @@ func _ready() -> void:
 	_build_chassis()
 	_build_wheels()
 	_build_camera()
+	_build_passenger_interior()
 	# Phase 87 (Audio): Motor-Schleife + Ereignis-Sounds. Der Prüftakt der
 	# KI-Fahrzeuge ist nach Instanz-ID versetzt (keine Lastspitzen).
 	_audio = VehicleAudio.new(self, "engine_car")
@@ -285,7 +288,98 @@ func _build_camera() -> void:
 	_camera_look.setup(_camera_rig, _camera)
 
 
+func _supports_passenger_cockpit() -> bool:
+	for utility_type in ["bus", "tram", "rtw", "ambulance", "lfw", "firetruck", "tow", "truck", "lkw", "garbage", "muell", "van", "transporter", "delivery"]:
+		if vehicle_id.contains(utility_type):
+			return false
+	return true
+
+
+func _build_passenger_interior() -> void:
+	if not _supports_passenger_cockpit():
+		return
+	_interior_root = Node3D.new()
+	_interior_root.name = "PassengerCockpit"
+	_interior_root.visible = false
+	add_child(_interior_root)
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.055, 0.065, 0.075)
+	dark.roughness = 0.92
+	var trim := StandardMaterial3D.new()
+	trim.albedo_color = Color(0.19, 0.17, 0.14)
+	trim.metallic = 0.12
+	trim.roughness = 0.68
+	var screen := StandardMaterial3D.new()
+	screen.albedo_color = Color(0.04, 0.12, 0.14)
+	screen.emission_enabled = true
+	screen.emission = Color(0.02, 0.16, 0.19)
+	_add_cockpit_box("Dashboard", Vector3(1.34, 0.22, 0.44), Vector3(0, 0.9, 0.32), dark)
+	_add_cockpit_box("InstrumentPanel", Vector3(0.52, 0.13, 0.025), Vector3(-0.28, 1.045, 0.17), screen)
+	_add_cockpit_box("CenterConsole", Vector3(0.24, 0.28, 0.56), Vector3(0.38, 0.58, -0.03), trim)
+	_add_cockpit_box("DriverSeat", Vector3(0.62, 0.82, 0.22), Vector3(-0.39, 0.66, -0.78), dark)
+	_add_cockpit_box("PassengerSeat", Vector3(0.62, 0.82, 0.22), Vector3(0.39, 0.66, -0.78), dark)
+	_add_cockpit_box("DriverDoor", Vector3(0.12, 0.42, 1.1), Vector3(-0.75, 0.72, -0.06), trim)
+	_add_cockpit_box("PassengerDoor", Vector3(0.12, 0.42, 1.1), Vector3(0.75, 0.72, -0.06), trim)
+	var wheel := MeshInstance3D.new()
+	wheel.name = "SteeringWheel"
+	var wheel_mesh := TorusMesh.new()
+	wheel_mesh.inner_radius = 0.16
+	wheel_mesh.outer_radius = 0.205
+	wheel_mesh.rings = 8
+	wheel_mesh.ring_segments = 16
+	wheel.mesh = wheel_mesh
+	wheel.material_override = dark
+	wheel.position = Vector3(-0.38, 1.08, 0.08)
+	wheel.rotation.x = PI * 0.5
+	_interior_root.add_child(wheel)
+	_add_cockpit_box("WindshieldHeader", Vector3(1.45, 0.12, 0.12), Vector3(0, 1.48, 0.62), dark)
+	_add_cockpit_box("Hood", Vector3(1.34, 0.12, 0.74), Vector3(0, 0.74, 1.1), trim)
+
+
+func _add_cockpit_box(node_name: String, size: Vector3, at: Vector3, material: Material) -> void:
+	var mesh_instance := MeshInstance3D.new()
+	mesh_instance.name = node_name
+	var box := BoxMesh.new()
+	box.size = size
+	mesh_instance.mesh = box
+	mesh_instance.material_override = material
+	mesh_instance.position = at
+	_interior_root.add_child(mesh_instance)
+
+
+func cycle_camera_view() -> int:
+	if _driver == null:
+		return _camera_view
+	if _supports_passenger_cockpit():
+		_camera_view = 1 - _camera_view
+	else:
+		_camera_view = 0
+	_apply_camera_view()
+	return _camera_view
+
+
+func _apply_camera_view() -> void:
+	var cockpit := _camera_view == 1 and _interior_root != null
+	if _interior_root != null:
+		_interior_root.visible = cockpit
+	if _chassis_mi != null:
+		_chassis_mi.visible = not cockpit
+	if cockpit:
+		_camera_rig.position = Vector3(-0.38, 1.17, -0.34)
+		_camera.position = Vector3.ZERO
+		_camera.rotation = Vector3(0.0, PI, 0.0)
+	else:
+		_camera_rig.position = Vector3(0, 0.5, 0)
+		_camera.position = Vector3(0, 2.7, -7.0)
+		_camera.rotation = Vector3(-0.30, PI, 0.0)
+	if _camera_look != null:
+		_camera_look.setup(_camera_rig, _camera)
+
+
 func _physics_process(delta: float) -> void:
+	if _driver != null and not Game.input_blocked() and Input.is_action_just_pressed("camera_toggle"):
+		var view := cycle_camera_view()
+		Game.show_hint("Cockpitkamera" if view == 1 else "Verfolgerkamera", 1.5)
 	_panel_cooldown = maxf(0.0, _panel_cooldown - delta)
 	_flesh_clock += delta
 	_last_speed = linear_velocity.length()
@@ -698,10 +792,12 @@ func on_interact(player: Node) -> void:
 		if svc != null and svc.has_method("steal"):
 			svc.call("steal", self)
 	_driver = p
+	_camera_view = 0
+	_apply_camera_view()
 	p.process_mode = Node.PROCESS_MODE_DISABLED
 	p.visible = false
 	_camera.make_current()
-	Game.show_hint("Fahrzeug: WASD/LS fahren | RS Blick | Space Handbremse | H Hupe | E aussteigen | U Radio", 3.5)
+	Game.show_hint("Fahrzeug: WASD/LS fahren | RS Blick | V Ansicht | Space Handbremse | H Hupe | E aussteigen | U Radio", 3.5)
 	# Phase 87 (Audio): Tür auf, Motor läuft los.
 	if _audio != null:
 		_audio.base_pitch = _engine_pitch_for(vehicle_id)
@@ -716,6 +812,8 @@ func _exit() -> void:
 		return
 	var p := _driver
 	_driver = null
+	_camera_view = 0
+	_apply_camera_view()
 	p.process_mode = Node.PROCESS_MODE_INHERIT
 	p.visible = true
 	p.global_position = global_position + global_transform.basis.x * 2.2 + Vector3.UP * 0.5

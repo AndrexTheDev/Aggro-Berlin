@@ -31,16 +31,19 @@
 Commit 480fc25): vier Kamera-Modi sowie Ego-Viewmodel für die prozedurale
 Mittelfinger-Silhouette, Schlag, Tritt und Konsum-Aktionen.
 
-97.3 ist nun im Workspace implementiert: Sprint + Sprung in einem engen Anlaufkorridor
-vor einem quasi stehenden, haubentragenden Sandbox-PKW startet eine kurze
-fahrzeugrelative Bezier-Überquerung. Nur Fahrzeugkollision wird während des Bogens kurz ausgenommen;
-Welt-/Prop-/NPC-Kollisionen bleiben aktiv und brechen die Aktion bei Kontakt ab. Zu schnelle
-Autos, seitliche/zu breite/langsame Anläufe werden verworfen. Der neue Headless-Slice und
-die manuelle Kollisions-/Lesbarkeitsprüfung stehen noch aus.
+97.3 ist implementiert und durch den Headless-Workflow geprüft (Run 48198670030,
+Commit f105d13): Sprint + Sprung im engen Anlaufkorridor vor einem quasi stehenden,
+haubentragenden Sandbox-PKW startet eine kurze fahrzeugrelative Bezier-Überquerung.
+Welt-/Prop-/NPC-Kollisionen bleiben aktiv und brechen die Aktion bei Kontakt ab. Manuelle
+Kollisions-/Lesbarkeitsprüfung steht weiterhin aus.
 
-97.4–97.5 (Innenansichten aller Fahrzeugfamilien sowie lokalisierte Reifen-/Scheibenschäden)
-sind weiterhin Planung, keine Implementierung. Die manuelle Bild-/Kollisionsprüfung bleibt
-für alle Kameras und Aktionen erforderlich.
+97.4 ist begonnen: Sandbox-PKW erhalten eine prozedurale, lizenzfreie Cockpit-Silhouette
+mit Instrumentenbrett, Lenkrad, Sitzen und Türen; V wechselt während des Fahrens zwischen
+Verfolger- und Cockpitkamera. Das vorhandene Außenmesh wird im Cockpitmodus ausgeblendet,
+damit die Innenansicht nicht durch undurchsichtige Karosserieflächen blockiert wird. Der neue
+Headless-Slice für Rollenfilter und Kamerazustand ist noch zu validieren. Busse, Transporter,
+Sonderfahrzeuge, Motorräder, Boote und Fluggeräte haben noch keine je passende Innenansicht.
+97.5 (lokalisierte Reifen-/Scheibenschäden) bleibt Planung.
 
 ## Inkremente und Abnahme
 
