@@ -69,7 +69,7 @@ func _check_death_state() -> void:
 	if not _player.is_dead():
 		_fail("is_dead == false nach Treffer")
 		return
-	if _player.cam_mode != PlayerController.CamMode.THIRD_PERSON:
+	if _player.cam_mode != PlayerController.CamMode.THIRD_PERSON_STANDARD:
 		_fail("Kamera springt nicht auf Third-Person (cam_mode=%d)" % int(_player.cam_mode))
 	else:
 		_ok("Death-Cam: Third-Person OK")
