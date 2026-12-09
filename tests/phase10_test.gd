@@ -176,8 +176,13 @@ func _check_transit() -> void:
 		_fail("Einsteigen falsch (riding=%s money=%d)" % [_transit.is_riding(), Game.money])
 		return
 	print("[P10] Einsteigen OK (U8, −€4, Fahrt-Flag)")
-	# Fahrt: Zug bewegen, Spieler wird gekoppelt.
+	# Train's four double-leaf doors per side share the route stop state.
 	var train := _transit.get_train("U8")
+	var train_door := train.get_node_or_null("TransitDoor") as TransitDoor
+	if train_door == null or train_door.get_panel_instance_count() != 16 or not train_door.is_open():
+		_fail("U8-Schiebetüren fehlen oder sind nicht mit dem Halt synchron")
+		return
+	# Fahrt: Zug bewegen, Spieler wird gekoppelt.
 	train.global_position = Vector3(200, 0.1, 300)
 	_transit._physics_process(0.1)
 	var coupled := _player.global_position.distance_to(train.global_position) < 3.0
@@ -188,6 +193,11 @@ func _check_transit() -> void:
 		print("[P10] Fahrt + Aussteigen OK (Spieler gekoppelt, am Halt raus)")
 	else:
 		_fail("Fahrt/Aussteigen falsch (coupled=%s riding=%s)" % [coupled, _transit.is_riding()])
+	# Abfahrt schließt die visuelle Tür und entzieht den Interaktions-Layer sofort.
+	_transit.depart("U8")
+	if train_door.is_open() or train_door.collision_layer != 0:
+		_fail("U8-Tür-Interlock muss beim Abfahren sofort schließen")
+	_transit.force_arrive("U8")
 	# Zu wenig Geld → kein Einsteigen.
 	Game.money = 0
 	_transit.force_arrive("U8")

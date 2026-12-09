@@ -363,9 +363,8 @@ static func build_train(is_ubahn: bool) -> Node3D:
 	var dark := SurfaceTool.new()
 	dark.begin(Mesh.PRIMITIVE_TRIANGLES)
 	WorldStreamer._append_box(dark, Transform3D(Basis(), Vector3(0, 2.2, -1.32)), Vector3(len * 0.9, 1.0, 0.06))
-	for i in 4:
-		var x := -len * 0.35 + float(i) * len * 0.23
-		WorldStreamer._append_box(dark, Transform3D(Basis(), Vector3(x, 1.4, -1.34)), Vector3(1.2, 2.2, 0.05))
+	# Train door leaves are separate TransitDoor MultiMeshes so stops can open
+	# them; keep only the continuous window band in this static surface.
 	var dmi := MeshInstance3D.new()
 	dmi.mesh = dark.commit()
 	dmi.material_override = MatLib.get_mat("poi_dark")

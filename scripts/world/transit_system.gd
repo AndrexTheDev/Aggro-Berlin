@@ -60,9 +60,10 @@ func _build_train(line: Dictionary) -> void:
 	var node := POIBuilder.build_train(bool(line["ubahn"]))
 	var door := TransitDoor.new()
 	door.line_id = id
-	node.add_child(door)
 	# Phase 81: Körper mit Dach (surfbar) + Dachleitern an beiden Enden.
 	var train_len := 16.0 if bool(line["ubahn"]) else 20.0
+	door.train_length = train_len
+	node.add_child(door)
 	var body := AnimatableBody3D.new()
 	body.name = "Body"
 	body.sync_to_physics = false

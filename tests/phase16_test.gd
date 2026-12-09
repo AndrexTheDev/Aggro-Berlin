@@ -56,6 +56,7 @@ func _process(_delta: float) -> void:
 		170: _bike_exit()
 		182: _check_bike_exit()
 		190: _check_bus_lib()
+		195: _check_bus_door_visuals()
 		200: _check_bus_board()
 		210: _check_bus_alight()
 		220: _check_bus_fare_lock()
@@ -221,6 +222,24 @@ func _check_bus_lib() -> void:
 	if BusLib.can_board(true) or not BusLib.can_board(false):
 		_fail("Bus-Tür-Interlock falsch")
 	_ok("Bus-Mathe OK (Richtungswechsel, Fahrpreis, Tür-Interlock)")
+
+
+func _check_bus_door_visuals() -> void:
+	var bus_state: Dictionary = _bus._buses["M41"]
+	var door := bus_state["door"] as TransitDoor
+	if door.get_panel_instance_count() != 4 or not door.is_open() or door.get_open_ratio() < 0.99:
+		_fail("Bus-Schiebetüren initial offen/Panelzahl falsch")
+		return
+	door.set_open(false)
+	var closing_started := door.is_animating() and not door.is_open() and door.collision_layer == 0
+	door.set_open(false, false)
+	var closed_instantly := door.get_open_ratio() < 0.01
+	door.set_open(true)
+	var opening_started := door.is_animating() and door.is_open() and door.collision_layer == 32
+	if not closing_started or not closed_instantly or not opening_started:
+		_fail("Bus-Tür-Tween und Interlock müssen bei Richtungswechsel reagieren")
+		return
+	_ok("Bus-Schiebetüren visualisiert (4 Leaf-Instanzen), Öffnen/Schließen getweened")
 
 
 func _check_bus_board() -> void:

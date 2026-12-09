@@ -57,7 +57,9 @@ func _build_bus_mesh() -> Node3D:
 	var dark := SurfaceTool.new()
 	dark.begin(Mesh.PRIMITIVE_TRIANGLES)
 	WorldStreamer._append_box(dark, Transform3D(Basis(), Vector3(0, 2.0, -1.27)), Vector3(8.0, 1.0, 0.06))
-	for i in 3:
+	# Two window dividers remain; the front-side divider is replaced by the
+	# paired sliding door leaves owned by TransitDoor.
+	for i in 2:
 		var x := -3.0 + float(i) * 3.0
 		WorldStreamer._append_box(dark, Transform3D(Basis(), Vector3(x, 1.3, -1.29)), Vector3(1.1, 2.0, 0.05))
 	var dmi := MeshInstance3D.new()
