@@ -56,7 +56,7 @@ func _ray_hits_zone(zone: Area3D) -> bool:
 	var query := PhysicsRayQueryParameters3D.create(center + Vector3(-1.0, 0.0, 0.0), center + Vector3(1.0, 0.0, 0.0), SandboxVehicle.TIRE_HIT_LAYER)
 	query.collide_with_areas = true
 	query.collide_with_bodies = false
-	var hit := get_world_3d().direct_space_state.intersect_ray(query)
+	var hit: Dictionary = zone.get_world_3d().direct_space_state.intersect_ray(query)
 	return not hit.is_empty() and hit.get("collider") == zone
 
 
