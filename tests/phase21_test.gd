@@ -278,6 +278,8 @@ func _taxi_exit() -> void:
 	var t := _taxi.get_taxi()
 	if t != null and t.is_driven():
 		t._exit()
+		if t.is_exit_transitioning():
+			t._advance_exit_transition(0.6)
 
 
 # ------------------------------------------------------------
