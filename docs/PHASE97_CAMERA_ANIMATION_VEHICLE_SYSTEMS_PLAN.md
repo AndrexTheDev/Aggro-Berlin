@@ -78,6 +78,26 @@ stehen weiterhin aus.
 
 ## Inkremente und Abnahme
 
+### Abnahme-Nachtrag (4bf847c)
+
+- Ego-Aktionsabbrüche sind jetzt an den Kameramoduswechsel gebunden: beim Verlassen
+  der Egoansicht werden Viewmodel-Finger/-Pose und Rig-Aktionsclip gemeinsam beendet;
+  bei der Rückkehr wird kein eingefrorener Viewmodel-Clip fortgesetzt. `phase109_test`
+  deckt aktive Geste, Geometrie-Aufräumen sowie Ego-Rückkehr ab; der vollständige
+  Godot-4.7.2-Workflow auf Commit `4bf847c` lief in Run `48274689612` mit 40 Jobs
+  ohne Fehlschlag.
+- Reifen besitzen zusätzlich den Zustand `REMOVED`: ein weiterer lokaler Treffer
+  nach dem Platzen blendet das Rad-/Reifenvisual aus und reduziert Raycast-Radius
+  und Grip auf einen kontrollierten Felgenzustand. Die Suspension bleibt bewusst
+  als Raycast-Wheel erhalten; es wird kein separates loses RigidBody erzeugt.
+  Schaden bleibt transient; Repair und Tuning-Load stellen keinen zerstörten Reifen
+  wieder her. Regression wird in `phase100_test` erweitert.
+- Offene Abdeckung bleibt explizit: Glas wird nur für Skins mit als `window`/`glass`
+  erkannten Quellflächen gebaut. Texturatlas-Modelle ohne solche Flächen brauchen
+  eine kontrollierte alternative Zonengeometrie oder eine begründete Ausschlussliste.
+  Zusätzlich offen sind manuelle Sicht-/Clipping-/Fahrtreffer-QA sowie Save-/Load-,
+  Performance- und Bulletproof-Kombinationen für alle betroffenen Skins.
+
 ### 97.1 — Spieler-Kamera
 
 - Vier Zustände: Ego + Third-Person nah, Standard und weit; weiche Distanz- und

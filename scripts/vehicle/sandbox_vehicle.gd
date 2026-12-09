@@ -62,7 +62,7 @@ var _panel_index: int = 0
 
 # Phase 6: KI-Fahrmodi — Verkehr (Spurfolge) und Polizei-Verfolgung.
 enum DriveMode { PLAYER, TRAFFIC, POLICE }
-enum TireState { INTACT, DAMAGED, BURST }
+enum TireState { INTACT, DAMAGED, BURST, REMOVED }
 enum WindowState { INTACT, CRACKED, BROKEN }
 var drive_mode: DriveMode = DriveMode.PLAYER
 ## Phase 84: Abschleppseil — true, solange der Wagen am Seil hängt.
@@ -628,7 +628,7 @@ func _drive_player() -> void:
 	var burst_count := get_burst_tire_count()
 	if burst_count > 0:
 		engine_force *= maxf(PoliceLib.BURST_SPEED_FACTOR, 1.0 - 0.1375 * float(burst_count))
-		var front_pull := (1.0 if tire_states[0] == TireState.BURST else 0.0) - (1.0 if tire_states[1] == TireState.BURST else 0.0)
+		var front_pull := (1.0 if tire_states[0] in [TireState.BURST, TireState.REMOVED] else 0.0) - (1.0 if tire_states[1] in [TireState.BURST, TireState.REMOVED] else 0.0)
 		steering = clampf(steering + front_pull * PoliceLib.BURST_STEER_PULL, -MAX_STEER, MAX_STEER)
 	var handbrake := Input.is_action_pressed("jump")
 	brake = 0.0
@@ -643,6 +643,8 @@ func _drive_player() -> void:
 			slip *= 0.72
 		elif tire_states[i] == TireState.BURST:
 			slip = minf(slip, 0.65)
+		elif tire_states[i] == TireState.REMOVED:
+			slip = minf(slip, 0.3)
 		w.wheel_friction_slip = maxf(slip, 0.25)
 		if i >= 2:
 			w.brake = BRAKE_FORCE if handbrake else 0.0
@@ -772,8 +774,17 @@ func setup_police(target: Node3D) -> void:
 func damage_tire(index: int, damage: float) -> bool:
 	if index < 0 or index >= tire_states.size() or damage <= 0.0 or tires_bulletproof:
 		return false
-	if tire_states[index] == TireState.BURST:
+	if tire_states[index] == TireState.REMOVED:
 		return false
+	if tire_states[index] == TireState.BURST:
+		# A further localized hit can knock the already-ruined tire off its rim.
+		tire_states[index] = TireState.REMOVED
+		_apply_tire_state(index)
+		_sync_tire_aggregate()
+		if _driver != null:
+			Game.show_hint("Reifen %s abgenommen" % _tire_name(index), 1.6)
+			Game.add_shake(0.16)
+		return true
 	tire_health[index] = maxf(0.0, tire_health[index] - damage)
 	if tire_health[index] <= 0.0:
 		tire_states[index] = TireState.BURST
@@ -823,10 +834,16 @@ func _apply_tire_state(index: int) -> void:
 		TireState.BURST:
 			tire_scale = 0.68
 			wheel.wheel_friction_slip = 0.65
+		TireState.REMOVED:
+			# Keep raycast suspension alive at a rim-like radius, but remove
+			# tire grip and its wheel/tire mesh to avoid an unstable missing wheel.
+			tire_scale = 0.5
+			wheel.wheel_friction_slip = 0.3
 		_:
 			wheel.wheel_friction_slip = GRIP_SLIP
 	wheel.wheel_radius = base_radius * tire_scale
 	if index < _wheel_vis.size():
+		_wheel_vis[index].visible = tire_states[index] != TireState.REMOVED
 		_wheel_vis[index].scale = Vector3.ONE * tire_scale
 
 
@@ -849,7 +866,7 @@ func get_tire_health(index: int) -> float:
 func get_burst_tire_count() -> int:
 	var count := 0
 	for state in tire_states:
-		if state == TireState.BURST:
+		if state == TireState.BURST or state == TireState.REMOVED:
 			count += 1
 	return count
 
