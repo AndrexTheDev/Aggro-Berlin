@@ -37,7 +37,11 @@ slopes), upper-body action overlays, combat/reactions, interaction and seated/ve
 states, transition blending, foot planting and look-at. Expand captured/procedural clips
 only where the rig supports them; do not claim GTA V parity. Acceptance should include
 catalog/clip integrity tests, state-transition tests, representative rig playback checks
-and a measured animation CPU/frame budget at the target NPC population.
+and a measured animation CPU/frame budget at the target NPC population. The combined
+Godot/headless-Blender/2D-signage inventory, tool assignment, hardware budgets and proposed
+first batch are tracked in
+[`ANIMATION_ASSET_PIPELINE_ROADMAP.md`](ANIMATION_ASSET_PIPELINE_ROADMAP.md); inventory and
+folder scaffolding are in place, implementation remains gated on reviewing the batch plan.
 
 ### Phase 92 — slow-motion special ability
 

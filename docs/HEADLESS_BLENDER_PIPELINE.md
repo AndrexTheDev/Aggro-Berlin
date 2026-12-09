@@ -21,6 +21,7 @@ The smoke test uses `tools/blender/scripts/blender_mesh_utils.py` to create a be
 - `tools/blender/scripts/` — shared bmesh/build helpers plus one deterministic script per asset family.
 - `assets/models/generated/` — final `.glb` assets imported by Godot (source scripts and credits remain in the repo).
 - `docs/PROCEDURAL_3D_MIGRATION_INVENTORY.md` — source audit, priorities, target paths, and the first three-asset batch proposal.
+- `docs/ANIMATION_ASSET_PIPELINE_ROADMAP.md` — combined Godot animation, headless Blender clip/rig, 2D signage, and iGPU/8-GB roadmap.
 
 The aircraft and street-furniture builders passed the Blender/Godot pipeline in run `48298455556`; the complete Godot headless matrix passed in `48298455430`. The latest Berlin facade-module batch also passed the Blender/Godot pipeline in `48301119289`, with the full headless matrix passing in `48301119224`. The checks cover nine model prototypes plus smoke geometry, including topology/UV audits, triangle limits, bounds, pivots, materials, and rotor node names. None of the generated GLBs has yet been visually accepted or wired into gameplay. Street furniture and facade details are derived from project-owned procedural blockouts. Generated GLBs and `.blend` sources are exposed as short-lived CI artifacts and remain outside the repository until visual/fit review and any runtime integration are separately approved. The smoke GLB remains temporary test geometry.
 
