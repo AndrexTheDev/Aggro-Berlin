@@ -60,20 +60,30 @@ def main() -> int:
             f"Expected Blender {EXPECTED_VERSION}, got {bpy.app.version_string}"
         )
 
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "scripts"))
+    import blender_mesh_utils as mesh_utils
+
     print(f"Blender {bpy.app.version_string}; background={bpy.app.background}")
     bpy.ops.wm.read_factory_settings(use_empty=True)
-
-    bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 0.0, 0.5))
-    obj = bpy.context.object
-    obj.name = "BlenderPipelineSmokeMesh"
-    material = bpy.data.materials.new(name="SmokeTest_PaintedMetal")
-    material.diffuse_color = (0.18, 0.42, 0.78, 1.0)
-    material.use_nodes = True
-    principled = material.node_tree.nodes.get("Principled BSDF")
-    principled.inputs["Base Color"].default_value = (0.18, 0.42, 0.78, 1.0)
-    principled.inputs["Metallic"].default_value = 0.35
-    principled.inputs["Roughness"].default_value = 0.48
-    obj.data.materials.append(material)
+    mesh_utils.clear_scene()
+    material = mesh_utils.create_material(
+        "SmokeTest_PaintedMetal", (0.18, 0.42, 0.78, 1.0), metallic=0.35, roughness=0.48
+    )
+    obj = mesh_utils.make_box(
+        "BlenderPipelineSmokeMesh",
+        (1.0, 1.0, 1.0),
+        location=(0.0, 0.0, 0.5),
+        material=material,
+        bevel=0.025,
+        bevel_segments=2,
+    )
+    report = mesh_utils.validate_mesh(obj)
+    if report["triangles"] <= 12 or not report["has_uv"]:
+        raise AssertionError(f"BMesh bevel/UV helpers were not exercised: {report}")
+    mesh_utils.set_origin_to_ground(obj)
+    mesh_utils.apply_transforms(obj)
+    if abs(obj.location.z) > 1.0e-5 or min(v.co.z for v in obj.data.vertices) < -1.0e-5:
+        raise AssertionError("Ground pivot is not at the mesh bottom")
 
     with tempfile.TemporaryDirectory(prefix="aggro-blender-smoke-") as temp_dir:
         blend_path = Path(temp_dir) / "smoke.blend"
@@ -83,7 +93,7 @@ def main() -> int:
             glb_path = args.output_glb.expanduser().resolve()
             glb_path.parent.mkdir(parents=True, exist_ok=True)
         bpy.ops.wm.save_as_mainfile(filepath=str(blend_path), check_existing=False)
-        bpy.ops.export_scene.gltf(filepath=str(glb_path), export_format="GLB")
+        mesh_utils.export_glb([obj], glb_path)
 
         if not blend_path.is_file() or blend_path.stat().st_size == 0:
             raise AssertionError("Blender did not write a non-empty .blend source")
