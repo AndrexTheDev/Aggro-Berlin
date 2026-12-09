@@ -1,6 +1,6 @@
 # Inventar: prozedurale Godot-Geometrie → Blender-GLB
 
-Stand: 2026-12-04. Das ist die Baseline für die schrittweise Migration; in diesem Audit wurde **noch kein Gameplay-Modell ersetzt**.
+Stand: 2026-12-04. Das ist die Baseline für die schrittweise Migration; in diesem Audit wurde **noch kein Gameplay-Modell ersetzt**. Als separate POI-Innenraum-Verbesserung nutzt das Krankenhaus inzwischen vier Instanzen des vorhandenen CC0-KayKit-Bettes statt prozeduraler Bett-Boxen; die Funktionalität/Kollisionen bleiben in Godot. Phase 9 prüft Instanzzahl, Surface-Zahl und normalisierte Mesh-Grenzen. Die CI-Validierung ist strukturell, eine visuelle Abnahme im repräsentativen Spielbild bleibt offen.
 
 ## Audit-Methode und Abgrenzung
 

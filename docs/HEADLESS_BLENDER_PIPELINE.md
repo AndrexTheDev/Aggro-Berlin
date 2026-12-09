@@ -39,7 +39,7 @@ External asset license and Blender's own software license are separate. Record t
 
 ## Current first-asset decision
 
-The repository includes KayKit Furniture Bits `fb_bed_single_A.glb` and `fb_bed_double_A.glb` (see `assets/models/loot/CREDITS.md`). Inspection shows one mesh and one material each, with 474 and 540 triangles respectively. They are generic beds and are not currently referenced as a hospital prop in the project, so no hospital-specific Blender replacement is justified yet. Select a concrete in-game use and test whether the existing licensed asset fits before authoring a replacement.
+The repository includes KayKit Furniture Bits `fb_bed_single_A.glb` and `fb_bed_double_A.glb` (see `assets/models/loot/CREDITS.md`). Inspection shows one mesh and one material each, with 474 and 540 triangles respectively. The POI hospital interior now uses four instances of the single-bed mesh, normalized to 1.12 m wide through `SkinLib.get_furniture_skin` and batched into one `MultiMeshInstance3D`; the procedural fallback remains available if the source model is missing. Phase 9 checks instance count, surface count, and normalized bounds. The full Headless-Tests (Godot 4.7.2) workflow passed on the integration commit. This validates import, construction, and structural bounds, not visual acceptance in a representative camera or full in-game appearance.
 
 ## Research references
 
