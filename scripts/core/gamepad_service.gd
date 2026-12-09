@@ -1,30 +1,57 @@
 class_name GamepadService
 extends Node
-## Tracks connected joypads and the last meaningful input source.
-## It does not guess Xbox identity from a model name/GUID and never handles
-## gameplay actions; InputMap remains the sole action-binding layer.
+## Tracks connected joypads, the last meaningful input source, and user
+## overrides for generic Joypad InputMap events. It never dispatches gameplay
+## actions: InputMap remains the sole action-binding layer.
 
 signal input_source_changed(source: String, device_id: int)
 signal joypad_status_changed(device_id: int, connected: bool, known_layout: bool, joy_name: String)
+signal rebind_state_changed(action: StringName, active: bool)
+signal joypad_binding_changed(action: StringName)
 
 const SOURCE_KEYBOARD_MOUSE := "keyboard_mouse"
 const SOURCE_JOYPAD := "joypad"
 const MOTION_ACTIVITY_THRESHOLD := 0.35
+const REBIND_AXIS_THRESHOLD := 0.75
+const BINDING_CONFIG_PATH := "user://controller_bindings.cfg"
+const BINDING_CONFIG_VERSION := 1
 
 var last_input_source := SOURCE_KEYBOARD_MOUSE
 var last_device_id := -1
 var _connected_joypads: Dictionary = {}
+var _default_joypad_events: Dictionary = {}
+var _binding_config := ConfigFile.new()
+var _awaiting_rebind_action: StringName = &""
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if not Input.joy_connection_changed.is_connected(_on_joy_connection_changed):
 		Input.joy_connection_changed.connect(_on_joy_connection_changed)
+	for action_variant in InputMap.get_actions():
+		var action := StringName(action_variant)
+		_default_joypad_events[action] = _get_joypad_events(action)
 	for device_id in Input.get_connected_joypads():
 		_register_joypad(int(device_id), true)
+	_load_binding_overrides()
 
 
 func _input(event: InputEvent) -> void:
+	if not _awaiting_rebind_action.is_empty():
+		if _capture_rebind_event(event):
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+			# Do not let the input that is being inspected also trigger gameplay.
+			get_viewport().set_input_as_handled()
+			return
+		var cancel_key := event as InputEventKey
+		if cancel_key != null and cancel_key.pressed and not cancel_key.echo \
+				and cancel_key.keycode == KEY_ESCAPE:
+			cancel_rebind()
+			get_viewport().set_input_as_handled()
+			return
+
 	var button := event as InputEventJoypadButton
 	if button != null:
 		if button.pressed:
@@ -48,6 +75,176 @@ func _input(event: InputEvent) -> void:
 	var mouse_motion := event as InputEventMouseMotion
 	if mouse_motion != null and mouse_motion.relative.length_squared() >= 9.0:
 		_set_input_source(SOURCE_KEYBOARD_MOUSE, -1)
+
+
+func _capture_rebind_event(event: InputEvent) -> bool:
+	if event is InputEventJoypadButton:
+		var button := event as InputEventJoypadButton
+		if not button.pressed:
+			return false
+		var rebound := button.duplicate() as InputEventJoypadButton
+		rebound.device = -1
+		return rebind_joypad_event(_awaiting_rebind_action, rebound)
+	if event is InputEventJoypadMotion:
+		var motion := event as InputEventJoypadMotion
+		if absf(motion.axis_value) < REBIND_AXIS_THRESHOLD:
+			return false
+		var rebound := motion.duplicate() as InputEventJoypadMotion
+		rebound.device = -1
+		rebound.axis_value = -1.0 if motion.axis_value < 0.0 else 1.0
+		return rebind_joypad_event(_awaiting_rebind_action, rebound)
+	return false
+
+
+## Starts listening for one non-drifting button or axis event. The UI can use
+## `rebind_state_changed` to display its capture/cancel state.
+func begin_rebind(action: StringName) -> bool:
+	if not InputMap.has_action(action):
+		return false
+	_awaiting_rebind_action = action
+	rebind_state_changed.emit(action, true)
+	return true
+
+
+func cancel_rebind() -> void:
+	if _awaiting_rebind_action.is_empty():
+		return
+	var action := _awaiting_rebind_action
+	_awaiting_rebind_action = &""
+	rebind_state_changed.emit(action, false)
+
+
+## Replaces only this action's Joypad events; keyboard/mouse bindings and all
+## other actions stay untouched. Event.device is normalized to -1 so the
+## captured binding survives device-id changes and works with unknown layouts.
+func rebind_joypad_event(action: StringName, event: InputEvent) -> bool:
+	if not InputMap.has_action(action):
+		return false
+	var normalized := _normalize_joypad_event(event)
+	if normalized == null:
+		return false
+	_erase_joypad_events(action)
+	InputMap.action_add_event(action, normalized)
+	_binding_config.set_value("meta", "version", BINDING_CONFIG_VERSION)
+	_binding_config.set_value("bindings", String(action), _serialize_joypad_event(normalized))
+	_save_binding_config()
+	if _awaiting_rebind_action == action:
+		_awaiting_rebind_action = &""
+		rebind_state_changed.emit(action, false)
+	joypad_binding_changed.emit(action)
+	return true
+
+
+## Removes the user override and restores the project's original Joypad
+## events captured at startup. Non-Joypad events are never modified.
+func reset_joypad_binding(action: StringName) -> bool:
+	if not InputMap.has_action(action):
+		return false
+	_erase_joypad_events(action)
+	var defaults: Array = _default_joypad_events.get(action, [])
+	for default_event in defaults:
+		InputMap.action_add_event(action, (default_event as InputEvent).duplicate())
+	if _binding_config.has_section_key("bindings", String(action)):
+		_binding_config.erase_section_key("bindings", String(action))
+	_save_binding_config()
+	joypad_binding_changed.emit(action)
+	return true
+
+
+func has_custom_joypad_binding(action: StringName) -> bool:
+	return _binding_config.has_section_key("bindings", String(action))
+
+
+func _normalize_joypad_event(event: InputEvent) -> InputEvent:
+	if event is InputEventJoypadButton:
+		var button := event.duplicate() as InputEventJoypadButton
+		if button.button_index < 0 or button.button_index >= JOY_BUTTON_MAX:
+			return null
+		button.device = -1
+		button.pressed = true
+		return button
+	if event is InputEventJoypadMotion:
+		var motion := event.duplicate() as InputEventJoypadMotion
+		if motion.axis < 0 or motion.axis >= JOY_AXIS_MAX or is_zero_approx(motion.axis_value):
+			return null
+		motion.device = -1
+		motion.axis_value = -1.0 if motion.axis_value < 0.0 else 1.0
+		return motion
+	return null
+
+
+func _serialize_joypad_event(event: InputEvent) -> Dictionary:
+	if event is InputEventJoypadButton:
+		return {"type": "button", "index": (event as InputEventJoypadButton).button_index}
+	var motion := event as InputEventJoypadMotion
+	return {"type": "axis", "index": motion.axis, "direction": -1 if motion.axis_value < 0.0 else 1}
+
+
+func _deserialize_joypad_event(data: Variant) -> InputEvent:
+	if not data is Dictionary:
+		return null
+	var binding: Dictionary = data
+	var index := int(binding.get("index", -1))
+	match str(binding.get("type", "")):
+		"button":
+			if index < 0 or index >= JOY_BUTTON_MAX:
+				return null
+			var button := InputEventJoypadButton.new()
+			button.device = -1
+			button.button_index = index
+			button.pressed = true
+			return button
+		"axis":
+			if index < 0 or index >= JOY_AXIS_MAX:
+				return null
+			var motion := InputEventJoypadMotion.new()
+			motion.device = -1
+			motion.axis = index
+			motion.axis_value = -1.0 if int(binding.get("direction", 1)) < 0 else 1.0
+			return motion
+	return null
+
+
+func _get_joypad_events(action: StringName) -> Array[InputEvent]:
+	var events: Array[InputEvent] = []
+	if not InputMap.has_action(action):
+		return events
+	for event in InputMap.action_get_events(action):
+		if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+			events.append((event as InputEvent).duplicate())
+	return events
+
+
+func _erase_joypad_events(action: StringName) -> void:
+	for event in InputMap.action_get_events(action).duplicate():
+		if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+			InputMap.action_erase_event(action, event)
+
+
+func _load_binding_overrides() -> void:
+	if _binding_config.load(BINDING_CONFIG_PATH) != OK:
+		_binding_config = ConfigFile.new()
+		return
+	if int(_binding_config.get_value("meta", "version", 0)) != BINDING_CONFIG_VERSION:
+		_binding_config = ConfigFile.new()
+		return
+	if not _binding_config.has_section("bindings"):
+		return
+	for action_name in _binding_config.get_section_keys("bindings"):
+		var action := StringName(action_name)
+		if not InputMap.has_action(action):
+			continue
+		var event := _deserialize_joypad_event(_binding_config.get_value("bindings", action_name))
+		if event == null:
+			continue
+		_erase_joypad_events(action)
+		InputMap.action_add_event(action, event)
+
+
+func _save_binding_config() -> void:
+	var error := _binding_config.save(BINDING_CONFIG_PATH)
+	if error != OK:
+		push_warning("GamepadService: failed to save controller bindings (%d)" % error)
 
 
 func _set_input_source(source: String, device_id: int) -> void:

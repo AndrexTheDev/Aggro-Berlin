@@ -356,6 +356,68 @@ func _check_gamepad_service() -> void:
 	else:
 		_fail("Gamepad-Service erkennt Eingabequelle/Gerätewechsel oder Driftfilter nicht korrekt")
 
+	# Unbekannte Controller können Joypad-Events aufnehmen, ohne die
+	# Tastaturbelegung oder andere Aktionen zu verändern.
+	var action := StringName("p11_rebind_probe")
+	InputMap.add_action(action)
+	var key_event := InputEventKey.new()
+	key_event.physical_keycode = KEY_F10
+	InputMap.action_add_event(action, key_event)
+	var initial_button := InputEventJoypadButton.new()
+	initial_button.button_index = JOY_BUTTON_X
+	var direct_rebind_ok := Gamepad.rebind_joypad_event(action, initial_button)
+	var has_button := false
+	for bound_event in InputMap.action_get_events(action):
+		if bound_event is InputEventJoypadButton and bound_event.button_index == JOY_BUTTON_X \
+				and bound_event.device == -1:
+			has_button = true
+	var capture_started := Gamepad.begin_rebind(action)
+	var low_motion := InputEventJoypadMotion.new()
+	low_motion.device = 6
+	low_motion.axis = JOY_AXIS_RIGHT_X
+	low_motion.axis_value = 0.5
+	Gamepad._input(low_motion)
+	var drift_did_not_bind := Gamepad._awaiting_rebind_action == action
+	var captured_motion := InputEventJoypadMotion.new()
+	captured_motion.device = 6
+	captured_motion.axis = JOY_AXIS_RIGHT_Y
+	captured_motion.axis_value = -0.9
+	Gamepad._input(captured_motion)
+	var has_axis := false
+	var old_button_removed := true
+	var keyboard_kept := false
+	for bound_event in InputMap.action_get_events(action):
+		if bound_event is InputEventJoypadMotion:
+			var bound_motion := bound_event as InputEventJoypadMotion
+			has_axis = bound_motion.axis == JOY_AXIS_RIGHT_Y and bound_motion.axis_value < 0.0 \
+				and bound_motion.device == -1
+		elif bound_event is InputEventJoypadButton:
+			old_button_removed = false
+		elif bound_event is InputEventKey:
+			keyboard_kept = true
+	var saved := ConfigFile.new()
+	var save_load_ok := saved.load(Gamepad.BINDING_CONFIG_PATH) == OK
+	var saved_binding: Dictionary = saved.get_value("bindings", String(action), {}) if save_load_ok else {}
+	var persisted := str(saved_binding.get("type", "")) == "axis" \
+		and int(saved_binding.get("index", -1)) == JOY_AXIS_RIGHT_Y \
+		and int(saved_binding.get("direction", 0)) == -1
+	var reset_ok := Gamepad.reset_joypad_binding(action) \
+		and not Gamepad.has_custom_joypad_binding(action)
+	var restored_key := false
+	var no_joy_override := true
+	for bound_event in InputMap.action_get_events(action):
+		if bound_event is InputEventKey:
+			restored_key = true
+		if bound_event is InputEventJoypadButton or bound_event is InputEventJoypadMotion:
+			no_joy_override = false
+	InputMap.erase_action(action)
+	if direct_rebind_ok and has_button and capture_started and drift_did_not_bind \
+			and has_axis and old_button_removed and keyboard_kept and persisted \
+			and reset_ok and restored_key and no_joy_override:
+		print("[P11] Joypad-Rebinding: unbekannte Button-/Axis-Bindung, Driftfilter, Persistenz und Reset OK")
+	else:
+		_fail("Joypad-Rebinding verändert Keyboard, speichert/erfasst falsch oder setzt Defaults nicht zurück")
+
 
 func _check_utility_wheel() -> void:
 	var available := _utility_wheel._available_actions()
