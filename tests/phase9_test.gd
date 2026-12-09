@@ -128,6 +128,19 @@ func _check_builders() -> void:
 				draw_surfaces += (ch as MultiMeshInstance3D).multimesh.mesh.get_surface_count()
 		if draw_surfaces > 12:
 			_fail("Draw-Surface-Budget Typ %d überschritten (%d)" % [t, draw_surfaces])
+		if t == BerlinPOI.Type.SUPERMARKT:
+			var shelves := interior.get_node_or_null("POIAsset_fb_shelf_A_big") as MultiMeshInstance3D
+			if shelves == null or shelves.multimesh.instance_count != 84 or shelves.multimesh.mesh.get_surface_count() != 1:
+				_fail("Supermarkt muss 84 modulare KayKit-Regale in einem Surface-Multimesh zeigen")
+			else:
+				var shelf_bounds := shelves.multimesh.mesh.get_aabb()
+				if (
+					absf(shelf_bounds.size.x - 2.0) > 0.02
+					or absf(shelf_bounds.size.y - 0.4) > 0.02
+					or absf(shelf_bounds.size.z - 0.5) > 0.02
+					or absf(shelf_bounds.position.y) > 0.01
+				):
+					_fail("KayKit-Supermarktregal passt nicht in Modul-Box-Fit (bounds=%s)" % str(shelf_bounds))
 		if t == BerlinPOI.Type.DOENER:
 			var tables := interior.get_node_or_null("POIAsset_fb_table_small") as MultiMeshInstance3D
 			var stools := interior.get_node_or_null("POIAsset_fb_chair_stool") as MultiMeshInstance3D

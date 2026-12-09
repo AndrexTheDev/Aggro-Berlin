@@ -208,7 +208,7 @@ static func build_interior(p: Dictionary) -> Node3D:
 			spots = [Vector3(-3.0, 0, -1.5), Vector3(0.0, 0, -2.0), Vector3(3.0, 0, -1.0)]
 			loot = [_spot("fridge", -5.3, 0.5, PI * 0.5), _spot("crate_small", 5.2, -3.3), _spot("cabinet", -5.0, -3.4)]
 		BerlinPOI.Type.SUPERMARKT:
-			keeper = _supermarkt(buckets, size)
+			keeper = _supermarkt(buckets, size, root)
 			spots = [Vector3(-5.0, 0, 0.0), Vector3(0.0, 0, 2.0), Vector3(5.0, 0, -1.0)]
 			loot = [_spot("crate", 9.8, -6.5), _spot("crate_small", 9.9, -5.2),
 				_spot("shelf", 9.9, 0.0, PI * 0.5), _spot("cabinet", -9.9, 1.0, PI * 0.5)]
@@ -458,20 +458,32 @@ static func _add_poi_multimesh(root: Node3D, model_name: String, mesh: Mesh, tra
 
 
 ## Supermarkt: 3 Regalreihen, Kühlwand hinten, 2 Kassen vorne.
-static func _supermarkt(b: Dictionary, size: Vector3) -> Vector3:
+static func _supermarkt(b: Dictionary, size: Vector3, root: Node3D) -> Vector3:
 	var checkout := Vector3(-size.x * 0.25, 0, -size.z * 0.5 + 1.8)
 	for k in 2:
 		var x := checkout.x + float(k) * 3.0
 		_box(b, "metal", Transform3D(Basis(), Vector3(x, 0.5, checkout.z)), Vector3(2.2, 1.0, 0.8))
 		_box(b, "poi_dark", Transform3D(Basis(), Vector3(x + 0.7, 1.2, checkout.z)), Vector3(0.5, 0.35, 0.4))
-	# Regalreihen (mit Waren-Blöcken in Typfarben obendrauf).
+	# Modulregale aus KayKit Furniture Bits; sieben 2-m-Segmente je Reihe,
+	# vier Ebenen übereinander, alle 84 Wiederholungen in einem MultiMesh.
+	var shelf_skin := SkinLib.get_furniture_skin("fb_shelf_A_big", 2.0)
+	var shelf_transforms: Array[Transform3D] = []
 	for row in 3:
 		var z := -size.z * 0.15 + float(row) * size.z * 0.22
-		_shelf(b, Vector3(0, 0, z), size.x * 0.7, 1.8, 0.7)
+		if not shelf_skin.is_empty():
+			for segment in 7:
+				var x := -6.0 + float(segment) * 2.0
+				for level in 4:
+					shelf_transforms.append(Transform3D(Basis(), Vector3(x, float(level) * 0.43, z)))
+		else:
+			_shelf(b, Vector3(0, 0, z), size.x * 0.7, 1.8, 0.7)
+		# Waren-Blöcke bleiben kleine prozedurale Deko, gebündelt nach Material.
 		for i in 6:
 			var x := -size.x * 0.3 + float(i) * size.x * 0.12
 			var ware: String = ["poi_red", "poi_yellow", "poi_green"][i % 3]
 			_box(b, ware, Transform3D(Basis(), Vector3(x, 1.95, z)), Vector3(0.5, 0.3, 0.4))
+	if not shelf_skin.is_empty():
+		_add_poi_multimesh(root, "fb_shelf_A_big", shelf_skin["mesh"], shelf_transforms)
 	# Kühlwand an der Rückseite.
 	_box(b, "poi_white", Transform3D(Basis(), Vector3(0, 1.2, size.z * 0.5 - 0.7)), Vector3(size.x * 0.8, 2.4, 0.8))
 	_box(b, "glass", Transform3D(Basis(), Vector3(0, 1.2, size.z * 0.5 - 1.15)), Vector3(size.x * 0.75, 1.9, 0.06))
