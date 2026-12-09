@@ -1,0 +1,109 @@
+# Phase 97 — Kamera, Spielfiguranimationen und Fahrzeugzustände
+
+## Ausgangsaudit (Repository, keine externen Assets)
+
+- `PlayerController` hatte genau zwei Modi: `FIRST_PERSON` und einen einzelnen
+  `THIRD_PERSON`-SpringArm-Abstand (3,2 m). Kameraumschaltung war binär.
+- `Viewmodel` erzeugt bereits Arme und ein Trittbein prozedural, hatte aber nur
+  Idle-Sway, Lauf-Bob und Tritt. Trinken, Rauchen, Nahkampf und Point-Geste
+  spielten über `PlayerBodyMesh` ausschließlich im Third-Person-Rig.
+- `PlayerBodyMesh` nutzt das vorhandene CC0-GLB-Rig; die interne Pose-Tabelle
+  führt keine separaten Fingerknochen. Deshalb muss die Ego-Geste eigenständig
+  und sichtbar im prozeduralen Viewmodel sein, während Third-Person weiter das
+  humanoide Rig nutzt.
+- `SandboxVehicle` baut Karosserie und Räder aus bestehenden Meshes/CC0-Skins,
+  hat eine feste Verfolgerkamera und vier `VehicleWheel3D`s. Reifenplatzen ist
+  derzeit ein globaler Zustand (`tires_burst`), ausgelöst u. a. von Nagelstreifen;
+  einzelne Trefferzonen/Reifen gibt es nicht. Der Chassis-Aufbau enthält keinen
+  funktionalen Innenraum-/Cockpit-Kamerasatz und keine zerstörbaren Scheiben.
+  Abwerfbare Karosseriepaneele gibt es nur als Crash-Reaktion.
+- Spielerbewegung hat Mantle, Cover, Kick und Swim-Zustände, aber kein
+  kontextsensitives Hauben-Rutschen. Vorhandene Posen sind vorrangig NPC-Clips,
+  nicht automatisch als Player-Aktionen integriert.
+- Die Projektregel für neue Inhalte bleibt: zuerst interne/prozedurale Lösung
+  und vorhandene CC0-Assets. Keine Online-Komponente oder Modellintegration ohne
+  nachvollziehbare Lizenz-/Herkunftsprüfung; in diesem Slice werden keine neuen
+  Drittanbieterdateien eingebracht.
+
+## Umsetzungsstand
+
+97.1 ist im Workspace implementiert: die Kameraenum läuft durch Ego, Third-Person nah,
+Standard und weit; SpringArm-Abstand, Schulterversatz und Höhe werden sanft interpoliert.
+97.2 ist implementiert: das Ego-Viewmodel hat eine eigene prozedurale Mittelfinger-Silhouette
+und routet Geste, Schlag, Tritt sowie Konsum-Aktionen sichtbar in die Viewmodel-Pose.
+Der neue Godot-Headless-Slice muss vor Abschluss für den exakten Commit grün sein. Die
+manuelle Bild-/Kollisionsprüfung bleibt zusätzlich erforderlich. 97.3–97.5 sind noch Plan,
+keine Implementierung.
+
+## Inkremente und Abnahme
+
+### 97.1 — Spieler-Kamera
+
+- Vier Zustände: Ego + Third-Person nah, Standard und weit; weiche Distanz- und
+  Schulteroffset-Übergänge über den bestehenden kollisionsprüfenden SpringArm.
+- Ein zyklischer Kamera-Input läuft deterministisch durch alle vier Modi; Tod und
+  Respawn erhalten den vorherigen Modus. Alle `is_first_person()`-Nutzer bleiben
+  mit der neuen Enum kompatibel.
+- Tests für Zyklus, Distanzwerte, Schalterückkehr und den Third-Person-Standard
+  nach Tod. Sichtlinien-/Kollisionstest für Wandnähe bleibt im In-Game-QA.
+
+### 97.2 — First-Person-Aktions-Viewmodel
+
+- Die Mittelfinger-Silhouette wird eigenständig prozedural auf der Ego-Hand
+  erzeugt, zeitlich begrenzt eingeblendet und mit Hebe-/Rückblendbewegung animiert.
+- Der gemeinsame Aktionsvertrag routet Point-Geste, Schläge, Tritte, Trinken und
+  Rauchen bei Ego an das Viewmodel; Third-Person bleibt beim Rig.
+- Aktionen müssen enden und Arme/Finger zurücksetzen, auch bei Abbruch oder
+  Wechsel der Kamera. Sichtbarkeit von Waffen, Aim/Grab-IK und Kostengrenzen
+  werden separat geprüft.
+- Abnahme: Headless-Tests für Zustandswechsel/Timer; In-Game-Aufnahme für
+  Lesbarkeit und Handposition (Headless kann Bildkomposition nicht bewerten).
+
+### 97.3 — Kontextanimationen
+
+- Kleine Daten-/Zustandsmaschine statt Einzel-Hacks: Aktions-ID, erlaubter
+  Bewegungszustand, Bewegungs-/Kollisionsfenster, Kamera-Viewmodel-/Rig-Clip,
+  Abbruchsignale und sauberer Rückkehrzustand.
+- Zuerst sichere, wiederverwendbare Aktionen (Geste, Schlag/Tritt, Konsum), dann
+  Mantle-/Cover-Übergänge und erst danach Hauben-Rutschen. Hauben-Rutschen braucht
+  eine gezielte Motorhauben-Hitbox/Normale, Geschwindigkeits- und Zustandsprüfung,
+  kollisionsbewahrende Bahnkurve, Abbruch bei Hindernis und passende Ragdoll-/Fall-
+  Rückfallebene; nicht bloß eine animierte Teleportbewegung.
+- Abnahme: Zustandsmatrix, Bewegungskollision, Unterbrechung/Tod/Fahrzeugwechsel,
+  keine anhaltenden Pose-Overrides.
+
+### 97.4 — Fahrzeug-Innenansichten
+
+- Fahrzeugfamilien erfassen (Auto/Transporter, Bus/Tram/Bahn, Boot/Fluggerät,
+  Zweirad, Panzer) und pro Familie Sitz-/Augenanker, Lenkrad-/Armbewegung,
+  Cockpit-Geometrie und Instrumente festlegen.
+- Erst Autos: echte Cockpitkamera mit Blendung/Glas-/Dach-Clipping, Ein-/Ausstieg
+  über den vorhandenen Sitzvertrag, Wechsel zur Verfolgerkamera. Danach je Fahrzeug
+  passende Steuer-/Mitfahreransichten; keine pauschale Kamera im Ursprung.
+- Bestehende spielbare Transit- und Fahrzeugkameras nicht regressieren.
+- Abnahme: Sitzanker-/Kamera-Tests für jede Familie, Sichtfeld-/Clipping-Manuelltest.
+
+### 97.5 — Reifen und Scheiben als lokalisierte Destruktion
+
+- Treffer muss Vehicle-Teil-ID plus Trefferpunkt erhalten. Vier Reifen bekommen
+  unabhängigen Zustand (intakt/angeschossen/geplatzt/abgenommen), Treffer-Schwelle,
+  Reifenvisual, Rad-Physik/Grip-Verlust und optionale lose RigidBody-Komponente.
+  Bulletproof-Upgrades gelten pro Rad und bleiben mit Save-/Repair-Verträgen kompatibel.
+- Scheiben werden als eigene, identifizierbare Flächen/Zonen modelliert. Treffer
+  tauscht intaktes Glas gegen freies Öffnungsloch/Bruchshader und begrenzte
+  Partikel-/Shard-Physik; Innenraum, Projektil-Raycast, Windgeräusch und Insassen-
+  Schutz reagieren konsistent. Kein Glas-Scherbenregen ohne Pool-/Budgetlimit.
+- Frühere zerstörte Zustände müssen pro Fahrzeug/Save sauber persistiert oder
+  bewusst als transient markiert werden.
+- Abnahme: Trefferzonen-, Multiplayer-unabhängiger Reproduktions-, Bulletproof-,
+  Performance-, Repair- und Save/Load-Tests.
+
+## Arbeitsreihenfolge
+
+1. Kamera- und Ego-Viewmodel-Grundlage (97.1–97.2), per Headless-CI absichern.
+2. Kontextanimationsvertrag (97.3) vor Hauben-Rutschen einführen.
+3. Cockpit-Anker für Fahrzeugfamilien (97.4), zuerst Auto.
+4. Trefferzonen und Einzelzustände für Reifen/Scheiben (97.5), iterativ und
+   ohne fremde Assets.
+5. Manuelle In-Game-QA in Ego-/drei Third-Person-Distanzen sowie Lizenz-/Credit-
+   Audit, falls ein zukünftiger Slice überhaupt Fremdmaterial erwägt.

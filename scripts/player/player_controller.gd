@@ -34,7 +34,9 @@ const BODY_RADIUS := 0.35
 # --- Kamera ---
 const FOV_NORMAL := 75.0
 const FOV_SPRINT := 84.0
-const THIRD_PERSON_DIST := 3.2
+const THIRD_PERSON_DISTANCES := [0.0, 2.15, 3.25, 5.1]
+const THIRD_PERSON_SHOULDER := [0.0, 0.42, 0.48, 0.58]
+const THIRD_PERSON_HEIGHT := [0.0, 0.00, 0.08, 0.24]
 const CAM_SWITCH_SPEED := 10.0
 const CONTROLLER_LOOK_SPEED := 2.2  # radians/second at full stick deflection.
 
@@ -49,7 +51,8 @@ const MANTLE_MIN := 0.7
 const MANTLE_MAX := 2.1
 const MANTLE_TIME := 0.42
 
-enum CamMode { FIRST_PERSON, THIRD_PERSON }
+enum CamMode { FIRST_PERSON, THIRD_PERSON_CLOSE, THIRD_PERSON_STANDARD, THIRD_PERSON_FAR }
+const CAM_MODE_COUNT := 4
 enum MoveState { NORMAL, MANTLING, SWIMMING }
 
 # --- Phase 13: Schwimmen/Tauchen (GTA5-Soll, siehe docs/PHASE13_RESEARCH.md) ---
@@ -252,7 +255,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_sway_offset.x = clampf(_sway_offset.x - motion.relative.x * 0.0004, -0.03, 0.03)
 		_sway_offset.y = clampf(_sway_offset.y + motion.relative.y * 0.0004, -0.03, 0.03)
 	elif event.is_action_pressed("camera_toggle"):
-		cam_mode = CamMode.THIRD_PERSON if cam_mode == CamMode.FIRST_PERSON else CamMode.FIRST_PERSON
+		cam_mode = next_camera_mode(int(cam_mode))
 		_apply_cam_mode()
 	elif event.is_action_pressed("insult"):
 		_try_insult()
@@ -480,8 +483,11 @@ func _process(delta: float) -> void:
 
 	# --- Kamera-Position (Ego: Pivot-Augenhöhe + Bob; 3rd: SpringArm) ---
 	var eye_target := EYE_CROUCH if _crouching else EYE_STAND
-	_pivot.position.y = lerpf(_pivot.position.y, eye_target + bob_y + _land_dip, delta * 12.0)
-	_pivot.position.x = lerpf(_pivot.position.x, bob_x, delta * 12.0)
+	var cam_index := clampi(int(cam_mode), 0, CAM_MODE_COUNT - 1)
+	var shoulder_offset := float(THIRD_PERSON_SHOULDER[cam_index])
+	var camera_height := float(THIRD_PERSON_HEIGHT[cam_index])
+	_pivot.position.y = lerpf(_pivot.position.y, eye_target + bob_y + _land_dip + camera_height, delta * 12.0)
+	_pivot.position.x = lerpf(_pivot.position.x, bob_x + shoulder_offset, delta * 12.0)
 
 	# --- Kamera-Shake (Explosionen/Tritte), trauma^2 aus Game ---
 	_shake_time += delta
@@ -497,7 +503,7 @@ func _process(delta: float) -> void:
 			_pivot.rotation.z += sin(_shake_time * 1.1) * sway_amt * 0.02
 
 	# --- Kamera-Distanz weich umschalten ---
-	var dist_target := THIRD_PERSON_DIST if cam_mode == CamMode.THIRD_PERSON else 0.0
+	var dist_target := camera_distance_for_mode(cam_index)
 	_cam_dist = lerpf(_cam_dist, dist_target, delta * CAM_SWITCH_SPEED)
 	_spring.spring_length = _cam_dist
 
@@ -955,6 +961,14 @@ func _resolve_kick(melee: float) -> void:
 
 
 ## Vom Grabber aufgerufen: Spieler soll gehaltenes Objekt nicht wegschubsen.
+static func next_camera_mode(mode: int) -> int:
+	return posmod(mode + 1, CAM_MODE_COUNT)
+
+
+static func camera_distance_for_mode(mode: int) -> float:
+	return float(THIRD_PERSON_DISTANCES[clampi(mode, 0, CAM_MODE_COUNT - 1)])
+
+
 func get_camera() -> Camera3D:
 	return _camera
 
@@ -1097,8 +1111,8 @@ func _enter_death(dir: Vector3, hit_pos: Vector3) -> void:
 	_player_dead = true
 	_respawn_timer = 2.0
 	_pre_death_cam_mode = cam_mode
-	if cam_mode != CamMode.THIRD_PERSON:
-		cam_mode = CamMode.THIRD_PERSON
+	if cam_mode == CamMode.FIRST_PERSON:
+		cam_mode = CamMode.THIRD_PERSON_STANDARD
 		_apply_cam_mode()
 	var bm := get_node_or_null("BodyMesh")
 	var rig: HumanoidRig = null

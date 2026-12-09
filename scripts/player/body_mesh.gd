@@ -102,8 +102,11 @@ static func kick_clip_for(combo_index: int) -> String:
 
 
 func _play_player_action(clip: String, duration: float) -> bool:
-	if _player == null or not is_instance_valid(_player) or _player.is_dead() or _player.is_first_person():
+	if _player == null or not is_instance_valid(_player) or _player.is_dead():
 		return false
+	if _player.is_first_person():
+		var vm := _player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D/Viewmodel") as Viewmodel
+		return vm.play_action(clip, duration) if vm != null else false
 	if not _rig.play_clip(clip, 0.12, true):
 		return false
 	_action_clip_time = 0.0

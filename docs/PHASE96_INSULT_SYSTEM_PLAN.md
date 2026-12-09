@@ -12,10 +12,11 @@ Diese Phase wird inkrementell umgesetzt. Status nach Slice 1: InputMap-Aktion,
 Keyboard-Rebind im Pausemenü (persistiert in den Settings), kurze deutsche Spieler- und
 NPC-Textvarianten, NPC-Cooldowns sowie erste zivile/Fraktions-/Polizeireaktionen sind
 implementiert und mit `tests/phase96_test.gd` abgedeckt. Das ist ausdrücklich noch kein
-Abschluss der Phase: Die sichtbare Third-Person-Animation nutzt vorerst den vorhandenen
-Point-Clip und ist noch keine geprüfte Mittelfinger-Silhouette; First-Person-Darstellung,
-Sichtlinien-/Reaktionsmatrix, Untertitel-/Audiooptionen und manuelle Lesbarkeitsprüfung
-bleiben offen.
+Abschluss der Phase: Third-Person nutzt vorerst den vorhandenen Point-Clip und liefert dort
+noch keine geprüfte Mittelfinger-Silhouette. Ein separates prozedurales Finger-Overlay für
+First-Person wurde in Phase 97 ergänzt; Headless-Validierung und manuelle Bildprüfung stehen
+noch aus. Sichtlinien-/Reaktionsmatrix, Untertitel-/Audiooptionen und manuelle Lesbarkeit
+bleiben ebenfalls offen.
 
 ## Bestandsfund und Integrationspunkte
 
