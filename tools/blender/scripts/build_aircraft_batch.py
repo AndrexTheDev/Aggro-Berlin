@@ -19,8 +19,8 @@ import struct
 import sys
 from pathlib import Path
 
-import bmesh
 import bpy
+import bmesh
 from mathutils import Vector
 
 SCRIPT_DIR = Path(__file__).resolve().parent
