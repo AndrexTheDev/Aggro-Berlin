@@ -253,8 +253,11 @@ bleiben erhalten. Der Override wird versioniert in `user://controller_bindings.c
 Reset stellt die beim Start erfasste Projektbelegung wieder her. Synthetische Checks decken
 Button, Axis, Drift-Schwelle, Persistenz und Reset in Phase 11 ab. Im Pause-Menü gibt es nun
 eine fokussierbare Auswahl für neun zentrale Aktionen mit Aufnahme-, Status- und Resetpfad;
-Phase 11 prüft den UI-Durchlauf. Die vollständige Aktionsliste, Konfliktwarnungen, physische
-Hotplug-/Xbox-Tests und Geräte-Glyphen fehlen weiterhin.
+Phase 11 prüft den UI-Durchlauf. Die Statuszeile warnt jetzt vor exakt gleichen Joypad-Tasten
+oder gleichgerichteten Achsen anderer Gameplay-Aktionen; `ui_*`-Aktionen werden als bewusst
+kontextabhängige Alias-Belegungen nicht als Konflikt gewertet. Die vollständige Aktionsliste,
+Konflikt-/Chord-Matrix über alle Kontexte, physische Hotplug-/Xbox-Tests und Geräte-Glyphen
+fehlen weiterhin.
 
 - Xbox-360-/Xbox-One-Layouts als Presets mit Godot-InputMap-Aktionen; vorhandene
   Tastatur-/Mausbindungen unverändert erhalten. Standardisierte Button-/Axis-Enums nur für

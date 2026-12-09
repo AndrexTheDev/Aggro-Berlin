@@ -417,6 +417,41 @@ func _check_gamepad_service() -> void:
 		print("[P11] Joypad-Rebinding: unbekannte Button-/Axis-Bindung, Driftfilter, Persistenz und Reset OK")
 	else:
 		_fail("Joypad-Rebinding verändert Keyboard, speichert/erfasst falsch oder setzt Defaults nicht zurück")
+	_check_joypad_conflicts()
+
+
+func _check_joypad_conflicts() -> void:
+	var probe := StringName("p11_conflict_probe")
+	var source := StringName("p11_conflict_source")
+	var axis_source := StringName("p11_axis_conflict_source")
+	InputMap.add_action(probe)
+	InputMap.add_action(source)
+	InputMap.add_action(axis_source)
+	var shared_button := InputEventJoypadButton.new()
+	shared_button.button_index = JOY_BUTTON_RIGHT_STICK
+	InputMap.action_add_event(source, shared_button)
+	var button_rebind := Gamepad.rebind_joypad_event(probe, shared_button)
+	var button_conflict := Gamepad.joypad_conflicts(probe).has(source)
+	var ui_alias_ignored := not Gamepad.joypad_conflicts(&"jump").has(&"ui_accept")
+	var negative_axis := InputEventJoypadMotion.new()
+	negative_axis.axis = JOY_AXIS_LEFT_X
+	negative_axis.axis_value = -1.0
+	InputMap.action_add_event(axis_source, negative_axis)
+	var positive_axis := InputEventJoypadMotion.new()
+	positive_axis.axis = JOY_AXIS_LEFT_X
+	positive_axis.axis_value = 1.0
+	var opposite_axis_ok := Gamepad.rebind_joypad_event(probe, positive_axis) \
+		and not Gamepad.joypad_conflicts(probe).has(axis_source)
+	var same_axis_conflict := Gamepad.rebind_joypad_event(probe, negative_axis) \
+		and Gamepad.joypad_conflicts(probe).has(axis_source)
+	Gamepad.reset_joypad_binding(probe)
+	InputMap.erase_action(probe)
+	InputMap.erase_action(source)
+	InputMap.erase_action(axis_source)
+	if button_rebind and button_conflict and ui_alias_ignored and opposite_axis_ok and same_axis_conflict:
+		print("[P11] Joypad-Konflikte: doppelte Taste/Achse erkannt, Gegenrichtung und UI-Kontext getrennt")
+	else:
+		_fail("Joypad-Konflikterkennung meldet Duplikate oder Achsen-/UI-Kontext falsch")
 
 
 func _check_utility_wheel() -> void:
@@ -528,6 +563,7 @@ func _check_pause_menu() -> void:
 		Gamepad._input(captured_button)
 		controller_ui_ok = controller_ui_ok and Gamepad.has_custom_joypad_binding(&"interact") \
 			and Gamepad.joypad_binding_summary(&"interact").contains("B") \
+			and Game._controller_binding_status.text.contains("Achtung") \
 			and not Game._controller_cancel_button.visible
 		Game._on_controller_rebind_reset_pressed()
 		var interact_keyboard_kept := false
