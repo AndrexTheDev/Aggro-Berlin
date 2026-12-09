@@ -61,9 +61,8 @@ jobs:
         if: failure()
         run: |
           if [ -f "$RUNNER_TEMP/aircraft-build.log" ]; then
-            while IFS= read -r line; do
-              echo "::error title=Aircraft builder::$line"
-            done < <(tail -n 35 "$RUNNER_TEMP/aircraft-build.log")
+            summary="$(tail -n 45 "$RUNNER_TEMP/aircraft-build.log" | paste -sd ' ' - | sed 's/%/%25/g')"
+            echo "::error title=Aircraft build log::$summary"
           fi
       - name: Cache Godot 4.7.2
         id: godot-cache
