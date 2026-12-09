@@ -4,10 +4,12 @@
 Run with the pinned environment from tools/blender/requirements.txt:
     python tools/blender/smoke_test.py
 
-No project assets are changed; all generated files live in a temporary directory.
+Pass --output-glb PATH to retain the validated GLB for an engine import test.
+The .blend and default GLB outputs live in a temporary directory.
 """
 from __future__ import annotations
 
+import argparse
 import json
 import struct
 import sys
@@ -34,6 +36,14 @@ def read_glb(path: Path) -> dict:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--output-glb",
+        type=Path,
+        help="also write the validated GLB here instead of keeping it temporary",
+    )
+    args = parser.parse_args()
+
     try:
         import bpy
     except ImportError as exc:
@@ -67,7 +77,11 @@ def main() -> int:
 
     with tempfile.TemporaryDirectory(prefix="aggro-blender-smoke-") as temp_dir:
         blend_path = Path(temp_dir) / "smoke.blend"
-        glb_path = Path(temp_dir) / "smoke.glb"
+        if args.output_glb is None:
+            glb_path = Path(temp_dir) / "smoke.glb"
+        else:
+            glb_path = args.output_glb.expanduser().resolve()
+            glb_path.parent.mkdir(parents=True, exist_ok=True)
         bpy.ops.wm.save_as_mainfile(filepath=str(blend_path), check_existing=False)
         bpy.ops.export_scene.gltf(filepath=str(glb_path), export_format="GLB")
 

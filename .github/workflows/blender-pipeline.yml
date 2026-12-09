@@ -4,21 +4,27 @@ on:
   push:
     paths:
       - 'tools/blender/**'
+      - 'tests/blender_glb_import_test.gd'
       - 'docs/HEADLESS_BLENDER_PIPELINE.md'
       - '.github/workflows/blender-pipeline.yml'
   pull_request:
     paths:
       - 'tools/blender/**'
+      - 'tests/blender_glb_import_test.gd'
       - 'docs/HEADLESS_BLENDER_PIPELINE.md'
       - '.github/workflows/blender-pipeline.yml'
   workflow_dispatch:
+
+env:
+  GODOT_VERSION: '4.7.2-stable'
+  GODOT_ZIP: 'Godot_v4.7.2-stable_linux.x86_64.zip'
 
 permissions:
   contents: read
 
 jobs:
   bpy-glb-smoke:
-    name: bpy import, save .blend, export GLB
+    name: bpy export and Godot GLB import
     runs-on: ubuntu-24.04
     steps:
       - name: Check out source
@@ -37,5 +43,35 @@ jobs:
             libxrender1 libxxf86vm1
       - name: Install pinned Blender Python module
         run: python -m pip install -r tools/blender/requirements.txt
-      - name: Run headless save/export smoke test
-        run: python tools/blender/smoke_test.py
+      - name: Export headless smoke GLB
+        run: |
+          python tools/blender/smoke_test.py --output-glb "$RUNNER_TEMP/blender-smoke.glb"
+          cp "$RUNNER_TEMP/blender-smoke.glb" tests/blender_pipeline_smoke.glb
+      - name: Cache Godot 4.7.2
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/godot
+          key: godot-bin-v2-${{ env.GODOT_VERSION }}-linux-x86_64
+      - name: Download Godot 4.7.2
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/godot"
+          gh release download "$GODOT_VERSION" --repo godotengine/godot \
+            --pattern "$GODOT_ZIP" --dir "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/$GODOT_ZIP" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64"
+      - name: Import test GLB into Godot project
+        run: |
+          "$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64" \
+            --headless --editor --path . --import --quit
+      - name: Load and instantiate the imported GLB
+        run: |
+          "$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64" \
+            --headless --path . --script res://tests/blender_glb_import_test.gd
+      - name: Remove temporary smoke GLB
+        if: always()
+        run: rm -f tests/blender_pipeline_smoke.glb
