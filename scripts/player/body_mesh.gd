@@ -106,7 +106,11 @@ func _play_player_action(clip: String, duration: float) -> bool:
 		return false
 	if _player.is_first_person():
 		var vm := _player.get_node_or_null("CameraPivot/SpringArm3D/Camera3D/Viewmodel") as Viewmodel
-		return vm.play_action(clip, duration) if vm != null else false
+		if vm != null:
+			vm.play_action(clip, duration)
+		# Viewmodel-Aktionen besitzen derzeit keine animierten Hit-Events;
+		# Nahkampf/Durability bleiben daher sofortig wie im bisherigen Ego-Pfad.
+		return false
 	if not _rig.play_clip(clip, 0.12, true):
 		return false
 	_action_clip_time = 0.0
