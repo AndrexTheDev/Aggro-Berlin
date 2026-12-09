@@ -19,10 +19,12 @@
 - Spielerbewegung hat Mantle, Cover, Kick und Swim-Zustände, aber kein
   kontextsensitives Hauben-Rutschen. Vorhandene Posen sind vorrangig NPC-Clips,
   nicht automatisch als Player-Aktionen integriert.
-- Die Projektregel für neue Inhalte bleibt: zuerst interne/prozedurale Lösung
-  und vorhandene CC0-Assets. Keine Online-Komponente oder Modellintegration ohne
-  nachvollziehbare Lizenz-/Herkunftsprüfung; in diesem Slice werden keine neuen
-  Drittanbieterdateien eingebracht.
+- Asset-Regel (aktualisiert nach `docs/ASSET_FIT_FREE_ALTERNATIVES_AUDIT.md`):
+  vorhandene und freie passende Modelle zuerst suchen und auf Maßstab, Stil,
+  Lizenz sowie Laufzeitkosten prüfen. Sichtbares Hero-Detail nicht als Primitive
+  nachbauen, wenn ein passendes Asset oder ein reproduzierbarer Blender-Python-
+  Build möglich ist. Prozedural bleiben vor allem Animation/IK, dynamische
+  Zustände und unauffällige Hilfsgeometrie. Kein ungeprüftes Drittmaterial.
 
 ## Umsetzungsstand
 
