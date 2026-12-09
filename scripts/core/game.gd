@@ -994,7 +994,17 @@ func _refresh_controller_rebind_controls() -> void:
 	if action.is_empty():
 		_controller_binding_status.text = "Keine Controller-Aktionen verfügbar."
 		return
-	_controller_binding_status.text = "Aktuelle Belegung: %s" % Gamepad.joypad_binding_summary(action)
+	var summary := Gamepad.joypad_binding_summary(action)
+	var conflicts := Gamepad.joypad_conflicts(action)
+	_controller_binding_status.text = "Aktuelle Belegung: %s" % summary
+	if not conflicts.is_empty():
+		var conflict_names: Array[String] = []
+		for conflict in conflicts:
+			conflict_names.append(str(conflict))
+		_controller_binding_status.text += "\nAchtung — doppelt belegt mit: %s" % ", ".join(conflict_names)
+		_controller_binding_status.add_theme_color_override("font_color", Color(1.0, 0.65, 0.3))
+	else:
+		_controller_binding_status.add_theme_color_override("font_color", Color(0.78, 0.86, 0.96))
 	_controller_reset_button.disabled = not Gamepad.has_custom_joypad_binding(action)
 
 

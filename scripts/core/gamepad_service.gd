@@ -166,6 +166,50 @@ func joypad_binding_summary(action: StringName) -> String:
 	return " / ".join(labels) if not labels.is_empty() else "Nicht belegt"
 
 
+## Finds exact Joypad-event collisions against other gameplay actions. UI actions
+## are excluded because their sharing is context-dependent and normally expected.
+func joypad_conflicts(action: StringName, candidate: InputEvent = null) -> Array[StringName]:
+	var candidates: Array[InputEvent] = []
+	if candidate == null:
+		candidates = _get_joypad_events(action)
+	else:
+		var normalized := _normalize_joypad_event(candidate)
+		if normalized != null:
+			candidates.append(normalized)
+	var conflicts: Array[StringName] = []
+	if candidates.is_empty():
+		return conflicts
+	for other_variant in InputMap.get_actions():
+		var other := StringName(other_variant)
+		if other == action or String(other).begins_with("ui_"):
+			continue
+		for other_event in _get_joypad_events(other):
+			for input_event in candidates:
+				if _same_joypad_binding(input_event, other_event):
+					if not conflicts.has(other):
+						conflicts.append(other)
+					break
+			if conflicts.has(other):
+				break
+	conflicts.sort()
+	return conflicts
+
+
+func _same_joypad_binding(a: InputEvent, b: InputEvent) -> bool:
+	if a is InputEventJoypadButton and b is InputEventJoypadButton:
+		var button_a := a as InputEventJoypadButton
+		var button_b := b as InputEventJoypadButton
+		return button_a.button_index == button_b.button_index \
+			and (button_a.device == button_b.device or button_a.device < 0 or button_b.device < 0)
+	if a is InputEventJoypadMotion and b is InputEventJoypadMotion:
+		var motion_a := a as InputEventJoypadMotion
+		var motion_b := b as InputEventJoypadMotion
+		return motion_a.axis == motion_b.axis \
+			and signf(motion_a.axis_value) == signf(motion_b.axis_value) \
+			and (motion_a.device == motion_b.device or motion_a.device < 0 or motion_b.device < 0)
+	return false
+
+
 func _joypad_button_name(button_index: int) -> String:
 	var names := {
 		JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y",
