@@ -41,15 +41,31 @@ static func _reederei(buckets: Dictionary, size: Vector3) -> Vector3:
 
 ## Immobilienbüro (Phase 15): Makler-Tresen, "For Sale"-Tafel, Besprechungs-
 ## tisch mit Objekt-Modellen. Kauf läuft über das PropertySystem am Schild.
-static func _immobilien(buckets: Dictionary, size: Vector3) -> Vector3:
+static func _immobilien(buckets: Dictionary, size: Vector3, root: Node3D) -> Vector3:
 	var kz := -size.z * 0.5 + 1.6
 	_box(buckets, "wood", Transform3D(Basis(), Vector3(0, 0.55, kz)), Vector3(4.0, 1.1, 1.0))
 	_box(buckets, "poi_green", Transform3D(Basis(), Vector3(0, 2.2, kz - 0.6)), Vector3(3.6, 1.3, 0.15))
-	_box(buckets, "wood", Transform3D(Basis(), Vector3(0, 0.5, 2.0)), Vector3(2.4, 0.1, 1.2))
-	for x in [-1.0, 1.0]:
-		_box(buckets, "poi_dark", Transform3D(Basis(), Vector3(x, 0.3, 2.0)), Vector3(0.5, 0.6, 0.5))
-	_box(buckets, "poi_white", Transform3D(Basis(), Vector3(-0.6, 0.75, 2.0)), Vector3(0.4, 0.4, 0.4))
-	_box(buckets, "poi_red", Transform3D(Basis(), Vector3(0.6, 0.75, 2.0)), Vector3(0.4, 0.4, 0.4))
+	# Besprechungstisch und vier Stühle aus vorhandenen KayKit-Möbel-GLBs.
+	var table_skin := SkinLib.get_furniture_skin("fb_table_medium_long", 2.4)
+	var chair_skin := SkinLib.get_furniture_skin("fb_chair_A", 0.62)
+	if not table_skin.is_empty() and not chair_skin.is_empty():
+		var table_transforms: Array[Transform3D] = [Transform3D(Basis(), Vector3(0, 0.0, 2.0))]
+		var chair_transforms: Array[Transform3D] = []
+		for x in [-0.65, 0.65]:
+			chair_transforms.append(Transform3D(Basis(), Vector3(x, 0.0, 0.82)))
+			chair_transforms.append(Transform3D(Basis(Vector3.UP, PI), Vector3(x, 0.0, 3.18)))
+		_add_poi_multimesh(root, "fb_table_medium_long", table_skin["mesh"], table_transforms)
+		_add_poi_multimesh(root, "fb_chair_A", chair_skin["mesh"], chair_transforms)
+		# Zwei kleine Objektmodelle auf der Tischplatte.
+		_box(buckets, "poi_white", Transform3D(Basis(), Vector3(-0.6, 1.0, 2.0)), Vector3(0.4, 0.4, 0.4))
+		_box(buckets, "poi_red", Transform3D(Basis(), Vector3(0.6, 1.0, 2.0)), Vector3(0.4, 0.4, 0.4))
+	else:
+		# Bisherige Boxmöblierung als Fallback bei fehlenden Quellmodellen.
+		_box(buckets, "wood", Transform3D(Basis(), Vector3(0, 0.5, 2.0)), Vector3(2.4, 0.1, 1.2))
+		for x in [-1.0, 1.0]:
+			_box(buckets, "poi_dark", Transform3D(Basis(), Vector3(x, 0.3, 2.0)), Vector3(0.5, 0.6, 0.5))
+		_box(buckets, "poi_white", Transform3D(Basis(), Vector3(-0.6, 0.75, 2.0)), Vector3(0.4, 0.4, 0.4))
+		_box(buckets, "poi_red", Transform3D(Basis(), Vector3(0.6, 0.75, 2.0)), Vector3(0.4, 0.4, 0.4))
 	return Vector3(0, 0, kz + 1.2)
 
 
@@ -236,7 +252,7 @@ static func build_interior(p: Dictionary) -> Node3D:
 				keeper = _versteck(buckets, size)
 				loot = [_spot("crate_small", -size.x * 0.5 + 0.8, -size.z * 0.5 + 0.8)]
 			else:
-				keeper = _immobilien(buckets, size)
+				keeper = _immobilien(buckets, size, root)
 				spots = [Vector3(-3.0, 0, 1.0), Vector3(3.0, 0, 1.5), Vector3(0.0, 0, 2.5)]
 				loot = [_spot("cabinet", -size.x * 0.5 + 0.9, size.z * 0.5 - 0.6),
 					_spot("crate_small", size.x * 0.5 - 0.7, size.z * 0.5 - 0.7)]

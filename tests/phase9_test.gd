@@ -170,6 +170,25 @@ func _check_builders() -> void:
 					or absf(couch_bounds.position.y) > 0.01
 				):
 					_fail("CC0-Flughafensofa passt nicht ins Box-Fit (bounds=%s)" % str(couch_bounds))
+		if t == BerlinPOI.Type.IMMOBILIEN and not PropertyLib.is_hideout(str(p["id"])):
+			var table := interior.get_node_or_null("POIAsset_fb_table_medium_long") as MultiMeshInstance3D
+			var chairs := interior.get_node_or_null("POIAsset_fb_chair_A") as MultiMeshInstance3D
+			if table == null or table.multimesh.instance_count != 1 or table.multimesh.mesh.get_surface_count() != 1:
+				_fail("Immobilienbüro muss einen KayKit-Besprechungstisch bündeln")
+			if chairs == null or chairs.multimesh.instance_count != 4 or chairs.multimesh.mesh.get_surface_count() != 1:
+				_fail("Immobilienbüro muss vier KayKit-Stühle in einem Surface-Multimesh zeigen")
+			if table != null and chairs != null:
+				var table_bounds := table.multimesh.mesh.get_aabb()
+				var chair_bounds := chairs.multimesh.mesh.get_aabb()
+				if (
+					absf(table_bounds.size.x - 2.4) > 0.02
+					or absf(table_bounds.size.y - 0.8) > 0.02
+					or absf(table_bounds.size.z - 1.6) > 0.03
+					or absf(chair_bounds.size.x - 0.62) > 0.02
+					or absf(table_bounds.position.y) > 0.01
+					or absf(chair_bounds.position.y) > 0.01
+				):
+					_fail("KayKit-Büromöbel passen nicht in die Maßvorgaben (Tisch=%s Stuhl=%s)" % [str(table_bounds), str(chair_bounds)])
 		interior.free()
 		# Phase 10: Züge baut jetzt das TransitSystem; build_train bleibt valide.
 		if BerlinPOI.is_travel(t) and t != BerlinPOI.Type.FLUGHAFEN:

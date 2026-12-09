@@ -1,6 +1,6 @@
 # Inventar: prozedurale Godot-Geometrie → Blender-GLB
 
-Stand: 2026-12-04. Das ist die Baseline für die schrittweise Migration; in diesem Audit wurde **noch kein Gameplay-Modell ersetzt**. Als separate POI-Innenraum-Verbesserung nutzt das Krankenhaus inzwischen vier Instanzen des vorhandenen CC0-KayKit-Bettes statt prozeduraler Bett-Boxen; der Flughafen ersetzt seine drei prozeduralen Wartebänke durch drei vorhandene CC0-KayKit-Sofas. Beide Asset-Gruppen werden pro Modelltyp in je einem MultiMesh gebündelt; Funktionalität und Kollisionen bleiben in Godot. Phase 9 prüft Instanzzahl, Surface-Zahl und normalisierte Mesh-Grenzen. Die CI-Validierung ist strukturell, nicht als visuelle Abnahme gedacht.
+Stand: 2026-12-04. Das ist die Baseline für die schrittweise Migration; in diesem Audit wurde **noch kein Gameplay-Modell ersetzt**. Als separate POI-Innenraum-Verbesserung nutzt das Krankenhaus inzwischen vier Instanzen des vorhandenen CC0-KayKit-Bettes statt prozeduraler Bett-Boxen; der Flughafen ersetzt seine drei prozeduralen Wartebänke durch drei vorhandene CC0-KayKit-Sofas; das Immobilienbüro nutzt einen KayKit-Besprechungstisch mit vier Stühlen statt prozeduraler Boxmöbel. Jedes Modell wird in einem MultiMesh gebündelt; Funktionalität und Kollisionen bleiben in Godot. Phase 9 prüft Instanzzahl, Surface-Zahl und normalisierte Mesh-Grenzen. Die CI-Validierung ist strukturell, nicht als visuelle Abnahme gedacht.
 
 ## Audit-Methode und Abgrenzung
 

@@ -39,7 +39,7 @@ External asset license and Blender's own software license are separate. Record t
 
 ## Current first-asset decision
 
-The repository includes KayKit Furniture Bits furniture GLBs (see `assets/models/loot/CREDITS.md`). The POI hospital interior uses four instances of `fb_bed_single_A.glb`, normalized to 1.12 m wide; the airport terminal uses three instances of `fb_couch.glb`, normalized to 2.6 m wide. Each model's instances are batched into one `MultiMeshInstance3D`, with the existing procedural furniture as a missing-file fallback. Phase 9 checks instance counts, surface counts, and normalized bounds. These checks validate import, construction, and structural fit, not subjective visual acceptance in a representative camera or full in-game appearance.
+The repository includes KayKit Furniture Bits furniture GLBs (see `assets/models/loot/CREDITS.md`). The POI hospital uses four instances of `fb_bed_single_A.glb` (1.12 m wide); the airport terminal uses three instances of `fb_couch.glb` (2.6 m wide); and the property office uses one `fb_table_medium_long` plus four `fb_chair_A` models (2.4 m table width, 0.62 m chair width). Each model's instances are batched into one `MultiMeshInstance3D`, with procedural furniture fallbacks where appropriate. Phase 9 checks instance counts, surface counts, and normalized bounds. These checks validate construction and structural fit, not subjective visual acceptance in a representative camera or full in-game appearance.
 
 ## Research references
 
