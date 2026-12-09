@@ -487,6 +487,22 @@ pose("throw_follow", root=(0, -0.08, 0.10), hips=(10, 14, 0), chest=(16, 20, 0),
      leg_l=(0.08, -0.90, 0.42, 0.04, -0.94, -0.28), leg_r=(-0.14, -0.90, -0.38, -0.06, -0.92, -0.34),
      arm_r=(0.05, -0.50, 0.86, 0.20, -0.60, 0.77), arm_l=(0.45, -0.85, 0.10, 0.20, -0.60, 0.75))
 
+# --- NPC-Lokomotion-Uebergaenge (upper-body overlays, native legs stay authoritative) ---
+pose("start_walk_anticipate", chest=(4, 0, 0), head=(-2, 0, 0),
+     arm_l=(0.24, -0.88, 0.16, 0.18, -0.82, 0.28))
+pose("start_walk_drive", chest=(-5, 0, 0), head=(2, 0, 0),
+     arm_l=(-0.12, -0.88, 0.42, 0.24, -0.70, 0.38))
+pose("start_run_anticipate", chest=(8, 0, 0), head=(-4, 0, 0),
+     arm_l=(0.32, -0.78, 0.32, -0.12, -0.66, 0.45))
+pose("start_run_drive", chest=(-10, 0, 0), head=(4, 0, 0),
+     arm_l=(-0.38, -0.70, 0.48, 0.28, -0.58, 0.54))
+pose("stop_walk_brake", chest=(7, 0, 0), head=(-3, 0, 0),
+     arm_l=(0.34, -0.78, 0.34, 0.20, -0.62, 0.44))
+pose("stop_run_brake", chest=(12, 0, 0), head=(-5, 0, 0),
+     arm_l=(0.42, -0.72, 0.42, 0.28, -0.55, 0.52))
+pose("locomotion_settle", chest=(-2, 0, 0), head=(1, 0, 0),
+     arm_l=(0.18, -0.96, 0.02, 0.12, -0.92, 0.12))
+
 # --- Panik / Gehen (Overlays) ----------------------------------------
 pose("run_panic_1", chest=(6, 0, 0), head=(-4, 0, 0),
      arm_l=(0.30, 0.45, 0.80, 0.10, 0.85, 0.50), arm_r=(-0.35, -0.75, -0.45, -0.30, -0.20, 0.90))
@@ -716,6 +732,14 @@ clip("throw", "combat", [(0, "stand"), (0.22, "throw_wind"), (0.38, "throw_relea
                          (0.7, "stand")], events={"release": 0.38})
 
 # --- Panik / Gehen ---------------------------------------------------
+clip("start_walk", "locomotion_transition", [(0, "start_walk_anticipate"),
+     (0.18, "start_walk_drive"), (0.42, "locomotion_settle")], mask="upper")
+clip("stop_walk", "locomotion_transition", [(0, "stop_walk_brake"),
+     (0.22, "locomotion_settle"), (0.42, "stand")], mask="upper")
+clip("start_run", "locomotion_transition", [(0, "start_run_anticipate"),
+     (0.16, "start_run_drive"), (0.38, "locomotion_settle")], mask="upper")
+clip("stop_run", "locomotion_transition", [(0, "stop_run_brake"),
+     (0.24, "locomotion_settle"), (0.48, "stand")], mask="upper")
 clip("run_panic", "panic", [(0, "run_panic_1"), (0.3335, "run_panic_2"), (0.667, "run_panic_1")],
      loop=True, mask="upper")
 clip("run_look_back", "panic", [(0, "stand"), (0.3, "run_look_back"), (0.9, "run_look_back"), (1.2, "stand")],

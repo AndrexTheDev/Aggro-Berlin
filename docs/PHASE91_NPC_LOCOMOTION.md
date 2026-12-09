@@ -36,10 +36,19 @@ validation, audit and performance jobs. Run the focused test locally with:
 godot --headless --path . res://tests/phase91_test.tscn
 ```
 
-## Follow-up needed for the broader animation request
+## Follow-up: first start/stop overlay batch (engine verification pending)
 
-This is a stability improvement, not a complete animation-set rewrite. Further work should
-audit actual motion by archetype and add/test start-stop, turn-in-place, directional gait,
-foot planting, combat/react transitions and NPC-count frame budgets. Visual review requires
-a working Godot renderer; the sandbox capture limitations are recorded in
-[`SCREENSHOT_RENDERING.md`](SCREENSHOT_RENDERING.md).
+A later pipeline increment adds four short, non-looping Godot overlays to the shared rig:
+`start_walk`, `stop_walk`, `start_run` and `stop_run`. They affect only the upper-body mask;
+the imported native leg/foot locomotion, movement thresholds, root motion and gameplay
+remain authoritative. The phase test now checks that these clips exist and that the
+corresponding transitions are requested. This remains a first procedural pass, not a
+visual-quality or GTA-V-parity claim. Godot runtime tests and renderer review have not yet
+been run for this increment in the current environment; the installed GDScript grammar
+parser passes the changed scripts, but it cannot replace the engine test.
+
+Remaining follow-up: review the transitions in the Godot renderer, assess pose continuity
+and foot sliding, then decide whether targeted Blender-authored clips are needed. Turn-in-
+place, directional gait, combat/react transitions and NPC-count frame budgets remain open.
+Visual review requires a working Godot renderer; sandbox capture limitations are recorded
+in [`SCREENSHOT_RENDERING.md`](SCREENSHOT_RENDERING.md).
