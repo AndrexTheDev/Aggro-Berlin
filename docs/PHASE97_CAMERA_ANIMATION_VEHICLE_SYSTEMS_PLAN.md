@@ -11,12 +11,11 @@
   führt keine separaten Fingerknochen. Deshalb muss die Ego-Geste eigenständig
   und sichtbar im prozeduralen Viewmodel sein, während Third-Person weiter das
   humanoide Rig nutzt.
-- `SandboxVehicle` baut Karosserie und Räder aus bestehenden Meshes/CC0-Skins,
-  hat eine feste Verfolgerkamera und vier `VehicleWheel3D`s. Reifenplatzen ist
-  derzeit ein globaler Zustand (`tires_burst`), ausgelöst u. a. von Nagelstreifen;
-  einzelne Trefferzonen/Reifen gibt es nicht. Der Chassis-Aufbau enthält keinen
-  funktionalen Innenraum-/Cockpit-Kamerasatz und keine zerstörbaren Scheiben.
-  Abwerfbare Karosseriepaneele gibt es nur als Crash-Reaktion.
+- `SandboxVehicle` baut Karosserie und Räder aus bestehenden Meshes/CC0-Skins
+  und hat vier `VehicleWheel3D`s. Seit Slice 97.5 existieren dedizierte
+  Projektil-Hitzonen und unabhängige Radzustände; die älteren Spike-/Werkstatt-
+  Verträge bleiben erhalten. Zerstörbare Scheiben fehlen weiterhin. Abwerfbare
+  Karosseriepaneele gibt es als Crash-Reaktion.
 - Spielerbewegung hat Mantle, Cover, Kick und Swim-Zustände, aber kein
   kontextsensitives Hauben-Rutschen. Vorhandene Posen sind vorrangig NPC-Clips,
   nicht automatisch als Player-Aktionen integriert.
@@ -44,7 +43,14 @@ damit die Innenansicht nicht durch undurchsichtige Karosserieflächen blockiert 
 Kamerazustand und Test-Slice sind im Headless-Workflow erfolgreich (Run 48199702039,
 Commit 34a507f); Sichtfeld-/Clipping- und In-Game-Lesbarkeit müssen manuell geprüft werden.
 Busse, Transporter, Sonderfahrzeuge, Motorräder, Boote und Fluggeräte haben noch keine je
-passende Innenansicht. 97.5 (lokalisierte Reifen-/Scheibenschäden) bleibt Planung.
+passende Innenansicht.
+
+97.5 ist begonnen: vier getrennte, dedizierte Hitscan-Hitzonen führen Projektilschaden
+an ein einzelnes Rad. Die Reifenintegrität durchläuft intakt/beschädigt/geplatzt; Radius,
+Reibung, Lenkzug und Antrieb reagieren radlokal, bestehende Nagelstreifen platzen weiterhin
+alle Räder und Reparatur/Bulletproof-Upgrade bleiben kompatibel. Schaden ist transient und
+wird nicht in Tuningdaten gespeichert. Headless-Test und Regressionen stehen noch aus;
+zerstörbare Scheiben, Glas-/Innenraumauswirkung und manuelle Fahr-/Treffer-QA bleiben offen.
 
 ## Inkremente und Abnahme
 

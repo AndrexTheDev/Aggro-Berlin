@@ -34,6 +34,10 @@ const FLESH_MIN_SPEED := 5.0
 ## engem Kontakt, erlaubt aber das Niedermähen einer Gruppe (GTA).
 const FLESH_PER_VICTIM_GRACE := 1.0
 const FLESH_MAX_TRACKED := 32
+const TIRE_HIT_LAYER := 64 # dedizierte Hitscan-Zone, getrennt von Welt-/Interaktions-Layern
+const TIRE_MAX_HEALTH := 40.0
+const TIRE_DAMAGED_HEALTH := 20.0
+const TIRE_BASE_RADIUS := 0.35
 ## Phase 87 (Audio): KI-Fahrzeuge klingen nur in Kameranähe (Loop-Budget).
 const AI_AUDIO_RANGE := 45.0
 const AI_SIREN_RANGE := 140.0
@@ -45,6 +49,7 @@ var _camera_look: VehicleCameraLook
 var _interior_root: Node3D
 var _camera_view: int = 0 # 0 = chase, 1 = cockpit
 var _wheels: Array[VehicleWheel3D] = []
+var _wheel_base_radii: Array[float] = []
 var _rear_wheels: Array[VehicleWheel3D] = []
 var _last_speed: float = 0.0
 var _panel_cooldown: float = 0.0
@@ -55,6 +60,7 @@ var _panel_index: int = 0
 
 # Phase 6: KI-Fahrmodi — Verkehr (Spurfolge) und Polizei-Verfolgung.
 enum DriveMode { PLAYER, TRAFFIC, POLICE }
+enum TireState { INTACT, DAMAGED, BURST }
 var drive_mode: DriveMode = DriveMode.PLAYER
 ## Phase 84: Abschleppseil — true, solange der Wagen am Seil hängt.
 var towed: bool = false
@@ -74,8 +80,11 @@ var _skinned: bool = false
 var _paint_originals: Array = []
 var cruise_speed: float = 9.0
 ## Phase 23: Nagelstreifen platzt Reifen → Tempo ×0,45 + Lenk-Zug.
-var tires_burst: bool = false
-## Phase 24: Panzerfeste Reifen (Bulletproof Tires) — immun gegen Spike.
+var tires_burst: bool = false # Kompatibilitäts-Getter: true, sobald ein Rad geplatzt ist
+var tire_health: Array[float] = [TIRE_MAX_HEALTH, TIRE_MAX_HEALTH, TIRE_MAX_HEALTH, TIRE_MAX_HEALTH]
+var tire_states: Array[int] = [TireState.INTACT, TireState.INTACT, TireState.INTACT, TireState.INTACT]
+var _tire_hit_zones: Array[Area3D] = []
+## Phase 24: Panzerfeste Reifen (Bulletproof Tires) — immun gegen Projektil/Spike.
 var tires_bulletproof: bool = false
 ## Phase 25: Low-Grip-Reifen (Drift) + Reifenrauch-Farbe ("" = aus).
 var tires_low_grip: bool = false
@@ -129,6 +138,7 @@ func _ready() -> void:
 	_ai_ray.exclude = [get_rid()]
 	_build_chassis()
 	_build_wheels()
+	_build_tire_hit_zones()
 	_build_camera()
 	_build_passenger_interior()
 	# Phase 87 (Audio): Motor-Schleife + Ereignis-Sounds. Der Prüftakt der
@@ -246,6 +256,7 @@ func _build_wheels() -> void:
 		w.use_as_traction = i >= 2
 		add_child(w)
 		_wheels.append(w)
+		_wheel_base_radii.append(w.wheel_radius)
 		if i >= 2:
 			_rear_wheels.append(w)
 		# Rad-Visual: echtes Kenney-Rad-GLB (geteiltes Mesh); Fallback Cylinder.
@@ -271,6 +282,25 @@ func _build_wheels() -> void:
 			vis.rotation_degrees = Vector3(0, 0, 90)
 		w.add_child(vis)
 		_wheel_vis.append(vis)
+
+
+func _build_tire_hit_zones() -> void:
+	for i in _wheels.size():
+		var zone := Area3D.new()
+		zone.name = "TireHitZone_%d" % i
+		zone.set_meta("vehicle_part_index", i)
+		zone.collision_layer = TIRE_HIT_LAYER
+		zone.collision_mask = 0
+		zone.monitoring = false
+		zone.monitorable = true
+		zone.position = _wheels[i].position
+		var shape_node := CollisionShape3D.new()
+		var shape := SphereShape3D.new()
+		shape.radius = 0.32
+		shape_node.shape = shape
+		zone.add_child(shape_node)
+		add_child(zone)
+		_tire_hit_zones.append(zone)
 
 
 func _build_camera() -> void:
@@ -435,19 +465,28 @@ func _drive_player() -> void:
 	# Phase 11: Motor-Tuning (+25 % Schub pro Stufe).
 	engine_force = throttle * ENGINE_FORCE * (1.0 + float(engine_level) * 0.25) * speed_factor
 	steering = steer * MAX_STEER
-	# Phase 23: geplatzte Reifen — weniger Schub + konstanter Lenk-Zug.
-	if tires_burst:
-		engine_force *= PoliceLib.BURST_SPEED_FACTOR
-		steering = clampf(steering + PoliceLib.BURST_STEER_PULL, -MAX_STEER, MAX_STEER)
+	# Ein defektes Rad kostet Antrieb/Grip; asymmetrischer Frontschaden zieht die Lenkung.
+	var burst_count := get_burst_tire_count()
+	if burst_count > 0:
+		engine_force *= maxf(PoliceLib.BURST_SPEED_FACTOR, 1.0 - 0.1375 * float(burst_count))
+		var front_pull := (1.0 if tire_states[0] == TireState.BURST else 0.0) - (1.0 if tire_states[1] == TireState.BURST else 0.0)
+		steering = clampf(steering + front_pull * PoliceLib.BURST_STEER_PULL, -MAX_STEER, MAX_STEER)
 	var handbrake := Input.is_action_pressed("jump")
 	brake = 0.0
 	if absf(throttle) < 0.1:
 		brake = BRAKE_FORCE * 0.3
 	# Phase 25: Low-Grip halbiert die Hinterachs-Haftung (Drift-Tuning).
 	var grip := DriftLib.grip_slip(GRIP_SLIP, tires_low_grip)
-	for w in _rear_wheels:
-		w.wheel_friction_slip = HANDBRAKE_SLIP if handbrake else grip
-		w.brake = BRAKE_FORCE if handbrake else 0.0
+	for i in _wheels.size():
+		var w := _wheels[i]
+		var slip := HANDBRAKE_SLIP if i >= 2 and handbrake else grip
+		if tire_states[i] == TireState.DAMAGED:
+			slip *= 0.72
+		elif tire_states[i] == TireState.BURST:
+			slip = minf(slip, 0.65)
+		w.wheel_friction_slip = maxf(slip, 0.25)
+		if i >= 2:
+			w.brake = BRAKE_FORCE if handbrake else 0.0
 	_update_tire_smoke(handbrake, steer)
 	# Phase 87 (Audio): Reifenquietschen — Handbrems-Drift, hartes Einlenken
 	# bei Tempo, durchdrehende Low-Grip-Reifen.
@@ -570,29 +609,106 @@ func setup_police(target: Node3D) -> void:
 	_chase_target = target
 
 
-## Phase 23: Nagelstreifen — Reifen platzen (GTA: veer + langsam).
-func burst_tires() -> void:
-	if tires_burst or tires_bulletproof:
-		return
-	tires_burst = true
+## Schadensvertrag der dedizierten Projektil-Hitzone (Radindex: vorne links/rechts, hinten links/rechts).
+func damage_tire(index: int, damage: float) -> bool:
+	if index < 0 or index >= tire_states.size() or damage <= 0.0 or tires_bulletproof:
+		return false
+	if tire_states[index] == TireState.BURST:
+		return false
+	tire_health[index] = maxf(0.0, tire_health[index] - damage)
+	if tire_health[index] <= 0.0:
+		tire_states[index] = TireState.BURST
+	elif tire_health[index] <= TIRE_DAMAGED_HEALTH:
+		tire_states[index] = TireState.DAMAGED
+	_apply_tire_state(index)
+	_sync_tire_aggregate()
 	if _driver != null:
-		Game.show_hint("Reifen geplatzt! Tempo raus, zieht zur Seite — Werkstatt hilft", 2.5)
+		var status := "geplatzt" if tire_states[index] == TireState.BURST else "beschädigt"
+		Game.show_hint("Reifen %s %s" % [_tire_name(index), status], 1.6)
+		Game.add_shake(0.12 if tire_states[index] == TireState.BURST else 0.04)
+	return true
+
+
+## Nagelstreifen beschädigt alle vier Räder, erhält den alten Aufrufvertrag.
+func burst_tires() -> void:
+	if tires_bulletproof:
+		return
+	for i in tire_states.size():
+		tire_health[i] = 0.0
+		tire_states[i] = TireState.BURST
+		_apply_tire_state(i)
+	_sync_tire_aggregate()
+	if _driver != null:
+		Game.show_hint("Alle Reifen geplatzt! Tempo raus — Werkstatt hilft", 2.5)
 		Game.add_shake(0.25)
 
 
 func repair_tires() -> void:
-	tires_burst = false
+	for i in tire_states.size():
+		tire_health[i] = TIRE_MAX_HEALTH
+		tire_states[i] = TireState.INTACT
+		_apply_tire_state(i)
+	_sync_tire_aggregate()
+
+
+func _apply_tire_state(index: int) -> void:
+	if index < 0 or index >= _wheels.size():
+		return
+	var wheel := _wheels[index]
+	var base_radius := _wheel_base_radii[index] if index < _wheel_base_radii.size() else TIRE_BASE_RADIUS
+	var tire_scale := 1.0
+	match tire_states[index]:
+		TireState.DAMAGED:
+			tire_scale = 0.88
+			wheel.wheel_friction_slip = GRIP_SLIP * 0.72
+		TireState.BURST:
+			tire_scale = 0.68
+			wheel.wheel_friction_slip = 0.65
+		_:
+			wheel.wheel_friction_slip = GRIP_SLIP
+	wheel.wheel_radius = base_radius * tire_scale
+	if index < _wheel_vis.size():
+		_wheel_vis[index].scale = Vector3.ONE * tire_scale
+
+
+func _sync_tire_aggregate() -> void:
+	tires_burst = get_burst_tire_count() > 0
+
+
+func _tire_name(index: int) -> String:
+	return ["vorn links", "vorn rechts", "hinten links", "hinten rechts"][clampi(index, 0, 3)]
+
+
+func get_tire_state(index: int) -> int:
+	return tire_states[index] if index >= 0 and index < tire_states.size() else -1
+
+
+func get_tire_health(index: int) -> float:
+	return tire_health[index] if index >= 0 and index < tire_health.size() else 0.0
+
+
+func get_burst_tire_count() -> int:
+	var count := 0
+	for state in tire_states:
+		if state == TireState.BURST:
+			count += 1
+	return count
 
 
 func has_burst_tires() -> bool:
-	return tires_burst
+	return get_burst_tire_count() > 0
 
 
 ## Phase 24: Panzerfeste Reifen (Tuning-Upgrade, immun gegen Nagelstreifen).
 func set_bulletproof_tires(v: bool) -> void:
 	tires_bulletproof = v
 	if v:
-		tires_burst = false
+		# Kompatibel zum alten Gesamtzustand: Upgrade montieren = Reifen intakt.
+		for i in tire_states.size():
+			tire_health[i] = TIRE_MAX_HEALTH
+			tire_states[i] = TireState.INTACT
+			_apply_tire_state(i)
+	_sync_tire_aggregate()
 
 
 func has_bulletproof_tires() -> bool:
@@ -776,7 +892,9 @@ func set_wheel_style(id: String) -> void:
 		vis.mesh = cm
 		vis.material_override = mat
 		if i < _wheels.size():
-			_wheels[i].wheel_radius = float(s["radius"])
+			if i < _wheel_base_radii.size():
+				_wheel_base_radii[i] = float(s["radius"])
+			_apply_tire_state(i)
 
 
 ## Einstieg (vom Greifer-E aufgerufen, wenn Fahrzeug nah).
