@@ -14,7 +14,15 @@ python3.11 -m venv .venv-blender
 .venv-blender/bin/python tools/blender/smoke_test.py
 ```
 
-The smoke test uses the Blender Python API to create a mesh with a Principled BSDF material, save a `.blend` source, export a binary glTF 2.0 (`.glb`), and validate the GLB header and scene/material/mesh records. By default, outputs are temporary; `--output-glb PATH` keeps a validated GLB at a caller-selected path for an engine import test. GitHub Actions runs the pinned authoring step, imports the exported GLB into the project with Godot 4.7.2, and instantiates the imported scene to verify its mesh surface and material. The complete Blender-to-Godot path passed on Ubuntu 24.04 in run `48289800011` for commit `eab2108`. The regular Godot regression workflow also passed on that commit (run `48289799922`). The interactive sandbox still cannot import `bpy` because its system image lacks `libXrender.so.1`.
+The smoke test uses `tools/blender/scripts/blender_mesh_utils.py` to create a beveled bmesh box with Principled material, recalculate/weld its topology, create UVs, validate manifold/area/triangle counters, move the pivot to the ground, apply transforms, save a `.blend` source, and export a binary glTF 2.0 (`.glb`). By default, outputs are temporary; `--output-glb PATH` keeps a validated GLB at a caller-selected path for an engine import test. GitHub Actions then imports the exported GLB into the project with Godot 4.7.2, instantiates it as a `PackedScene`, and verifies the mesh surface and material. The helper-inclusive Blender-to-Godot path passed on Ubuntu 24.04 in run `48291396055` for commit `d59fe4d`; the prior Godot regression workflow passed on commit `eab2108` in run `48289799922`. The interactive sandbox still cannot import `bpy` because its system image lacks `libXrender.so.1`.
+
+## Repository layout
+
+- `tools/blender/scripts/` — shared bmesh/build helpers plus one deterministic script per asset family.
+- `assets/models/generated/` — final `.glb` assets imported by Godot (source scripts and credits remain in the repo).
+- `docs/PROCEDURAL_3D_MIGRATION_INVENTORY.md` — source audit, priorities, target paths, and the first three-asset batch proposal.
+
+No asset-family build script or game model has been generated yet; the current GLB is only temporary CI test geometry.
 
 ## Asset build / review protocol
 
