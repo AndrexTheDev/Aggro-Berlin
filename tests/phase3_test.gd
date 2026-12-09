@@ -101,6 +101,25 @@ func _check_workbench_input_actions() -> void:
 			_fail("Werkbank-Aktion ohne Standard-Tastaturbelegung: %s" % action)
 	if valid:
 		print("[P3] Werkbank-Aktionen liegen vollständig in der remappbaren InputMap")
+	var original_tune_events: Array[InputEvent] = []
+	for input_event in InputMap.action_get_events(&"workbench_tune_up"):
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			original_tune_events.append((input_event as InputEvent).duplicate())
+	for input_event in InputMap.action_get_events(&"workbench_tune_up").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"workbench_tune_up", input_event)
+	var tune_event := InputEventJoypadButton.new()
+	tune_event.button_index = JOY_BUTTON_RIGHT_SHOULDER
+	tune_event.pressed = true
+	InputMap.action_add_event(&"workbench_tune_up", tune_event)
+	var prompt_updates := _bench != null and _bench._controls_hint().contains("T (Pad RB)")
+	for input_event in InputMap.action_get_events(&"workbench_tune_up").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"workbench_tune_up", input_event)
+	for input_event in original_tune_events:
+		InputMap.action_add_event(&"workbench_tune_up", input_event)
+	if not prompt_updates:
+		_fail("Werkbank-Hinweis zeigt die aktuelle Controller-Tuningbelegung nicht")
 
 
 func _check_workbench_craft() -> void:
