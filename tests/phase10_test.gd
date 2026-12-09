@@ -251,7 +251,7 @@ func _check_transit_teardown() -> void:
 		_fail("Transit-Teardown hinterließ Player im gesperrten/unsichtbaren Zustand")
 		return
 	_transit = null
-	_ok("Transit-Teardown stellt Spieler und Fahrt-Flag wieder her")
+	print("[P10] Transit-Teardown OK (Spieler und Fahrt-Flag wiederhergestellt)")
 
 
 func _check_gang() -> void:
