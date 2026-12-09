@@ -39,6 +39,9 @@ var _trains: Dictionary = {}     # line_id -> {node, door, body, pts, idx, dir, 
 var _riding: String = ""
 var _player: PlayerController = null
 var _hint_timer: float = 0.0
+var _transition_player: PlayerController = null
+var _transition_remaining := 0.0
+const PLAYER_TRANSITION_DURATION := 0.52
 
 
 func _ready() -> void:
@@ -267,6 +270,7 @@ func use_stairs(id: String, idx: int, down: bool) -> void:
 # ------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
+	_advance_player_transition(delta)
 	if _player == null or not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player") as PlayerController
 	for id in _trains:
@@ -377,9 +381,46 @@ func _station_name_at(id: String, idx: int) -> String:
 	return "?"
 
 
+func _begin_player_transition(entering: bool) -> bool:
+	if _player == null or not is_instance_valid(_player) or _player.is_dead():
+		return false
+	if _player.is_interaction_locked() and _transition_player != _player:
+		return false
+	var body_mesh := _player.get_body_mesh()
+	if body_mesh == null or not body_mesh.play_vehicle_transition(entering):
+		return false
+	_player.set_interaction_locked(true)
+	_transition_player = _player
+	_transition_remaining = PLAYER_TRANSITION_DURATION
+	return true
+
+
+func _advance_player_transition(delta: float) -> void:
+	if _transition_remaining <= 0.0:
+		return
+	if _transition_player == null or not is_instance_valid(_transition_player):
+		_transition_player = null
+		_transition_remaining = 0.0
+		return
+	if _transition_player.is_dead():
+		_transition_player.set_interaction_locked(false)
+		var body_mesh := _transition_player.get_body_mesh()
+		if body_mesh != null:
+			body_mesh.cancel_action_animation()
+		_transition_player = null
+		_transition_remaining = 0.0
+		return
+	_transition_remaining = maxf(0.0, _transition_remaining - delta)
+	if _transition_remaining <= 0.0:
+		_transition_player.set_interaction_locked(false)
+		_transition_player = null
+
+
 ## Einsteigen (vom TransitDoor via E aufgerufen): Fahrpreis kassieren.
 func board(id: String) -> void:
 	if _riding != "" or not _trains.has(id):
+		return
+	if _player != null and (_player.is_dead() or _player.is_interaction_locked()):
 		return
 	var t: Dictionary = _trains[id]
 	if bool(t["moving"]):
@@ -391,6 +432,7 @@ func board(id: String) -> void:
 		return
 	_riding = id
 	Game.transit_riding = true
+	_begin_player_transition(true)
 	Game.show_hint("Eingestiegen in die %s (−€ %d). Fahrt läuft…" % [id, price], 2.0)
 
 
@@ -410,6 +452,7 @@ func alight() -> void:
 	if _player != null and not p.is_empty():
 		_player.global_position = BerlinPOI.door_pos(p) + Vector3(0, 0.5, 0)
 		_player.velocity = Vector3.ZERO
+		_begin_player_transition(false)
 	Game.show_hint("Ausgestiegen: %s" % str(p.get("name", "")), 2.0)
 
 
@@ -430,6 +473,11 @@ func _unhandled_input(event: InputEvent) -> void:
 # ------------------------------------------------------------
 # Test-/Status-Getter
 # ------------------------------------------------------------
+
+func _exit_tree() -> void:
+	if _transition_player != null and is_instance_valid(_transition_player):
+		_transition_player.set_interaction_locked(false)
+
 
 func is_riding() -> bool:
 	return _riding != ""

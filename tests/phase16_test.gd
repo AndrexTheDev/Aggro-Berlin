@@ -249,7 +249,16 @@ func _check_bus_board() -> void:
 	if not _bus.is_riding() or not Game.transit_riding or Game.money != 98:
 		_fail("Bus-Einstieg falsch (riding=%s money=%d)" % [_bus.is_riding(), Game.money])
 		return
-	_ok("Bus-Einstieg OK (M41, −€2, Fahrt-Flag)")
+	var body_mesh := _player.get_body_mesh()
+	var transition_started := body_mesh != null and body_mesh.is_vehicle_transition_active()
+	if transition_started != _player.is_interaction_locked():
+		_fail("Bus-Einstieganimation und Eingabe-Lock müssen gemeinsam starten")
+		return
+	_bus._advance_player_transition(0.6)
+	if _player.is_interaction_locked():
+		_fail("Bus-Einstieg ließ den Spieler dauerhaft gesperrt")
+		return
+	_ok("Bus-Einstieg OK (M41, −€2, Fahrt-Flag, Übergang löst Eingabe-Lock)")
 
 
 func _check_bus_alight() -> void:
@@ -258,7 +267,16 @@ func _check_bus_alight() -> void:
 	if _bus.is_riding() or Game.transit_riding:
 		_fail("Bus-Ausstieg fehlgeschlagen")
 		return
-	_ok("Bus-Ausstieg OK (am Halt raus, Fahrt-Flag aus)")
+	var body_mesh := _player.get_body_mesh()
+	var transition_started := body_mesh != null and body_mesh.is_vehicle_transition_active()
+	if transition_started != _player.is_interaction_locked():
+		_fail("Bus-Ausstiegsanimation und Eingabe-Lock müssen gemeinsam starten")
+		return
+	_bus._advance_player_transition(0.6)
+	if _player.is_interaction_locked():
+		_fail("Bus-Ausstieg ließ den Spieler dauerhaft gesperrt")
+		return
+	_ok("Bus-Ausstieg OK (am Halt raus, Übergang löst Eingabe-Lock)")
 
 
 func _check_bus_fare_lock() -> void:
