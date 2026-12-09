@@ -670,6 +670,30 @@ func _check_menu() -> void:
 			or not bool(crate.grid.stacks[0]["rot"]):
 		_fail("X/R rotiert den ausgewählten Loot-Stapel nicht")
 		return
+	_loot._menu._left.select_first_available()
+	_loot._menu._on_hover(0, _loot._menu._left)
+	var original_accept_events: Array[InputEvent] = []
+	for input_event in InputMap.action_get_events(&"ui_accept"):
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			original_accept_events.append((input_event as InputEvent).duplicate())
+	for input_event in InputMap.action_get_events(&"ui_accept").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"ui_accept", input_event)
+	var prompt_event := InputEventJoypadButton.new()
+	prompt_event.button_index = JOY_BUTTON_RIGHT_STICK
+	prompt_event.pressed = true
+	InputMap.action_add_event(&"ui_accept", prompt_event)
+	Gamepad.joypad_binding_changed.emit(&"ui_accept")
+	var prompt_refreshed := _loot._menu._info.text.contains("RS drücken: automatisch nehmen")
+	for input_event in InputMap.action_get_events(&"ui_accept").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"ui_accept", input_event)
+	for input_event in original_accept_events:
+		InputMap.action_add_event(&"ui_accept", input_event)
+	Gamepad.joypad_binding_changed.emit(&"ui_accept")
+	if not prompt_refreshed:
+		_fail("Loot-Menü-Tastenhinweis folgt dem Controller-Rebinding nicht")
+		return
 	crate.grid.clear()
 	crate.grid.add("bandage", 1, true)
 	_loot._menu._refresh()

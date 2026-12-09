@@ -91,9 +91,12 @@ func _ready() -> void:
 	rv.add_child(_pack)
 	_weight = _label("", Color(0.6, 0.9, 0.7), 13)
 	rv.add_child(_weight)
-	_info = _label("D-Pad: Stapel/Inventar · A: schnell verschieben · Y: Quelle platzieren / Item benutzen · X/R: drehen · B: schließen\nMaus: klicken/ziehen · Mausrad: drehen", Color(0.8, 0.8, 0.85), 13)
+	_info = _label("", Color(0.8, 0.8, 0.85), 13)
 	_info.custom_minimum_size = Vector2(330, 96)
 	rv.add_child(_info)
+	_info.text = _controller_help()
+	if Gamepad != null and not Gamepad.joypad_binding_changed.is_connected(_on_joypad_binding_changed):
+		Gamepad.joypad_binding_changed.connect(_on_joypad_binding_changed)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	rv.add_child(row)
@@ -395,7 +398,10 @@ func _update_placement_preview() -> void:
 	if target != null:
 		target.set_placement_preview(true, _placement_cursor, _placement_id, _placement_rot, _placement_can_place(target))
 		var valid_text := "gültige Zielzelle" if _placement_can_place(target) else "Ziel blockiert"
-		_info.text = "%s · %d,%d · %s\nD-Pad: Zelle/Inventar · A: ablegen · X/R: drehen · B: abbrechen" % [LootLib.name_of(_placement_id), _placement_cursor.x + 1, _placement_cursor.y + 1, valid_text]
+		_info.text = "%s · %d,%d · %s\nD-Pad: Zelle/Inventar · %s: ablegen · %s/R: drehen · %s: abbrechen" % [
+			LootLib.name_of(_placement_id), _placement_cursor.x + 1, _placement_cursor.y + 1, valid_text,
+			_controller_label(&"ui_accept", "A"), _controller_label(&"reload", "X"), _controller_label(&"ui_cancel", "B"),
+		]
 
 
 func _place_at_cursor() -> void:
@@ -505,6 +511,30 @@ func _update_status() -> void:
 		_take_btn.disabled = false
 
 
+func _controller_label(action: StringName, fallback: String) -> String:
+	if Gamepad == null:
+		return fallback
+	return Gamepad.joypad_action_label(action, fallback)
+
+
+func _controller_help() -> String:
+	return "D-Pad: Stapel/Inventar · %s: schnell verschieben · %s: Quelle platzieren / Item benutzen · %s/R: drehen · %s: schließen\nMaus: klicken/ziehen · Mausrad: drehen" % [
+		_controller_label(&"ui_accept", "A"), _controller_label(&"interact", "Y"),
+		_controller_label(&"reload", "X"), _controller_label(&"ui_cancel", "B"),
+	]
+
+
+func _on_joypad_binding_changed(action: StringName) -> void:
+	if action not in [&"ui_accept", &"ui_cancel", &"interact", &"reload"] or _info == null:
+		return
+	if _placement_from != null:
+		_update_placement_preview()
+	elif _hover_view != null:
+		_on_hover(_hover_index, _hover_view)
+	else:
+		_info.text = _controller_help()
+
+
 func _on_hover(index: int, view: LootGridView) -> void:
 	_hover_view = view
 	_hover_index = index
@@ -514,7 +544,7 @@ func _on_hover(index: int, view: LootGridView) -> void:
 		_focused_view_index = view_index
 	var g := view.grid
 	if g == null or index < 0 or index >= g.stacks.size():
-		_info.text = "D-Pad: Stapel/Inventar · A: schnell verschieben · Y: Quelle platzieren / Item benutzen · X/R: drehen · B: schließen\nMaus: klicken/ziehen · Mausrad: drehen"
+		_info.text = _controller_help()
 		return
 	var s: Dictionary = g.stacks[index]
 	var id := str(s["id"])
@@ -528,11 +558,13 @@ func _on_hover(index: int, view: LootGridView) -> void:
 	if value > 0:
 		txt += " · Marktwert € %d" % value
 	if view.player_side:
-		txt += "\nA: verschieben · X/R: drehen"
+		txt += "\n%s: verschieben · %s/R: drehen" % [_controller_label(&"ui_accept", "A"), _controller_label(&"reload", "X")]
 		if _is_usable(id):
-			txt += " · Y/Rechtsklick: benutzen"
+			txt += " · %s/Rechtsklick: benutzen" % _controller_label(&"interact", "Y")
 	else:
-		txt += "\nA: automatisch nehmen · Y: Zielzelle wählen · X/R: drehen"
+		txt += "\n%s: automatisch nehmen · %s: Zielzelle wählen · %s/R: drehen" % [
+			_controller_label(&"ui_accept", "A"), _controller_label(&"interact", "Y"), _controller_label(&"reload", "X"),
+		]
 	txt += "\n" + LootLib.describe(id)
 	_info.text = txt
 

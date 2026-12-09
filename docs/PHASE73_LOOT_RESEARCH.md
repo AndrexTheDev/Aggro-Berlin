@@ -173,9 +173,11 @@ Links der Behälter (Kiste, Regal, Leiche, Beutel), rechts Taschen und Rucksack.
 - **Controller-Bedienung:** D-Pad wählt Stapel bzw. wechselt zwischen Behälter, Taschen und Rucksack;
   A verschiebt automatisch, Y startet beim Behälter-Stapel den mausfreien Zielzellenmodus (D-Pad
   bewegt, A legt exakt ab, X/R dreht die Vorschau, B bricht den Modus ab) und benutzt Items auf
-  der Spielerseite. Maus-Drag-and-drop bleibt unverändert. `GridInventory.transfer_at` lehnt
-  blockierte Zellen ab, statt wie automatisches Transfer-Packungen an eine andere Position
-  auszuweichen. Phase 73 prüft Modellkoordinaten und den Controllerpfad headless; reale Geräte-
+  der Spielerseite. Loot-Hinweise verwenden die aktuellen Joypad-Bindungen der Aktionen und
+  aktualisieren sich nach Rebinding. Maus-Drag-and-drop bleibt unverändert.
+  `GridInventory.transfer_at` lehnt blockierte Zellen ab, statt wie automatisches Transfer-
+  Packen an eine andere Position auszuweichen. Phase 73 prüft Modellkoordinaten, Prompt-Update
+  und den Controllerpfad headless; reale Geräte-
   und Usability-Abnahme bleibt separat offen.
 
 ## 8. Andockpunkte

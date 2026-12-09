@@ -77,8 +77,10 @@ abgeschlossen.
   Loot-Grid-Drag-and-drop. Die Karte besitzt Stick-/Trigger-Navigation; das Loot-Menü nutzt
   jetzt `ui_*`, `interact` und `reload` für Stack-Auswahl, Inventarwechsel, Transfer,
   Benutzen, Drehen und Abbruch. Der `interact`-Pfad startet nun auch freies Zell-Platzieren:
-  D-Pad bewegt die Zielvorschau, A legt exakt ab, X/R dreht, B bricht ab. `transfer_at` und
-  Phase 73 decken Koordinatentreue/Blockaden synthetisch ab; Hardware-/Usability-QA und weitere
+  D-Pad bewegt die Zielvorschau, A legt exakt ab, X/R dreht, B bricht ab. Loot-Hinweise lesen
+  die aktuellen Joypad-Belegungen für diese Aktionen und aktualisieren sich bei Rebinding;
+  visuelle Button-Glyphen für die übrigen HUDs/Menüs fehlen weiter. `transfer_at` und Phase 73
+  decken Koordinatentreue/Blockaden synthetisch ab; Hardware-/Usability-QA und weitere
   mausbasierte Menüs bleiben offen.
 - Der Fokus-Audit hat seither konkrete Pfade ergänzt: Pause-Tabs/Rebind-Steuerung, Startfokus
   im KiezFon und Missionsmenü, Kartenfokus sowie das eigene Loot-Grid-Stackhighlight. Phase 11

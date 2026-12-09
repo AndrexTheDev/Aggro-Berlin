@@ -166,6 +166,13 @@ func joypad_binding_summary(action: StringName) -> String:
 	return " / ".join(labels) if not labels.is_empty() else "Nicht belegt"
 
 
+## Current controller label for action-based prompts, with a default label for
+## actions that have no Joypad binding (or before the service is initialized).
+func joypad_action_label(action: StringName, fallback: String = "") -> String:
+	var summary := joypad_binding_summary(action)
+	return fallback if summary == "Nicht belegt" else summary
+
+
 ## Finds exact Joypad-event collisions against other gameplay actions. UI actions
 ## are excluded because their sharing is context-dependent and normally expected.
 func joypad_conflicts(action: StringName, candidate: InputEvent = null) -> Array[StringName]:
