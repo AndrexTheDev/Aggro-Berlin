@@ -1212,6 +1212,10 @@ func _try_sever_limb(hit_pos: Vector3, dir: Vector3, amount: float, can_dismembe
 ## an der Todesstelle. Respawn löst Ragdoll + Pose-Overrides.
 func _enter_death(dir: Vector3, hit_pos: Vector3) -> void:
 	_finish_hood_slide()
+	# Death can happen in third person too, where the viewmodel is hidden and
+	# would otherwise retain a frozen action until a later camera switch.
+	if _body_mesh != null:
+		(_body_mesh as PlayerBodyMesh).cancel_action_animation()
 	_player_dead = true
 	_respawn_timer = 2.0
 	_pre_death_cam_mode = cam_mode
