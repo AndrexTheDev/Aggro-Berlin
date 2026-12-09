@@ -64,17 +64,19 @@ aus. `phase108_test` und die vollständigen Godot-4.7.2-Headless-Regressionen li
 in Run 48272712189 auf Commit `b0e6a38` erfolgreich. Manuelle Sicht-, Clipping- und In-Game-
 Lesbarkeit bleiben offen; weitere Sonderfahrzeuge benötigen passende Cockpits.
 
-97.5 ist begonnen: vier getrennte, dedizierte Hitscan-Hitzonen führen Projektilschaden
-an ein einzelnes Rad. Die Reifenintegrität durchläuft intakt/beschädigt/geplatzt; Radius,
-Reibung, Lenkzug und Antrieb reagieren radlokal, bestehende Nagelstreifen platzen weiterhin
-alle Räder und Reparatur/Bulletproof-Upgrade bleiben kompatibel. Schaden ist transient und
-wird nicht in Tuningdaten gespeichert. Headless-Test und bestehende Regressionen sind
-bereits erfolgreich (Run 48201337661, Commit 1755acc). Für Skins mit eigener `Windows`-
-Oberfläche folgt jetzt ein begrenzter Glasslice: separate Windschutz-/Heck-/Seitenscheiben,
-lokaler Risszustand, Bruchloch und Projektil-Durchgang. Quaternius-Texturatlas-Fahrzeuge ohne
-separates Fenstermesh bleiben unvollständig. Der Headless-Test und die Regressionen sind
-erfolgreich (Run 48203205154, Commit 9fd283d); manuelle Sicht-/Clipping- und Fahr-/Treffer-QA
-stehen weiterhin aus.
+97.5 besitzt vier dedizierte Hitscan-Hitzonen für lokale Reifenschäden. Reifen durchlaufen
+intakt/beschädigt/geplatzt/abgenommen; Radius, Reibung, Lenkzug und Antrieb reagieren radlokal.
+Der abgenommene Zustand blendet das Wheelvisual aus, hält aber eine kontrollierte
+Felgen-Raycastsuspension aufrecht; Schaden bleibt transient und ist nicht Teil der
+Tuning-Persistenz. Nagelstreifen, Reparatur und Bulletproof-Upgrades bleiben kompatibel.
+
+Scheibengeometrie wird aus benannten `Windows`-Nodes oder, bei den Quaternius-Atlas-Skins,
+aus der Glass-Palette-UV-Insel separiert. Die extrahierten Dreiecke werden aus der opaken
+Karosserie entfernt und je zusammenhängender Scheibenfläche als eigenes Mesh mit Hitzone
+geführt — kein lediglich aufgeklebtes Overlay. `phase101_test` prüft Panelextraktion für alle
+18 Straßen-Skins und den Bruch-/Reparaturpfad an einem Atlas-Van. Headless-Regressionen auf
+Commit `e5fecda` sind in Run `48279016084` erfolgreich. Manuelle Sicht-/Clipping- sowie
+Fahr-/Treffer-QA und Messung der Import-/Runtimekosten bleiben offen.
 
 ## Inkremente und Abnahme
 
@@ -86,22 +88,15 @@ stehen weiterhin aus.
   deckt aktive Geste, Geometrie-Aufräumen sowie Ego-Rückkehr ab; der vollständige
   Godot-4.7.2-Workflow auf Commit `4bf847c` lief in Run `48274689612` mit 40 Jobs
   ohne Fehlschlag.
-- Reifen besitzen zusätzlich den Zustand `REMOVED`: ein weiterer lokaler Treffer
-  nach dem Platzen blendet das Rad-/Reifenvisual aus und reduziert Raycast-Radius
-  und Grip auf einen kontrollierten Felgenzustand. Die Suspension bleibt bewusst
-  als Raycast-Wheel erhalten; es wird kein separates loses RigidBody erzeugt.
-  Schaden bleibt transient; Repair und Tuning-Load stellen keinen zerstörten Reifen
-  wieder her. Regression wird in `phase100_test` erweitert.
-- Offene Abdeckung bleibt explizit: GLB-Inventar bestätigt benannte Fensterflächen
-  nur bei `sedan`, `police`, `taxi`, `sport` und `suv`. Die 13 übrigen Straßen-Skins
-  (`ambulance`, `delivery`, `delivery_flat`, `firetruck`, `garbage_truck`,
-  `hatchback_sports`, `race`, `race_future`, `sedan_sports`, `suv_luxury`, `truck`,
-  `truck_flat`, `van`) besitzen nur eine Atlas-/Karosseriefläche ohne separat
-  identifizierbares Glas. Bei ihnen wäre ein bloßes Overlay kein echtes Bruchloch;
-  daher vorerst keine falsche Abdeckungsbehauptung. Nächster technischer Schritt:
-  Geometrie-/UV-Strategie oder begründete Ausschlussmatrix mit gezielten Tests.
-  Zusätzlich offen sind manuelle Sicht-/Clipping-/Fahrtreffer-QA sowie Save-/Load-,
-  Performance- und Bulletproof-Kombinationen für alle betroffenen Skins.
+- Reifen-Regression `phase100_test` deckt den Übergang burst→removed, reduzierte
+  Radphysik, Repair und Nicht-Persistenz bei Tuning-Load ab (Run `48276320455`, Commit
+  `dc43e09`, erfolgreich).
+- Der Atlas-Glasslice schließt die zuvor festgestellte Abdeckungslücke technisch für
+  18/18 Straßen-Skins: UV-Palette-Triangles werden separiert und `phase101_test`
+  prüft die Klassifikation für jeden Skin sowie einen echten Van-Bruchpfad. Der
+  vollständige Godot-4.7.2-Workflow auf Commit `e5fecda` (Run `48279016084`) ist
+  erfolgreich. Offen bleiben manuelle Sicht-/Clipping-/Fahrtreffer-QA, Messung der
+  Import-/Runtimekosten sowie Bulletproof- und Save/Load-Kombinationen im Spielbetrieb.
 
 ### 97.1 — Spieler-Kamera
 
