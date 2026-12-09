@@ -180,7 +180,7 @@ static func build_interior(p: Dictionary) -> Node3D:
 			spots = [Vector3(-2.0, 0, -1.0), Vector3(1.0, 0, 1.5), Vector3(-1.5, 0, 2.0)]
 			loot = [_spot("crate_small", -3.6, -3.0), _spot("cabinet", 3.9, -3.2)]
 		BerlinPOI.Type.DOENER:
-			keeper = _doener(buckets, size)
+			keeper = _doener(buckets, size, root)
 			spots = [Vector3(-3.0, 0, -1.5), Vector3(0.0, 0, -2.0), Vector3(3.0, 0, -1.0)]
 			loot = [_spot("fridge", -5.3, 0.5, PI * 0.5), _spot("crate_small", 5.2, -3.3), _spot("cabinet", -5.0, -3.4)]
 		BerlinPOI.Type.SUPERMARKT:
@@ -376,7 +376,7 @@ static func _spaeti(b: Dictionary, size: Vector3) -> Vector3:
 
 
 ## Dönerladen: Theke + Spieß hinten, Menüttafel, 3 Tische vorne.
-static func _doener(b: Dictionary, size: Vector3) -> Vector3:
+static func _doener(b: Dictionary, size: Vector3, root: Node3D) -> Vector3:
 	var counter := Vector3(0, 0, size.z * 0.5 - 1.6)
 	_box(b, "metal", Transform3D(Basis(), counter + Vector3(0, 0.55, 0)), Vector3(size.x * 0.6, 1.1, 0.9))
 	_box(b, "poi_white", Transform3D(Basis(), counter + Vector3(0, 1.15, 0)), Vector3(size.x * 0.6, 0.1, 1.0))
@@ -389,15 +389,48 @@ static func _doener(b: Dictionary, size: Vector3) -> Vector3:
 	_bucket(b, "accent").append_from(spit, 0, Transform3D(Basis(), counter + Vector3(-1.5, 1.9, 0.6)))
 	_box(b, "metal", Transform3D(Basis(), counter + Vector3(-1.5, 1.2, 0.6)), Vector3(0.1, 2.4, 0.1))   # Spießstange
 	# Menütafel (dunkel) + Grillplatte.
-	_box(b, "poi_dark", Transform3D(Basis(), counter + Vector3(1.8, 2.4, 0.8)), Vector3(2.4, 1.2, 0.1))
-	_box(b, "poi_dark", Transform3D(Basis(), counter + Vector3(1.5, 1.2, 0.2)), Vector3(1.2, 0.08, 0.7))
-	# Tische + Bänke im Gastraum (Richtung Tür).
-	for i in 3:
-		var x := -size.x * 0.3 + float(i) * size.x * 0.3
-		_box(b, "wood", Transform3D(Basis(), Vector3(x, 0.75, -size.z * 0.2)), Vector3(1.2, 0.08, 0.8))
-		_box(b, "metal", Transform3D(Basis(), Vector3(x, 0.37, -size.z * 0.2)), Vector3(0.12, 0.74, 0.12))
-		_box(b, "wood", Transform3D(Basis(), Vector3(x, 0.45, -size.z * 0.2 - 0.8)), Vector3(1.2, 0.08, 0.35))
+	_box(b, "poi_dark", Transform3D(Basis(), Vector3(1.8, 2.4, counter.z + 0.8)), Vector3(2.4, 1.2, 0.1))
+	_box(b, "poi_dark", Transform3D(Basis(), Vector3(1.5, 1.2, counter.z + 0.2)), Vector3(1.2, 0.08, 0.7))
+	# Die Gastraum-Tische/-Stühle sind statische Wiederholobjekte: echte,
+	# bereits lizenzierte KayKit-GLBs als zwei Multimeshes statt neun Boxen.
+	# Das spart Modell-Bastelei und hält den Mehrbedarf bei zwei Draw Calls.
+	var table_skin := SkinLib.get_furniture_skin("fb_table_small", 1.2)
+	var stool_skin := SkinLib.get_furniture_skin("fb_chair_stool", 0.45)
+	if not table_skin.is_empty() and not stool_skin.is_empty():
+		var table_transforms: Array[Transform3D] = []
+		var stool_transforms: Array[Transform3D] = []
+		for i in 3:
+			var x := -size.x * 0.3 + float(i) * size.x * 0.3
+			var table_z := -size.z * 0.2
+			table_transforms.append(Transform3D(Basis(), Vector3(x, 0.0, table_z)))
+			for side in [-1.0, 1.0]:
+				stool_transforms.append(Transform3D(Basis(), Vector3(x + side * 0.42, 0.0, table_z - 0.72)))
+		_add_poi_multimesh(root, "fb_table_small", table_skin["mesh"], table_transforms)
+		_add_poi_multimesh(root, "fb_chair_stool", stool_skin["mesh"], stool_transforms)
+	else:
+		# Lizenzierte Asset-Datei fehlt/ist nicht ladbar: kompatibler LOD-Fallback.
+		for i in 3:
+			var x := -size.x * 0.3 + float(i) * size.x * 0.3
+			_box(b, "wood", Transform3D(Basis(), Vector3(x, 0.75, -size.z * 0.2)), Vector3(1.2, 0.08, 0.8))
+			_box(b, "metal", Transform3D(Basis(), Vector3(x, 0.37, -size.z * 0.2)), Vector3(0.12, 0.74, 0.12))
+			_box(b, "wood", Transform3D(Basis(), Vector3(x, 0.45, -size.z * 0.2 - 0.8)), Vector3(1.2, 0.08, 0.35))
 	return counter
+
+
+static func _add_poi_multimesh(root: Node3D, model_name: String, mesh: Mesh, transforms: Array[Transform3D]) -> void:
+	if mesh == null or transforms.is_empty():
+		return
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = mesh
+	multimesh.instance_count = transforms.size()
+	for i in transforms.size():
+		multimesh.set_instance_transform(i, transforms[i])
+	var instance := MultiMeshInstance3D.new()
+	instance.name = "POIAsset_%s" % model_name
+	instance.multimesh = multimesh
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(instance)
 
 
 ## Supermarkt: 3 Regalreihen, Kühlwand hinten, 2 Kassen vorne.

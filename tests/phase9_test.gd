@@ -119,12 +119,25 @@ func _check_builders() -> void:
 		var spots: Array = interior.get_meta("life_spots", [])
 		if spots.size() < 2:
 			_fail("Zu wenig Life-Spots Typ %d" % t)
-		var meshes := 0
+		var draw_surfaces := 0
 		for ch in interior.get_children():
-			if ch is MeshInstance3D:
-				meshes += 1
-		if meshes > 12:
-			_fail("Mesh-Budget Typ %d überschritten (%d)" % [t, meshes])
+			if ch is MeshInstance3D and (ch as MeshInstance3D).mesh != null:
+				draw_surfaces += (ch as MeshInstance3D).mesh.get_surface_count()
+			elif ch is MultiMeshInstance3D and (ch as MultiMeshInstance3D).multimesh != null \
+					and (ch as MultiMeshInstance3D).multimesh.mesh != null:
+				draw_surfaces += (ch as MultiMeshInstance3D).multimesh.mesh.get_surface_count()
+		if draw_surfaces > 12:
+			_fail("Draw-Surface-Budget Typ %d überschritten (%d)" % [t, draw_surfaces])
+		if t == BerlinPOI.Type.DOENER:
+			var tables := interior.get_node_or_null("POIAsset_fb_table_small") as MultiMeshInstance3D
+			var stools := interior.get_node_or_null("POIAsset_fb_chair_stool") as MultiMeshInstance3D
+			if tables == null or stools == null:
+				_fail("Döner-Gastraum muss vorhandene CC0-Tisch-/Hocker-Assets instanzieren")
+			else:
+				if tables.multimesh.instance_count != 3 or tables.multimesh.mesh.get_surface_count() != 1:
+					_fail("Döner-Tisch-Multimesh muss 3 Modelle in 1 Surface bündeln")
+				if stools.multimesh.instance_count != 6 or stools.multimesh.mesh.get_surface_count() != 1:
+					_fail("Döner-Hocker-Multimesh muss 6 Modelle in 1 Surface bündeln")
 		interior.free()
 		# Phase 10: Züge baut jetzt das TransitSystem; build_train bleibt valide.
 		if BerlinPOI.is_travel(t) and t != BerlinPOI.Type.FLUGHAFEN:
