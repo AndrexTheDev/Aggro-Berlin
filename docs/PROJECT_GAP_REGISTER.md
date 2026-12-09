@@ -1,6 +1,6 @@
 # Projektweiter Lückenregister
 
-Stand: nach Merge von PR #18 (rebinding-aktualisierte Controllerhinweise). Dieses Register ist der
+Stand: nach Merge von PR #20 (Utility-Radial-Hinweise folgen Rebinding). Dieses Register ist der
 Einstieg für systematische Restarbeit; es behauptet weder vollständige Spielreife noch GTA-Parität.
 Umsetzung in kleinen, überprüfbaren Änderungen. Ein Punkt gilt erst als geschlossen, wenn
 Implementierung, fokussierter Regressionstest und die jeweils nötige Laufzeit-/Hardware-QA
@@ -8,10 +8,10 @@ belegt sind.
 
 ## Verifizierte Basis
 
-- Controller-Inkremente PR #12–#15 sowie #17–#18 sind in `main` gemerged; PR #18 Merge-Commit:
-  `0714f8b13df5d38fdc0ba6bd725f3510bec0c80f`.
-- Vollständiger Headless-Workflow auf Branch-Commit `646450e`:
-  [Run 48424933585](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48424933585)
+- Controller-Inkremente PR #12–#15 sowie #17–#20 sind in `main` gemerged; PR #20 Merge-Commit:
+  `dd08bac9a14afd631b57d35aefcaeaaece34d5cb`.
+- Vollständiger Headless-Workflow auf Branch-Commit `213647b`:
+  [Run 48427568638](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48427568638)
   erfolgreich. Die Matrix enthält Phase 73 (Loot) und Phase 11 (Controller-Rebind) sowie
   `audit`, `validate`, `perf_probe` und `phase15_probe`. Eine separate Main-CI nach Merge ist
   nicht für jedes Branch-Push-Ergebnis impliziert.
@@ -26,7 +26,7 @@ belegt sind.
 | G1 | Welt-/Spielumfang | Online-Koop ist nicht implementiert. Vor Features fehlen Autorität, Sessions, Replikation, Join/Reconnect, Hostverlust, Konfliktauflösung, Security- und Netzwerkbudgets. Erst einen separaten Zwei-Client-Vertical-Slice samt Latenz-/Verlusttests liefern. | Offen, großer Architekturblock; `ROADMAP_WORLD_SYSTEMS.md` Phase 94 |
 | G2 | Zielhardware / Performance | 60-FPS-/8-GB-iGPU-Ziel ist ein Projektgesetz, aber headless-Metriken ersetzen kein reproduzierbares Profil auf Zielgerät. Profile NPC-Animation, Chunk-Streaming, Wetter, Audio, Fahrzeuge und Renderer in klaren Szenarien; Grenzwerte und Messmethode festhalten. | Offen; Teilmessungen/`perf_probe` vorhanden |
 | G3 | Sichtprüfung | Kamera, Ego-Viewmodel, Hauben-Rutschen, Cockpits, Schäden an Reifen/Glas, NPC-Übergänge und kleine HUD-/Kartenlayouts brauchen Sicht-/Clipping-QA in GL Compatibility. Für Phase 91 existiert ein Renderer-Capture-Artefakt; Resultat ist nicht gleich visuell abgenommen. | Teilweise offen; `PHASE97_CAMERA_ANIMATION_VEHICLE_SYSTEMS_PLAN.md`, `SCREENSHOT_RENDERING.md` |
-| G4 | Controller-Parität | Kernbelegung, Sticks, Utility-Wheel und viele Fokuspfade sind implementiert und synthetisch geprüft. Generischer Joypad-Button-/Axis-Capture, versionierte Persistenz/Reset und eine fokussierbare Pause-Menü-Rebind-Oberfläche sind ergänzt. Die Remap-Auswahl umfasst alle 60 Gameplay-InputMap-Aktionen und warnt bei exakten Joypad-Konflikten. Fest codierte Werkbank-Tasten sowie Verband-/Schmerzmittel-/Vorrat-Eingaben sind rebindbare InputMap-Aktionen; die Werkbank unterstützt D-Pad/`ui_*`-Navigation, Bestätigen/Abbruch und Inspektion per rechtem Stick; Control-Hinweise lesen aktuelle Joypad-Belegungen. Das Loot-Menü unterstützt D-Pad-Stack-/Rasterwechsel, A-Autotransfer, Y-Zielzellenmodus, D-Pad-Platzierung mit A, X/R-Drehung sowie B-Abbruch; Koordinatentreue, blockierte Ziele und rebinding-aktualisierte Textprompts sind in Phase 73 headless geprüft. Globale visuelle Glyphen, weitere mausbasierte Menüs, vollständige Konflikt-/Chord-Matrix, Hotplug-Randfälle sowie reale Xbox-360-/One-Eingabe- und Usability-QA bleiben offen. | In Arbeit; `PHASE98_CONTROLLER_SUPPORT_PLAN.md` und `ROADMAP_WORLD_SYSTEMS.md` |
+| G4 | Controller-Parität | Kernbelegung, Sticks, Utility-Wheel und viele Fokuspfade sind implementiert und synthetisch geprüft. Generischer Joypad-Button-/Axis-Capture, versionierte Persistenz/Reset und eine fokussierbare Pause-Menü-Rebind-Oberfläche sind ergänzt. Die Remap-Auswahl umfasst alle 60 Gameplay-InputMap-Aktionen und warnt bei exakten Joypad-Konflikten. Fest codierte Werkbank-Tasten sowie Verband-/Schmerzmittel-/Vorrat-Eingaben sind rebindbare InputMap-Aktionen; die Werkbank unterstützt D-Pad/`ui_*`-Navigation, Bestätigen/Abbruch und Inspektion per rechtem Stick; Control-Hinweise lesen aktuelle Joypad-Belegungen; der KiezFon-Hinweis nutzt die aktuellen Belegungen für Tabwechsel/Schließen; das Utility-Radial zeigt Öffnen, Auswahlachsen, Bestätigung und Abbruch dynamisch an, mit Rebind-Regression in Phase 11. Das Loot-Menü unterstützt D-Pad-Stack-/Rasterwechsel, A-Autotransfer, Y-Zielzellenmodus, D-Pad-Platzierung mit A, X/R-Drehung sowie B-Abbruch; Koordinatentreue, blockierte Ziele und rebinding-aktualisierte Textprompts sind in Phase 73 headless geprüft. Globale visuelle Glyphen, weitere mausbasierte Menüs, vollständige Konflikt-/Chord-Matrix, Hotplug-Randfälle sowie reale Xbox-360-/One-Eingabe- und Usability-QA bleiben offen. | In Arbeit; `PHASE98_CONTROLLER_SUPPORT_PLAN.md` und `ROADMAP_WORLD_SYSTEMS.md` |
 | G5 | NPC-Animation | Hysterese, Pose-/Clip-Bibliothek und Capture-Pipeline sind abgesichert. Start/Stop, Kurven/Strafe/Steigung, Fußkontakt, Look-at, Interaktionsübergänge und CPU bei repräsentativer NPC-Zahl brauchen visuelle und Budget-Abnahme. | Teilweise offen; `ROADMAP_WORLD_SYSTEMS.md` Phase 91 |
 | G6 | Wetter / Akustik | Wetter-Slice ist headless-verifiziert; nasse Materialien, Wind, Blitz/Audio und wetterabhängige Akteure sind offen. Werkstatt-Akustik braucht Hörvergleich, Low-Spec-Profiling und weitere ausschließlich geometrisch begründete Innenraumzonen. | Teilweise offen; Phasen 93/95 |
 | G7 | Spielinhalte aus Ausbauauftrag | Roadmap markiert noch Substanzkatalog/Policies, abwechslungsreiche Nahkampfreaktionen, eingebettete Nebenmissionen/Geiselnahme und Tierwelt/Brandenburg-Ökologie. Recht/Lizenz, vorhandene Missions-/NPC-Architektur, deterministisches Streaming und Budget sind Akzeptanzbedingungen. | Offen/teilweise; `REQUESTED_WORLD_EXPANSION_ROADMAP.md` |
