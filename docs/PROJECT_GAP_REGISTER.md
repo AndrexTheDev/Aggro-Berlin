@@ -1,6 +1,6 @@
 # Projektweiter Lückenregister
 
-Stand: nach Merge von PR #25 (Vollkarten- und Pause-Menü-Hinweise folgen Rebinding). Dieses Register ist der
+Stand: nach Merge von PR #27 (Gameplay-HUD zeigt aktuelle Controller-Belegungen). Dieses Register ist der
 Einstieg für systematische Restarbeit; es behauptet weder vollständige Spielreife noch GTA-Parität.
 Umsetzung in kleinen, überprüfbaren Änderungen. Ein Punkt gilt erst als geschlossen, wenn
 Implementierung, fokussierter Regressionstest und die jeweils nötige Laufzeit-/Hardware-QA
@@ -8,13 +8,14 @@ belegt sind.
 
 ## Verifizierte Basis
 
-- Controller-Inkremente PR #12–#15, #17–#21 sowie #23–#25 sind in `main` gemerged; PR #25 Merge-Commit:
-  `2c0591fe3f9d13e085b04563ba7b13767bda07fb`.
-- Vollständiger Headless-Workflow auf Branch-Commit `b5b8259`:
-  [Run 48485498437](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48485498437)
-  erfolgreich. Die Matrix enthält Phase 73 (Loot) und Phase 11 (Controller-Rebind) sowie
-  `audit`, `validate`, `perf_probe` und `phase15_probe`. Eine separate Main-CI nach Merge ist
-  nicht für jedes Branch-Push-Ergebnis impliziert.
+- Controller-Inkremente PR #12–#15, #17–#21 sowie #23–#27 sind in `main` gemerged. PR #27 ergänzt
+  die dynamische Gameplay-HUD-Controllerzeile; Merge-Commit:
+  `accb3a9c46d8c34a2acd8c0f38e86ba73944415c`.
+- Vollständiger Headless-Workflow auf PR-#27-Branch-Commit `784b405d`:
+  [Run 48626702111](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48626702111)
+  erfolgreich. Die Matrix enthält Phase 11 (Controller-Rebind) sowie `audit`, `validate`,
+  `perf_probe` und `phase15_probe`. Eine separate Main-CI nach Merge ist nicht für jedes
+  Branch-Push-Ergebnis impliziert.
 - Tests belegen deterministische Verträge und Script-Load, nicht automatisch Bildqualität,
   echtes Controllerverhalten, Audioeindruck oder Zielhardware-Performance; manuelle Prüfungen
   bleiben in den jeweiligen Lücken explizit offen.
