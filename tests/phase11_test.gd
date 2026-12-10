@@ -568,13 +568,33 @@ func _check_pause_menu() -> void:
 	for input_event in original_cover_events:
 		InputMap.action_add_event(&"cover", input_event)
 	Gamepad.joypad_binding_changed.emit(&"cover")
-	if not focus_ok or not tab_bumper_ok or not tab_focus_ok or not pause_hint_rebind_ok:
-		_fail("Pause-Menü-Startfokus, Bumper-Tabnavigation, Tab-Fokus oder Rebind-Hinweis fehlerhaft")
+	var original_jump_events: Array[InputEvent] = []
+	for input_event in InputMap.action_get_events(&"jump"):
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			original_jump_events.append(input_event.duplicate())
+	for input_event in InputMap.action_get_events(&"jump").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"jump", input_event)
+	var jump_binding := InputEventJoypadButton.new()
+	jump_binding.button_index = JOY_BUTTON_X
+	InputMap.action_add_event(&"jump", jump_binding)
+	Gamepad.joypad_binding_changed.emit(&"jump")
+	var hud_hint_rebind_ok := Game._gameplay_controls_hint.text.contains("X springen") \
+		and Game._gameplay_controls_hint.text.contains("WASD+Shift")
+	for input_event in InputMap.action_get_events(&"jump").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"jump", input_event)
+	for input_event in original_jump_events:
+		InputMap.action_add_event(&"jump", input_event)
+	Gamepad.joypad_binding_changed.emit(&"jump")
+	if not focus_ok or not tab_bumper_ok or not tab_focus_ok \
+	or not pause_hint_rebind_ok or not hud_hint_rebind_ok:
+		_fail("Pause-Menü-Startfokus, Bumper-Tabnavigation, Tab-Fokus oder dynamische Controllerhinweise fehlerhaft")
 	# Phase 78 hat den Tab "Grafik" ergänzt.
 	var names := "%s/%s/%s/%s" % [
 		tabs.get_tab_title(0), tabs.get_tab_title(1), tabs.get_tab_title(2), tabs.get_tab_title(3)]
 	if names == "Karte/Statistik/Einstellungen/Grafik":
-		print("[P11] Pause-Tabs OK (%s), dynamischer Rebind-Hinweis geprüft" % names)
+		print("[P11] Pause-Tabs OK (%s), Pause-/Gameplay-HUD-Rebind-Hinweise geprüft" % names)
 	else:
 		_fail("Pause-Tab-Namen falsch: %s" % names)
 	if Game._full_map != null and Game._pause_stats != null:
