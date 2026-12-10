@@ -271,6 +271,7 @@ func _check_full_map() -> void:
 	center_event.pressed = true
 	map._map_center_world = Vector2(100.0, 80.0)
 	var center_rebind_ok := _overlay._title.text.contains("A Mitte") \
+		and map._map_controls_hint().contains("A Mitte") \
 		and map._handle_controller_input(center_event) \
 		and map._map_center_world.is_zero_approx()
 	for input_event in InputMap.action_get_events(&"interact").duplicate():
