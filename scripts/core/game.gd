@@ -794,6 +794,7 @@ var _passed_timer: float = 0.0
 var _district_label: Label
 var _pause_stats: Label
 var _pause_tabs: TabContainer
+var _pause_navigation_hint: Label
 var _full_map: BerlinFullMap
 var _sens_slider: HSlider
 var _controller_sens_slider: HSlider
@@ -954,6 +955,18 @@ func _unhandled_input(event: InputEvent) -> void:
 				show_hint("Kein Spielstand vorhanden", 1.2)
 
 
+func _update_pause_navigation_hint() -> void:
+	if _pause_navigation_hint == null or Gamepad == null:
+		return
+	var next_tab := Gamepad.joypad_action_label(&"weapon_wheel", "LB")
+	var previous_tab := Gamepad.joypad_action_label(&"cover", "RB")
+	var accept := Gamepad.joypad_action_label(&"ui_accept", "A")
+	var cancel := Gamepad.joypad_action_label(&"ui_cancel", "B")
+	_pause_navigation_hint.text = "%s/%s Tabs · D-Pad/Stick Fokus · %s auswählen · %s zurück" % [
+		next_tab, previous_tab, accept, cancel,
+	]
+
+
 func _focus_pause_tab() -> void:
 	if _pause_tabs == null:
 		return
@@ -1074,6 +1087,7 @@ func _on_controller_rebind_state_changed(action: StringName, active: bool) -> vo
 
 
 func _on_controller_binding_changed(action: StringName) -> void:
+	_update_pause_navigation_hint()
 	if action == _selected_controller_action():
 		_refresh_controller_rebind_controls()
 
@@ -2348,12 +2362,12 @@ func _build_pause_menu() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 20)
 	box.add_child(title)
-	var navigation_hint := Label.new()
-	navigation_hint.text = "LB/RB: Tabs wechseln  •  D-Pad/Stick: Fokus  •  A: auswählen  •  B: zurück"
-	navigation_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	navigation_hint.add_theme_font_size_override("font_size", 12)
-	navigation_hint.add_theme_color_override("font_color", Color(0.65, 0.72, 0.82))
-	box.add_child(navigation_hint)
+	_pause_navigation_hint = Label.new()
+	_pause_navigation_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_navigation_hint.add_theme_font_size_override("font_size", 12)
+	_pause_navigation_hint.add_theme_color_override("font_color", Color(0.65, 0.72, 0.82))
+	box.add_child(_pause_navigation_hint)
+	_update_pause_navigation_hint()
 
 	_pause_tabs = TabContainer.new()
 	_pause_tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
