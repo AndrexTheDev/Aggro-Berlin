@@ -37,6 +37,8 @@ func _ready() -> void:
 	gui_input.connect(_on_gui_input)
 	resized.connect(_on_resized)
 	focus_exited.connect(_reset_controller_input)
+	if Gamepad != null and not Gamepad.joypad_binding_changed.is_connected(_on_joypad_binding_changed):
+		Gamepad.joypad_binding_changed.connect(_on_joypad_binding_changed)
 
 
 func _process(delta: float) -> void:
@@ -272,6 +274,32 @@ func _fence_positions() -> Dictionary:
 	return {}
 
 
+func controller_pan_label() -> String:
+	var labels: Array[String] = []
+	for action in [&"ui_left", &"ui_right", &"ui_up", &"ui_down"]:
+		for label in Gamepad.joypad_binding_summary(action).split(" / "):
+			if label != "Nicht belegt" and not labels.has(label):
+				labels.append(label)
+	var has_dpad := false
+	var has_left_stick := false
+	for label in labels:
+		has_dpad = has_dpad or label.begins_with("D-Pad")
+		has_left_stick = has_left_stick or label.begins_with("Left Stick")
+	if has_dpad and has_left_stick:
+		return "D-Pad/LS"
+	return ", ".join(labels) if not labels.is_empty() else "Stick"
+
+
+func _map_controls_hint() -> String:
+	return "%s pan · %s Mitte" % [
+		controller_pan_label(), Gamepad.joypad_action_label(&"interact", "Y"),
+	]
+
+
+func _on_joypad_binding_changed(_action: StringName) -> void:
+	refresh()
+
+
 func refresh() -> void:
 	queue_redraw()
 
@@ -285,7 +313,7 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 	# Titel.
 	draw_string(font, Vector2(14, 20), "BERLIN & UMLAND — VOLLKARTE", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.9, 0.92, 1.0))
-	draw_string(font, Vector2(14, 38), "Rad/LT/RT: Zoom  ·  Ziehen/LS/D-Pad: Verschieben  ·  Y: Mitte",
+	draw_string(font, Vector2(14, 38), _map_controls_hint(),
 		HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color(0.7, 0.78, 0.86, 0.9))
 	# Bezirke + Namen.
 	for d in BerlinMap.DISTRICTS:

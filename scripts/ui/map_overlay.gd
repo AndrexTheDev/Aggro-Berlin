@@ -51,19 +51,7 @@ func _ready() -> void:
 
 
 func _pan_control_label() -> String:
-	var labels: Array[String] = []
-	for action in [&"ui_left", &"ui_right", &"ui_up", &"ui_down"]:
-		for label in Gamepad.joypad_binding_summary(action).split(" / "):
-			if label != "Nicht belegt" and not labels.has(label):
-				labels.append(label)
-	var has_dpad := false
-	var has_left_stick := false
-	for label in labels:
-		has_dpad = has_dpad or label.begins_with("D-Pad")
-		has_left_stick = has_left_stick or label.begins_with("Left Stick")
-	if has_dpad and has_left_stick:
-		return "D-Pad/LS"
-	return ", ".join(labels) if not labels.is_empty() else "Stick"
+	return _map.controller_pan_label() if _map != null else "D-Pad/LS"
 
 
 func _controller_hint() -> String:
