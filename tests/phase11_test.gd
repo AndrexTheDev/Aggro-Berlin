@@ -549,13 +549,31 @@ func _check_pause_menu() -> void:
 	var tab_bumper_ok := tabs.current_tab == 3
 	var tab_focus_ok := get_viewport().gui_get_focus_owner() is Button
 	tabs.current_tab = 0
-	if not focus_ok or not tab_bumper_ok or not tab_focus_ok:
-		_fail("Pause-Menü-Startfokus, RB-Tabnavigation oder Tab-Fokus funktioniert nicht")
+	var original_cover_events: Array[InputEvent] = []
+	for input_event in InputMap.action_get_events(&"cover"):
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			original_cover_events.append(input_event.duplicate())
+	for input_event in InputMap.action_get_events(&"cover").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"cover", input_event)
+	var previous_tab_binding := InputEventJoypadButton.new()
+	previous_tab_binding.button_index = JOY_BUTTON_X
+	InputMap.action_add_event(&"cover", previous_tab_binding)
+	Gamepad.joypad_binding_changed.emit(&"cover")
+	var pause_hint_rebind_ok := Game._pause_navigation_hint.text.contains("LB/X Tabs")
+	for input_event in InputMap.action_get_events(&"cover").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"cover", input_event)
+	for input_event in original_cover_events:
+		InputMap.action_add_event(&"cover", input_event)
+	Gamepad.joypad_binding_changed.emit(&"cover")
+	if not focus_ok or not tab_bumper_ok or not tab_focus_ok or not pause_hint_rebind_ok:
+		_fail("Pause-Menü-Startfokus, Bumper-Tabnavigation, Tab-Fokus oder Rebind-Hinweis fehlerhaft")
 	# Phase 78 hat den Tab "Grafik" ergänzt.
 	var names := "%s/%s/%s/%s" % [
 		tabs.get_tab_title(0), tabs.get_tab_title(1), tabs.get_tab_title(2), tabs.get_tab_title(3)]
 	if names == "Karte/Statistik/Einstellungen/Grafik":
-		print("[P11] Pause-Tabs OK (%s)" % names)
+		print("[P11] Pause-Tabs OK (%s), dynamischer Rebind-Hinweis geprüft" % names)
 	else:
 		_fail("Pause-Tab-Namen falsch: %s" % names)
 	if Game._full_map != null and Game._pause_stats != null:
