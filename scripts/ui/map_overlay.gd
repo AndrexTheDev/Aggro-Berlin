@@ -43,8 +43,46 @@ func _ready() -> void:
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_title.add_theme_font_size_override("font_size", 12)
 	_title.add_theme_color_override("font_color", Color(0.75, 0.8, 0.88))
-	_title.text = "Rad/LT/RT: Zoom  •  Ziehen/LS/D-Pad: Verschieben  •  Y: zentrieren  •  Esc/B: schließen"
+	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_root.add_child(_title)
+	_update_controller_hint()
+	if Gamepad != null and not Gamepad.joypad_binding_changed.is_connected(_on_joypad_binding_changed):
+		Gamepad.joypad_binding_changed.connect(_on_joypad_binding_changed)
+
+
+func _pan_control_label() -> String:
+	var labels: Array[String] = []
+	for action in [&"ui_left", &"ui_right", &"ui_up", &"ui_down"]:
+		for label in Gamepad.joypad_binding_summary(action).split(" / "):
+			if label != "Nicht belegt" and not labels.has(label):
+				labels.append(label)
+	var has_dpad := false
+	var has_left_stick := false
+	for label in labels:
+		has_dpad = has_dpad or label.begins_with("D-Pad")
+		has_left_stick = has_left_stick or label.begins_with("Left Stick")
+	if has_dpad and has_left_stick:
+		return "D-Pad/LS"
+	return ", ".join(labels) if not labels.is_empty() else "Stick"
+
+
+func _controller_hint() -> String:
+	return "%s/%s Zoom · %s pan · %s Mitte · %s schließen" % [
+		Gamepad.joypad_action_label(&"aim", "LT"),
+		Gamepad.joypad_action_label(&"throw", "RT"),
+		_pan_control_label(),
+		Gamepad.joypad_action_label(&"interact", "Y"),
+		Gamepad.joypad_action_label(&"ui_cancel", "B"),
+	]
+
+
+func _update_controller_hint() -> void:
+	if _title != null:
+		_title.text = _controller_hint()
+
+
+func _on_joypad_binding_changed(_action: StringName) -> void:
+	_update_controller_hint()
 
 
 ## Kartenmaß auf den Viewport einpassen und Platz für die Fußzeile lassen.

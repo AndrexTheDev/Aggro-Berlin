@@ -81,48 +81,49 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+func _event_matches_action(event: InputEvent, action: StringName) -> bool:
+	return event.is_action_pressed(action) or event.is_action_released(action)
+
+
 func _handle_controller_input(event: InputEvent) -> bool:
-	var pad_button := event as InputEventJoypadButton
-	if pad_button != null:
-		var direction := -1.0 if pad_button.pressed else 0.0
-		match pad_button.button_index:
-			JOY_BUTTON_DPAD_LEFT:
-				_controller_dpad.x = direction
-				return true
-			JOY_BUTTON_DPAD_RIGHT:
-				_controller_dpad.x = -direction
-				return true
-			JOY_BUTTON_DPAD_UP:
-				_controller_dpad.y = direction
-				return true
-			JOY_BUTTON_DPAD_DOWN:
-				_controller_dpad.y = -direction
-				return true
-			JOY_BUTTON_Y:
-				if pad_button.pressed:
-					_map_center_world = Vector2.ZERO
-					_clamp_map_center()
-					queue_redraw()
-					_refresh_hover()
-				return true
-		return false
-	var pad_motion := event as InputEventJoypadMotion
-	if pad_motion == null:
-		return false
-	match pad_motion.axis:
-		JOY_AXIS_LEFT_X:
-			_controller_stick.x = pad_motion.axis_value
-			return true
-		JOY_AXIS_LEFT_Y:
-			_controller_stick.y = pad_motion.axis_value
-			return true
-		JOY_AXIS_TRIGGER_LEFT:
-			_controller_left_trigger = maxf(pad_motion.axis_value, 0.0)
-			return true
-		JOY_AXIS_TRIGGER_RIGHT:
-			_controller_right_trigger = maxf(pad_motion.axis_value, 0.0)
-			return true
-	return false
+	var handled := false
+	if event is InputEventJoypadButton:
+		if event.is_action_pressed(&"interact"):
+			_map_center_world = Vector2.ZERO
+			_clamp_map_center()
+			queue_redraw()
+			_refresh_hover()
+			handled = true
+		for action in [&"ui_left", &"ui_right"]:
+			if _event_matches_action(event, action):
+				var strength := event.get_action_strength(action)
+				_controller_dpad.x = strength if action == &"ui_right" else -strength
+				handled = true
+		for action in [&"ui_up", &"ui_down"]:
+			if _event_matches_action(event, action):
+				var strength := event.get_action_strength(action)
+				_controller_dpad.y = strength if action == &"ui_down" else -strength
+				handled = true
+	elif event is InputEventJoypadMotion:
+		for action in [&"ui_left", &"ui_right"]:
+			if _event_matches_action(event, action):
+				var strength := event.get_action_strength(action)
+				_controller_stick.x = strength if action == &"ui_right" else -strength
+				handled = true
+		for action in [&"ui_up", &"ui_down"]:
+			if _event_matches_action(event, action):
+				var strength := event.get_action_strength(action)
+				_controller_stick.y = strength if action == &"ui_down" else -strength
+				handled = true
+	for action in [&"aim", &"throw"]:
+		if _event_matches_action(event, action):
+			var strength := event.get_action_strength(action)
+			if action == &"aim":
+				_controller_left_trigger = strength
+			else:
+				_controller_right_trigger = strength
+			handled = true
+	return handled
 
 
 ## Maus: Rad zoomt, Ziehen verschiebt; Hover bleibt an dieselbe Transformation gebunden.
