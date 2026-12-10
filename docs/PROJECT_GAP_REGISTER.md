@@ -1,6 +1,6 @@
 # Projektweiter Lückenregister
 
-Stand: nach Merge von PR #21 (Telefon-Steuerungshinweise folgen Rebinding). Dieses Register ist der
+Stand: nach Merge von PR #25 (Vollkarten- und Pause-Menü-Hinweise folgen Rebinding). Dieses Register ist der
 Einstieg für systematische Restarbeit; es behauptet weder vollständige Spielreife noch GTA-Parität.
 Umsetzung in kleinen, überprüfbaren Änderungen. Ein Punkt gilt erst als geschlossen, wenn
 Implementierung, fokussierter Regressionstest und die jeweils nötige Laufzeit-/Hardware-QA
@@ -8,10 +8,10 @@ belegt sind.
 
 ## Verifizierte Basis
 
-- Controller-Inkremente PR #12–#15 sowie #17–#21 sind in `main` gemerged; PR #21 Merge-Commit:
-  `fad5d87444b5ad3b7adcbda58c7aac9a2204be03`.
-- Vollständiger Headless-Workflow auf Branch-Commit `878f276`:
-  [Run 48428786175](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48428786175)
+- Controller-Inkremente PR #12–#15, #17–#21 sowie #23–#25 sind in `main` gemerged; PR #25 Merge-Commit:
+  `2c0591fe3f9d13e085b04563ba7b13767bda07fb`.
+- Vollständiger Headless-Workflow auf Branch-Commit `b5b8259`:
+  [Run 48485498437](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48485498437)
   erfolgreich. Die Matrix enthält Phase 73 (Loot) und Phase 11 (Controller-Rebind) sowie
   `audit`, `validate`, `perf_probe` und `phase15_probe`. Eine separate Main-CI nach Merge ist
   nicht für jedes Branch-Push-Ergebnis impliziert.
