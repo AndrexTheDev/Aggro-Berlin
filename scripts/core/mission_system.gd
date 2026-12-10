@@ -38,6 +38,7 @@ var _hud: CanvasLayer
 var _objective_label: Label
 var _menu: PanelContainer
 var _menu_list: VBoxContainer
+var _menu_hint: Label
 var _minimap: BerlinMinimap
 var _timer: float = 0.0
 
@@ -50,6 +51,8 @@ func _ready() -> void:
 	add_child(_entities)
 	_build_marker()
 	_build_hud()
+	if not Gamepad.joypad_binding_changed.is_connected(_on_joypad_binding_changed):
+		Gamepad.joypad_binding_changed.connect(_on_joypad_binding_changed)
 	_rebuild_menu()
 	_update_hud()
 
@@ -382,6 +385,22 @@ func _focus_first_menu_action() -> void:
 			return
 
 
+func _on_joypad_binding_changed(action: StringName) -> void:
+	if action in [&"mission_menu", &"ui_cancel", &"ui_accept"]:
+		_update_menu_hint()
+
+
+func _update_menu_hint() -> void:
+	if _menu_hint == null:
+		return
+	var open_label := Gamepad.joypad_action_label(&"mission_menu", "D-Pad →")
+	var cancel_label := Gamepad.joypad_action_label(&"ui_cancel", "B")
+	var accept_label := Gamepad.joypad_action_label(&"ui_accept", "A")
+	_menu_hint.text = "M / Esc schließen · Enter/Space auswählen\nPad: %s öffnen · %s schließen · %s auswählen" % [
+		open_label, cancel_label, accept_label,
+	]
+
+
 func _build_marker() -> void:
 	_marker = MeshInstance3D.new()
 	var cm := CylinderMesh.new()
@@ -436,10 +455,10 @@ func _rebuild_menu() -> void:
 	title.text = "BERLIN-AUFTRÄGE"
 	title.add_theme_font_size_override("font_size", 18)
 	_menu_list.add_child(title)
-	var hint := Label.new()
-	hint.text = "M / B / Esc: schließen • A: auswählen"
-	hint.add_theme_font_size_override("font_size", 12)
-	_menu_list.add_child(hint)
+	_menu_hint = Label.new()
+	_menu_hint.add_theme_font_size_override("font_size", 12)
+	_menu_list.add_child(_menu_hint)
+	_update_menu_hint()
 	var done := Label.new()
 	done.text = "Abgeschlossen: %d / %d" % [completed.size(), get_available_catalog().size()]
 	_menu_list.add_child(done)
