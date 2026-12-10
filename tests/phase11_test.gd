@@ -93,8 +93,43 @@ func _setup() -> void:
 		print("[P11] Missionsmenü setzt Startfokus")
 	else:
 		_fail("Missionsmenü setzt keinen Fokus auf die Auftragsliste")
+	_check_mission_menu_hint(mission_ui)
 	print("[P11] Autoloads OK (Story/Phone/Tuning/FullMap)")
 	_check_controller_input_map()
+
+
+func _check_mission_menu_hint(mission_ui: MissionSystem) -> void:
+	var hint := mission_ui.get("_menu_hint") as Label
+	if hint == null:
+		_fail("Missionsmenü-Steuerungshinweis fehlt")
+		return
+	var original_events: Array[InputEvent] = []
+	for event in InputMap.action_get_events(&"mission_menu"):
+		original_events.append((event as InputEvent).duplicate())
+	var keyboard_help_kept := hint.text.contains("M / Esc schließen") \
+		and hint.text.contains("Enter/Space auswählen")
+	var changed_events: Array[InputEvent] = []
+	for event in original_events:
+		if not (event is InputEventJoypadButton or event is InputEventJoypadMotion):
+			changed_events.append(event)
+	InputMap.action_erase_events(&"mission_menu")
+	for event in changed_events:
+		InputMap.action_add_event(&"mission_menu", event)
+	var remapped_open := InputEventJoypadButton.new()
+	remapped_open.button_index = JOY_BUTTON_X
+	InputMap.action_add_event(&"mission_menu", remapped_open)
+	Gamepad.joypad_binding_changed.emit(&"mission_menu")
+	var follows_rebind := hint.text.contains("X öffnen")
+	InputMap.action_erase_events(&"mission_menu")
+	for event in original_events:
+		InputMap.action_add_event(&"mission_menu", event)
+	Gamepad.joypad_binding_changed.emit(&"mission_menu")
+	var restored := hint.text.contains("M / Esc schließen") \
+		and not hint.text.contains("X öffnen")
+	if keyboard_help_kept and follows_rebind and restored:
+		print("[P11] Missionsmenü-Prompt folgt Joypad-Rebinding und behält Tastaturhinweise")
+	else:
+		_fail("Missionsmenü-Prompt ist statisch, verliert Tastaturhinweise oder stellt Bindings nicht wieder her")
 
 
 func _check_controller_input_map() -> void:
