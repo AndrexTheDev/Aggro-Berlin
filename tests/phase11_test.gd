@@ -255,14 +255,39 @@ func _check_full_map() -> void:
 	var controller_zoom_ok := map._zoom > zoom_before_pad
 	rt_motion.axis_value = 0.0
 	map._handle_controller_input(rt_motion)
+	var original_interact_events: Array[InputEvent] = []
+	for input_event in InputMap.action_get_events(&"interact"):
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			original_interact_events.append(input_event.duplicate())
+	for input_event in InputMap.action_get_events(&"interact").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"interact", input_event)
+	var center_binding := InputEventJoypadButton.new()
+	center_binding.button_index = JOY_BUTTON_A
+	InputMap.action_add_event(&"interact", center_binding)
+	Gamepad.joypad_binding_changed.emit(&"interact")
+	var center_event := InputEventJoypadButton.new()
+	center_event.button_index = JOY_BUTTON_A
+	center_event.pressed = true
+	map._map_center_world = Vector2(100.0, 80.0)
+	var center_rebind_ok := _overlay._title.text.contains("A Mitte") \
+		and map._handle_controller_input(center_event) \
+		and map._map_center_world.is_zero_approx()
+	for input_event in InputMap.action_get_events(&"interact").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"interact", input_event)
+	for input_event in original_interact_events:
+		InputMap.action_add_event(&"interact", input_event)
+	Gamepad.joypad_binding_changed.emit(&"interact")
 	if zoom_hover_ok and anchor_ok and pan_clamp_ok and clamp_ok \
-	and controller_pan_ok and controller_zoom_ok:
-		print("[P11] Vollkarte Maus-/Controller-Zoom/Pan + Marker-Hit-Test/Clamp OK")
+	and controller_pan_ok and controller_zoom_ok and center_rebind_ok:
+		print("[P11] Vollkarte: Maus-/Pad-Zoom/Pan, Rebind-Zentrierung, Hit-Test/Clamp OK")
 	else:
 		var map_diagnostics := "(hover=" + str(zoom_hover_ok) \
 			+ " anchor=" + str(anchor_ok) + " pan_clamp=" + str(pan_clamp_ok) \
 			+ " zoom_clamp=" + str(clamp_ok) + " pad_pan=" + str(controller_pan_ok) \
-			+ " pad_zoom=" + str(controller_zoom_ok) + " corner=" + str(clamped_corner) \
+			+ " pad_zoom=" + str(controller_zoom_ok) + " center_rebind=" + str(center_rebind_ok) \
+			+ " corner=" + str(clamped_corner) \
 			+ " size=" + str(map.size) + " zoom=" + str(map._zoom) \
 			+ " center=" + str(map._map_center_world) + ")"
 		_fail("Vollkarten-Hit-Test, Cursoranker, Rand-Clamp oder Gamepad-Pan/Zoom fehlerhaft " + map_diagnostics)

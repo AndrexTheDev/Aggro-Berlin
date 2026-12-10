@@ -293,8 +293,10 @@ Tests und Rebind-Persistenz.
 - TabContainer per Bumper, Listen/Optionen per D-Pad oder linkem Stick, Slider/Skalen per
   D-Pad/Trigger, Dialoge/Telefon/Inventar ohne Maus vollständig erreichbar.
 - Waffenrad ohne Maus: Taste halten, rechter Stick wählt Sektor, Loslassen rüstet aus;
-  B bricht ab. Karte: Stick verschiebt, Trigger zoomt, A bestätigt einen Marker, Y zentriert,
-  B schließt; Hover darf keine zwingende Funktion sein.
+  B bricht ab. Die Vollkarte liest Pan über `ui_*`, Zoom über `aim`/`throw`, Zentrieren über
+  `interact` und Schließen über `ui_cancel`; die Controller-Fußzeile zeigt aktuelle Joypad-
+  Belegungen und wird bei Rebinding aktualisiert. Phase 11 prüft Pan/Zoom sowie geänderte
+  Zentrierbelegung. Hover darf keine zwingende Funktion sein.
 - **Implementierter Teilinkrement:** Utility-Radial wird über seine InputMap-Aktion gehalten
   geöffnet; dynamische Textprompts lesen die aktuelle Öffnen-/Bestätigen-/Abbrechen-Belegung und
   die Stickachsen zur Auswahl. Beim Ausführen schließt zuerst das Modal und dispatcht danach
