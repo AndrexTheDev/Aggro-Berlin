@@ -68,7 +68,10 @@ abgeschlossen.
   Aktionen sind inzwischen als 14 rebindbare Aktionen erfasst; D-Pad/A/B und rechter Stick
   decken Slot-/Modulnavigation, Bestätigung, Abbruch und Inspektion ab. Aktivierungs-Hinweis und
   Werkbank-HUD lesen jetzt zusätzlich aktuelle Joypad-Belegungen für Crafting, Exit, Tuning,
-  Zerlegung, Manipulator, Module und optional remappte Slots. Verband, Schmerzmittel
+  Zerlegung, Manipulator, Module und optional remappte Slots. Die Gameplay-HUD-Legende behält
+  ihre Tastaturkürzel und ergänzt aktuelle Joypad-Belegungen für Bewegung, Sprint, Springen,
+  Interaktion, Zielen/Werfen, Waffenrad und Pause; Phase 11 prüft ein geändertes Jump-Binding.
+  Verband, Schmerzmittel
   und Vorrat sind nun ebenfalls rebindbare InputMap-Aktionen (`N`, `B`, `M`), statt mit
   Alkohol/Zündung/Lasso auf T/Z/I zu kollidieren. `M` ist bewusst kontextabhängig: in der
   Werkbank baut es den Manipulator, außerhalb davon nimmt es eine Substanz aus dem Vorrat; die

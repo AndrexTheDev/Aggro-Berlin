@@ -795,6 +795,7 @@ var _district_label: Label
 var _pause_stats: Label
 var _pause_tabs: TabContainer
 var _pause_navigation_hint: Label
+var _gameplay_controls_hint: Label
 var _full_map: BerlinFullMap
 var _sens_slider: HSlider
 var _controller_sens_slider: HSlider
@@ -869,6 +870,7 @@ func _ready() -> void:
 		Gamepad.rebind_state_changed.connect(_on_controller_rebind_state_changed)
 	if not Gamepad.joypad_binding_changed.is_connected(_on_controller_binding_changed):
 		Gamepad.joypad_binding_changed.connect(_on_controller_binding_changed)
+	call_deferred("_refresh_controller_hints")
 	apply_graphics()   # Phase 78: Grafik-Standardwerte sofort setzen
 	# Wanted-HUD nur bei Level-Wechsel aktualisieren (Signal, kein Per-Frame-String).
 	wanted_changed.connect(_on_wanted_changed)
@@ -953,6 +955,57 @@ func _unhandled_input(event: InputEvent) -> void:
 				show_hint("Spielstand geladen (F9)", 1.2)
 			else:
 				show_hint("Kein Spielstand vorhanden", 1.2)
+
+
+func _refresh_controller_hints() -> void:
+	_update_gameplay_controls_hint()
+	_update_pause_navigation_hint()
+
+
+func _controller_action_label(action: StringName, fallback: String) -> String:
+	if Gamepad == null:
+		return fallback
+	return Gamepad.joypad_action_label(action, fallback)
+
+
+func _controller_movement_label() -> String:
+	if Gamepad == null:
+		return "LS"
+	var actions: Array[StringName] = [&"move_forward", &"move_back", &"move_left", &"move_right"]
+	var bindings: Array[String] = []
+	var all_left_stick := true
+	var has_binding := false
+	for action in actions:
+		var summary := Gamepad.joypad_binding_summary(action)
+		if summary == "Nicht belegt":
+			all_left_stick = false
+			continue
+		has_binding = true
+		for label in summary.split(" / "):
+			if not bindings.has(label):
+				bindings.append(label)
+			all_left_stick = all_left_stick and label.begins_with("Left Stick")
+	if not has_binding or not all_left_stick:
+		return ", ".join(bindings) if not bindings.is_empty() else "unbelegt"
+	return "LS"
+
+
+func _update_gameplay_controls_hint() -> void:
+	if _gameplay_controls_hint == null:
+		return
+	var keyboard_line_1 := "WASD+Shift | Space Springen | F Tritt | E Greifen/Shop | LMB Feuern/Werfen"
+	var keyboard_line_2 := "Tab Waffenrad | G Gang | M Aufträge | V Kamera | F5/F9 Save | F3 Perf | Esc Pause"
+	var controller_line := "Pad: %s bewegen | %s sprinten | %s springen | %s interagieren | %s/%s zielen/werfen | %s Waffenrad | %s Pause" % [
+		_controller_movement_label(),
+		_controller_action_label(&"sprint", "LS drücken"),
+		_controller_action_label(&"jump", "A"),
+		_controller_action_label(&"interact", "Y"),
+		_controller_action_label(&"aim", "LT"),
+		_controller_action_label(&"throw", "RT"),
+		_controller_action_label(&"weapon_wheel", "LB"),
+		_controller_action_label(&"pause", "Start"),
+	]
+	_gameplay_controls_hint.text = "%s\n%s\n%s" % [keyboard_line_1, keyboard_line_2, controller_line]
 
 
 func _update_pause_navigation_hint() -> void:
@@ -1087,6 +1140,7 @@ func _on_controller_rebind_state_changed(action: StringName, active: bool) -> vo
 
 
 func _on_controller_binding_changed(action: StringName) -> void:
+	_update_gameplay_controls_hint()
 	_update_pause_navigation_hint()
 	if action == _selected_controller_action():
 		_refresh_controller_rebind_controls()
@@ -2301,14 +2355,16 @@ func _build_hud() -> void:
 	_district_label = _area_label   # Kompatibilität: _update_district_label nutzt es.
 
 	# Steuerungs-Legende oben links unter dem Auftrags-HUD (Minimap ist unten links).
-	var help := Label.new()
-	help.position = Vector2(12, 120)
-	help.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7, 0.75))
-	help.add_theme_color_override("font_outline_color", Color(0, 0, 0))
-	help.add_theme_constant_override("outline_size", 3)
-	help.add_theme_font_size_override("font_size", 11)
-	help.text = "WASD+Shift | Space Springen | F Tritt | E Greifen/Shop | LMB Feuern/Werfen\nTab Waffenrad | G Gang | M Aufträge | V Kamera | F5/F9 Save | F3 Perf | Esc Pause"
-	_hud_layer.add_child(help)
+	_gameplay_controls_hint = Label.new()
+	_gameplay_controls_hint.position = Vector2(12, 120)
+	_gameplay_controls_hint.size = Vector2(1000, 62)
+	_gameplay_controls_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_gameplay_controls_hint.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7, 0.75))
+	_gameplay_controls_hint.add_theme_color_override("font_outline_color", Color(0, 0, 0))
+	_gameplay_controls_hint.add_theme_constant_override("outline_size", 3)
+	_gameplay_controls_hint.add_theme_font_size_override("font_size", 11)
+	_update_gameplay_controls_hint()
+	_hud_layer.add_child(_gameplay_controls_hint)
 
 	_build_mission_passed()
 
