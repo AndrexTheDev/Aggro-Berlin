@@ -154,8 +154,13 @@ func _check_weapon_wheel() -> void:
 	var wheel_axis_press := InputEventJoypadMotion.new()
 	wheel_axis_press.axis = JOY_AXIS_RIGHT_X
 	wheel_axis_press.axis_value = 1.0
+	wheel_axis_press.device = 2
 	_wheel._unhandled_input(wheel_axis_press)
 	var axis_controller_open := _wheel.is_active() and _wheel._controller_mode
+	Gamepad.joypad_status_changed.emit(1, false, false, "Unrelated controller")
+	var unrelated_disconnect_ignored := _wheel.is_active()
+	Gamepad.joypad_status_changed.emit(2, false, false, "Active controller")
+	var unplug_closed := not _wheel.is_active() and not Game.weapon_wheel_active
 	_wheel._close(false)
 	for input_event in InputMap.action_get_events(&"weapon_wheel").duplicate():
 		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
@@ -163,10 +168,11 @@ func _check_weapon_wheel() -> void:
 	for input_event in original_wheel_events:
 		InputMap.action_add_event(&"weapon_wheel", input_event)
 	Gamepad.joypad_binding_changed.emit(&"weapon_wheel")
-	if controller_selected and controller_closed and axis_controller_open:
-		print("[P10] Waffenrad: Taste/Achse halten, Controllerwahl + Loslassen OK")
+	if controller_selected and controller_closed and axis_controller_open \
+		and unrelated_disconnect_ignored and unplug_closed:
+		print("[P10] Waffenrad: Taste/Achse halten, Controllerwahl, Loslassen + Hotplug-Abbruch OK")
 	else:
-		_fail("Waffenrad-Controllerpfad (Halten/Stickwahl/Loslassen) fehlerhaft")
+		_fail("Waffenrad-Controllerpfad (Halten/Stickwahl/Loslassen/Hotplug) fehlerhaft")
 	_wheel._open()
 	if not _wheel.is_active() or not Game.weapon_wheel_active or _wheel.get_item_count() < 3:
 		_fail("Waffenrad öffnet nicht (items=%d)" % _wheel.get_item_count())
