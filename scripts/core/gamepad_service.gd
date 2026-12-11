@@ -19,6 +19,7 @@ const BINDING_CONFIG_VERSION := 1
 var last_input_source := SOURCE_KEYBOARD_MOUSE
 var last_device_id := -1
 var _connected_joypads: Dictionary = {}
+var _held_axis_actions: Dictionary = {}
 var _default_joypad_events: Dictionary = {}
 var _binding_config := ConfigFile.new()
 var _awaiting_rebind_action: StringName = &""
@@ -37,6 +38,7 @@ func _ready() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	_update_held_axis_actions(event)
 	if not _awaiting_rebind_action.is_empty():
 		if _capture_rebind_event(event):
 			get_viewport().set_input_as_handled()
@@ -75,6 +77,50 @@ func _input(event: InputEvent) -> void:
 	var mouse_motion := event as InputEventMouseMotion
 	if mouse_motion != null and mouse_motion.relative.length_squared() >= 9.0:
 		_set_input_source(SOURCE_KEYBOARD_MOUSE, -1)
+
+
+## Axis motion generates many events while held. Treat the first matching event
+## as a press and suppress repeats until the same axis returns to neutral.
+func joypad_action_just_pressed(event: InputEvent, action: StringName) -> bool:
+	if not event is InputEventJoypadMotion:
+		return event.is_action_pressed(action)
+	var motion := event as InputEventJoypadMotion
+	if not motion.is_action_pressed(action):
+		return false
+	var direction := 1 if motion.axis_value > 0.0 else -1
+	var key := "%d:%d:%d:%s" % [motion.device, motion.axis, direction, action]
+	if _held_axis_actions.has(key):
+		return false
+	_held_axis_actions[key] = {
+		"device": motion.device, "axis": motion.axis, "direction": direction,
+		"action": action,
+	}
+	return true
+
+
+func _update_held_axis_actions(event: InputEvent) -> void:
+	var motion := event as InputEventJoypadMotion
+	if motion == null:
+		return
+	for key in _held_axis_actions.keys():
+		var state: Dictionary = _held_axis_actions[key]
+		if int(state["device"]) != motion.device or int(state["axis"]) != motion.axis:
+			continue
+		var direction := int(state["direction"])
+		var action := StringName(state["action"])
+		if signf(motion.axis_value) != float(direction) \
+			or absf(motion.axis_value) <= InputMap.action_get_deadzone(action):
+			_held_axis_actions.erase(key)
+
+
+func _clear_held_axis_actions(action: StringName = &"", device_id: int = -2) -> void:
+	for key in _held_axis_actions.keys():
+		var state: Dictionary = _held_axis_actions[key]
+		if not action.is_empty() and StringName(state["action"]) != action:
+			continue
+		if device_id != -2 and int(state["device"]) != device_id:
+			continue
+		_held_axis_actions.erase(key)
 
 
 func _capture_rebind_event(event: InputEvent) -> bool:
@@ -123,6 +169,7 @@ func rebind_joypad_event(action: StringName, event: InputEvent) -> bool:
 	var normalized := _normalize_joypad_event(event)
 	if normalized == null:
 		return false
+	_clear_held_axis_actions(action)
 	_erase_joypad_events(action)
 	InputMap.action_add_event(action, normalized)
 	_binding_config.set_value("meta", "version", BINDING_CONFIG_VERSION)
@@ -140,6 +187,7 @@ func rebind_joypad_event(action: StringName, event: InputEvent) -> bool:
 func reset_joypad_binding(action: StringName) -> bool:
 	if not InputMap.has_action(action):
 		return false
+	_clear_held_axis_actions(action)
 	_erase_joypad_events(action)
 	var defaults: Array = _default_joypad_events.get(action, [])
 	for default_event in defaults:
@@ -351,6 +399,7 @@ func _register_joypad(device_id: int, connected: bool) -> void:
 		}
 	else:
 		_connected_joypads.erase(device_id)
+		_clear_held_axis_actions(&"", device_id)
 		if last_input_source == SOURCE_JOYPAD and last_device_id == device_id:
 			_set_input_source(SOURCE_KEYBOARD_MOUSE, -1)
 	var joy_name := str(_connected_joypads.get(device_id, {}).get("name", ""))

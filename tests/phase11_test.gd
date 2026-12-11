@@ -650,8 +650,19 @@ func _check_pause_menu() -> void:
 	axis_tab_input.axis = JOY_AXIS_RIGHT_X
 	axis_tab_input.axis_value = 1.0
 	tabs.current_tab = 0
+	Gamepad._input(axis_tab_input)
+	Game._unhandled_input(axis_tab_input)
+	Gamepad._input(axis_tab_input)
 	Game._unhandled_input(axis_tab_input)
 	var tab_axis_ok := tabs.current_tab == 1
+	var neutral_tab_input := axis_tab_input.duplicate() as InputEventJoypadMotion
+	neutral_tab_input.axis_value = 0.0
+	Gamepad._input(neutral_tab_input)
+	Game._unhandled_input(neutral_tab_input)
+	Gamepad._input(axis_tab_input)
+	Game._unhandled_input(axis_tab_input)
+	var tab_axis_repress_ok := tabs.current_tab == 2
+	Gamepad._input(neutral_tab_input)
 	for input_event in InputMap.action_get_events(&"weapon_wheel").duplicate():
 		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
 			InputMap.action_erase_event(&"weapon_wheel", input_event)
@@ -678,7 +689,7 @@ func _check_pause_menu() -> void:
 		InputMap.action_add_event(&"jump", input_event)
 	Gamepad.joypad_binding_changed.emit(&"jump")
 	if not focus_ok or not tab_bumper_ok or not tab_focus_ok or not tab_axis_ok \
-	or not pause_hint_rebind_ok or not hud_hint_rebind_ok:
+	or not tab_axis_repress_ok or not pause_hint_rebind_ok or not hud_hint_rebind_ok:
 		_fail("Pause-Menü-Startfokus, Bumper-/Achsen-Tabnavigation, Tab-Fokus oder dynamische Controllerhinweise fehlerhaft")
 	# Phase 78 hat den Tab "Grafik" ergänzt.
 	var names := "%s/%s/%s/%s" % [
@@ -821,8 +832,19 @@ func _check_phone() -> void:
 	var phone_axis_input := InputEventJoypadMotion.new()
 	phone_axis_input.axis = JOY_AXIS_RIGHT_X
 	phone_axis_input.axis_value = -1.0
+	Gamepad._input(phone_axis_input)
+	_phone._unhandled_input(phone_axis_input)
+	Gamepad._input(phone_axis_input)
 	_phone._unhandled_input(phone_axis_input)
 	var phone_axis_tab_ok := _phone._tab == 0
+	var neutral_phone_input := phone_axis_input.duplicate() as InputEventJoypadMotion
+	neutral_phone_input.axis_value = 0.0
+	Gamepad._input(neutral_phone_input)
+	_phone._unhandled_input(neutral_phone_input)
+	Gamepad._input(phone_axis_input)
+	_phone._unhandled_input(phone_axis_input)
+	var phone_axis_repress_ok := _phone._tab == 3
+	Gamepad._input(neutral_phone_input)
 	for input_event in InputMap.action_get_events(&"cover").duplicate():
 		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
 			InputMap.action_erase_event(&"cover", input_event)
@@ -830,10 +852,10 @@ func _check_phone() -> void:
 		InputMap.action_add_event(&"cover", input_event)
 	Gamepad.joypad_binding_changed.emit(&"cover")
 	_phone._set_tab(0)
-	if phone_focus_ok and phone_tab_ok and phone_axis_tab_ok and phone_prompt_updates:
-		print("[P11] KiezFon-Startfokus, Bumper-/Achsen-Tabnavigation und Rebind-Prompt OK")
+	if phone_focus_ok and phone_tab_ok and phone_axis_tab_ok and phone_axis_repress_ok and phone_prompt_updates:
+		print("[P11] KiezFon-Startfokus, Bumper-/Achsen-Tabnavigation, Achsen-Repeat und Rebind-Prompt OK")
 	else:
-		_fail("KiezFon-Fokus, Bumper-/Achsen-Tabnavigation oder Rebind-Prompt funktioniert nicht")
+		_fail("KiezFon-Fokus, Bumper-/Achsen-Tabnavigation, Achsen-Repeat oder Rebind-Prompt funktioniert nicht")
 	# Game.input_blocked muss auch kontinuierliche Bewegungs-Inputs einfrieren.
 	var old_position := _player.global_position
 	var old_velocity := _player.velocity
