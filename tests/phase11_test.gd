@@ -857,8 +857,29 @@ func _check_story() -> void:
 		print("[P11] Kamera-Rückgabe OK")
 	else:
 		_fail("Kamera nicht zurückgegeben")
-	# Abschluss treibt die Kette: Kapitel 2 wird frei.
+	# Abschluss treibt die Kette: Kapitel 2 wird frei. Der Hinweis muss
+	# neben P auch eine temporär geänderte Joypad-KiezFon-Belegung zeigen.
+	var original_phone_events: Array[InputEvent] = []
+	for event in InputMap.action_get_events(&"phone"):
+		original_phone_events.append((event as InputEvent).duplicate())
+	InputMap.action_erase_events(&"phone")
+	for event in original_phone_events:
+		if not (event is InputEventJoypadButton or event is InputEventJoypadMotion):
+			InputMap.action_add_event(&"phone", event)
+	var phone_rebind := InputEventJoypadButton.new()
+	phone_rebind.button_index = JOY_BUTTON_X
+	InputMap.action_add_event(&"phone", phone_rebind)
+	Gamepad.joypad_binding_changed.emit(&"phone")
 	_story._on_mission_completed("delivery_oberbaum")
+	var chapter_hint_follows_binding := Game._current_hint.contains("KiezFon (P / X)")
+	InputMap.action_erase_events(&"phone")
+	for event in original_phone_events:
+		InputMap.action_add_event(&"phone", event)
+	Gamepad.joypad_binding_changed.emit(&"phone")
+	if chapter_hint_follows_binding:
+		print("[P11] Story-Kapitelhinweis: Tastatur und aktuelles KiezFon-Pad-Binding OK")
+	else:
+		_fail("Story-Kapitelhinweis zeigt nicht das aktuelle KiezFon-Controller-Binding")
 	if _story.get_chapter("murat") == 1 and _story.get_next_mission("murat") == "target_rathaus":
 		print("[P11] Story-Fortschritt OK (Kapitel 2 = target_rathaus)")
 	else:

@@ -582,7 +582,8 @@ func _on_mission_completed(id: String) -> void:
 			emit_signal("story_advanced", str(c["id"]), idx + 1)
 			var next := get_next_mission(str(c["id"]))
 			if next != "":
-				Game.show_hint("%s hat ein neues Kapitel — KiezFon (P) → Anrufen" % str(c["name"]), 4.0)
+				var phone_label := Gamepad.joypad_action_label(&"phone", "D-Pad ↑")
+				Game.show_hint("%s hat ein neues Kapitel — KiezFon (P / %s) → Anrufen" % [str(c["name"]), phone_label], 4.0)
 			else:
 				Game.show_hint("%s: Kiez gesichert. Alle Kapitel abgeschlossen." % str(c["name"]), 4.0)
 			Game.save_game()
