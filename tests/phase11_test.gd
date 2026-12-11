@@ -319,16 +319,17 @@ func _check_full_map() -> void:
 	for input_event in InputMap.action_get_events(&"interact").duplicate():
 		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
 			InputMap.action_erase_event(&"interact", input_event)
-	var center_binding := InputEventJoypadButton.new()
-	center_binding.button_index = JOY_BUTTON_A
+	var center_binding := InputEventJoypadMotion.new()
+	center_binding.axis = JOY_AXIS_TRIGGER_LEFT
+	center_binding.axis_value = 1.0
 	InputMap.action_add_event(&"interact", center_binding)
 	Gamepad.joypad_binding_changed.emit(&"interact")
-	var center_event := InputEventJoypadButton.new()
-	center_event.button_index = JOY_BUTTON_A
-	center_event.pressed = true
+	var center_event := InputEventJoypadMotion.new()
+	center_event.axis = JOY_AXIS_TRIGGER_LEFT
+	center_event.axis_value = 1.0
 	map._map_center_world = Vector2(100.0, 80.0)
-	var center_rebind_ok := _overlay._title.text.contains("A Mitte") \
-		and map._map_controls_hint().contains("A Mitte") \
+	var center_rebind_ok := _overlay._title.text.contains("LT + Mitte") \
+		and map._map_controls_hint().contains("LT + Mitte") \
 		and map._handle_controller_input(center_event) \
 		and map._map_center_world.is_zero_approx()
 	for input_event in InputMap.action_get_events(&"interact").duplicate():
