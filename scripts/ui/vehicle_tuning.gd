@@ -37,6 +37,7 @@ static var PAINTS := [
 var _layer: CanvasLayer = null
 var _menu: PanelContainer = null
 var _list: VBoxContainer = null
+var _controller_hint: Label = null
 var _poi_id: String = ""
 var _car: SandboxVehicle = null
 
@@ -59,6 +60,8 @@ func _ready() -> void:
 	_list.add_theme_constant_override("separation", 6)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_list)
+	if not Gamepad.joypad_binding_changed.is_connected(_on_joypad_binding_changed):
+		Gamepad.joypad_binding_changed.connect(_on_joypad_binding_changed)
 
 
 ## Vom Werkstatt-Tresen (E) aufgerufen.
@@ -68,12 +71,43 @@ func open_for(poi_id: String) -> void:
 	Game.tuning_active = true
 	_rebuild()
 	_menu.visible = true
+	_focus_first_action()
 
 
 func close() -> void:
+	var focus_owner := get_viewport().gui_get_focus_owner()
+	if focus_owner != null and _list.is_ancestor_of(focus_owner):
+		focus_owner.release_focus()
 	Game.tuning_active = false
 	_menu.visible = false
 	_car = null
+
+
+func _focus_first_action() -> void:
+	if _list == null:
+		return
+	for child in _list.get_children():
+		var button := child as Button
+		if button == null or button.disabled \
+				or button.get_focus_mode_with_override() == Control.FOCUS_NONE:
+			continue
+		button.grab_focus()
+		return
+
+
+func _on_joypad_binding_changed(action: StringName) -> void:
+	if action in [&"ui_cancel", &"ui_accept"]:
+		_update_controller_hint()
+
+
+func _update_controller_hint() -> void:
+	if _controller_hint == null:
+		return
+	var accept_label := Gamepad.joypad_action_label(&"ui_accept", "A")
+	var cancel_label := Gamepad.joypad_action_label(&"ui_cancel", "B")
+	_controller_hint.text = "Enter/Space auswählen · Esc schließen\nPad: %s auswählen · %s schließen" % [
+		accept_label, cancel_label,
+	]
 
 
 func is_open() -> bool:
@@ -429,6 +463,13 @@ func _rebuild() -> void:
 	var p := BerlinPOI.by_id(_poi_id)
 	if not p.is_empty():
 		_add_label(str(p["name"]), 12, Color(0.6, 0.7, 0.75))
+	_controller_hint = Label.new()
+	_controller_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_controller_hint.custom_minimum_size = Vector2(430, 0)
+	_controller_hint.add_theme_font_size_override("font_size", 12)
+	_controller_hint.add_theme_color_override("font_color", Color(0.75, 0.82, 0.95))
+	_list.add_child(_controller_hint)
+	_update_controller_hint()
 	_add_label("Kontostand: %d €" % Game.money, 14, Color(0.9, 0.85, 0.4))
 	if owns_workshop():
 		_add_label("Eigene Werkstatt: −25 % auf alle Umbauten", 13, Color(0.4, 0.95, 0.5))
@@ -437,6 +478,8 @@ func _rebuild() -> void:
 		_add_label("Kein Wagen in Reichweite (%.0f m).\nFahr einen Wagen vor die Werkstatt — oder lass ihn liefern." % SEARCH_RADIUS, 13, Color(0.9, 0.6, 0.4))
 		_add_button("Personal-Wagen liefern (%d €)" % DELIVERY_PRICE, func() -> void: deliver_car())
 		_add_button("Schließen", func() -> void: close())
+		if _menu.visible:
+			_focus_first_action()
 		return
 
 	_add_label("Wagen: %s" % (_car.vehicle_id if _car.vehicle_id != "" else "Leihwagen (nicht gespeichert)"), 13, Color(0.8, 0.85, 0.9))
@@ -573,6 +616,8 @@ func _rebuild() -> void:
 		grid.add_child(b)
 	_add_button("Original-Lack (gratis)", func() -> void: buy_paint(Color(0, 0, 0)))
 	_add_button("Schließen", func() -> void: close())
+	if _menu.visible:
+		_focus_first_action()
 
 
 func _on_paint(col: Color) -> void:
