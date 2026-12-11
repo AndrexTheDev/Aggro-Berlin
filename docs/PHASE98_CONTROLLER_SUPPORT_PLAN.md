@@ -92,8 +92,10 @@ abgeschlossen.
 - Der Fokus-Audit hat seither konkrete Pfade ergänzt: Pause-Tabs/Rebind-Steuerung, Startfokus
   im KiezFon und Missionsmenü, Kartenfokus sowie das eigene Loot-Grid-Stackhighlight. Das
   Auftragsmenü zeigt Tastaturhinweise weiter an und aktualisiert Öffnen/Schließen/Auswählen
-  anhand der aktuellen Joypad-Belegungen; Phase 11 prüft eine temporäre Rebind-Änderung.
-  Phase 11 und Phase 73 decken diese Ausschnitte headless ab. Buttons bleiben über Godots `FOCUS_ALL`
+  anhand der aktuellen Joypad-Belegungen; Phase 11 prüft eine temporäre Rebind-Änderung. Der
+  Kleiderschrank setzt beim Öffnen einen Button-Fokus und zeigt dynamische Abbrechen-/Auswählen-
+  Hinweise neben Tastaturkürzeln; Phase 70 prüft Fokus, Rebinding und Wiederherstellung.
+  Phase 11 und Phase 73 decken die übrigen genannten Ausschnitte headless ab. Buttons bleiben über Godots `FOCUS_ALL`
   grundsätzlich navigierbar; Panels/Labels nicht. Vollständige Rundläufe durch verschachtelte
   Listen, alle Tabs/Slider, Fensterwechsel und jedes dynamische Menü brauchen weiterhin
   End-to-End- und manuelle Controller-Prüfung.

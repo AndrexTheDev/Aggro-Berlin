@@ -594,6 +594,9 @@ func _check_wardrobe_menu() -> void:
 	if _cs.menu._list.get_child_count() < 20:
 		_fail("Kleiderschrank-Menü unvollständig (%d Einträge)" % _cs.menu._list.get_child_count())
 		return
+	if not _check_wardrobe_controller_help():
+		_fail("Kleiderschrank setzt keinen Startfokus oder sein Prompt folgt Controller-Rebinding nicht")
+		return
 	var b := _menu_button("Business")
 	if b == null or b.disabled:
 		_fail("Set-Button Business fehlt oder ist gesperrt")
@@ -610,6 +613,38 @@ func _check_wardrobe_menu() -> void:
 		_fail("Kleiderschrank-Menü schließt nicht")
 		return
 	_ok("Kleiderschrank-Menü OK (öffnet, Set-Button, Häkchen, schließt)")
+
+
+func _check_wardrobe_controller_help() -> bool:
+	var hint := _cs.menu.get("_hint") as Label
+	if hint == null:
+		return false
+	var focus_owner := get_viewport().gui_get_focus_owner()
+	var focus_ok := focus_owner is Button and _cs.menu._list.is_ancestor_of(focus_owner)
+	var baseline_text := hint.text
+	var baseline_pad_label := Gamepad.joypad_binding_summary(&"ui_cancel")
+	var keyboard_ok := baseline_text.contains("Esc: schließen") \
+		and baseline_text.contains("Enter/Space auswählen")
+	var original_events: Array[InputEvent] = []
+	for event in InputMap.action_get_events(&"ui_cancel"):
+		original_events.append((event as InputEvent).duplicate())
+	InputMap.action_erase_events(&"ui_cancel")
+	for event in original_events:
+		if not (event is InputEventJoypadButton or event is InputEventJoypadMotion):
+			InputMap.action_add_event(&"ui_cancel", event)
+	var rebound := InputEventJoypadButton.new()
+	rebound.button_index = JOY_BUTTON_X
+	InputMap.action_add_event(&"ui_cancel", rebound)
+	Gamepad.joypad_binding_changed.emit(&"ui_cancel")
+	var follows_rebind := hint.text.contains("X schließen") \
+		and hint.text.contains("A auswählen")
+	InputMap.action_erase_events(&"ui_cancel")
+	for event in original_events:
+		InputMap.action_add_event(&"ui_cancel", event)
+	Gamepad.joypad_binding_changed.emit(&"ui_cancel")
+	var binding_restored := Gamepad.joypad_binding_summary(&"ui_cancel") == baseline_pad_label
+	return focus_ok and keyboard_ok and follows_rebind and hint.text == baseline_text \
+		and binding_restored
 
 
 func _check_menu_buy() -> void:
