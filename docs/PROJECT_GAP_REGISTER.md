@@ -1,6 +1,6 @@
 # Projektweiter Lückenregister
 
-Stand: nach Merge von PR #29 (Auftragsmenü folgt aktuellen Controller-Belegungen). Dieses Register ist der
+Stand: nach Merge von PR #32 (Kiez-Customs-Tuningmenü erhält Controller-Fokus und dynamische Prompts). Dieses Register ist der
 Einstieg für systematische Restarbeit; es behauptet weder vollständige Spielreife noch GTA-Parität.
 Umsetzung in kleinen, überprüfbaren Änderungen. Ein Punkt gilt erst als geschlossen, wenn
 Implementierung, fokussierter Regressionstest und die jeweils nötige Laufzeit-/Hardware-QA
@@ -8,11 +8,11 @@ belegt sind.
 
 ## Verifizierte Basis
 
-- Controller-Inkremente PR #12–#15, #17–#21 sowie #23–#29 sind in `main` gemerged. PR #29 ergänzt
-  dynamische Öffnen-/Abbrechen-/Auswählen-Hinweise im Auftragsmenü; Merge-Commit:
-  `ce3ae83ba780efd0e5625e3670acdc93b7f1d9d6`.
-- Vollständiger Headless-Workflow auf PR-#29-Branch-Commit `1253badb`:
-  [Run 48669391946](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48669391946)
+- Controller-Inkremente PR #12–#15, #17–#21 sowie #23–#32 sind in `main` gemerged. PR #32 ergänzt
+  Startfokus und aktuelle Accept-/Cancel-Hinweise im Kiez-Customs-Menü; Merge-Commit:
+  `b94e64865a78232f211fe1f66301075b988a8665`.
+- Vollständiger Headless-Workflow auf PR-#32-Branch-Commit `7d70c8b1`:
+  [Run 48742700941](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/48742700941)
   erfolgreich. Phase 11 (Controller-Rebind), `audit`, `validate`, `perf_probe` und
   `phase15_probe` bestanden. Eine separate Main-CI nach Merge ist nicht für jedes
   Branch-Push-Ergebnis impliziert.
