@@ -696,6 +696,50 @@ func _check_menu() -> void:
 		return
 	crate.grid.clear()
 	crate.grid.add("bandage", 1, true)
+	crate.grid.add("copper", 1, true)
+	crate.grid.add("ammo_9mm", 1, true)
+	_loot._menu._refresh()
+	_loot._menu._focused_view_index = 0
+	_loot._menu._left.select_stack(0)
+	var original_ui_down_events: Array[InputEvent] = []
+	for input_event in InputMap.action_get_events(&"ui_down"):
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			original_ui_down_events.append(input_event.duplicate())
+	for input_event in InputMap.action_get_events(&"ui_down").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"ui_down", input_event)
+	var ui_down_axis_binding := InputEventJoypadMotion.new()
+	ui_down_axis_binding.axis = JOY_AXIS_LEFT_Y
+	ui_down_axis_binding.axis_value = 1.0
+	ui_down_axis_binding.device = -1
+	InputMap.action_add_event(&"ui_down", ui_down_axis_binding)
+	var ui_down_axis_input := InputEventJoypadMotion.new()
+	ui_down_axis_input.axis = JOY_AXIS_LEFT_Y
+	ui_down_axis_input.axis_value = 1.0
+	Gamepad._input(ui_down_axis_input)
+	_loot._menu._input(ui_down_axis_input)
+	Gamepad._input(ui_down_axis_input)
+	_loot._menu._input(ui_down_axis_input)
+	var axis_repeat_suppressed := _loot._menu._left.selected_index() == 1
+	var ui_down_axis_neutral := ui_down_axis_input.duplicate() as InputEventJoypadMotion
+	ui_down_axis_neutral.axis_value = 0.0
+	Gamepad._input(ui_down_axis_neutral)
+	_loot._menu._input(ui_down_axis_neutral)
+	Gamepad._input(ui_down_axis_input)
+	_loot._menu._input(ui_down_axis_input)
+	var axis_repress_works := _loot._menu._left.selected_index() == 2
+	Gamepad._input(ui_down_axis_neutral)
+	for input_event in InputMap.action_get_events(&"ui_down").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"ui_down", input_event)
+	for input_event in original_ui_down_events:
+		InputMap.action_add_event(&"ui_down", input_event)
+	Gamepad.joypad_binding_changed.emit(&"ui_down")
+	if not axis_repeat_suppressed or not axis_repress_works:
+		_fail("Loot-Menü bewegt Auswahl mehrfach pro Achsen-Halt oder bleibt nach Neutralstellung blockiert")
+		return
+	crate.grid.clear()
+	crate.grid.add("bandage", 1, true)
 	_loot._menu._refresh()
 	_loot._menu._focused_view_index = 0
 	var bandages_before := Game.loot_pockets().count_of("bandage") + Game.loot_backpack().count_of("bandage")
