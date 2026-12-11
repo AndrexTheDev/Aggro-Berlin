@@ -6,12 +6,13 @@ extends CanvasLayer
 ## Slots, Sets und Kauf aus dem Katalog (Lieferung ins Versteck).
 ## Gleiches Muster wie POIService: nur bei Öffnung/Klick neu
 ## gebaut, _process koppelt nur Sichtbarkeit + Maus an
-## Game.travel_menu_active (Esc schließt über Game).
+## Game.travel_menu_active (`ui_cancel` schließt über Game).
 ## ============================================================
 
 var _cs: ClothingSystem = null
 var _menu: PanelContainer = null
 var _list: VBoxContainer = null
+var _hint: Label = null
 var _open: bool = false
 
 
@@ -31,6 +32,8 @@ func _ready() -> void:
 	_list.add_theme_constant_override("separation", 4)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_list)
+	if not Gamepad.joypad_binding_changed.is_connected(_on_joypad_binding_changed):
+		Gamepad.joypad_binding_changed.connect(_on_joypad_binding_changed)
 
 
 func open() -> void:
@@ -57,7 +60,7 @@ func _process(_delta: float) -> void:
 	_sync()
 
 
-## Sichtbarkeit + Maus an das Flag koppeln (Esc schließt über Game).
+## Sichtbarkeit + Maus an das Flag koppeln (`ui_cancel` schließt über Game).
 func _sync() -> void:
 	if _open and (not Game.travel_menu_active or Game.paused):
 		_open = false   # von außen geschlossen (Esc, Pause)
@@ -66,8 +69,36 @@ func _sync() -> void:
 		_menu.visible = should
 		if should:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+			_focus_first_action()
 		elif not Game.paused:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _focus_first_action() -> void:
+	if _list == null:
+		return
+	for child in _list.get_children():
+		var button := child as Button
+		if button == null or button.disabled \
+				or button.get_focus_mode_with_override() == Control.FOCUS_NONE:
+			continue
+		button.grab_focus()
+		return
+
+
+func _on_joypad_binding_changed(action: StringName) -> void:
+	if action in [&"ui_cancel", &"ui_accept"]:
+		_update_control_hint()
+
+
+func _update_control_hint() -> void:
+	if _hint == null:
+		return
+	var cancel_label := Gamepad.joypad_action_label(&"ui_cancel", "B")
+	var accept_label := Gamepad.joypad_action_label(&"ui_accept", "A")
+	_hint.text = "Esc: schließen · Enter/Space auswählen\nPad: %s schließen · %s auswählen" % [
+		cancel_label, accept_label,
+	]
 
 
 # ------------------------------------------------------------
@@ -87,6 +118,13 @@ func _rebuild() -> void:
 	var style := str(WardrobeLib.STYLE_NAMES.get(_cs.dominant_style(), "Zivil"))
 	_label("Look: %s · Stil: %s" % [WardrobeLib.look_name(set_id) if set_id != "" else "Eigenbau", style], Color(0.9, 0.85, 0.7), 14)
 	_label(_cs.status_line(), Color(0.6, 0.75, 0.85), 12)
+	_hint = Label.new()
+	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_hint.custom_minimum_size = Vector2(480, 0)
+	_hint.add_theme_font_size_override("font_size", 12)
+	_hint.add_theme_color_override("font_color", Color(0.75, 0.82, 0.95))
+	_list.add_child(_hint)
+	_update_control_hint()
 	_label("— Sets —", Color(0.7, 0.8, 0.95), 13)
 	for s in WardrobeLib.SETS:
 		var sid := str(s["id"])
@@ -112,7 +150,9 @@ func _rebuild() -> void:
 				var price := int(p["price"])
 				text += (" — € %d" % price) if price > 0 else " — gratis"
 			_button(text, _on_piece.bind(pid), false)
-	_button("Schließen [Esc]", close, false)
+	_button("Schließen", close, false)
+	if _menu.visible:
+		_focus_first_action()
 
 
 func _label(text: String, color: Color, size: int) -> void:
