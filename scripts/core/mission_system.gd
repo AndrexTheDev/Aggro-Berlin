@@ -64,9 +64,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if event.is_action_pressed("mission_menu"):
-		# M bleibt Toggle für Tastatur. Ein Controller-D-Pad-Event kann im
-		# geöffneten Menü zugleich ui_left/right sein und soll dort navigieren.
-		if Game.mission_menu_active and event is InputEventJoypadButton:
+		# M bleibt Toggle für Tastatur. Controller-Ereignisse können im
+		# geöffneten Menü zugleich ui_left/right sein und sollen dort navigieren.
+		var is_joypad_event := event is InputEventJoypadButton or event is InputEventJoypadMotion
+		if Game.mission_menu_active and is_joypad_event:
 			return
 		# Eigenes Menü ausnehmen, damit M es auch wieder schließen kann.
 		if Game.input_blocked(true):

@@ -126,10 +126,32 @@ func _check_mission_menu_hint(mission_ui: MissionSystem) -> void:
 	Gamepad.joypad_binding_changed.emit(&"mission_menu")
 	var restored := hint.text.contains("M / Esc schließen") \
 		and not hint.text.contains("X öffnen")
-	if keyboard_help_kept and follows_rebind and restored:
-		print("[P11] Missionsmenü-Prompt folgt Joypad-Rebinding und behält Tastaturhinweise")
+	InputMap.action_erase_events(&"mission_menu")
+	for event in original_events:
+		if not (event is InputEventJoypadButton or event is InputEventJoypadMotion):
+			InputMap.action_add_event(&"mission_menu", event)
+	var mission_axis_binding := InputEventJoypadMotion.new()
+	mission_axis_binding.axis = JOY_AXIS_LEFT_X
+	mission_axis_binding.axis_value = 1.0
+	InputMap.action_add_event(&"mission_menu", mission_axis_binding)
+	Gamepad.joypad_binding_changed.emit(&"mission_menu")
+	Game.mission_menu_active = true
+	mission_ui._sync_menu()
+	var mission_axis_input := InputEventJoypadMotion.new()
+	mission_axis_input.axis = JOY_AXIS_LEFT_X
+	mission_axis_input.axis_value = 1.0
+	mission_ui._unhandled_input(mission_axis_input)
+	var axis_toggle_ignored := Game.mission_menu_active
+	Game.mission_menu_active = false
+	mission_ui._sync_menu()
+	InputMap.action_erase_events(&"mission_menu")
+	for event in original_events:
+		InputMap.action_add_event(&"mission_menu", event)
+	Gamepad.joypad_binding_changed.emit(&"mission_menu")
+	if keyboard_help_kept and follows_rebind and restored and axis_toggle_ignored:
+		print("[P11] Missionsmenü-Prompt folgt Rebind; Controller-Achsinput schließt offene Liste nicht")
 	else:
-		_fail("Missionsmenü-Prompt ist statisch, verliert Tastaturhinweise oder stellt Bindings nicht wieder her")
+		_fail("Missionsmenü-Prompt, Joypad-Achsen-Toggle oder Binding-Wiederherstellung fehlerhaft")
 
 
 func _check_controller_input_map() -> void:
