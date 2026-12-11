@@ -130,6 +130,43 @@ func _check_workbench_craft() -> void:
 		print("[P3] Werkbank-Modus OK (Spieler eingefroren, Kamera aktiv)")
 	else:
 		_fail("Werkbank nicht aktiv")
+	var original_ui_down_events: Array[InputEvent] = []
+	for input_event in InputMap.action_get_events(&"ui_down"):
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			original_ui_down_events.append(input_event.duplicate())
+	for input_event in InputMap.action_get_events(&"ui_down").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"ui_down", input_event)
+	var ui_down_axis_binding := InputEventJoypadMotion.new()
+	ui_down_axis_binding.axis = JOY_AXIS_LEFT_Y
+	ui_down_axis_binding.axis_value = 1.0
+	ui_down_axis_binding.device = -1
+	InputMap.action_add_event(&"ui_down", ui_down_axis_binding)
+	Gamepad.joypad_binding_changed.emit(&"ui_down")
+	_bench.select_slot(0)
+	var ui_down_axis := InputEventJoypadMotion.new()
+	ui_down_axis.axis = JOY_AXIS_LEFT_Y
+	ui_down_axis.axis_value = 1.0
+	Gamepad._input(ui_down_axis)
+	_bench._handle_action_event(ui_down_axis)
+	Gamepad._input(ui_down_axis)
+	_bench._handle_action_event(ui_down_axis)
+	var axis_repeat_suppressed := _bench._slot == 1
+	var ui_down_neutral := ui_down_axis.duplicate() as InputEventJoypadMotion
+	ui_down_neutral.axis_value = 0.0
+	Gamepad._input(ui_down_neutral)
+	Gamepad._input(ui_down_axis)
+	_bench._handle_action_event(ui_down_axis)
+	var axis_repress_works := _bench._slot == 2
+	Gamepad._input(ui_down_neutral)
+	for input_event in InputMap.action_get_events(&"ui_down").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"ui_down", input_event)
+	for input_event in original_ui_down_events:
+		InputMap.action_add_event(&"ui_down", input_event)
+	Gamepad.joypad_binding_changed.emit(&"ui_down")
+	if not axis_repeat_suppressed or not axis_repress_works:
+		_fail("Werkbank-Navigation wiederholt Achsenereignis oder reagiert nach Neutralstellung nicht")
 	var slot_events := InputMap.action_get_events(&"workbench_slot_4")
 	if not slot_events.is_empty() and slot_events[0] is InputEventKey:
 		var slot_key := (slot_events[0] as InputEventKey).duplicate() as InputEventKey
