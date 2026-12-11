@@ -697,7 +697,7 @@ func _check_menu() -> void:
 	crate.grid.clear()
 	crate.grid.add("bandage", 1, true)
 	crate.grid.add("copper", 1, true)
-	crate.grid.add("ammo_9mm", 1, true)
+	crate.grid.add("ammo_pack", 1, true)
 	_loot._menu._refresh()
 	_loot._menu._focused_view_index = 0
 	_loot._menu._left.select_stack(0)
@@ -716,13 +716,14 @@ func _check_menu() -> void:
 	var ui_down_axis_input := InputEventJoypadMotion.new()
 	ui_down_axis_input.axis = JOY_AXIS_LEFT_Y
 	ui_down_axis_input.axis_value = 1.0
+	var ui_down_axis_neutral := ui_down_axis_input.duplicate() as InputEventJoypadMotion
+	ui_down_axis_neutral.axis_value = 0.0
+	Gamepad._input(ui_down_axis_neutral)
 	Gamepad._input(ui_down_axis_input)
 	_loot._menu._input(ui_down_axis_input)
 	Gamepad._input(ui_down_axis_input)
 	_loot._menu._input(ui_down_axis_input)
 	var axis_repeat_suppressed := _loot._menu._left.selected_index() == 1
-	var ui_down_axis_neutral := ui_down_axis_input.duplicate() as InputEventJoypadMotion
-	ui_down_axis_neutral.axis_value = 0.0
 	Gamepad._input(ui_down_axis_neutral)
 	_loot._menu._input(ui_down_axis_neutral)
 	Gamepad._input(ui_down_axis_input)
@@ -736,7 +737,10 @@ func _check_menu() -> void:
 		InputMap.action_add_event(&"ui_down", input_event)
 	Gamepad.joypad_binding_changed.emit(&"ui_down")
 	if not axis_repeat_suppressed or not axis_repress_works:
-		_fail("Loot-Menü bewegt Auswahl mehrfach pro Achsen-Halt oder bleibt nach Neutralstellung blockiert")
+		_fail("Loot-Menü-Achse fehlerhaft (repeat=" + str(axis_repeat_suppressed) \
+			+ " repress=" + str(axis_repress_works) \
+			+ " selected=" + str(_loot._menu._left.selected_index()) \
+			+ " stacks=" + str(crate.grid.stacks.size()) + ")")
 		return
 	crate.grid.clear()
 	crate.grid.add("bandage", 1, true)
