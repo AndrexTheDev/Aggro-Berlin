@@ -776,11 +776,33 @@ func _check_phone() -> void:
 	bumper.pressed = true
 	_phone._unhandled_input(bumper)
 	var phone_tab_ok := _phone._tab == 1
+	var phone_axis_cover_events: Array[InputEvent] = []
+	for input_event in InputMap.action_get_events(&"cover"):
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			phone_axis_cover_events.append(input_event.duplicate())
+	for input_event in InputMap.action_get_events(&"cover").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"cover", input_event)
+	var phone_axis_binding := InputEventJoypadMotion.new()
+	phone_axis_binding.axis = JOY_AXIS_RIGHT_X
+	phone_axis_binding.axis_value = -1.0
+	InputMap.action_add_event(&"cover", phone_axis_binding)
+	var phone_axis_input := InputEventJoypadMotion.new()
+	phone_axis_input.axis = JOY_AXIS_RIGHT_X
+	phone_axis_input.axis_value = -1.0
+	_phone._unhandled_input(phone_axis_input)
+	var phone_axis_tab_ok := _phone._tab == 0
+	for input_event in InputMap.action_get_events(&"cover").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"cover", input_event)
+	for input_event in phone_axis_cover_events:
+		InputMap.action_add_event(&"cover", input_event)
+	Gamepad.joypad_binding_changed.emit(&"cover")
 	_phone._set_tab(0)
-	if phone_focus_ok and phone_tab_ok and phone_prompt_updates:
-		print("[P11] KiezFon-Startfokus, LB-Tabnavigation und Rebind-Prompt OK")
+	if phone_focus_ok and phone_tab_ok and phone_axis_tab_ok and phone_prompt_updates:
+		print("[P11] KiezFon-Startfokus, Bumper-/Achsen-Tabnavigation und Rebind-Prompt OK")
 	else:
-		_fail("KiezFon-Fokus, LB-Tabnavigation oder Rebind-Prompt funktioniert nicht")
+		_fail("KiezFon-Fokus, Bumper-/Achsen-Tabnavigation oder Rebind-Prompt funktioniert nicht")
 	# Game.input_blocked muss auch kontinuierliche Bewegungs-Inputs einfrieren.
 	var old_position := _player.global_position
 	var old_velocity := _player.velocity
