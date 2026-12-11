@@ -571,14 +571,22 @@ func _check_utility_wheel() -> void:
 	_utility_wheel._unhandled_input(cancel_event)
 	var cancel_ok := not _utility_wheel.is_active() and not Game.input_blocked()
 	_utility_wheel._open()
-	_utility_wheel._on_joypad_status_changed(2, false, false, "")
+	_utility_wheel._on_joypad_status_changed(1, false, false, "Controller with keyboard-open wheel")
+	var keyboard_disconnect_ignored := _utility_wheel.is_active()
+	_utility_wheel._close()
+	_utility_wheel._open(true, 2)
+	_utility_wheel._on_joypad_status_changed(1, false, false, "Unrelated controller")
+	var unrelated_disconnect_ignored := _utility_wheel.is_active()
+	_utility_wheel._on_joypad_status_changed(2, false, false, "Active controller")
 	var disconnect_ok := not _utility_wheel.is_active() and not Game.input_blocked()
 	var has_camera_action := false
 	for item in available:
 		has_camera_action = has_camera_action or str(item["action"]) == "camera_toggle"
 	var list_ok := not available.is_empty() and actions.is_empty() and has_camera_action
-	if list_ok and modal_ok and selection_ok and close_ok and cancel_ok and disconnect_ok and prompt_updates:
-		print("[P11] Utility-Radial: Kontext, Confirm, Abbruch, Disconnect-Recovery und Rebind-Prompt OK")
+	if list_ok and modal_ok and selection_ok and close_ok and cancel_ok \
+		and keyboard_disconnect_ignored and unrelated_disconnect_ignored \
+		and disconnect_ok and prompt_updates:
+		print("[P11] Utility-Radial: Kontext, Confirm, Abbruch, gezielter Disconnect und Rebind-Prompt OK")
 	else:
 		_fail("Utility-Radial-Kontext, Modal-Blocker, Confirm, Abbruch, Disconnect-Reset oder Prompt fehlerhaft")
 
