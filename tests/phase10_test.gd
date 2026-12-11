@@ -140,8 +140,31 @@ func _check_weapon_wheel() -> void:
 	wheel_release.pressed = false
 	_wheel._unhandled_input(wheel_release)
 	var controller_closed := not _wheel.is_active() and not Game.weapon_wheel_active
-	if controller_selected and controller_closed:
-		print("[P10] Waffenrad: LB halten, rechter Stick wählen, Loslassen rüstet aus")
+	var original_wheel_events: Array[InputEvent] = []
+	for input_event in InputMap.action_get_events(&"weapon_wheel"):
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			original_wheel_events.append(input_event.duplicate())
+	for input_event in InputMap.action_get_events(&"weapon_wheel").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"weapon_wheel", input_event)
+	var wheel_axis_binding := InputEventJoypadMotion.new()
+	wheel_axis_binding.axis = JOY_AXIS_RIGHT_X
+	wheel_axis_binding.axis_value = 1.0
+	InputMap.action_add_event(&"weapon_wheel", wheel_axis_binding)
+	var wheel_axis_press := InputEventJoypadMotion.new()
+	wheel_axis_press.axis = JOY_AXIS_RIGHT_X
+	wheel_axis_press.axis_value = 1.0
+	_wheel._unhandled_input(wheel_axis_press)
+	var axis_controller_open := _wheel.is_active() and _wheel._controller_mode
+	_wheel._close(false)
+	for input_event in InputMap.action_get_events(&"weapon_wheel").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"weapon_wheel", input_event)
+	for input_event in original_wheel_events:
+		InputMap.action_add_event(&"weapon_wheel", input_event)
+	Gamepad.joypad_binding_changed.emit(&"weapon_wheel")
+	if controller_selected and controller_closed and axis_controller_open:
+		print("[P10] Waffenrad: Taste/Achse halten, Controllerwahl + Loslassen OK")
 	else:
 		_fail("Waffenrad-Controllerpfad (Halten/Stickwahl/Loslassen) fehlerhaft")
 	_wheel._open()

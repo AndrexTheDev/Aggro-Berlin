@@ -48,7 +48,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("weapon_wheel"):
 		if Game.paused or Game.workbench_active or Game.mission_menu_active or Game.travel_menu_active or Game.transit_riding or Game.phone_active or Game.map_active or Game.tuning_active or Game.cutscene_active:
 			return
-		_open(event is InputEventJoypadButton)
+		_open(event is InputEventJoypadButton or event is InputEventJoypadMotion)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_released("weapon_wheel") and _active:
 		_close(true)
