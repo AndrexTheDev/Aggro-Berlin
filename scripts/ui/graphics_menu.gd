@@ -24,6 +24,7 @@ var _updating: bool = false
 
 func _ready() -> void:
 	horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	follow_focus = true
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var box := VBoxContainer.new()
@@ -99,6 +100,7 @@ func _slider(parent: Control, key: String, label: String, lo: float, hi: float,
 		step: float, percent: bool) -> void:
 	var row := _row(parent, label)
 	var s := HSlider.new()
+	s.focus_mode = Control.FOCUS_ALL
 	var k := 100.0 if percent else 1.0
 	s.min_value = lo * k
 	s.max_value = hi * k
