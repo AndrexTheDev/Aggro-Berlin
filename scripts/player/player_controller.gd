@@ -263,12 +263,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Sway: Viewmodel hinkt der Maus nach (prozedural, kein Asset).
 		_sway_offset.x = clampf(_sway_offset.x - motion.relative.x * 0.0004, -0.03, 0.03)
 		_sway_offset.y = clampf(_sway_offset.y + motion.relative.y * 0.0004, -0.03, 0.03)
-	elif event.is_action_pressed("camera_toggle"):
+	elif Gamepad.joypad_action_just_pressed(event, &"camera_toggle"):
 		cam_mode = next_camera_mode(int(cam_mode))
 		_apply_cam_mode()
-	elif event.is_action_pressed("insult"):
+	elif Gamepad.joypad_action_just_pressed(event, &"insult"):
 		_try_insult()
-	elif event.is_action_pressed("kick"):
+	elif Gamepad.joypad_action_just_pressed(event, &"kick"):
 		# Kontext-Regel: F ist am Boden der Tritt, in der Luft der
 		# Fallschirm (GTA5-Belegung). Kein Doppelbelegen einer Taste.
 		if _parachute != null and _parachute.is_airborne():
@@ -278,10 +278,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				_parachute.try_deploy()
 		else:
 			_try_kick()
-	elif event.is_action_pressed("jump"):
+	elif Gamepad.joypad_action_just_pressed(event, &"jump"):
 		if not _in_water:
 			_jump_buffer = JUMP_BUFFER
-	elif event.is_action_pressed("crouch"):
+	elif Gamepad.joypad_action_just_pressed(event, &"crouch"):
 		if not _in_water:
 			_toggle_crouch()
 
