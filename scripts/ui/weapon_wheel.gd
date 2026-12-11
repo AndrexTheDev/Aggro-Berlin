@@ -48,7 +48,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("weapon_wheel"):
+	if Gamepad.joypad_action_just_pressed(event, &"weapon_wheel"):
 		if Game.paused or Game.workbench_active or Game.mission_menu_active or Game.travel_menu_active or Game.transit_riding or Game.phone_active or Game.map_active or Game.tuning_active or Game.cutscene_active:
 			return
 		var from_joypad := event is InputEventJoypadButton or event is InputEventJoypadMotion
@@ -62,6 +62,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_update_selection()
 	elif _active and event is InputEventJoypadMotion:
 		_controller_mode = true
+		_controller_device_id = event.device
 		_update_controller_selection()
 
 
