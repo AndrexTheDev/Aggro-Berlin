@@ -946,6 +946,10 @@ func _check_tuning() -> void:
 	if _tuning.get_target_car() != _car:
 		_fail("Tuning findet den Wagen nicht")
 		return
+	if not _check_tuning_controller_ui():
+		_fail("Tuning-Menü setzt keinen Controller-Startfokus oder folgt ui_accept-Rebinding nicht")
+	else:
+		print("[P11] Tuning-Menü: Startfokus, Pad-Prompt und temporäres Rebinding OK")
 	var base_mass := _car.mass
 	var money0 := Game.money
 	var price := _tuning.engine_price()
@@ -982,6 +986,40 @@ func _check_tuning() -> void:
 		print("[P11] Tuning-Menü schließt OK")
 	else:
 		_fail("Tuning-Menü blockiert weiter")
+
+
+func _check_tuning_controller_ui() -> bool:
+	var hint := _tuning.get("_controller_hint") as Label
+	if hint == null:
+		return false
+	var focus_owner := get_viewport().gui_get_focus_owner()
+	var tuning_list := _tuning.get("_list") as VBoxContainer
+	var focus_ok := tuning_list != null and focus_owner is Button \
+		and tuning_list.is_ancestor_of(focus_owner)
+	var baseline_text := hint.text
+	var baseline_pad_label := Gamepad.joypad_binding_summary(&"ui_accept")
+	var keyboard_ok := baseline_text.contains("Enter/Space auswählen") \
+		and baseline_text.contains("Esc schließen")
+	var original_events: Array[InputEvent] = []
+	for event in InputMap.action_get_events(&"ui_accept"):
+		original_events.append((event as InputEvent).duplicate())
+	InputMap.action_erase_events(&"ui_accept")
+	for event in original_events:
+		if not (event is InputEventJoypadButton or event is InputEventJoypadMotion):
+			InputMap.action_add_event(&"ui_accept", event)
+	var rebound := InputEventJoypadButton.new()
+	rebound.button_index = JOY_BUTTON_X
+	InputMap.action_add_event(&"ui_accept", rebound)
+	Gamepad.joypad_binding_changed.emit(&"ui_accept")
+	var follows_rebind := hint.text.contains("X auswählen") \
+		and hint.text.contains("B schließen")
+	InputMap.action_erase_events(&"ui_accept")
+	for event in original_events:
+		InputMap.action_add_event(&"ui_accept", event)
+	Gamepad.joypad_binding_changed.emit(&"ui_accept")
+	var binding_restored := Gamepad.joypad_binding_summary(&"ui_accept") == baseline_pad_label
+	return focus_ok and keyboard_ok and follows_rebind and hint.text == baseline_text \
+		and binding_restored
 
 
 # ------------------------------------------------------------
