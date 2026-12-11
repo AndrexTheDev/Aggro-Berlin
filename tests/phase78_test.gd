@@ -399,6 +399,20 @@ func _check_menu() -> void:
 	if _menu.preset_button_count() != 3:
 		_fail("Menü ohne 3 Preset-Knöpfe")
 		return
+	if not _menu.follow_focus:
+		_fail("Grafikmenü scrollt Controller-Fokus nicht in den sichtbaren Bereich")
+		return
+	var focused_sliders := 0
+	for key: String in _menu.control_keys():
+		var control := _menu._controls[key] as Control
+		if control is HSlider:
+			focused_sliders += 1
+			if control.focus_mode != Control.FOCUS_ALL:
+				_fail("Grafikregler '%s' ist nicht per Controller fokussierbar" % key)
+				return
+	if focused_sliders == 0:
+		_fail("Grafikmenü enthält keine fokussierbaren Regler")
+		return
 	_menu.simulate("shadow_quality", 3)
 	_menu.simulate("resolution_scale", 0.8)
 	_menu.simulate("fog", false)
