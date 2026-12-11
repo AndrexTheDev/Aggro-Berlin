@@ -907,7 +907,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_insult_rebind_button.text = "Geste umbelegen: %s" % OS.get_keycode_string(insult_keycode)
 			get_viewport().set_input_as_handled()
 			return
-	if paused and _pause_tabs != null and event is InputEventJoypadButton:
+	var is_joypad_event := event is InputEventJoypadButton or event is InputEventJoypadMotion
+	if paused and _pause_tabs != null and is_joypad_event:
 		if event.is_action_pressed("weapon_wheel"):
 			_pause_tabs.current_tab = (_pause_tabs.current_tab + 1) % _pause_tabs.get_tab_count()
 			_focus_pause_tab()

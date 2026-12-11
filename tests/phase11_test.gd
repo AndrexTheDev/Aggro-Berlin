@@ -603,6 +603,30 @@ func _check_pause_menu() -> void:
 	for input_event in original_cover_events:
 		InputMap.action_add_event(&"cover", input_event)
 	Gamepad.joypad_binding_changed.emit(&"cover")
+	var original_tab_events: Array[InputEvent] = []
+	for input_event in InputMap.action_get_events(&"weapon_wheel"):
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			original_tab_events.append(input_event.duplicate())
+	for input_event in InputMap.action_get_events(&"weapon_wheel").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"weapon_wheel", input_event)
+	var axis_tab_binding := InputEventJoypadMotion.new()
+	axis_tab_binding.axis = JOY_AXIS_RIGHT_X
+	axis_tab_binding.axis_value = 1.0
+	InputMap.action_add_event(&"weapon_wheel", axis_tab_binding)
+	Gamepad.joypad_binding_changed.emit(&"weapon_wheel")
+	var axis_tab_input := InputEventJoypadMotion.new()
+	axis_tab_input.axis = JOY_AXIS_RIGHT_X
+	axis_tab_input.axis_value = 1.0
+	tabs.current_tab = 0
+	Game._unhandled_input(axis_tab_input)
+	var tab_axis_ok := tabs.current_tab == 1
+	for input_event in InputMap.action_get_events(&"weapon_wheel").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"weapon_wheel", input_event)
+	for input_event in original_tab_events:
+		InputMap.action_add_event(&"weapon_wheel", input_event)
+	Gamepad.joypad_binding_changed.emit(&"weapon_wheel")
 	var original_jump_events: Array[InputEvent] = []
 	for input_event in InputMap.action_get_events(&"jump"):
 		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
@@ -622,14 +646,14 @@ func _check_pause_menu() -> void:
 	for input_event in original_jump_events:
 		InputMap.action_add_event(&"jump", input_event)
 	Gamepad.joypad_binding_changed.emit(&"jump")
-	if not focus_ok or not tab_bumper_ok or not tab_focus_ok \
+	if not focus_ok or not tab_bumper_ok or not tab_focus_ok or not tab_axis_ok \
 	or not pause_hint_rebind_ok or not hud_hint_rebind_ok:
-		_fail("Pause-Menü-Startfokus, Bumper-Tabnavigation, Tab-Fokus oder dynamische Controllerhinweise fehlerhaft")
+		_fail("Pause-Menü-Startfokus, Bumper-/Achsen-Tabnavigation, Tab-Fokus oder dynamische Controllerhinweise fehlerhaft")
 	# Phase 78 hat den Tab "Grafik" ergänzt.
 	var names := "%s/%s/%s/%s" % [
 		tabs.get_tab_title(0), tabs.get_tab_title(1), tabs.get_tab_title(2), tabs.get_tab_title(3)]
 	if names == "Karte/Statistik/Einstellungen/Grafik":
-		print("[P11] Pause-Tabs OK (%s), Pause-/Gameplay-HUD-Rebind-Hinweise geprüft" % names)
+		print("[P11] Pause-Tabs OK (%s), Bumper-/Achsen-Rebind und HUD-Hinweise geprüft" % names)
 	else:
 		_fail("Pause-Tab-Namen falsch: %s" % names)
 	if Game._full_map != null and Game._pause_stats != null:
