@@ -325,8 +325,7 @@ func _key() -> void:
 	Gamepad.joypad_binding_changed.emit(&"lasso")
 	_player.global_position = _spot
 	_player.rotation.y = YAW_EAST
-	var axis_target := _pool.spawn_npc(
-		_player.global_position - _player.global_transform.basis.z * 4.0, false, "")
+	var axis_target := _pool.spawn_npc(_aim_point(4.0, 1.0), false, "")
 	if axis_target == null:
 		_fail("Achsen-Repeat-Test konnte keine Zielperson spawnen")
 	else:
