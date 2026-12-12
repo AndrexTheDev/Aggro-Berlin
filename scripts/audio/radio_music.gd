@@ -59,7 +59,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("radio_next") and _on and not Game.input_blocked():
+	if Gamepad.joypad_action_just_pressed(event, &"radio_next") and _on and not Game.input_blocked():
 		next_station()
 
 
