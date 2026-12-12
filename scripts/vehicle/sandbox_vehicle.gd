@@ -45,6 +45,7 @@ const AI_AUDIO_RANGE := 45.0
 const AI_SIREN_RANGE := 140.0
 
 var _driver: PlayerController = null
+var _weather_system: WeatherSystem
 var _entry_transition := false
 var _entry_elapsed := 0.0
 var _exit_transition_player: PlayerController = null
@@ -723,6 +724,14 @@ func is_exit_transitioning() -> bool:
 	return _exit_transition_remaining > 0.0
 
 
+func _weather_grip_multiplier() -> float:
+	if _weather_system == null or not is_instance_valid(_weather_system):
+		_weather_system = get_tree().get_first_node_in_group("weather_system") as WeatherSystem
+	if _weather_system == null:
+		return 1.0
+	return WeatherLib.vehicle_grip_multiplier_for_rain(_weather_system.get_rain_intensity())
+
+
 ## Spieler-Steuerung (WASD + Handbremse/Drift + E Ausstieg).
 func _drive_player() -> void:
 	if _entry_transition:
@@ -760,6 +769,7 @@ func _drive_player() -> void:
 	if absf(throttle) < 0.1:
 		brake = BRAKE_FORCE * 0.3
 	# Phase 25: Low-Grip halbiert die Hinterachs-Haftung (Drift-Tuning).
+	var weather_grip := _weather_grip_multiplier()
 	var grip := DriftLib.grip_slip(GRIP_SLIP, tires_low_grip)
 	for i in _wheels.size():
 		var w := _wheels[i]
@@ -770,6 +780,7 @@ func _drive_player() -> void:
 			slip = minf(slip, 0.65)
 		elif tire_states[i] == TireState.REMOVED:
 			slip = minf(slip, 0.3)
+		slip *= weather_grip
 		w.wheel_friction_slip = maxf(slip, 0.25)
 		if i >= 2:
 			w.brake = BRAKE_FORCE if handbrake else 0.0

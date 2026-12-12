@@ -18,6 +18,7 @@ const PROFILES := [
 ]
 
 const RAIN_PARTICLE_BUDGETS := [180, 420, 720]
+const MAX_WET_GRIP_LOSS := 0.25
 const FORECAST_SEQUENCE := [CLEAR, CLOUDY, RAIN, FOG, STORM, CLOUDY]
 
 
@@ -38,6 +39,16 @@ static func forecast_for_segment(segment: int) -> int:
 
 static func precipitation_visible(intensity: float, sheltered: bool) -> bool:
 	return intensity > 0.01 and not sheltered
+
+
+## Dry weather keeps full grip; rain and storms reduce tire grip, capped at 25%.
+static func vehicle_grip_multiplier(weather: int) -> float:
+	var rain := float(profile(weather).get("rain", 0.0))
+	return vehicle_grip_multiplier_for_rain(rain)
+
+
+static func vehicle_grip_multiplier_for_rain(intensity: float) -> float:
+	return 1.0 - MAX_WET_GRIP_LOSS * clampf(intensity, 0.0, 1.0)
 
 
 static func rain_budget(quality_preset: int) -> int:

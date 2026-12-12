@@ -69,6 +69,26 @@ func _check_profiles_and_forecast() -> void:
 		WeatherLib.profile(WeatherLib.CLEAR)["rain"] == 0.0,
 		"Klarwetter muss niederschlagsfrei sein"
 	)
+	_check(
+		"clear_vehicle_grip",
+		is_equal_approx(WeatherLib.vehicle_grip_multiplier(WeatherLib.CLEAR), 1.0),
+		"Klarwetter muss den normalen Fahrzeuggrip erhalten"
+	)
+	_check(
+		"rain_vehicle_grip",
+		is_equal_approx(WeatherLib.vehicle_grip_multiplier(WeatherLib.RAIN), 0.845),
+		"Regen muss Grip proportional zum Niederschlag um 15,5 Prozent senken"
+	)
+	_check(
+		"storm_vehicle_grip_cap",
+		is_equal_approx(WeatherLib.vehicle_grip_multiplier(WeatherLib.STORM), 0.75),
+		"Sturm darf den Nassgrip maximal um 25 Prozent senken"
+	)
+	_check(
+		"grip_intensity_clamped",
+		is_equal_approx(WeatherLib.vehicle_grip_multiplier_for_rain(2.0), 0.75),
+		"Grip-Berechnung muss Intensität oberhalb des gültigen Bereichs begrenzen"
+	)
 	var expected := [
 		WeatherLib.CLEAR,
 		WeatherLib.CLOUDY,
