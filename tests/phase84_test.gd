@@ -325,32 +325,33 @@ func _key() -> void:
 	Gamepad.joypad_binding_changed.emit(&"lasso")
 	_player.global_position = _spot
 	_player.rotation.y = YAW_EAST
-	var axis_target := _pool.spawn_npc(_aim_point(4.0, 1.0), false, "")
+	var axis_target := _pool.spawn_npc(_spot + Vector3(-4.0, 0.0, 0.0), false, "")
 	if axis_target == null:
 		_fail("Achsen-Repeat-Test konnte keine Zielperson spawnen")
 	else:
 		_pool.release(axis_target)
-		await get_tree().physics_frame
-		var ray_hits_target := _lasso.throw() and _lasso.get_target() == axis_target
-		if ray_hits_target:
-			_lasso.release()
-		else:
-			_fail("Lasso-Testziel liegt nicht reproduzierbar im Strahl")
 		if _lasso.attach(axis_target, "npc"):
 			var axis_input := InputEventJoypadMotion.new()
 			axis_input.axis = JOY_AXIS_RIGHT_X
 			axis_input.axis_value = 1.0
 			var neutral := axis_input.duplicate() as InputEventJoypadMotion
 			neutral.axis_value = 0.0
+			_lasso._cooldown = 0.0
 			Gamepad._input(neutral)
 			Gamepad._input(axis_input)
 			_lasso._unhandled_input(axis_input)
+			var first_press_released := not _lasso.is_active()
 			Gamepad._input(axis_input)
 			_lasso._unhandled_input(axis_input)
-			if _lasso.is_active():
-				_fail("Gehaltener Lasso-Achseninput löst das Seil erneut aus")
+			var repeat_suppressed := not _lasso.is_active() and _lasso._cooldown == 0.0
+			Gamepad._input(neutral)
+			Gamepad._input(axis_input)
+			_lasso._unhandled_input(axis_input)
+			var repress_works := _lasso.is_active() or _lasso._cooldown > 0.0
+			if not first_press_released or not repeat_suppressed or not repress_works:
+				_fail("Lasso-Achse wiederholt vor Neutralstellung oder löst nach Neutralstellung nicht erneut aus")
 			else:
-				_ok("Lasso-Achse löst einmal und wiederholt nicht bis Neutralstellung")
+				_ok("Lasso-Achse einmal pro Halt, erneutes Auslösen nach Neutralstellung")
 			Gamepad._input(neutral)
 		else:
 			_fail("Lasso-Testziel lässt sich nicht für Toggle-Prüfung anhängen")
