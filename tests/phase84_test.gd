@@ -331,6 +331,7 @@ func _key() -> void:
 		_fail("Achsen-Repeat-Test konnte keine Zielperson spawnen")
 	else:
 		_pool.release(axis_target)
+		await get_tree().physics_frame
 		var ray_hits_target := _lasso.throw() and _lasso.get_target() == axis_target
 		if ray_hits_target:
 			_lasso.release()
