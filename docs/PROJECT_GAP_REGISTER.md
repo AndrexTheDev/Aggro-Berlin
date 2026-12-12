@@ -74,6 +74,11 @@ belegt sind.
   erfolgreich (30/30 Jobs); Phase 10 prüft, dass gehaltene Rekrutierungsachsen keinen zweiten
   Toggle auslösen und nach Neutralstellung erneut funktionieren. Eine separate Main-CI nach
   Merge ist nicht impliziert.
+- Vollständiger Headless-Workflow auf Commit `7bdccbe`:
+  [Run 49037017869](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/49037017869)
+  erfolgreich (30/30 Jobs); Phase 93 ergänzt deterministische Grip-Multiplikator-Regressionen
+  für Klarwetter, Regen, Sturm und Intensitätsbegrenzung. Das belegt weder manuelles
+  Fahrgefühl noch Sicht- oder Zielhardware-QA.
 - Tests belegen deterministische Verträge und Script-Load, nicht automatisch Bildqualität,
   echtes Controllerverhalten, Audioeindruck oder Zielhardware-Performance; manuelle Prüfungen
   bleiben in den jeweiligen Lücken explizit offen.
