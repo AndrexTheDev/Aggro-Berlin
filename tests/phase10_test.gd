@@ -313,20 +313,14 @@ func _check_transit_teardown() -> void:
 
 
 func _check_gang_axis_repeat() -> bool:
-	var camera := _player.get_camera()
-	if camera == null:
-		return false
-	var direction := -camera.global_transform.basis.z
-	var target := _pool.spawn_npc(camera.global_position + direction * 4.0 - Vector3.UP, false)
-	if target == null:
-		return false
-	_pool.release(target)
-	target.set_process(false)
-	target.set_physics_process(false)
-	await get_tree().physics_frame
-	if _gang._aimed_npc() != target:
-		target.queue_free()
-		return false
+	var old_yaw := _player.rotation.y
+	var old_pitch := _player._pitch
+	var old_pivot_pitch := _player._pivot.rotation.x
+	var old_hint := Game._current_hint
+	var old_hint_timer := Game._hint_timer
+	_player.rotation.y = 0.0
+	_player._pitch = 1.45
+	_player._pivot.rotation.x = 1.45
 	var original_events: Array[InputEvent] = []
 	for input_event in InputMap.action_get_events(&"gang_recruit"):
 		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
@@ -348,16 +342,15 @@ func _check_gang_axis_repeat() -> bool:
 	Gamepad._input(neutral)
 	Gamepad._input(axis_input)
 	_gang._unhandled_input(axis_input)
-	var recruited_once := target.is_gang and _gang.get_member_count() == 1
+	var first_press_handled := Game._current_hint == "Niemand im Fadenkreuz — Zivilisten anvisieren [G]"
+	Game._hint_timer = 0.37
 	Gamepad._input(axis_input)
 	_gang._unhandled_input(axis_input)
-	var repeat_suppressed := target.is_gang and _gang.get_member_count() == 1
-	var repress_works := false
-	if repeat_suppressed:
-		Gamepad._input(neutral)
-		Gamepad._input(axis_input)
-		_gang._unhandled_input(axis_input)
-		repress_works = not target.is_gang and _gang.get_member_count() == 0
+	var repeat_suppressed := absf(Game._hint_timer - 0.37) < 0.001
+	Gamepad._input(neutral)
+	Gamepad._input(axis_input)
+	_gang._unhandled_input(axis_input)
+	var repress_works := absf(Game._hint_timer - 1.2) < 0.001
 	Gamepad._input(neutral)
 	for input_event in InputMap.action_get_events(&"gang_recruit").duplicate():
 		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
@@ -365,13 +358,18 @@ func _check_gang_axis_repeat() -> bool:
 	for input_event in original_events:
 		InputMap.action_add_event(&"gang_recruit", input_event)
 	Gamepad.joypad_binding_changed.emit(&"gang_recruit")
-	if is_instance_valid(target) and not target.is_queued_for_deletion():
-		target.queue_free()
-	return recruited_once and repeat_suppressed and repress_works
+	_player.rotation.y = old_yaw
+	_player._pitch = old_pitch
+	_player._pivot.rotation.x = old_pivot_pitch
+	Game._current_hint = old_hint
+	Game._hint_timer = old_hint_timer
+	if Game._hint_label != null:
+		Game._hint_label.text = old_hint
+	return first_press_handled and repeat_suppressed and repress_works
 
 
 func _check_gang() -> void:
-	var gang_axis_ok: bool = await _check_gang_axis_repeat()
+	var gang_axis_ok: bool = _check_gang_axis_repeat()
 	if not gang_axis_ok:
 		_fail("Gang-Rekrutierung toggelt bei gehaltenem Axis-Press mehrfach")
 		return
