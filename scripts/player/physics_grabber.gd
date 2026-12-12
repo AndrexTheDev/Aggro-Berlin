@@ -72,20 +72,20 @@ func get_hold_point() -> Vector3:
 func _unhandled_input(event: InputEvent) -> void:
 	if Game.input_blocked() or _camera == null:
 		return
-	if event.is_action_pressed("interact"):
+	if Gamepad.joypad_action_just_pressed(event, &"interact"):
 		if _held != null:
 			_release(false)
 		else:
 			_try_grab()
-	elif event.is_action_pressed("throw") and _held != null:
+	elif Gamepad.joypad_action_just_pressed(event, &"throw") and _held != null:
 		_release(true)
-	elif event.is_action_pressed("rotate_hold") and _held != null:
+	elif Gamepad.joypad_action_just_pressed(event, &"rotate_hold") and _held != null:
 		_rotating = true
 	elif event.is_action_released("rotate_hold"):
 		_rotating = false
-	elif event.is_action_pressed("hold_near") and _held != null:
+	elif Gamepad.joypad_action_just_pressed(event, &"hold_near") and _held != null:
 		_hold_dist = clampf(_hold_dist - 0.3, HOLD_DIST_MIN, HOLD_DIST_MAX)
-	elif event.is_action_pressed("hold_far") and _held != null:
+	elif Gamepad.joypad_action_just_pressed(event, &"hold_far") and _held != null:
 		_hold_dist = clampf(_hold_dist + 0.3, HOLD_DIST_MIN, HOLD_DIST_MAX)
 	elif event is InputEventMouseMotion and _rotating and _held != null:
 		var m := event as InputEventMouseMotion

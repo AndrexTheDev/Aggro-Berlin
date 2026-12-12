@@ -89,13 +89,13 @@ func _event_matches_action(event: InputEvent, action: StringName) -> bool:
 
 func _handle_controller_input(event: InputEvent) -> bool:
 	var handled := false
+	if event.is_action_pressed(&"interact"):
+		_map_center_world = Vector2.ZERO
+		_clamp_map_center()
+		queue_redraw()
+		_refresh_hover()
+		handled = true
 	if event is InputEventJoypadButton:
-		if event.is_action_pressed(&"interact"):
-			_map_center_world = Vector2.ZERO
-			_clamp_map_center()
-			queue_redraw()
-			_refresh_hover()
-			handled = true
 		for action in [&"ui_left", &"ui_right"]:
 			if _event_matches_action(event, action):
 				var strength := event.get_action_strength(action)

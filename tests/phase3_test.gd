@@ -130,6 +130,43 @@ func _check_workbench_craft() -> void:
 		print("[P3] Werkbank-Modus OK (Spieler eingefroren, Kamera aktiv)")
 	else:
 		_fail("Werkbank nicht aktiv")
+	var original_ui_down_events: Array[InputEvent] = []
+	for input_event in InputMap.action_get_events(&"ui_down"):
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			original_ui_down_events.append(input_event.duplicate())
+	for input_event in InputMap.action_get_events(&"ui_down").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"ui_down", input_event)
+	var ui_down_axis_binding := InputEventJoypadMotion.new()
+	ui_down_axis_binding.axis = JOY_AXIS_LEFT_Y
+	ui_down_axis_binding.axis_value = 1.0
+	ui_down_axis_binding.device = -1
+	InputMap.action_add_event(&"ui_down", ui_down_axis_binding)
+	Gamepad.joypad_binding_changed.emit(&"ui_down")
+	_bench.select_slot(0)
+	var ui_down_axis := InputEventJoypadMotion.new()
+	ui_down_axis.axis = JOY_AXIS_LEFT_Y
+	ui_down_axis.axis_value = 1.0
+	Gamepad._input(ui_down_axis)
+	_bench._handle_action_event(ui_down_axis)
+	Gamepad._input(ui_down_axis)
+	_bench._handle_action_event(ui_down_axis)
+	var axis_repeat_suppressed := _bench._slot == 1
+	var ui_down_neutral := ui_down_axis.duplicate() as InputEventJoypadMotion
+	ui_down_neutral.axis_value = 0.0
+	Gamepad._input(ui_down_neutral)
+	Gamepad._input(ui_down_axis)
+	_bench._handle_action_event(ui_down_axis)
+	var axis_repress_works := _bench._slot == 2
+	Gamepad._input(ui_down_neutral)
+	for input_event in InputMap.action_get_events(&"ui_down").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"ui_down", input_event)
+	for input_event in original_ui_down_events:
+		InputMap.action_add_event(&"ui_down", input_event)
+	Gamepad.joypad_binding_changed.emit(&"ui_down")
+	if not axis_repeat_suppressed or not axis_repress_works:
+		_fail("Werkbank-Navigation wiederholt Achsenereignis oder reagiert nach Neutralstellung nicht")
 	var slot_events := InputMap.action_get_events(&"workbench_slot_4")
 	if not slot_events.is_empty() and slot_events[0] is InputEventKey:
 		var slot_key := (slot_events[0] as InputEventKey).duplicate() as InputEventKey
@@ -180,6 +217,59 @@ func _check_manipulator_craft() -> void:
 		print("[P3] Werkbank verlassen + Manipulator ausgerüstet OK")
 	else:
 		_fail("Deaktivieren/Ausrüsten fehlgeschlagen")
+	_check_grabber_axis_repeat()
+
+
+func _check_grabber_axis_repeat() -> void:
+	var grabber := _player.get_node_or_null("Grabber") as PhysicsGrabber
+	if grabber == null:
+		_fail("PhysicsGrabber für Achsen-Repeat-Test fehlt")
+		return
+	var original_events: Array[InputEvent] = []
+	for input_event in InputMap.action_get_events(&"hold_near"):
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			original_events.append(input_event.duplicate())
+	for input_event in InputMap.action_get_events(&"hold_near").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"hold_near", input_event)
+	var axis_binding := InputEventJoypadMotion.new()
+	axis_binding.axis = JOY_AXIS_RIGHT_X
+	axis_binding.axis_value = 1.0
+	axis_binding.device = -1
+	InputMap.action_add_event(&"hold_near", axis_binding)
+	Gamepad.joypad_binding_changed.emit(&"hold_near")
+	var dummy_held_body := RigidBody3D.new()
+	grabber._held = dummy_held_body
+	grabber._hold_dist = PhysicsGrabber.HOLD_DIST_DEFAULT
+	var axis_input := InputEventJoypadMotion.new()
+	axis_input.axis = JOY_AXIS_RIGHT_X
+	axis_input.axis_value = 1.0
+	var neutral := axis_input.duplicate() as InputEventJoypadMotion
+	neutral.axis_value = 0.0
+	Gamepad._input(neutral)
+	Gamepad._input(axis_input)
+	grabber._unhandled_input(axis_input)
+	Gamepad._input(axis_input)
+	grabber._unhandled_input(axis_input)
+	var repeat_suppressed := absf(grabber._hold_dist - 1.9) < 0.001
+	Gamepad._input(neutral)
+	Gamepad._input(axis_input)
+	grabber._unhandled_input(axis_input)
+	var repress_works := absf(grabber._hold_dist - 1.6) < 0.001
+	Gamepad._input(neutral)
+	grabber._held = null
+	grabber._hold_dist = PhysicsGrabber.HOLD_DIST_DEFAULT
+	dummy_held_body.free()
+	for input_event in InputMap.action_get_events(&"hold_near").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"hold_near", input_event)
+	for input_event in original_events:
+		InputMap.action_add_event(&"hold_near", input_event)
+	Gamepad.joypad_binding_changed.emit(&"hold_near")
+	if not repeat_suppressed or not repress_works:
+		_fail("Halteabstand reagiert mehrfach auf gehaltene Achse oder nicht erneut nach Neutralstellung")
+	else:
+		print("[P3] PhysicsGrabber-Achse OK (ein Schritt pro Halt, erneut nach Neutralstellung)")
 
 
 func _check_fire() -> void:

@@ -54,7 +54,7 @@ func setup(player: PlayerController, camera: Camera3D) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed("lasso"):
+	if not Gamepad.joypad_action_just_pressed(event, &"lasso"):
 		return
 	if _player.process_mode == Node.PROCESS_MODE_DISABLED:
 		release()   # im Fahrzeug: Seil lösen

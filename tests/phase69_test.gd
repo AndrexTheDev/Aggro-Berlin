@@ -450,7 +450,48 @@ func _check_system() -> void:
 	if _ix.take_next() != "":
 		_fail("take_next() ohne Vorrat liefert nicht „“")
 		return
-	_ok("System OK (Einnahme, Toleranz, Vorrat, Speed-HP-Regel, Body/Game/DayNight-Skalare, HUD)")
+	_ix.add_stock("speed", 2)
+	var take_action: StringName = &"take_substance"
+	var original_joypad_events: Array[InputEvent] = []
+	for input_event in InputMap.action_get_events(take_action):
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			original_joypad_events.append(input_event.duplicate())
+	for input_event in InputMap.action_get_events(take_action).duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(take_action, input_event)
+	var axis_binding := InputEventJoypadMotion.new()
+	axis_binding.axis = JOY_AXIS_RIGHT_X
+	axis_binding.axis_value = 1.0
+	axis_binding.device = -1
+	InputMap.action_add_event(take_action, axis_binding)
+	Gamepad.joypad_binding_changed.emit(take_action)
+	var axis_input := InputEventJoypadMotion.new()
+	axis_input.axis = JOY_AXIS_RIGHT_X
+	axis_input.axis_value = 1.0
+	var neutral := axis_input.duplicate() as InputEventJoypadMotion
+	neutral.axis_value = 0.0
+	Gamepad._input(neutral)
+	Gamepad._input(axis_input)
+	_ix._unhandled_input(axis_input)
+	Gamepad._input(axis_input)
+	_ix._unhandled_input(axis_input)
+	var axis_repeat_suppressed := _ix.stock_count("speed") == 1
+	Gamepad._input(neutral)
+	Gamepad._input(axis_input)
+	_ix._unhandled_input(axis_input)
+	var axis_repress_works := _ix.stock_count("speed") == 0
+	Gamepad._input(neutral)
+	for input_event in InputMap.action_get_events(take_action).duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(take_action, input_event)
+	for input_event in original_joypad_events:
+		InputMap.action_add_event(take_action, input_event)
+	Gamepad.joypad_binding_changed.emit(take_action)
+	if not axis_repeat_suppressed or not axis_repress_works:
+		_fail("Vorrat verbraucht bei Achsen-Halte-Repeat mehrfach oder reagiert nach Neutralstellung nicht")
+		return
+	_ok("System OK (Einnahme, Toleranz, Vorrat, Speed-HP-Regel, Achsen-Repeat-Schutz, " \
+		+ "Body/Game/DayNight-Skalare, HUD)")
 	_mark("system")
 
 

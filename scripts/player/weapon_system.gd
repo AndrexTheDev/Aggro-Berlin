@@ -206,22 +206,22 @@ func apply_dual_save_data(d: Dictionary) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if Game.input_blocked() or weapon == null or _camera == null:
 		return
-	if event.is_action_pressed("dual_wield"):
+	if Gamepad.joypad_action_just_pressed(event, &"dual_wield"):
 		toggle_dual()
-	elif event.is_action_pressed("reload") and not weapon.is_manipulator:
+	elif Gamepad.joypad_action_just_pressed(event, &"reload") and not weapon.is_manipulator:
 		weapon.reload()
 		if _dual.is_active():
 			_dual.weapon.reload()
 		Sound.play_reload()   # Phase 87 (Audio): Magazin + Schlitten
 		Game.show_hint("Nachgeladen (%d)" % weapon.current_ammo, 0.8)
 	elif weapon.is_manipulator:
-		if event.is_action_pressed("throw"):
+		if Gamepad.joypad_action_just_pressed(event, &"throw"):
 			_try_manip_grab()
-		elif event.is_action_pressed("rotate_hold") and _manip_held != null:
+		elif Gamepad.joypad_action_just_pressed(event, &"rotate_hold") and _manip_held != null:
 			_launch_manip()
-		elif event.is_action_pressed("hold_near"):
+		elif Gamepad.joypad_action_just_pressed(event, &"hold_near"):
 			_manip_dist = clampf(_manip_dist - 0.4, 2.0, 8.0)
-		elif event.is_action_pressed("hold_far"):
+		elif Gamepad.joypad_action_just_pressed(event, &"hold_far"):
 			_manip_dist = clampf(_manip_dist + 0.4, 2.0, 8.0)
 
 
