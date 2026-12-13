@@ -167,9 +167,9 @@ func _check_npc_reactions() -> void:
 	var low_pride_reacted := low_pride.on_insult(source)
 	var high_pride_reacted := high_pride.on_insult(source)
 	_check("low_pride_calm_tone", low_pride_reacted \
-		and _npc_subtitle_meaning(low_pride) == "gelassen", "low-pride archetype should stay calm")
+		and _npc_subtitle_meaning(low_pride).contains("gelassen"), "low-pride archetype should stay calm")
 	_check("high_pride_assertive_tone", high_pride_reacted \
-		and _npc_subtitle_meaning(high_pride) == "deutlich empört", "high-pride archetype should respond more assertively")
+		and _npc_subtitle_meaning(high_pride).contains("deutlich empört"), "high-pride archetype should respond more assertively")
 	gang.position = Vector3(2.0, 0.0, 3.0)
 	police.position = Vector3(-2.0, 0.0, 3.0)
 	var occluded_npc := NpcAI.new()
@@ -190,12 +190,15 @@ func _check_npc_reactions() -> void:
 	await get_tree().process_frame
 	await get_tree().physics_frame
 	var blocked_reaction := occluded_npc.on_insult(source)
-	_check("wall_blocks_insult", not blocked_reaction and not _npc_has_subtitle(occluded_npc), "NPC behind a world-layer wall must ignore the gesture")
+	_check("wall_blocks_insult", not blocked_reaction and occluded_npc._insult_count == 0
+		and occluded_npc._insult_cooldown == 0.0,
+		"NPC behind a world-layer wall must ignore the gesture without consuming a response")
 	wall.queue_free()
 	await get_tree().process_frame
 	await get_tree().physics_frame
 	var visible_reaction := occluded_npc.on_insult(source)
-	_check("clear_line_reacts", visible_reaction and _npc_has_subtitle(occluded_npc), "visible NPC within range should react")
+	_check("clear_line_reacts", visible_reaction and occluded_npc._insult_count == 1,
+		"visible NPC within range should consume one response")
 	source.queue_free()
 	civilian.queue_free()
 	gang.queue_free()

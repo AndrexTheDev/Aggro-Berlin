@@ -64,7 +64,7 @@ func _ready() -> void:
 ## Wortzahl der Simlish-Äußerung und wird separat als Klartext-Bedeutung gezeigt.
 func say_npc(speaker_node: Node3D, archetype: String = "kiez_passant",
 		context: String = "idle", mood: String = "neutral",
-		voice_seed: int = 0, custom_text: String = "") -> int:
+		voice_seed: int = 0, custom_text: String = "", subtitle_meaning: String = "") -> int:
 	if speaker_node == null or not is_instance_valid(speaker_node):
 		return -1
 	if not _within_voice_range(speaker_node.global_position):
@@ -81,7 +81,8 @@ func say_npc(speaker_node: Node3D, archetype: String = "kiez_passant",
 
 	var built := BerlinDialogueBank.build_utterance(archetype, context, mood, seed, custom_text)
 	var shown_text := str(built.get("text", ""))
-	var meaning := BerlinDialogueBank.meaning_for(context, mood, custom_text)
+	var meaning := subtitle_meaning if not subtitle_meaning.is_empty() else \
+		BerlinDialogueBank.meaning_for(context, mood, custom_text)
 	# VoiceManager ist die einzige Stelle, die den Engine-Render anstößt.
 	var engine := SimVoiceEngine.new(seed, str(built.get("archetype", "kiez_passant")))
 	var syl: Array = built.get("syllables", [])

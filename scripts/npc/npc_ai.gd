@@ -765,8 +765,9 @@ func _speak_insult_reply(voice_archetype: String, mood: String, authored_text: S
 		meaning: String, seed: int) -> void:
 	var voice := get_node_or_null("/root/VoiceManager")
 	if voice != null:
+		var subtitle_meaning := "%s · %s" % [authored_text, meaning]
 		var utterance_id: Variant = voice.call("say_npc", self, voice_archetype,
-			"taunt", mood, seed, authored_text)
+			"taunt", mood, seed, authored_text, subtitle_meaning)
 		if int(utterance_id) >= 0:
 			return
 	_show_bubble(authored_text, meaning)
