@@ -8,10 +8,12 @@ NPC-Reaktionssystem. Die Richtung orientiert sich an der Lesbarkeit und unmittel
 Reaktivität eines Open-World-Spiels wie GTA V, übernimmt aber weder dessen Code, Texte,
 Animationen, Audio noch andere geschützte Assets.
 
-Diese Phase wird inkrementell umgesetzt. Status nach Slice 1: InputMap-Aktion,
+Diese Phase wird inkrementell umgesetzt. Implementiert sind InputMap-Aktion,
 Keyboard-Rebind im Pausemenü (persistiert in den Settings), kurze deutsche Spieler- und
-NPC-Textvarianten, NPC-Cooldowns sowie erste zivile/Fraktions-/Polizeireaktionen sind
-implementiert und mit `tests/phase96_test.gd` abgedeckt. Das ist ausdrücklich noch kein
+NPC-Textvarianten, NPC-Cooldowns sowie zivile/Fraktions-/Polizeireaktionen. Fraktions- und
+Gang-NPCs warnen beim ersten gezielten Insult; ein zweiter gültiger Insult innerhalb von
+12 Sekunden provoziert sie. Cooldown, Eskalationsfenster und kein unmittelbarer Schaden/
+Wanted-Zuwachs durch die Geste sind in `tests/phase96_test.gd` abgedeckt. Das ist ausdrücklich noch kein
 Abschluss der Phase: Third-Person nutzt vorerst den vorhandenen Point-Clip und liefert dort
 noch keine geprüfte Mittelfinger-Silhouette. Ein separates prozedurales Finger-Overlay für
 First-Person wurde in Phase 97 ergänzt; der Headless-Workflow für den aktuellen Gameplay-Stand

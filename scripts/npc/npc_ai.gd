@@ -79,6 +79,8 @@ const FACTION_LEAVE_RANGE := 60.0  # Verbündete lösen sich hier
 const FACTION_HELP_TIME := 45.0    # Hilfe-Dauer in Sekunden
 const FACTION_COP_RANGE := 45.0
 const FACTION_TAUNT_CD := 8.0
+const INSULT_ESCALATION_WINDOW_MSEC := 12000
+const INSULT_ESCALATION_HITS := 2
 var faction: String = ""
 var home_district: String = ""
 var provoked: bool = false
@@ -89,6 +91,8 @@ var _look_judged: bool = false
 var _greeted: bool = false
 var _taunt_timer: float = 0.0
 var _insult_cooldown: float = 0.0
+var _insult_count: int = 0
+var _last_insult_msec: int = -INSULT_ESCALATION_WINDOW_MSEC
 var _band: MeshInstance3D = null
 var _bubble: Label3D = null
 var _bubble_timer: float = 0.0
@@ -596,6 +600,8 @@ func set_faction(id: String, district: String) -> void:
 	_greeted = false
 	_taunt_timer = 0.0
 	_insult_cooldown = 0.0
+	_insult_count = 0
+	_last_insult_msec = -INSULT_ESCALATION_WINDOW_MSEC
 	gang_target = null
 	if _bubble != null:
 		_bubble.visible = false
@@ -705,8 +711,14 @@ func on_insult(source: Node3D) -> bool:
 		return false
 	if source.global_position.distance_to(global_position) > 18.0 or not _insult_has_line_of_sight(source):
 		return false
+	var now_msec := Time.get_ticks_msec()
+	if now_msec - _last_insult_msec > INSULT_ESCALATION_WINDOW_MSEC:
+		_insult_count = 0
+	_insult_count += 1
+	_last_insult_msec = now_msec
 	_insult_cooldown = 3.0
-	var line_seed := int(get_instance_id()) + int(Time.get_ticks_msec() / 250)
+	var escalated := _insult_count >= INSULT_ESCALATION_HITS
+	var line_seed := int(get_instance_id()) + int(now_msec / 250)
 	if is_police or is_noose:
 		_show_bubble(TauntDialogue.npc_reply("polizei", line_seed), "Warnung")
 		_rig.set_face_expression("anger")
@@ -716,11 +728,14 @@ func on_insult(source: Node3D) -> bool:
 			state = State.ANGRIFF
 		return true
 	if faction != "" or is_gang:
-		provoked = true
-		_threat_pos = source.global_position
 		_rig.set_face_expression("anger")
 		_rig.play_clip("talk_angry", 0.16, true)
-		_show_bubble(TauntDialogue.npc_reply("gangster", line_seed), "Bedrohliche Reaktion")
+		_show_bubble(TauntDialogue.npc_reply("gangster", line_seed),
+			"Bedrohliche Reaktion" if escalated else "Warnung")
+		if not escalated:
+			return true
+		provoked = true
+		_threat_pos = source.global_position
 		if faction != "":
 			brawl_target = null
 			_cancel_pending_melee_attack()

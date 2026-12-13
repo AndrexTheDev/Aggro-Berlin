@@ -59,10 +59,26 @@ func _check_npc_reactions() -> void:
 	add_child(police)
 	await get_tree().process_frame
 	var civilian_reacted := civilian.on_insult(source)
+	var wanted_before_gang_gesture := Game.wanted_level
+	var gang_health_before := gang.health
+	var gang_first_reacted := gang.on_insult(source)
+	var gang_first_is_warning := gang_first_reacted and not gang.provoked and gang.state == NpcAI.State.ALLTAG
+	var gang_cooldown_rejects_repeat := not gang.on_insult(source)
+	gang._insult_cooldown = 0.0
 	var gang_reacted := gang.on_insult(source)
+	var gang_repeat_escalates := gang_reacted and gang.provoked and gang.state == NpcAI.State.ANGRIFF
 	var police_reacted := police.on_insult(source)
 	_check("civilian_tier", civilian_reacted and civilian.state == NpcAI.State.ALLTAG and civilian._bubble.visible, "civilian should give a de-escalating readable response")
-	_check("gang_tier", gang_reacted and gang.provoked and gang.state == NpcAI.State.ANGRIFF, "gang should escalate to pursuit")
+	_check("gang_first_warning", gang_first_is_warning and gang_cooldown_rejects_repeat, "first gang insult should warn; immediate spam must be throttled")
+	_check("gang_repeat_escalates", gang_repeat_escalates, "second valid insult within the escalation window should provoke pursuit")
+	_check("gang_escalation_no_crime", is_equal_approx(gang.health, gang_health_before) and Game.wanted_level == wanted_before_gang_gesture, "insult escalation itself must not deal damage or add wanted level")
+	gang.provoked = false
+	gang.state = NpcAI.State.ALLTAG
+	gang._insult_count = 1
+	gang._last_insult_msec = Time.get_ticks_msec() - NpcAI.INSULT_ESCALATION_WINDOW_MSEC - 1
+	gang._insult_cooldown = 0.0
+	var expired_window_resets := gang.on_insult(source) and gang._insult_count == 1 and not gang.provoked
+	_check("insult_window_expiry", expired_window_resets, "old provocation must not escalate after the repeat window expires")
 	_check("police_tier", police_reacted and police.state == NpcAI.State.ALLTAG and police._bubble.visible, "police should warn without wanted level")
 	gang.position = Vector3(2.0, 0.0, 3.0)
 	police.position = Vector3(-2.0, 0.0, 3.0)

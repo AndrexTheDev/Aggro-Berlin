@@ -97,11 +97,11 @@ echo-delay remains a later, selective effect rather than a default on footsteps.
 ### Phase 96 — contextual player taunts and NPC reactions (in progress)
 
 The remappable taunt action, authored dialogue, first faction/police reactions and gesture
-input are implemented. This increment adds world/prop/vehicle line-of-sight occlusion to
-the target ray and NPC reaction gate; Phase 96 tests cover blocked versus clear sightlines.
-The broader reaction matrix (temperament, repeated-provocation stages, subtitle/audio
-options), readable third-person gesture acceptance and manual camera-distance review remain
-open. Reuse the existing `NpcAI`, `FactionLib`, voice, `provoked` and animation systems; do
+input are implemented. NPC reactions now require an unobstructed world/prop/NPC/vehicle
+sightline, and faction/gang NPCs warn once before escalating on a second valid insult within
+12 seconds. Phase 96 tests cover occlusion, cooldown, escalation-window expiry and no direct
+wanted/health change from the gesture. Temperament-specific stages, subtitle/audio options,
+readable third-person gesture acceptance and manual camera-distance review remain open. Reuse the existing `NpcAI`, `FactionLib`, voice, `provoked` and animation systems; do
 not create a parallel NPC FSM. No new asset is assumed. Full plan and acceptance criteria:
 [`PHASE96_INSULT_SYSTEM_PLAN.md`](PHASE96_INSULT_SYSTEM_PLAN.md).
 
