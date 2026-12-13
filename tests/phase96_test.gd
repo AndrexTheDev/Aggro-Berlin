@@ -75,6 +75,10 @@ func _check_npc_reactions() -> void:
 	fighting.name = "FightingInsultTarget"
 	fighting.position = Vector3(3.0, 0.0, -3.0)
 	add_child(fighting)
+	var out_of_range := NpcAI.new()
+	out_of_range.name = "OutOfRangeInsultTarget"
+	out_of_range.position = Vector3(0.0, 0.0, 20.0)
+	add_child(out_of_range)
 	await get_tree().process_frame
 	panicking.state = NpcAI.State.PANIK
 	fighting.start_brawl(source)
@@ -85,6 +89,21 @@ func _check_npc_reactions() -> void:
 		and panicking._insult_count == 0 and fighting._insult_count == 0 \
 		and panicking._insult_cooldown == 0.0 and fighting._insult_cooldown == 0.0,
 		"panic and combat states should not be interrupted or consume insult escalation")
+	var civilian_close: Dictionary = civilian._civilian_insult_presentation(4.49)
+	var civilian_mid: Dictionary = civilian._civilian_insult_presentation(4.5)
+	var civilian_distant: Dictionary = civilian._civilian_insult_presentation(NpcAI.INSULT_DISTANT_RANGE)
+	var low_pride_close: Dictionary = low_pride._civilian_insult_presentation(3.0)
+	var high_pride_mid: Dictionary = high_pride._civilian_insult_presentation(6.0)
+	var high_pride_distant: Dictionary = high_pride._civilian_insult_presentation(10.0)
+	_check("distance_pride_matrix", str(civilian_close["meaning"]) == "empört" \
+		and str(civilian_mid["meaning"]) == "genervt" and str(civilian_distant["meaning"]) == "knapp" \
+		and str(low_pride_close["meaning"]) == "gelassen" \
+		and str(high_pride_mid["meaning"]) == "deutlich empört" \
+		and str(high_pride_distant["meaning"]) == "knapp",
+		"distance tier and personality pride should produce deterministic civilian response tones")
+	var out_of_range_ignored := not out_of_range.on_insult(source) \
+		and out_of_range._insult_count == 0 and out_of_range._insult_cooldown == 0.0
+	_check("insult_range_limit", out_of_range_ignored, "targets beyond the shared 18 m range should not consume a response")
 	var civilian_reacted := civilian.on_insult(source)
 	var wanted_before_gang_gesture := Game.wanted_level
 	var gang_health_before := gang.health

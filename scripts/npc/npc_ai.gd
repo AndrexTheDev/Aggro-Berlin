@@ -79,6 +79,9 @@ const FACTION_LEAVE_RANGE := 60.0  # Verbündete lösen sich hier
 const FACTION_HELP_TIME := 45.0    # Hilfe-Dauer in Sekunden
 const FACTION_COP_RANGE := 45.0
 const FACTION_TAUNT_CD := 8.0
+const INSULT_MAX_RANGE := 18.0
+const INSULT_CLOSE_RANGE := 4.5
+const INSULT_DISTANT_RANGE := 9.0
 const INSULT_ESCALATION_WINDOW_MSEC := 12000
 const INSULT_ESCALATION_HITS := 2
 var faction: String = ""
@@ -711,7 +714,8 @@ func on_insult(source: Node3D) -> bool:
 			or (_rig != null and _rig.is_sitting()) \
 			or source == null or not is_instance_valid(source) or _insult_cooldown > 0.0:
 		return false
-	if source.global_position.distance_to(global_position) > 18.0 or not _insult_has_line_of_sight(source):
+	var distance := source.global_position.distance_to(global_position)
+	if distance > INSULT_MAX_RANGE or not _insult_has_line_of_sight(source):
 		return false
 	var now_msec := Time.get_ticks_msec()
 	if now_msec - _last_insult_msec > INSULT_ESCALATION_WINDOW_MSEC:
@@ -743,25 +747,25 @@ func on_insult(source: Node3D) -> bool:
 			_cancel_pending_melee_attack()
 		state = State.ANGRIFF
 		return true
-	# Zivilisten reagieren abgestuft: aus der Nähe eher empört, mit Abstand
-	# eher ein knapper Kommentar. Beide Varianten bleiben deeskalierend.
-	var close := source.global_position.distance_to(global_position) < 4.5
-	var pride := int(_personality.get("pride", 4))
-	var meaning := "empört" if close else "genervt"
-	var expression := "anger" if close else "neutral"
-	var reaction_clip := "talk_angry" if close else "shrug"
-	if pride <= 2:
-		meaning = "gelassen"
-		expression = "neutral"
-		reaction_clip = "shrug"
-	elif pride >= 7:
-		meaning = "deutlich empört"
-		expression = "anger"
-		reaction_clip = "talk_angry"
-	_show_bubble(TauntDialogue.npc_reply("zivilist", line_seed), meaning)
-	_rig.set_face_expression(expression)
-	_rig.play_clip(reaction_clip, 0.18, true)
+	# Zivilisten bleiben gewaltfrei; Nähe und Stolz steuern nur den Ton.
+	var presentation := _civilian_insult_presentation(distance)
+	_show_bubble(TauntDialogue.npc_reply("zivilist", line_seed), str(presentation["meaning"]))
+	_rig.set_face_expression(str(presentation["expression"]))
+	_rig.play_clip(str(presentation["clip"]), 0.18, true)
 	return true
+
+
+func _civilian_insult_presentation(distance: float) -> Dictionary:
+	var pride := int(_personality.get("pride", 4))
+	if pride <= 2:
+		return {"meaning": "gelassen", "expression": "neutral", "clip": "shrug"}
+	if distance >= INSULT_DISTANT_RANGE:
+		return {"meaning": "knapp", "expression": "neutral", "clip": "shrug"}
+	if pride >= 7:
+		return {"meaning": "deutlich empört", "expression": "anger", "clip": "talk_angry"}
+	if distance < INSULT_CLOSE_RANGE:
+		return {"meaning": "empört", "expression": "anger", "clip": "talk_angry"}
+	return {"meaning": "genervt", "expression": "neutral", "clip": "shrug"}
 
 
 func _insult_has_line_of_sight(source: Node3D) -> bool:
