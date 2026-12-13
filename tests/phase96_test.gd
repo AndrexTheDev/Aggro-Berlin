@@ -64,10 +64,37 @@ func _check_npc_reactions() -> void:
 	_check("civilian_tier", civilian_reacted and civilian.state == NpcAI.State.ALLTAG and civilian._bubble.visible, "civilian should give a de-escalating readable response")
 	_check("gang_tier", gang_reacted and gang.provoked and gang.state == NpcAI.State.ANGRIFF, "gang should escalate to pursuit")
 	_check("police_tier", police_reacted and police.state == NpcAI.State.ALLTAG and police._bubble.visible, "police should warn without wanted level")
+	gang.position = Vector3(2.0, 0.0, 3.0)
+	police.position = Vector3(-2.0, 0.0, 3.0)
+	var occluded_npc := NpcAI.new()
+	occluded_npc.name = "OccludedInsultTarget"
+	occluded_npc.position = Vector3(4.0, 0.0, 0.0)
+	add_child(occluded_npc)
+	var wall := StaticBody3D.new()
+	wall.name = "InsultLineOfSightWall"
+	wall.collision_layer = 1
+	wall.collision_mask = 0
+	wall.position = Vector3(2.0, 1.4, 0.0)
+	var wall_shape := CollisionShape3D.new()
+	var wall_box := BoxShape3D.new()
+	wall_box.size = Vector3(0.5, 1.4, 1.0)
+	wall_shape.shape = wall_box
+	wall.add_child(wall_shape)
+	add_child(wall)
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	var blocked_reaction := occluded_npc.on_insult(source)
+	_check("wall_blocks_insult", not blocked_reaction and not occluded_npc._bubble.visible, "NPC behind a world-layer wall must ignore the gesture")
+	wall.queue_free()
+	await get_tree().process_frame
+	await get_tree().physics_frame
+	var visible_reaction := occluded_npc.on_insult(source)
+	_check("clear_line_reacts", visible_reaction and occluded_npc._bubble.visible, "visible NPC within range should react")
 	source.queue_free()
 	civilian.queue_free()
 	gang.queue_free()
 	police.queue_free()
+	occluded_npc.queue_free()
 
 
 func _check(label: String, condition: bool, detail: String) -> void:

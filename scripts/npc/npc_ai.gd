@@ -703,7 +703,7 @@ func _tick_faction() -> void:
 func on_insult(source: Node3D) -> bool:
 	if _dead or in_vehicle or source == null or not is_instance_valid(source) or _insult_cooldown > 0.0:
 		return false
-	if source.global_position.distance_to(global_position) > 18.0:
+	if source.global_position.distance_to(global_position) > 18.0 or not _insult_has_line_of_sight(source):
 		return false
 	_insult_cooldown = 3.0
 	var line_seed := int(get_instance_id()) + int(Time.get_ticks_msec() / 250)
@@ -734,6 +734,20 @@ func on_insult(source: Node3D) -> bool:
 	_rig.set_face_expression("anger" if close else "neutral")
 	_rig.play_clip("talk_angry" if close else "shrug", 0.18, true)
 	return true
+
+
+func _insult_has_line_of_sight(source: Node3D) -> bool:
+	var world := get_world_3d()
+	if world == null:
+		return false
+	var from := source.global_position + Vector3.UP * 1.4
+	var to := global_position + Vector3.UP * 1.4
+	var excluded: Array[RID] = [get_rid()]
+	if source is CollisionObject3D:
+		excluded.append((source as CollisionObject3D).get_rid())
+	var query := PhysicsRayQueryParameters3D.create(from, to, 1 | 4 | 8 | 16, excluded)
+	query.collide_with_areas = false
+	return world.direct_space_state.intersect_ray(query).is_empty()
 
 
 ## Verbündet: folgt dem Spieler, greift Polizei ab 2★ an (wie Gang-FOLLOW).

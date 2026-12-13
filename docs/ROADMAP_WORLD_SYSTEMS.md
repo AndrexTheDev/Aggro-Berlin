@@ -94,16 +94,16 @@ values and profile low-spec audio CPU/pop behavior. Then add only geometry-backe
 and hall zones. Streamed dressing-only interiors must not be treated as sealed; deliberate
 echo-delay remains a later, selective effect rather than a default on footsteps.
 
-### Phase 96 — contextual player taunts and NPC reactions (planned)
+### Phase 96 — contextual player taunts and NPC reactions (in progress)
 
-Add a remappable taunt action with a readable middle-finger gesture, authored German
-profanity text, and staged NPC responses that account for distance, line of sight, faction,
-temperament and repeated provocation. Reuse the existing `NpcAI`, `FactionLib`, voice,
-`provoked` and animation systems; do not create a parallel NPC FSM. First inspect the
-existing hand-rig limitation and crowded InputMap, then implement in tested increments.
-No new asset is assumed: favor procedural/in-repo work; any external free component or
-asset must pass source, exact-license, sales/use and technical checks before integration.
-Full plan and acceptance criteria: [`PHASE96_INSULT_SYSTEM_PLAN.md`](PHASE96_INSULT_SYSTEM_PLAN.md).
+The remappable taunt action, authored dialogue, first faction/police reactions and gesture
+input are implemented. This increment adds world/prop/vehicle line-of-sight occlusion to
+the target ray and NPC reaction gate; Phase 96 tests cover blocked versus clear sightlines.
+The broader reaction matrix (temperament, repeated-provocation stages, subtitle/audio
+options), readable third-person gesture acceptance and manual camera-distance review remain
+open. Reuse the existing `NpcAI`, `FactionLib`, voice, `provoked` and animation systems; do
+not create a parallel NPC FSM. No new asset is assumed. Full plan and acceptance criteria:
+[`PHASE96_INSULT_SYSTEM_PLAN.md`](PHASE96_INSULT_SYSTEM_PLAN.md).
 
 ### Phase 97 — HUD, map and menu refinement (in progress)
 

@@ -109,6 +109,10 @@ belegt sind.
   erfolgreich; alle 43 ausführbaren Jobs bestanden, der optionale Renderer-Capture-Job wurde
   übersprungen. Phase 76 prüft nun auch Pending-Treffer-Bereinigung bei Spielerprovokation,
   Tod, Fahrzeugeinstieg und Pool-Reuse; der Provokationsfall darf dem Ziel keinen Schaden zufügen.
+- Vollständiger Headless-Workflow auf Commit `c92c4ea`:
+  [Run 49055605251](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/49055605251)
+  erfolgreich; 43 Test-/Audit-/Validierungsjobs bestanden, einer optionaler Renderer-Capture
+  wurde übersprungen. Phase 96 prüft blockierte und freie Sichtlinien bei NPC-Gesten.
 - Tests belegen deterministische Verträge und Script-Load, nicht automatisch Bildqualität,
   echtes Controllerverhalten, Audioeindruck oder Zielhardware-Performance; manuelle Prüfungen
   bleiben in den jeweiligen Lücken explizit offen.
