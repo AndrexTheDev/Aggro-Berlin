@@ -16,8 +16,10 @@ Abschluss der Phase: Third-Person nutzt vorerst den vorhandenen Point-Clip und l
 noch keine geprüfte Mittelfinger-Silhouette. Ein separates prozedurales Finger-Overlay für
 First-Person wurde in Phase 97 ergänzt; der Headless-Workflow für den aktuellen Gameplay-Stand
 ist erfolgreich (Run 48198670030, Commit f105d13). Manuelle Bildprüfung und präzise
-Third-Person-Fingerpose bleiben offen. Sichtlinien-/Reaktionsmatrix und Untertitel-/Audiooptionen
-sind ebenfalls noch nicht vollständig.
+Third-Person-Fingerpose bleiben offen. Der aktuelle Inkrement ergänzt Reichweiten- und
+Sichtlinienprüfung gegen Welt-, Prop- und Fahrzeugkollisionen; Phase-96-Regressionsprüfungen
+decken eine blockierte und eine freie Sichtlinie ab. Die vollständige Reaktionsmatrix sowie
+Untertitel-/Audiooptionen sind weiterhin offen.
 
 ## Bestandsfund und Integrationspunkte
 
