@@ -744,10 +744,21 @@ func on_insult(source: Node3D) -> bool:
 	# Zivilisten reagieren abgestuft: aus der Nähe eher empört, mit Abstand
 	# eher ein knapper Kommentar. Beide Varianten bleiben deeskalierend.
 	var close := source.global_position.distance_to(global_position) < 4.5
-	var archetype := "empört" if close else "genervt"
-	_show_bubble(TauntDialogue.npc_reply("zivilist", line_seed), archetype)
-	_rig.set_face_expression("anger" if close else "neutral")
-	_rig.play_clip("talk_angry" if close else "shrug", 0.18, true)
+	var pride := int(_personality.get("pride", 4))
+	var meaning := "empört" if close else "genervt"
+	var expression := "anger" if close else "neutral"
+	var reaction_clip := "talk_angry" if close else "shrug"
+	if pride <= 2:
+		meaning = "gelassen"
+		expression = "neutral"
+		reaction_clip = "shrug"
+	elif pride >= 7:
+		meaning = "deutlich empört"
+		expression = "anger"
+		reaction_clip = "talk_angry"
+	_show_bubble(TauntDialogue.npc_reply("zivilist", line_seed), meaning)
+	_rig.set_face_expression(expression)
+	_rig.play_clip(reaction_clip, 0.18, true)
 	return true
 
 

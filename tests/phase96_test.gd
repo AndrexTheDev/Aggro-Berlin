@@ -57,6 +57,16 @@ func _check_npc_reactions() -> void:
 	police.is_police = true
 	police.position = Vector3(-2.0, 0.0, 0.0)
 	add_child(police)
+	var low_pride := NpcAI.new()
+	low_pride.name = "LowPrideInsultTarget"
+	low_pride.archetype = "penner"
+	low_pride.position = Vector3(2.0, 0.0, 2.0)
+	add_child(low_pride)
+	var high_pride := NpcAI.new()
+	high_pride.name = "HighPrideInsultTarget"
+	high_pride.archetype = "spaeti_besitzer"
+	high_pride.position = Vector3(2.0, 0.0, -2.0)
+	add_child(high_pride)
 	await get_tree().process_frame
 	var civilian_reacted := civilian.on_insult(source)
 	var wanted_before_gang_gesture := Game.wanted_level
@@ -80,6 +90,10 @@ func _check_npc_reactions() -> void:
 	var expired_window_resets := gang.on_insult(source) and gang._insult_count == 1 and not gang.provoked
 	_check("insult_window_expiry", expired_window_resets, "old provocation must not escalate after the repeat window expires")
 	_check("police_tier", police_reacted and police.state == NpcAI.State.ALLTAG and police._bubble.visible, "police should warn without wanted level")
+	var low_pride_reacted := low_pride.on_insult(source)
+	var high_pride_reacted := high_pride.on_insult(source)
+	_check("low_pride_calm_tone", low_pride_reacted and low_pride._bubble.text.contains("Sinngemäß: gelassen"), "low-pride archetype should stay calm")
+	_check("high_pride_assertive_tone", high_pride_reacted and high_pride._bubble.text.contains("Sinngemäß: deutlich empört"), "high-pride archetype should respond more assertively")
 	gang.position = Vector3(2.0, 0.0, 3.0)
 	police.position = Vector3(-2.0, 0.0, 3.0)
 	var occluded_npc := NpcAI.new()
@@ -110,6 +124,8 @@ func _check_npc_reactions() -> void:
 	civilian.queue_free()
 	gang.queue_free()
 	police.queue_free()
+	low_pride.queue_free()
+	high_pride.queue_free()
 	occluded_npc.queue_free()
 
 
