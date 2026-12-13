@@ -168,6 +168,7 @@ func _check_ai_vehicle_grip() -> void:
 	vehicle.tire_states[0] = SandboxVehicle.TireState.DAMAGED
 	vehicle._apply_ai_weather_grip()
 	var damaged_rain_slip := vehicle._wheels[0].wheel_friction_slip
+	vehicle.tire_states[0] = SandboxVehicle.TireState.INTACT
 	_weather.set_weather(WeatherLib.CLEAR, 0.0)
 	vehicle._apply_ai_weather_grip()
 	var dry_slip := vehicle._wheels[0].wheel_friction_slip
