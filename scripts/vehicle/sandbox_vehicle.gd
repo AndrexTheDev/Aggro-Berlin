@@ -46,6 +46,7 @@ const AI_SIREN_RANGE := 140.0
 
 var _driver: PlayerController = null
 var _weather_system: WeatherSystem
+var _weather_system_checked := false
 var _entry_transition := false
 var _entry_elapsed := 0.0
 var _exit_transition_player: PlayerController = null
@@ -724,12 +725,29 @@ func is_exit_transitioning() -> bool:
 	return _exit_transition_remaining > 0.0
 
 
-func _weather_grip_multiplier() -> float:
-	if _weather_system == null or not is_instance_valid(_weather_system):
+func _weather_rain_intensity() -> float:
+	if _weather_system != null and not is_instance_valid(_weather_system):
+		_weather_system = null
+		_weather_system_checked = false
+	if not _weather_system_checked:
 		_weather_system = get_tree().get_first_node_in_group("weather_system") as WeatherSystem
-	if _weather_system == null:
-		return 1.0
-	return WeatherLib.vehicle_grip_multiplier_for_rain(_weather_system.get_rain_intensity())
+		_weather_system_checked = true
+	return _weather_system.get_rain_intensity() if _weather_system != null else 0.0
+
+
+func _apply_ai_weather_grip() -> void:
+	var rain_intensity := _weather_rain_intensity()
+	for i in _wheels.size():
+		var slip := GRIP_SLIP
+		if i < tire_states.size():
+			match tire_states[i]:
+				TireState.DAMAGED:
+					slip *= 0.72
+				TireState.BURST:
+					slip = minf(slip, 0.65)
+				TireState.REMOVED:
+					slip = minf(slip, 0.3)
+		_wheels[i].wheel_friction_slip = WeatherLib.vehicle_wheel_friction_slip(slip, rain_intensity)
 
 
 ## Spieler-Steuerung (WASD + Handbremse/Drift + E Ausstieg).
@@ -769,7 +787,7 @@ func _drive_player() -> void:
 	if absf(throttle) < 0.1:
 		brake = BRAKE_FORCE * 0.3
 	# Phase 25: Low-Grip halbiert die Hinterachs-Haftung (Drift-Tuning).
-	var weather_grip := _weather_grip_multiplier()
+	var rain_intensity := _weather_rain_intensity()
 	var grip := DriftLib.grip_slip(GRIP_SLIP, tires_low_grip)
 	for i in _wheels.size():
 		var w := _wheels[i]
@@ -780,8 +798,7 @@ func _drive_player() -> void:
 			slip = minf(slip, 0.65)
 		elif tire_states[i] == TireState.REMOVED:
 			slip = minf(slip, 0.3)
-		slip *= weather_grip
-		w.wheel_friction_slip = maxf(slip, 0.25)
+		w.wheel_friction_slip = WeatherLib.vehicle_wheel_friction_slip(slip, rain_intensity)
 		if i >= 2:
 			w.brake = BRAKE_FORCE if handbrake else 0.0
 	_update_tire_smoke(handbrake, steer)
@@ -834,6 +851,7 @@ func hydraulic_tilt(dir: Vector2) -> void:
 ## Verkehrs-KI: folgt der Spur (±X), bremst bei Hindernis voraus.
 ## 1 Seek-Servo + 1 Raycast pro Tick — kein Pfadfinder, keine Allokation.
 func _drive_traffic() -> void:
+	_apply_ai_weather_grip()
 	var ahead := global_position + _lane_dir * 25.0
 	ahead.z = _lane_z
 	steering = _seek_steer(ahead)
@@ -848,6 +866,7 @@ func _drive_traffic() -> void:
 
 ## Polizei-KI: verfolgt den Spieler (Seek), rammt bei Kontakt.
 func _drive_police() -> void:
+	_apply_ai_weather_grip()
 	if _chase_target == null or not is_instance_valid(_chase_target):
 		_chase_target = get_tree().get_first_node_in_group("player") as Node3D
 	if _chase_target == null:
