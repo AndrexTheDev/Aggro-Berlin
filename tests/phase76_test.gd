@@ -382,11 +382,31 @@ func _check_brawl() -> void:
 	attacker.stop_brawl()
 	attacker._resolve_melee_attack(1.0)
 	var stop_cancels_attack := attacker._melee_pending_target == null and is_equal_approx(target_a.health, health_a) and is_equal_approx(target_b.health, health_b)
+	attacker._melee_pending_target = target_a
+	attacker._melee_pending_clip = "punch_r"
+	attacker._melee_hit_timer = 0.1
+	attacker.in_vehicle = true
+	attacker._physics_process(0.1)
+	var vehicle_cancels_attack := attacker._melee_pending_target == null and attacker._melee_hit_timer == 0.0
+	attacker.in_vehicle = false
+	attacker._melee_pending_target = target_a
+	attacker._melee_pending_clip = "punch_r"
+	attacker._melee_hit_timer = 0.1
+	attacker._dead = true
+	attacker._physics_process(0.1)
+	var death_cancels_attack := attacker._melee_pending_target == null and attacker._melee_hit_timer == 0.0
+	attacker._dead = false
+	attacker._melee_pending_target = target_a
+	attacker._melee_pending_clip = "punch_r"
+	attacker._melee_hit_timer = 0.1
+	attacker.set_faction(attacker.faction, attacker.home_district)
+	var reuse_cancels_attack := attacker._melee_pending_target == null and attacker._melee_hit_timer == 0.0
 	if not same_target_keeps_attack or not provocation_cancels_attack or not provocation_prevents_damage \
-			or not retarget_cancels_attack or not stop_cancels_attack:
-		_fail("Provokation/Abbruch/Zielwechsel lässt verzögerten Treffer durch oder löscht denselben Gegner")
+			or not retarget_cancels_attack or not stop_cancels_attack or not vehicle_cancels_attack \
+			or not death_cancels_attack or not reuse_cancels_attack:
+		_fail("Provokation/Tod/Fahrzeug/Pool-Reuse/Abbruch/Zielwechsel lässt Pending-Schlag durch")
 		return
-	_ok("Faustkampf läuft (A %.0f, B %.0f HP), Ruf bleibt neutral; Abbruch verwirft Pending-Treffer" % [sa, sb])
+	_ok("Faustkampf läuft (A %.0f, B %.0f HP), Pending-Schläge bei Provokation, Tod, Fahrzeug, Pool-Reuse, Abbruch und Zielwechsel bereinigt" % [sa, sb])
 	_mark("brawl")
 	_next(1500)
 
