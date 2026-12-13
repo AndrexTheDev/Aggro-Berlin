@@ -10,6 +10,8 @@ var _center_label: Label
 var _items: Array[Dictionary] = []
 var _selection := -1
 var _active := false
+var _controller_mode := false
+var _controller_device_id := -1
 
 const FOOT_ACTIONS := [
 	{"action": "kick", "label": "Tritt"},
@@ -54,9 +56,13 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not _active:
 		if not event.is_action_pressed("utility_radial") or Game.input_blocked():
 			return
-		_open()
+		var from_joypad := event is InputEventJoypadButton or event is InputEventJoypadMotion
+		_open(from_joypad, event.device if from_joypad else -1)
 		get_viewport().set_input_as_handled()
 		return
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		_controller_mode = true
+		_controller_device_id = event.device
 	# Let global top-level actions dismiss the wheel and continue to their owner.
 	if event.is_action_pressed("pause") or event.is_action_pressed("phone") \
 		or event.is_action_pressed("full_map") or event.is_action_pressed("mission_menu") \
@@ -81,17 +87,20 @@ func _process(_delta: float) -> void:
 		_update_selection()
 
 
-func _on_joypad_status_changed(_device_id: int, connected: bool, _known_layout: bool, _joy_name: String) -> void:
-	if _active and not connected:
+func _on_joypad_status_changed(device_id: int, connected: bool, _known_layout: bool, _joy_name: String) -> void:
+	if _active and _controller_mode and not connected \
+		and (_controller_device_id < 0 or device_id == _controller_device_id):
 		_close()
 
 
-func _open() -> void:
+func _open(controller_mode: bool = false, controller_device_id: int = -1) -> void:
 	_items = _available_actions()
 	if _items.is_empty():
 		Game.show_hint("Keine Sonderaktion in diesem Fahrzeug", 1.0)
 		return
 	_active = true
+	_controller_mode = controller_mode
+	_controller_device_id = controller_device_id if controller_mode else -1
 	_selection = -1
 	Game.utility_radial_active = true
 	_layer.visible = true
@@ -212,6 +221,8 @@ func _dispatch_action(action: String) -> void:
 
 func _close() -> void:
 	_active = false
+	_controller_mode = false
+	_controller_device_id = -1
 	_selection = -1
 	Game.utility_radial_active = false
 	_layer.visible = false

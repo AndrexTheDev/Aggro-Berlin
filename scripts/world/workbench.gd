@@ -128,44 +128,44 @@ func _handle_action_event(event: InputEvent) -> bool:
 	# Preserve direct number-key slot selection, but route it through InputMap
 	# so the keys remain rebindable and controller mappings can be added.
 	for slot_index in range(7):
-		if event.is_action_pressed(StringName("workbench_slot_%d" % (slot_index + 1))):
+		if Gamepad.joypad_action_just_pressed(event, StringName("workbench_slot_%d" % (slot_index + 1))):
 			select_slot(slot_index)
 			return true
 	# Standard UI actions supply keyboard arrows and D-pad navigation consistently.
-	if event.is_action_pressed("ui_up"):
+	if Gamepad.joypad_action_just_pressed(event, &"ui_up"):
 		select_slot(_slot - 1)
 		return true
-	if event.is_action_pressed("ui_down"):
+	if Gamepad.joypad_action_just_pressed(event, &"ui_down"):
 		select_slot(_slot + 1)
 		return true
-	if event.is_action_pressed("ui_left"):
+	if Gamepad.joypad_action_just_pressed(event, &"ui_left"):
 		cycle_module(-1)
 		return true
-	if event.is_action_pressed("ui_right"):
+	if Gamepad.joypad_action_just_pressed(event, &"ui_right"):
 		cycle_module(1)
 		return true
-	if event.is_action_pressed("ui_accept"):
+	if Gamepad.joypad_action_just_pressed(event, &"ui_accept"):
 		craft_current()
 		return true
-	if event.is_action_pressed("workbench_module_previous"):
+	if Gamepad.joypad_action_just_pressed(event, &"workbench_module_previous"):
 		cycle_module(-1)
 		return true
-	if event.is_action_pressed("workbench_module_next"):
+	if Gamepad.joypad_action_just_pressed(event, &"workbench_module_next"):
 		cycle_module(1)
 		return true
-	if event.is_action_pressed("workbench_craft"):
+	if Gamepad.joypad_action_just_pressed(event, &"workbench_craft"):
 		craft_current()
 		return true
-	if event.is_action_pressed("workbench_tune_up"):
+	if Gamepad.joypad_action_just_pressed(event, &"workbench_tune_up"):
 		tune(0.1)
 		return true
-	if event.is_action_pressed("workbench_tune_down"):
+	if Gamepad.joypad_action_just_pressed(event, &"workbench_tune_down"):
 		tune(-0.1)
 		return true
-	if event.is_action_pressed("workbench_disassemble"):
+	if Gamepad.joypad_action_just_pressed(event, &"workbench_disassemble"):
 		toggle_disassemble()
 		return true
-	if event.is_action_pressed("workbench_manipulator"):
+	if Gamepad.joypad_action_just_pressed(event, &"workbench_manipulator"):
 		craft_manipulator()
 		return true
 	return false

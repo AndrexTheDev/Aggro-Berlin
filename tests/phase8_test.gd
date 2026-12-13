@@ -30,6 +30,7 @@ func _process(_delta: float) -> void:
 		40: _check_target()
 		50: _check_sabotage()
 		60: _check_escape()
+		65: _check_route_delivery()
 		70: _check_persistence()
 		80: _finish()
 
@@ -134,8 +135,46 @@ func _check_escape() -> void:
 		_fail("Flucht nicht abgeschlossen")
 
 
+func _check_route_delivery() -> void:
+	Missions.accept_mission("delivery_berlin_route")
+	var route: Array = Missions._active.get("route", [])
+	if route.size() != 3:
+		_fail("Kurierroute muss drei Halte besitzen")
+		return
+	Missions.accept_mission("target_rathaus")
+	var active_mission_preserved := Missions.get_active_id() == "delivery_berlin_route" and Missions._route_index == 0
+	if not active_mission_preserved:
+		_fail("Annahme eines Folgeauftrags darf die aktive Route nicht überschreiben")
+	var target_entry_disabled := false
+	for child in Missions._menu_list.get_children():
+		if child is Button and child.text.contains("Schulden eintreiben") and child.disabled:
+			target_entry_disabled = true
+	if not target_entry_disabled:
+		_fail("Missionsmenü muss Folgeaufträge während eines aktiven Auftrags sperren")
+	var v := SandboxVehicle.new()
+	v.position = _player.global_position + Vector3(3, 0.6, 0)
+	_world.add_child(v)
+	v.on_interact(_player)
+	v.global_position = route[0]
+	Missions.force_tick()
+	var first_stop_ok := Missions.get_active_id() == "delivery_berlin_route" and Missions._route_index == 1
+	v.global_position = route[2]
+	Missions.force_tick()
+	var cannot_skip := Missions._route_index == 1
+	v.global_position = route[1]
+	Missions.force_tick()
+	var second_stop_ok := Missions._route_index == 2
+	if first_stop_ok and cannot_skip and second_stop_ok:
+		print("[P8] Mehrstopp-Kurierroute OK (Reihenfolge wird erzwungen)")
+	else:
+		_fail("Kurierroute übersprungen oder Haltefolge fehlerhaft")
+	v._exit()
+	v.queue_free()
+	_player.global_position = Vector3(2, 0.2, 6)
+	_player.velocity = Vector3.ZERO
+
+
 func _check_persistence() -> void:
-	Missions.accept_mission("delivery_turm")
 	var done_before := Missions.get_completed_count()
 	Game.save_game()
 	Missions.abort_mission()
@@ -143,11 +182,26 @@ func _check_persistence() -> void:
 	if not Game.load_game():
 		_fail("Load_game fehlgeschlagen")
 		return
-	if Missions.get_active_id() == "delivery_turm" and Missions.get_completed_count() == done_before:
-		print("[P8] Auftrags-Persistenz OK (aktiv + abgeschlossen restauriert)")
+	if Missions.get_active_id() == "delivery_berlin_route" and Missions._route_index == 2 and Missions.get_completed_count() == done_before:
+		print("[P8] Auftrags-Persistenz OK (Mehrstopp-Fortschritt + abgeschlossen restauriert)")
 	else:
-		_fail("Auftrags-Persistenz fehlerhaft (active=%s done=%d/%d)" % [Missions.get_active_id(), Missions.get_completed_count(), done_before])
-	Missions.abort_mission()
+		_fail("Auftrags-Persistenz fehlerhaft (active=%s route=%d done=%d/%d)" % [Missions.get_active_id(), Missions._route_index, Missions.get_completed_count(), done_before])
+		return
+	var route: Array = Missions._active.get("route", [])
+	var v := SandboxVehicle.new()
+	v.position = _player.global_position + Vector3(3, 0.6, 0)
+	_world.add_child(v)
+	v.on_interact(_player)
+	v.global_position = route[2]
+	Missions.force_tick()
+	if Missions.completed.has("delivery_berlin_route") and Missions.get_active_id() == "":
+		print("[P8] Kurierroute nach Load abgeschlossen")
+	else:
+		_fail("Letzter Routenhalt schließt Auftrag nach Load nicht ab")
+	v._exit()
+	v.queue_free()
+	_player.global_position = Vector3(2, 0.2, 6)
+	_player.velocity = Vector3.ZERO
 
 
 func _finish() -> void:

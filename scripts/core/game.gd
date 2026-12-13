@@ -909,12 +909,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 	var is_joypad_event := event is InputEventJoypadButton or event is InputEventJoypadMotion
 	if paused and _pause_tabs != null and is_joypad_event:
-		if event.is_action_pressed("weapon_wheel"):
+		if Gamepad.joypad_action_just_pressed(event, &"weapon_wheel"):
 			_pause_tabs.current_tab = (_pause_tabs.current_tab + 1) % _pause_tabs.get_tab_count()
 			_focus_pause_tab()
 			get_viewport().set_input_as_handled()
 			return
-		elif event.is_action_pressed("cover"):
+		elif Gamepad.joypad_action_just_pressed(event, &"cover"):
 			_pause_tabs.current_tab = posmod(_pause_tabs.current_tab - 1, _pause_tabs.get_tab_count())
 			_focus_pause_tab()
 			get_viewport().set_input_as_handled()

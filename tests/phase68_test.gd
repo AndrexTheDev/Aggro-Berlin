@@ -396,7 +396,48 @@ func _check_bandage() -> void:
 	if _body.use_bandage():
 		_fail("Verband ohne Blutung verbraucht Material")
 		return
-	_ok("Verband OK (ohne Material abgelehnt, −0.35 je Verband, Rest gestillt)")
+	_reset()
+	_body.on_hit(40.0, "bullet", _player.global_position + Vector3(0.0, 1.2, 0.0))
+	Game.add_component("bandage", 2)
+	var original_bandage_events: Array[InputEvent] = []
+	for input_event in InputMap.action_get_events(&"use_bandage"):
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			original_bandage_events.append(input_event.duplicate())
+	for input_event in InputMap.action_get_events(&"use_bandage").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"use_bandage", input_event)
+	var bandage_axis_binding := InputEventJoypadMotion.new()
+	bandage_axis_binding.axis = JOY_AXIS_LEFT_X
+	bandage_axis_binding.axis_value = 1.0
+	bandage_axis_binding.device = -1
+	InputMap.action_add_event(&"use_bandage", bandage_axis_binding)
+	var bandage_axis_input := InputEventJoypadMotion.new()
+	bandage_axis_input.axis = JOY_AXIS_LEFT_X
+	bandage_axis_input.axis_value = 1.0
+	Gamepad._input(bandage_axis_input)
+	_body._unhandled_input(bandage_axis_input)
+	Gamepad._input(bandage_axis_input)
+	_body._unhandled_input(bandage_axis_input)
+	var axis_repeat_suppressed := int(Game.components.get("bandage", 0)) == 1 \
+		and BodyLib.has_bleeding(_body.injuries)
+	var bandage_axis_neutral := bandage_axis_input.duplicate() as InputEventJoypadMotion
+	bandage_axis_neutral.axis_value = 0.0
+	Gamepad._input(bandage_axis_neutral)
+	Gamepad._input(bandage_axis_input)
+	_body._unhandled_input(bandage_axis_input)
+	var axis_repress_works := int(Game.components.get("bandage", 0)) == 0 \
+		and not BodyLib.has_bleeding(_body.injuries)
+	Gamepad._input(bandage_axis_neutral)
+	for input_event in InputMap.action_get_events(&"use_bandage").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"use_bandage", input_event)
+	for input_event in original_bandage_events:
+		InputMap.action_add_event(&"use_bandage", input_event)
+	Gamepad.joypad_binding_changed.emit(&"use_bandage")
+	if not axis_repeat_suppressed or not axis_repress_works:
+		_fail("Verband-Achse verbraucht bei Halte-Repeat mehrere Items oder reagiert nach Neutralstellung nicht")
+		return
+	_ok("Verband OK (Material, Restblutung, Halte-Repeat-Schutz und Neutral-Press)")
 
 
 func _check_painkiller() -> void:

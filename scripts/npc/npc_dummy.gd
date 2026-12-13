@@ -232,12 +232,14 @@ func apply_damage(amount: float, hit_pos: Vector3, dir: Vector3,
 	_rig.add_wound(_rig.to_local(hit_pos), 0.10)
 	# Phase 36: prozedurale Hit-Reaktion (Treffer-Rückstoß).
 	_rig.flinch(dir, clampf(amount * 0.025 + 0.15, 0.2, 1.0))
-	# Phase 88: kurze Bone-Pose für sichtbare Trefferarten. Der eigentliche
-	# Schaden bleibt unverändert; heftige Treffer behalten den Death-Flow.
-	if amount < 25.0 and _rig is GLBHumanoidRig:
+	# Phase 88: kurze Bone-Pose für Trefferarten. Kräftige Nahkampftreffer
+	# nutzen einen Full-Body-Stagger; leichtere Treffer behalten die Ortsreaktion.
+	if _rig is GLBHumanoidRig:
 		var local_hit := _rig.to_local(hit_pos)
-		var hit_clip := "hit_head" if local_hit.y >= 1.35 else ("hit_gut" if local_hit.y >= 0.70 else "stagger_back")
-		(_rig as GLBHumanoidRig).play_clip(hit_clip, 0.06, true)
+		var melee_id := type.substr(6) if type.begins_with("melee:") else ""
+		var hit_clip := MeleeLib.hit_reaction_clip(melee_id, amount, local_hit.y)
+		if not hit_clip.is_empty():
+			(_rig as GLBHumanoidRig).play_clip(hit_clip, 0.06, true)
 	# Phase 53: Gesicht (Schmerz/Grimasse), Blutnebel/Arterienstrahl, Tropfen-Spur.
 	if amount >= 45.0:
 		_rig.face_pulse("pain", 1.0, 1.1)

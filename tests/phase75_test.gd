@@ -151,6 +151,12 @@ func _check_lib() -> void:
 	if not is_equal_approx(MeleeLib.damage_for("fists", 0.7), 9.8):
 		_fail("Erschöpfungs-Faktor falsch (%.2f statt 9,8)" % MeleeLib.damage_for("fists", 0.7))
 		return
+	if MeleeLib.hit_reaction_clip("fists", 14.0, 1.5) != "hit_head" \
+			or MeleeLib.hit_reaction_clip("schlaeger", 34.0, 0.9) != "stagger_back" \
+			or MeleeLib.hit_reaction_clip("", 34.0, 0.9) != "" \
+			or MeleeLib.hit_reaction_clip("unknown", 34.0, 0.9) != "":
+		_fail("Nahkampf-Reaktionswahl falsch (Ort, starker Schlag, Nicht-Nahkampf)")
+		return
 	if not MeleeLib.in_arc(Vector3.FORWARD, Vector3(0, 0, -1.5), 1.6, 0.6) \
 			or MeleeLib.in_arc(Vector3.FORWARD, Vector3(0, 0, -3.0), 1.6, 0.6) \
 			or MeleeLib.in_arc(Vector3.FORWARD, Vector3(0, 0, 1.0), 1.6, 0.6):

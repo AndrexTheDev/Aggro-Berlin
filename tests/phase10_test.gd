@@ -150,12 +150,22 @@ func _check_weapon_wheel() -> void:
 	var wheel_axis_binding := InputEventJoypadMotion.new()
 	wheel_axis_binding.axis = JOY_AXIS_RIGHT_X
 	wheel_axis_binding.axis_value = 1.0
+	wheel_axis_binding.device = -1
 	InputMap.action_add_event(&"weapon_wheel", wheel_axis_binding)
 	var wheel_axis_press := InputEventJoypadMotion.new()
 	wheel_axis_press.axis = JOY_AXIS_RIGHT_X
 	wheel_axis_press.axis_value = 1.0
+	wheel_axis_press.device = 2
 	_wheel._unhandled_input(wheel_axis_press)
 	var axis_controller_open := _wheel.is_active() and _wheel._controller_mode
+	_wheel.force_select(1)
+	Gamepad._input(wheel_axis_press)
+	_wheel._unhandled_input(wheel_axis_press)
+	var axis_hold_preserves_selection := _wheel.is_active() and _wheel._selection == 1
+	Gamepad.joypad_status_changed.emit(1, false, false, "Unrelated controller")
+	var unrelated_disconnect_ignored := _wheel.is_active()
+	Gamepad.joypad_status_changed.emit(2, false, false, "Active controller")
+	var unplug_closed := not _wheel.is_active() and not Game.weapon_wheel_active
 	_wheel._close(false)
 	for input_event in InputMap.action_get_events(&"weapon_wheel").duplicate():
 		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
@@ -163,10 +173,15 @@ func _check_weapon_wheel() -> void:
 	for input_event in original_wheel_events:
 		InputMap.action_add_event(&"weapon_wheel", input_event)
 	Gamepad.joypad_binding_changed.emit(&"weapon_wheel")
-	if controller_selected and controller_closed and axis_controller_open:
-		print("[P10] Waffenrad: Taste/Achse halten, Controllerwahl + Loslassen OK")
+	if controller_selected and controller_closed and axis_controller_open \
+		and axis_hold_preserves_selection and unrelated_disconnect_ignored and unplug_closed:
+		print("[P10] Waffenrad: Taste/Achse halten, Auswahl, Loslassen + Hotplug-Abbruch OK")
 	else:
-		_fail("Waffenrad-Controllerpfad (Halten/Stickwahl/Loslassen) fehlerhaft")
+		_fail("Waffenrad-Controllerpfad fehlerhaft (selection=" + str(controller_selected) \
+			+ " released=" + str(controller_closed) + " axis_open=" + str(axis_controller_open) \
+			+ " hold_selection=" + str(axis_hold_preserves_selection) \
+			+ " unrelated_ignored=" + str(unrelated_disconnect_ignored) \
+			+ " unplug_closed=" + str(unplug_closed) + ")")
 	_wheel._open()
 	if not _wheel.is_active() or not Game.weapon_wheel_active or _wheel.get_item_count() < 3:
 		_fail("Waffenrad öffnet nicht (items=%d)" % _wheel.get_item_count())
@@ -297,7 +312,67 @@ func _check_transit_teardown() -> void:
 	print("[P10] Transit-Teardown OK (Spieler und Fahrt-Flag wiederhergestellt)")
 
 
+func _check_gang_axis_repeat() -> bool:
+	var old_yaw := _player.rotation.y
+	var old_pitch := _player._pitch
+	var old_pivot_pitch := _player._pivot.rotation.x
+	var old_hint := Game._current_hint
+	var old_hint_timer := Game._hint_timer
+	_player.rotation.y = 0.0
+	_player._pitch = 1.45
+	_player._pivot.rotation.x = 1.45
+	var original_events: Array[InputEvent] = []
+	for input_event in InputMap.action_get_events(&"gang_recruit"):
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			original_events.append(input_event.duplicate())
+	for input_event in InputMap.action_get_events(&"gang_recruit").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"gang_recruit", input_event)
+	var axis_binding := InputEventJoypadMotion.new()
+	axis_binding.axis = JOY_AXIS_RIGHT_X
+	axis_binding.axis_value = 1.0
+	axis_binding.device = -1
+	InputMap.action_add_event(&"gang_recruit", axis_binding)
+	Gamepad.joypad_binding_changed.emit(&"gang_recruit")
+	var axis_input := InputEventJoypadMotion.new()
+	axis_input.axis = JOY_AXIS_RIGHT_X
+	axis_input.axis_value = 1.0
+	var neutral := axis_input.duplicate() as InputEventJoypadMotion
+	neutral.axis_value = 0.0
+	Gamepad._input(neutral)
+	Gamepad._input(axis_input)
+	_gang._unhandled_input(axis_input)
+	var first_press_handled := Game._current_hint == "Niemand im Fadenkreuz — Zivilisten anvisieren [G]"
+	Game._hint_timer = 0.37
+	Gamepad._input(axis_input)
+	_gang._unhandled_input(axis_input)
+	var repeat_suppressed := absf(Game._hint_timer - 0.37) < 0.001
+	Gamepad._input(neutral)
+	Gamepad._input(axis_input)
+	_gang._unhandled_input(axis_input)
+	var repress_works := absf(Game._hint_timer - 1.2) < 0.001
+	Gamepad._input(neutral)
+	for input_event in InputMap.action_get_events(&"gang_recruit").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"gang_recruit", input_event)
+	for input_event in original_events:
+		InputMap.action_add_event(&"gang_recruit", input_event)
+	Gamepad.joypad_binding_changed.emit(&"gang_recruit")
+	_player.rotation.y = old_yaw
+	_player._pitch = old_pitch
+	_player._pivot.rotation.x = old_pivot_pitch
+	Game._current_hint = old_hint
+	Game._hint_timer = old_hint_timer
+	if Game._hint_label != null:
+		Game._hint_label.text = old_hint
+	return first_press_handled and repeat_suppressed and repress_works
+
+
 func _check_gang() -> void:
+	var gang_axis_ok: bool = _check_gang_axis_repeat()
+	if not gang_axis_ok:
+		_fail("Gang-Rekrutierung toggelt bei gehaltenem Axis-Press mehrfach")
+		return
 	# 3 Zivilisten spawnen und rekrutieren.
 	var npcs: Array[NpcAI] = []
 	for i in 3:

@@ -221,10 +221,44 @@ func _radio_check() -> void:
 		_ok("Spieler OK (Techno-Titel '%s' nach %d Frames, %d Samples)" % [
 			Radio.current_title(), _frames, (Radio.get_stream() as AudioStreamWAV).data.size()])
 		_mark("player")
-	Radio.next_station()
-	if Radio.current_station() != 2 or not _saw_station_signal or not _saw_track_signal:
-		_fail("Senderwechsel fehlgeschlagen (Sender %d, Signal %s/%s)" % [
-			Radio.current_station(), str(_saw_station_signal), str(_saw_track_signal)])
+	var original_joypad_events: Array[InputEvent] = []
+	for input_event in InputMap.action_get_events(&"radio_next"):
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			original_joypad_events.append(input_event.duplicate())
+	for input_event in InputMap.action_get_events(&"radio_next").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"radio_next", input_event)
+	var axis_binding := InputEventJoypadMotion.new()
+	axis_binding.axis = JOY_AXIS_RIGHT_Y
+	axis_binding.axis_value = 1.0
+	axis_binding.device = -1
+	InputMap.action_add_event(&"radio_next", axis_binding)
+	Gamepad.joypad_binding_changed.emit(&"radio_next")
+	Radio.set_station(1)
+	var axis_input := InputEventJoypadMotion.new()
+	axis_input.axis = JOY_AXIS_RIGHT_Y
+	axis_input.axis_value = 1.0
+	var neutral := axis_input.duplicate() as InputEventJoypadMotion
+	neutral.axis_value = 0.0
+	Gamepad._input(neutral)
+	Gamepad._input(axis_input)
+	Radio._unhandled_input(axis_input)
+	Gamepad._input(axis_input)
+	Radio._unhandled_input(axis_input)
+	var repeat_suppressed := Radio.current_station() == 2
+	Gamepad._input(neutral)
+	Gamepad._input(axis_input)
+	Radio._unhandled_input(axis_input)
+	var repress_works := Radio.current_station() == 3
+	Gamepad._input(neutral)
+	for input_event in InputMap.action_get_events(&"radio_next").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"radio_next", input_event)
+	for input_event in original_joypad_events:
+		InputMap.action_add_event(&"radio_next", input_event)
+	Gamepad.joypad_binding_changed.emit(&"radio_next")
+	if not repeat_suppressed or not repress_works or not _saw_station_signal or not _saw_track_signal:
+		_fail("Radio-Achse wiederholt Senderwechsel bei gehaltenem Stick oder reagiert nach Neutralstellung nicht")
 	Radio.on_exit_vehicle(null)
 	if Radio.is_on():
 		_fail("Radio geht beim Aussteigen nicht aus")

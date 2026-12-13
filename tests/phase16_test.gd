@@ -306,6 +306,9 @@ func _check_bus_board() -> void:
 	if not _bus.is_riding() or not Game.transit_riding or Game.money != 98:
 		_fail("Bus-Einstieg falsch (riding=%s money=%d)" % [_bus.is_riding(), Game.money])
 		return
+	if not _check_bus_camera_axis_repeat():
+		_fail("Bus-Kamera-Achse wiederholt vor Neutralstellung oder löst danach nicht erneut aus")
+		return
 	var body_mesh := _player.get_body_mesh()
 	var transition_started := body_mesh != null and body_mesh.is_vehicle_transition_active()
 	if transition_started != _player.is_interaction_locked():
@@ -320,6 +323,46 @@ func _check_bus_board() -> void:
 		_fail("Bus-Einstieg ließ den Spieler dauerhaft gesperrt")
 		return
 	_ok("Bus-Einstieg OK (M41, −€2, Fahrt-Flag, Übergang löst Eingabe-Lock)")
+
+
+func _check_bus_camera_axis_repeat() -> bool:
+	var original_events: Array[InputEvent] = []
+	for input_event in InputMap.action_get_events(&"camera_toggle"):
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			original_events.append(input_event.duplicate())
+	for input_event in InputMap.action_get_events(&"camera_toggle").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"camera_toggle", input_event)
+	var axis_binding := InputEventJoypadMotion.new()
+	axis_binding.axis = JOY_AXIS_RIGHT_X
+	axis_binding.axis_value = 1.0
+	axis_binding.device = -1
+	InputMap.action_add_event(&"camera_toggle", axis_binding)
+	Gamepad.joypad_binding_changed.emit(&"camera_toggle")
+	var axis_input := InputEventJoypadMotion.new()
+	axis_input.axis = JOY_AXIS_RIGHT_X
+	axis_input.axis_value = 1.0
+	var neutral := axis_input.duplicate() as InputEventJoypadMotion
+	neutral.axis_value = 0.0
+	Gamepad._input(neutral)
+	Gamepad._input(axis_input)
+	_bus._unhandled_input(axis_input)
+	var first_press_switches := not _bus._ride_cabin_view
+	Gamepad._input(axis_input)
+	_bus._unhandled_input(axis_input)
+	var repeat_suppressed := not _bus._ride_cabin_view
+	Gamepad._input(neutral)
+	Gamepad._input(axis_input)
+	_bus._unhandled_input(axis_input)
+	var repress_works := _bus._ride_cabin_view
+	Gamepad._input(neutral)
+	for input_event in InputMap.action_get_events(&"camera_toggle").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"camera_toggle", input_event)
+	for input_event in original_events:
+		InputMap.action_add_event(&"camera_toggle", input_event)
+	Gamepad.joypad_binding_changed.emit(&"camera_toggle")
+	return first_press_switches and repeat_suppressed and repress_works
 
 
 func _check_bus_alight() -> void:

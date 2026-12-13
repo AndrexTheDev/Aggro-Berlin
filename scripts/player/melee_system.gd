@@ -190,7 +190,7 @@ func _resolve_swing(id: String) -> void:
 			var is_npc := node.is_in_group("npc")
 			# Phase 71: Spielerschaden markieren (Kiez-Ruf), nur für NPCs.
 			NpcDummy.attacker_is_player = is_npc
-			node.call("apply_damage", dmg, at, dir, "melee", false)
+			node.call("apply_damage", dmg, at, dir, "melee:%s" % id, false)
 			NpcDummy.attacker_is_player = false
 			if not is_npc:
 				hit_any = true

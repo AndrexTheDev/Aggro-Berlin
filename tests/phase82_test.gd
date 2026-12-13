@@ -253,7 +253,44 @@ func _toggle() -> void:
 	if not _ws.is_dual():
 		_fail("Taste J aktiviert die Beidhändigkeit nicht")
 		return
-	_ok("Umschalten OK (J aus/an)")
+	var original_joypad_events: Array[InputEvent] = []
+	for input_event in InputMap.action_get_events(&"dual_wield"):
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			original_joypad_events.append(input_event.duplicate())
+	for input_event in InputMap.action_get_events(&"dual_wield").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"dual_wield", input_event)
+	var dual_axis_binding := InputEventJoypadMotion.new()
+	dual_axis_binding.axis = JOY_AXIS_TRIGGER_RIGHT
+	dual_axis_binding.axis_value = 1.0
+	dual_axis_binding.device = -1
+	InputMap.action_add_event(&"dual_wield", dual_axis_binding)
+	var dual_axis_input := InputEventJoypadMotion.new()
+	dual_axis_input.axis = JOY_AXIS_TRIGGER_RIGHT
+	dual_axis_input.axis_value = 1.0
+	Gamepad._input(dual_axis_input)
+	_ws._unhandled_input(dual_axis_input)
+	Gamepad._input(dual_axis_input)
+	_ws._unhandled_input(dual_axis_input)
+	var axis_repeat_suppressed := not _ws.is_dual()
+	var dual_axis_neutral := dual_axis_input.duplicate() as InputEventJoypadMotion
+	dual_axis_neutral.axis_value = 0.0
+	Gamepad._input(dual_axis_neutral)
+	_ws._unhandled_input(dual_axis_neutral)
+	Gamepad._input(dual_axis_input)
+	_ws._unhandled_input(dual_axis_input)
+	var axis_repress_works := _ws.is_dual()
+	Gamepad._input(dual_axis_neutral)
+	for input_event in InputMap.action_get_events(&"dual_wield").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"dual_wield", input_event)
+	for input_event in original_joypad_events:
+		InputMap.action_add_event(&"dual_wield", input_event)
+	Gamepad.joypad_binding_changed.emit(&"dual_wield")
+	if not axis_repeat_suppressed or not axis_repress_works:
+		_fail("Dual-Wield-Achse toggelt bei Halte-Repeat oder bleibt nach Neutralstellung blockiert")
+		return
+	_ok("Umschalten OK (J und einmalige Controller-Achse)")
 	_mark("toggle")
 
 

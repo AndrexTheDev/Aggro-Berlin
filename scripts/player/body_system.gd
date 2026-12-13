@@ -245,9 +245,9 @@ func use_painkiller() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	if Game.input_blocked():
 		return
-	if event.is_action_pressed(&"use_bandage"):
+	if Gamepad.joypad_action_just_pressed(event, &"use_bandage"):
 		use_bandage()
-	elif event.is_action_pressed(&"use_painkiller"):
+	elif Gamepad.joypad_action_just_pressed(event, &"use_painkiller"):
 		use_painkiller()
 
 

@@ -15,6 +15,7 @@ var _layer: CanvasLayer
 var _canvas: Control
 var _active: bool = false
 var _controller_mode: bool = false
+var _controller_device_id: int = -1
 var _selection: int = -1
 var _items: Array[Dictionary] = []   # {name, ammo, is_fists, melee}
 var _center_label: Label
@@ -23,6 +24,8 @@ var _center_label: Label
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("weapon_wheel")
+	if Gamepad != null and not Gamepad.joypad_status_changed.is_connected(_on_joypad_status_changed):
+		Gamepad.joypad_status_changed.connect(_on_joypad_status_changed)
 	_layer = CanvasLayer.new()
 	_layer.layer = 14
 	_layer.visible = false
@@ -45,10 +48,11 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("weapon_wheel"):
+	if Gamepad.joypad_action_just_pressed(event, &"weapon_wheel"):
 		if Game.paused or Game.workbench_active or Game.mission_menu_active or Game.travel_menu_active or Game.transit_riding or Game.phone_active or Game.map_active or Game.tuning_active or Game.cutscene_active:
 			return
-		_open(event is InputEventJoypadButton or event is InputEventJoypadMotion)
+		var from_joypad := event is InputEventJoypadButton or event is InputEventJoypadMotion
+		_open(from_joypad, event.device if from_joypad else -1)
 		get_viewport().set_input_as_handled()
 	elif event.is_action_released("weapon_wheel") and _active:
 		_close(true)
@@ -58,6 +62,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_update_selection()
 	elif _active and event is InputEventJoypadMotion:
 		_controller_mode = true
+		_controller_device_id = event.device
 		_update_controller_selection()
 
 
@@ -66,7 +71,15 @@ func _process(_delta: float) -> void:
 		_update_controller_selection()
 
 
-func _open(controller_mode: bool = false) -> void:
+func _on_joypad_status_changed(device_id: int, connected: bool, _known_layout: bool, _joy_name: String) -> void:
+	if _active and _controller_mode and not connected \
+		and (_controller_device_id < 0 or device_id == _controller_device_id):
+		# The held action may never emit a release after unplugging. Cancel rather
+		# than equipping a weapon from an abandoned selection.
+		_close(false)
+
+
+func _open(controller_mode: bool = false, controller_device_id: int = -1) -> void:
 	_items.clear()
 	_items.append({"name": "Fäuste", "ammo": -1, "is_fists": true})
 	for d in Game.weapon_locker:
@@ -79,6 +92,7 @@ func _open(controller_mode: bool = false) -> void:
 				"is_fists": false, "melee": id})
 	_active = true
 	_controller_mode = controller_mode
+	_controller_device_id = controller_device_id if controller_mode else -1
 	_selection = -1
 	Game.weapon_wheel_active = true
 	_layer.visible = true
@@ -103,6 +117,7 @@ func _close(equip_it: bool) -> void:
 				ws.equip(Game.deserialize_weapon(Game.weapon_locker[_selection - 1]))
 	_active = false
 	_controller_mode = false
+	_controller_device_id = -1
 	Game.weapon_wheel_active = false
 	_layer.visible = false
 	if not Game.paused:

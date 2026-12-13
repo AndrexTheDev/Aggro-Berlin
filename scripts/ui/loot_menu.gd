@@ -204,6 +204,9 @@ func _input(event: InputEvent) -> void:
 	for action in [&"ui_cancel", &"ui_left", &"ui_right", &"ui_up", &"ui_down", &"ui_accept", &"interact", &"reload"]:
 		if not event.is_action_pressed(action):
 			continue
+		if event is InputEventJoypadMotion and not Gamepad.joypad_action_just_pressed(event, action):
+			get_viewport().set_input_as_handled()
+			return
 		# While mouse drag-and-drop is active, R/X still toggles the drag rotation
 		# in LootGridView rather than rotating the keyboard selection.
 		if action == &"reload" and LootGridView._drag_active:

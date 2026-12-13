@@ -35,7 +35,7 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed("gang_recruit"):
+	if not Gamepad.joypad_action_just_pressed(event, &"gang_recruit"):
 		return
 	if Game.input_blocked():
 		return

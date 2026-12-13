@@ -30,6 +30,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	_check_profiles_and_forecast()
 	_check_transitions()
+	await _check_ai_vehicle_grip()
 	_check_save_restore()
 	_check_quality_and_baseline()
 	_check_day_night_integration()
@@ -68,6 +69,36 @@ func _check_profiles_and_forecast() -> void:
 		"clear_profile",
 		WeatherLib.profile(WeatherLib.CLEAR)["rain"] == 0.0,
 		"Klarwetter muss niederschlagsfrei sein"
+	)
+	_check(
+		"clear_vehicle_grip",
+		is_equal_approx(WeatherLib.vehicle_grip_multiplier(WeatherLib.CLEAR), 1.0),
+		"Klarwetter muss den normalen Fahrzeuggrip erhalten"
+	)
+	_check(
+		"rain_vehicle_grip",
+		is_equal_approx(WeatherLib.vehicle_grip_multiplier(WeatherLib.RAIN), 0.845),
+		"Regen muss Grip proportional zum Niederschlag um 15,5 Prozent senken"
+	)
+	_check(
+		"storm_vehicle_grip_cap",
+		is_equal_approx(WeatherLib.vehicle_grip_multiplier(WeatherLib.STORM), 0.75),
+		"Sturm darf den Nassgrip maximal um 25 Prozent senken"
+	)
+	_check(
+		"grip_intensity_clamped",
+		is_equal_approx(WeatherLib.vehicle_grip_multiplier_for_rain(2.0), 0.75),
+		"Grip-Berechnung muss Intensität oberhalb des gültigen Bereichs begrenzen"
+	)
+	_check(
+		"rain_wheel_slip",
+		is_equal_approx(WeatherLib.vehicle_wheel_friction_slip(3.2, 0.62), 2.704),
+		"Regenblend muss die Radreibung proportional senken"
+	)
+	_check(
+		"wheel_slip_floor",
+		is_equal_approx(WeatherLib.vehicle_wheel_friction_slip(0.1, 0.0), 0.25),
+		"Radreibung muss den stabilen Mindestwert einhalten"
 	)
 	var expected := [
 		WeatherLib.CLEAR,
@@ -123,6 +154,34 @@ func _check_transitions() -> void:
 		is_equal_approx(_weather.get_rain_intensity(), 1.0),
 		"Sturmprofil muss Niederschlag aktivieren"
 	)
+
+
+func _check_ai_vehicle_grip() -> void:
+	var vehicle := SandboxVehicle.new()
+	vehicle.drive_mode = SandboxVehicle.DriveMode.TRAFFIC
+	add_child(vehicle)
+	await get_tree().process_frame
+	_weather.set_weather(WeatherLib.RAIN, 0.0)
+	var rain_intensity := vehicle._weather_rain_intensity()
+	vehicle._apply_ai_weather_grip()
+	var rain_slip := vehicle._wheels[0].wheel_friction_slip
+	vehicle.tire_states[0] = SandboxVehicle.TireState.DAMAGED
+	vehicle._apply_ai_weather_grip()
+	var damaged_rain_slip := vehicle._wheels[0].wheel_friction_slip
+	vehicle.tire_states[0] = SandboxVehicle.TireState.INTACT
+	_weather.set_weather(WeatherLib.CLEAR, 0.0)
+	vehicle._apply_ai_weather_grip()
+	var dry_slip := vehicle._wheels[0].wheel_friction_slip
+	_check(
+		"ai_vehicle_wet_grip",
+		is_equal_approx(rain_slip, 2.704) and is_equal_approx(damaged_rain_slip, 1.94688)
+			and is_equal_approx(dry_slip, 3.2),
+		"Verkehrs-KI muss Regen und Reifenschäden anwenden (gemessen %.3f/%.3f/%.3f, Regen %.3f, System %s)" % [
+			rain_slip, damaged_rain_slip, dry_slip, rain_intensity, str(vehicle._weather_system != null),
+		]
+	)
+	vehicle.queue_free()
+	await get_tree().process_frame
 
 
 func _check_save_restore() -> void:

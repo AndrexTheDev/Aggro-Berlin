@@ -552,7 +552,7 @@ func _check_missions() -> void:
 	if ms.get_active_id() != "":
 		ms.abort_mission()   # geladener Spielstand könnte einen Auftrag mitbringen
 	_reset_factions()
-	if MissionCatalog.CATALOG.size() != 10 or ms.get_available_catalog().size() != 6:
+	if MissionCatalog.CATALOG.size() != 11 or ms.get_available_catalog().size() != 7:
 		_fail("Auftrags-Katalog falsch (%d gesamt, %d verfügbar)" % [MissionCatalog.CATALOG.size(), ms.get_available_catalog().size()])
 		return
 	ms.accept_mission("links_flugblaetter")
@@ -560,7 +560,7 @@ func _check_missions() -> void:
 		_fail("Gesperrter Fraktions-Auftrag lässt sich annehmen")
 		return
 	_fs.rep["links"] = 25.0
-	if ms.get_available_catalog().size() != 7:
+	if ms.get_available_catalog().size() != 8:
 		_fail("Fraktions-Auftrag erscheint nicht ab Ruf 20")
 		return
 	ms.accept_mission("links_flugblaetter")
@@ -580,15 +580,15 @@ func _check_missions() -> void:
 		return
 	_reset_factions()
 	_fs.rep["klan"] = 59.0
-	if ms.get_available_catalog().size() != 7:
+	if ms.get_available_catalog().size() != 8:
 		_fail("Elite-Auftrag erscheint vor Ruf 60")
 		return
 	_fs.rep["klan"] = 60.0
-	if ms.get_available_catalog().size() != 8:
+	if ms.get_available_catalog().size() != 9:
 		_fail("Elite-Auftrag erscheint nicht ab Ruf 60")
 		return
 	_reset_factions()
-	_ok("Fraktions-Aufträge OK (10 gesamt, 6 neutral, ab +20/+60 verfügbar, +18 erfüllt, −8 Abbruch)")
+	_ok("Fraktions-Aufträge OK (11 gesamt, 7 neutral, ab +20/+60 verfügbar, +18 erfüllt, −8 Abbruch)")
 	_mark("missions")
 
 
@@ -692,12 +692,12 @@ func _check_phone() -> void:
 		_fail("Wiedergutmachung über das KiezFon falsch (%.1f)" % _fs.get_rep("neo"))
 		return
 	_phone.call("_set_tab", 1)
-	if _phone_button_count() != 6:
-		_fail("Auftrags-Tab zeigt bei neutralem Ruf %d statt 6 Aufträge" % _phone_button_count())
+	if _phone_button_count() != 7:
+		_fail("Auftrags-Tab zeigt bei neutralem Ruf %d statt 7 Aufträge" % _phone_button_count())
 		return
 	_fs.rep["links"] = 30.0
 	_phone.call("_set_tab", 1)
-	if _phone_button_count() != 7 or _phone_button("Flugblätter") == null \
+	if _phone_button_count() != 8 or _phone_button("Flugblätter") == null \
 			or not _phone_button("Flugblätter").text.contains("LIN"):
 		_fail("Auftrags-Tab zeigt Fraktions-Aufträge nicht")
 		return

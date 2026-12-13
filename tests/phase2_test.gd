@@ -8,6 +8,7 @@ extends Node
 var _frames: int = 0
 var _world: Node = null
 var _npc: NpcDummy = null
+var _player: PlayerController = null
 var _rig: HumanoidRig = null
 var _failures: Array[String] = []
 var _ragdoll_body_pos: Vector3 = Vector3.ZERO
@@ -96,6 +97,56 @@ func _check_setup_and_ik() -> void:
 		print("[P2] Wund-Uniform OK (count=1)")
 	else:
 		_fail("Wund-Count falsch")
+	_check_player_axis_repeat()
+
+
+func _check_player_axis_repeat() -> void:
+	_player = get_tree().get_first_node_in_group("player") as PlayerController
+	if _player == null:
+		_fail("Spieler für Controller-Achsenregression fehlt")
+		return
+	var original_events: Array[InputEvent] = []
+	for input_event in InputMap.action_get_events(&"camera_toggle"):
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			original_events.append(input_event.duplicate())
+	for input_event in InputMap.action_get_events(&"camera_toggle").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"camera_toggle", input_event)
+	var axis_binding := InputEventJoypadMotion.new()
+	axis_binding.axis = JOY_AXIS_RIGHT_X
+	axis_binding.axis_value = 1.0
+	axis_binding.device = -1
+	InputMap.action_add_event(&"camera_toggle", axis_binding)
+	var original_mode := _player.cam_mode
+	var first_mode := PlayerController.next_camera_mode(int(original_mode))
+	var second_mode := PlayerController.next_camera_mode(first_mode)
+	var axis_input := InputEventJoypadMotion.new()
+	axis_input.axis = JOY_AXIS_RIGHT_X
+	axis_input.axis_value = 1.0
+	Gamepad._input(axis_input)
+	_player._unhandled_input(axis_input)
+	Gamepad._input(axis_input)
+	_player._unhandled_input(axis_input)
+	var hold_repeat_suppressed := _player.cam_mode == first_mode
+	var neutral := axis_input.duplicate() as InputEventJoypadMotion
+	neutral.axis_value = 0.0
+	Gamepad._input(neutral)
+	_player._unhandled_input(neutral)
+	Gamepad._input(axis_input)
+	_player._unhandled_input(axis_input)
+	var repress_works := _player.cam_mode == second_mode
+	Gamepad._input(neutral)
+	for input_event in InputMap.action_get_events(&"camera_toggle").duplicate():
+		if input_event is InputEventJoypadButton or input_event is InputEventJoypadMotion:
+			InputMap.action_erase_event(&"camera_toggle", input_event)
+	for input_event in original_events:
+		InputMap.action_add_event(&"camera_toggle", input_event)
+	_player.cam_mode = original_mode
+	_player._apply_cam_mode()
+	if hold_repeat_suppressed and repress_works:
+		print("[P2] Controller-Achsen: Kameraaktion einmalig bis Neutralstellung")
+	else:
+		_fail("Kameraaktion wiederholt sich bei gehaltenem Achsen-Input oder bleibt nach Neutralstellung blockiert")
 
 
 func _check_dismember() -> void:

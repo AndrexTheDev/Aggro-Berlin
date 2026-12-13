@@ -316,11 +316,11 @@ func alight() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _riding == "":
 		return
-	if event.is_action_pressed("camera_toggle"):
+	if Gamepad.joypad_action_just_pressed(event, &"camera_toggle"):
 		_set_ride_view(_riding, not _ride_cabin_view)
 		Game.show_hint("Fahrgastraum" if _ride_cabin_view else "Außenansicht", 1.2)
 		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("interact"):
+	elif Gamepad.joypad_action_just_pressed(event, &"interact"):
 		alight()
 		get_viewport().set_input_as_handled()
 

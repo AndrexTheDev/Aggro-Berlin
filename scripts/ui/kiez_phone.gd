@@ -340,11 +340,11 @@ func is_open() -> bool:
 func _unhandled_input(event: InputEvent) -> void:
 	var is_joypad_event := event is InputEventJoypadButton or event is InputEventJoypadMotion
 	if is_open() and is_joypad_event:
-		if event.is_action_pressed("weapon_wheel"):
+		if Gamepad.joypad_action_just_pressed(event, &"weapon_wheel"):
 			_set_tab((_tab + 1) % 4)
 			get_viewport().set_input_as_handled()
 			return
-		elif event.is_action_pressed("cover"):
+		elif Gamepad.joypad_action_just_pressed(event, &"cover"):
 			_set_tab(posmod(_tab - 1, 4))
 			get_viewport().set_input_as_handled()
 			return

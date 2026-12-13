@@ -214,9 +214,10 @@ vollständig und direkt ausführbar:
 
 **Phase 8 — neu (Aufträge & Berlin-Minimap):**
 
-- **MissionSystem** (Autoload `Missions`): **6 feste Aufträge** an festen
-  Berlin-Orten, **4 Typen**: Lieferung (mit Fahrzeug zum Ziel), Ziel
-  ausschalten (markierter NPC), Sabotage (3 Gasflaschen sprengen), Flucht
+- **MissionSystem** (Autoload `Missions`): **11 feste Aufträge** an festen
+  Berlin-Orten, **4 Typen**: Lieferung (mit Fahrzeug zum Ziel, darunter eine
+  reihenfolgegebundene Drei-Halt-Kurierroute mit gespeichertem Fortschritt),
+  Ziel ausschalten (markierter NPC), Sabotage (3 Gasflaschen sprengen), Flucht
   (Wanted abbauen + Safehouse erreichen). Objektive werden **4 Hz** geprüft,
   Belohnungen als Werkbank-Komponenten, Abschluss/Abbruch mit HUD-Hinweis.
 - **Auftragsmenü** (`M`): Liste aller Aufträge mit Bezirk/Typ/Belohnung,
