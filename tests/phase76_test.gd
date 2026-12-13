@@ -360,6 +360,20 @@ func _check_brawl() -> void:
 	attacker._melee_hit_timer = 0.1
 	attacker.start_brawl(target_a)
 	var same_target_keeps_attack := attacker._melee_pending_target == target_a
+	attacker.set_meta("conflict", "")  # kein automatisches Umschalten der unterstützten Seite
+	NpcDummy.attacker_is_player = true
+	attacker.apply_damage(0.1, attacker.global_position + Vector3.UP, Vector3.FORWARD, "melee", false)
+	NpcDummy.attacker_is_player = false
+	attacker.set_meta("conflict", attacker.faction)
+	var provocation_cancels_attack := attacker.provoked and attacker._melee_pending_target == null and attacker._melee_hit_timer == 0.0
+	attacker._resolve_melee_attack(1.0)
+	var provocation_prevents_damage := is_equal_approx(target_a.health, health_a)
+	attacker.provoked = false
+	_fs.rep = FactionLib.default_rep()
+	attacker.start_brawl(target_a)
+	attacker._melee_pending_target = target_a
+	attacker._melee_pending_clip = "punch_r"
+	attacker._melee_hit_timer = 0.1
 	attacker.start_brawl(target_b)
 	var retarget_cancels_attack := attacker._melee_pending_target == null and attacker._melee_hit_timer == 0.0
 	attacker._melee_pending_target = target_b
@@ -368,8 +382,9 @@ func _check_brawl() -> void:
 	attacker.stop_brawl()
 	attacker._resolve_melee_attack(1.0)
 	var stop_cancels_attack := attacker._melee_pending_target == null and is_equal_approx(target_a.health, health_a) and is_equal_approx(target_b.health, health_b)
-	if not same_target_keeps_attack or not retarget_cancels_attack or not stop_cancels_attack:
-		_fail("Brawl-Abbruch/Zielwechsel lässt verzögerten Treffer durch oder löscht denselben Gegner")
+	if not same_target_keeps_attack or not provocation_cancels_attack or not provocation_prevents_damage \
+			or not retarget_cancels_attack or not stop_cancels_attack:
+		_fail("Provokation/Abbruch/Zielwechsel lässt verzögerten Treffer durch oder löscht denselben Gegner")
 		return
 	_ok("Faustkampf läuft (A %.0f, B %.0f HP), Ruf bleibt neutral; Abbruch verwirft Pending-Treffer" % [sa, sb])
 	_mark("brawl")

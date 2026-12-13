@@ -43,6 +43,7 @@ func apply_damage(amount: float, hit_pos: Vector3, dir: Vector3, type: String = 
 	# Phase 71: Nur Spielerschaden zählt für den Kiez-Ruf (Polizei-/Gang-Kämpfe nicht).
 	if faction != "" and not _dead and amount > 0.0 and NpcDummy.attacker_is_player:
 		provoked = true
+		_cancel_pending_melee_attack()
 		# Phase 76: Im Kiez-Konflikt zählt ein Treffer gegen die Gegenseite nicht
 		# als Ruf-Schaden — der Konflikt entscheidet über den Ruf.
 		var kc := get_tree().get_first_node_in_group("kiez_conflict")
@@ -269,9 +270,8 @@ func on_peed(player: Node3D) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if _dead:
-		return
-	if in_vehicle:
+	if _dead or in_vehicle:
+		_cancel_pending_melee_attack()
 		return   # Phase 16: sitzt im Fahrzeug — GangSystem koppelt die Position.
 	if _rig.is_sitting():
 		if state != State.ALLTAG or provoked or lassoed:
@@ -588,6 +588,7 @@ func set_faction(id: String, district: String) -> void:
 	provoked = false
 	_faction_ally = false
 	brawl_target = null
+	_cancel_pending_melee_attack()
 	if state == State.KAMPF:
 		state = State.ALLTAG
 	_help_timer = 0.0
@@ -649,6 +650,7 @@ func _tick_faction() -> void:
 		# provoziert hat, dreht sich zu ihm um.
 		if provoked:
 			brawl_target = null
+			_cancel_pending_melee_attack()
 			state = State.ANGRIFF
 		return
 	if d > FACTION_RANGE:
@@ -721,6 +723,7 @@ func on_insult(source: Node3D) -> bool:
 		_show_bubble(TauntDialogue.npc_reply("gangster", line_seed), "Bedrohliche Reaktion")
 		if faction != "":
 			brawl_target = null
+			_cancel_pending_melee_attack()
 		state = State.ANGRIFF
 		return true
 	# Zivilisten reagieren abgestuft: aus der Nähe eher empört, mit Abstand
