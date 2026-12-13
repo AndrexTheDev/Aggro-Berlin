@@ -100,10 +100,12 @@ The remappable taunt action, authored dialogue, first faction/police reactions a
 input are implemented. NPC reactions now require an unobstructed world/prop/NPC/vehicle
 sightline; faction/gang NPCs warn once before escalating on a second valid insult within
 12 seconds. Civilian response tone now uses the existing personality pride value (calm for
-low pride, more assertive for high pride) without causing aggression. Phase 96 tests cover
-occlusion, cooldown, escalation-window expiry, profile tones and no direct wanted/health
-change from the gesture. Broader temperament-specific stages, subtitle/audio options,
-readable third-person gesture acceptance and manual camera-distance review remain open. Reuse the existing `NpcAI`, `FactionLib`, voice, `provoked` and animation systems; do
+low pride, more assertive for high pride) without causing aggression. Insults are ignored
+while NPCs are in non-idle FSM states, seated, or lassoed; these blocked attempts do not
+consume cooldown or escalation counts. Phase 96 tests cover occlusion, active-state gating,
+cooldown, escalation-window expiry, profile tones and no direct wanted/health change from
+the gesture. Broader temperament-specific stages, subtitle/audio options, readable third-person
+gesture acceptance and manual camera-distance review remain open. Reuse the existing `NpcAI`, `FactionLib`, voice, `provoked` and animation systems; do
 not create a parallel NPC FSM. No new asset is assumed. Full plan and acceptance criteria:
 [`PHASE96_INSULT_SYSTEM_PLAN.md`](PHASE96_INSULT_SYSTEM_PLAN.md).
 

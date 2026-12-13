@@ -123,6 +123,11 @@ belegt sind.
   erfolgreich; alle 43 ausführbaren Jobs bestanden, der optionale Renderer-Capture-Job wurde
   übersprungen. Phase 96 prüft jetzt auch den ruhigen Ton bei niedrigem Persönlichkeitsstolz
   und die deutlich empörte Antwort beim hochmütigen Späti-Besitzer.
+- Vollständiger Headless-Workflow auf Commit `62815f1`:
+  [Run 49130749424](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/49130749424)
+  erfolgreich; alle 43 ausführbaren Jobs bestanden, der optionale Renderer-Capture-Job wurde
+  übersprungen. Phase 96 prüft, dass Panik- und Kampfzustände Gesten ohne Zustandswechsel,
+  Eskalationszähler oder Cooldown-Verbrauch ignorieren.
 - Tests belegen deterministische Verträge und Script-Load, nicht automatisch Bildqualität,
   echtes Controllerverhalten, Audioeindruck oder Zielhardware-Performance; manuelle Prüfungen
   bleiben in den jeweiligen Lücken explizit offen.
