@@ -79,6 +79,11 @@ belegt sind.
   erfolgreich (30/30 Jobs); Phase 93 ergänzt deterministische Grip-Multiplikator-Regressionen
   für Klarwetter, Regen, Sturm und Intensitätsbegrenzung. Das belegt weder manuelles
   Fahrgefühl noch Sicht- oder Zielhardware-QA.
+- Vollständiger Headless-Workflow auf Commit `2732fec`:
+  [Run 49043804991](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/49043804991)
+  erfolgreich; alle 43 ausführbaren Jobs bestanden, der optionale Renderer-Capture-Job wurde
+  übersprungen. Phase 8 prüft die geordnete Drei-Halt-Kurierroute samt gespeichertem
+  Zwischenfortschritt; Phase 71 prüft aktualisierte Katalog- und KiezFon-Zahlen.
 - Tests belegen deterministische Verträge und Script-Load, nicht automatisch Bildqualität,
   echtes Controllerverhalten, Audioeindruck oder Zielhardware-Performance; manuelle Prüfungen
   bleiben in den jeweiligen Lücken explizit offen.
