@@ -164,12 +164,12 @@ erhöht. LOD1-Vegetation wird erst auditiert, wenn der Chunk zu LOD0 wechselt.
 
 `tests/phase110_test.gd` deckt Ebene, Bordsteinüberhang, zu steile und sanfte
 8-Grad-Rampe (einschließlich Natur-Prop-Ausrichtung an der Jolt-Normale), Wand-
-und Area-Überlappung sowie Y-Snap für Phase-90-Feature und Vegetationsinstanz ab;
-Slice `an` in `.github/workflows/headless-tests.yml` führt ihn nach dem bestehenden
-Import-Schritt aus. Der Godot-4.7.2-Runner-Lauf `49166273359` auf Commit `6717a52`
-beendete alle 26 Test-Matrix-Jobs erfolgreich; darin bestand auch `phase110_test`.
-Damit sind die abgedeckten Support-, Neigungs-, Clearance- und Snap-Fixtures zur
-Laufzeit bestätigt. Die erste Integration bleibt auf Phase-90-Features und
+und Area-Überlappung sowie Snap/Ausrichtung für Ruine, Wrack, Baumhaus und
+Vegetationsinstanz ab. Slice `an` in `.github/workflows/headless-tests.yml` führt ihn
+nach dem bestehenden Import-Schritt aus. Godot-4.7.2-Runner-Lauf `49169869098` auf
+Commit `18e10e3` beendete alle 40 Test-Matrix-Jobs erfolgreich; darin bestand auch
+`phase110_test` mit den drei Phase-90-Featuretypen. Damit sind die abgedeckten Support-,
+Neigungs-, Clearance-, Snap- und Ausrichtungs-Fixtures zur Laufzeit bestätigt. Die erste Integration bleibt auf Phase-90-Features und
 MultiMesh-Vegetation in LOD0 begrenzt; sie ist kein pauschaler Audit aller Props oder
 LOD1-Instanzen. Visuelle und Zielhardware-Prüfungen bleiben offen.
 
