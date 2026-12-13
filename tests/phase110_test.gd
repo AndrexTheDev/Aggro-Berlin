@@ -190,24 +190,52 @@ func _check_vegetation_height_snap() -> void:
 
 
 func _check_phase90_feature_snap() -> void:
-	var feature := WorldFeatureFactory.build(WorldFeatureFactory.RUIN, 9110)
-	feature.position = Vector3(-20.0, 10.0, 20.0)
-	add_child(feature)
-	await get_tree().physics_frame
-	await get_tree().physics_frame
-	var space := get_viewport().get_world_3d().direct_space_state
-	var resolved := _streamer._audit_world_feature(feature, Vector2i.ZERO, false, space)
-	_check(
-		"phase90_feature_snap",
-		resolved and feature.has_meta("placement_audited"),
-		"Phase-90 candidate y=10 should be audited and snapped to the actual surface"
-	)
-	if resolved:
+	var kinds := [
+		WorldFeatureFactory.RUIN,
+		WorldFeatureFactory.WRECKED_CAR,
+		WorldFeatureFactory.TREEHOUSE,
+	]
+	var positions := [
+		Vector3(-20.0, 10.0, 20.0),
+		Vector3(0.0, 10.0, 20.0),
+		Vector3(20.0, 10.0, 20.0),
+	]
+	for i in kinds.size():
+		var kind: int = kinds[i]
+		var feature := WorldFeatureFactory.build(kind, 9110 + kind)
+		feature.position = positions[i]
+		add_child(feature)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var space := get_viewport().get_world_3d().direct_space_state
+		# A road aligned with the chunk's Z tangent exercises urban orientation;
+		# the treehouse instead follows the sampled surface normal.
+		var resolved := _streamer._audit_world_feature(feature, Vector2i(4, 1), true, space)
+		var kind_name := WorldFeatureFactory.feature_name(kind)
 		_check(
-			"phase90_feature_ground_y",
-			absf(feature.global_position.y) <= 0.001,
-			"Phase-90 feature should land on the Jolt y=0 surface"
+			"phase90_%s_snap" % kind_name.to_lower(),
+			resolved and feature.has_meta("placement_audited"),
+			"%s candidate y=10 should be audited and snapped" % kind_name
 		)
+		if resolved:
+			_check(
+				"phase90_%s_ground_y" % kind_name.to_lower(),
+				absf(feature.global_position.y) <= 0.001,
+				"%s should land on the Jolt y=0 surface" % kind_name
+			)
+			if kind == WorldFeatureFactory.TREEHOUSE:
+				_check(
+					"phase90_treehouse_surface_up",
+					feature.global_basis.y.dot(Vector3.UP) > 0.999,
+					"natural treehouse up-axis should follow the flat surface normal"
+				)
+			else:
+				_check(
+					"phase90_%s_road_tangent" % kind_name.to_lower(),
+					feature.global_basis.z.dot(Vector3.BACK) > 0.999,
+					"urban feature forward axis should align with the road's Z tangent"
+				)
+		feature.queue_free()
 
 
 func _query(
