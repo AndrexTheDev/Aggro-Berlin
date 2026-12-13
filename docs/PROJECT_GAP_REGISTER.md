@@ -94,6 +94,11 @@ belegt sind.
   erfolgreich; alle 43 ausführbaren Jobs bestanden, ein optionaler Renderer-Capture-Job wurde
   übersprungen. Phase 8 prüft, dass ein angenommener Folgeauftrag die aktive Kurierroute nicht
   ersetzt und die Missionsauswahl im Menü währenddessen gesperrt bleibt.
+- Vollständiger Headless-Workflow auf Commit `3bfb92a`:
+  [Run 49046855188](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/49046855188)
+  erfolgreich; alle 43 ausführbaren Jobs bestanden, der optionale Renderer-Capture-Job wurde
+  übersprungen. Phase 75 prüft nun außerdem die Zuordnung zwischen leichtem Ortstreffer,
+  kräftigem Nahkampf-Stagger und Nicht-Nahkampfschaden.
 - Tests belegen deterministische Verträge und Script-Load, nicht automatisch Bildqualität,
   echtes Controllerverhalten, Audioeindruck oder Zielhardware-Performance; manuelle Prüfungen
   bleiben in den jeweiligen Lücken explizit offen.
