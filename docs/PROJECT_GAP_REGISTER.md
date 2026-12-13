@@ -99,6 +99,11 @@ belegt sind.
   erfolgreich; alle 43 ausführbaren Jobs bestanden, der optionale Renderer-Capture-Job wurde
   übersprungen. Phase 75 prüft nun außerdem die Zuordnung zwischen leichtem Ortstreffer,
   kräftigem Nahkampf-Stagger und Nicht-Nahkampfschaden.
+- Vollständiger Headless-Workflow auf Commit `1a62925`:
+  [Run 49048766553](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/49048766553)
+  erfolgreich; alle 43 ausführbaren Jobs bestanden, der optionale Renderer-Capture-Job wurde
+  übersprungen. Phase 76 prüft den verzögerten Schlag als Treffer-Pending: derselbe Gegner
+  behält ihn, Zielwechsel und Brawl-Abbruch verwerfen ihn, ohne Gesundheit abzuziehen.
 - Tests belegen deterministische Verträge und Script-Load, nicht automatisch Bildqualität,
   echtes Controllerverhalten, Audioeindruck oder Zielhardware-Performance; manuelle Prüfungen
   bleiben in den jeweiligen Lücken explizit offen.
