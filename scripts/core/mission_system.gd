@@ -98,6 +98,10 @@ func accept_mission(id: String) -> void:
 	var m := _find_mission(id)
 	if m.is_empty():
 		return
+	if active_id != "":
+		var message := "Dieser Auftrag läuft bereits" if active_id == id else "Brich erst den aktuellen Auftrag ab"
+		Game.show_hint(message, 1.8)
+		return
 	# Phase 71: Fraktions-Aufträge brauchen den nötigen Kiez-Ruf.
 	if not is_available(m):
 		Game.show_hint("Gesperrt — dafür brauchst du Ruf bei %s" % FactionLib.name_of(str(m.get("faction", ""))), 2.2)
@@ -499,7 +503,10 @@ func _rebuild_menu() -> void:
 	for m in get_available_catalog():
 		var btn := Button.new()
 		var mark := "✓ " if completed.has(str(m["id"])) else ""
+		if active_id == str(m["id"]):
+			mark = "▶ "
 		btn.text = "%s%s — %s\n%s · € %d + %s" % [mark, str(m["title"]), str(m["district"]), _type_name(int(m["type"])), int(m.get("cash", 200)), _reward_text(m["reward"])]
+		btn.disabled = active_id != ""
 		if str(m.get("faction", "")) != "":
 			btn.text += " · " + FactionLib.short_of(str(m["faction"]))
 		btn.custom_minimum_size = Vector2(0, 48)

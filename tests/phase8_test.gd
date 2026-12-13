@@ -141,6 +141,16 @@ func _check_route_delivery() -> void:
 	if route.size() != 3:
 		_fail("Kurierroute muss drei Halte besitzen")
 		return
+	Missions.accept_mission("target_rathaus")
+	var active_mission_preserved := Missions.get_active_id() == "delivery_berlin_route" and Missions._route_index == 0
+	if not active_mission_preserved:
+		_fail("Annahme eines Folgeauftrags darf die aktive Route nicht überschreiben")
+	var target_entry_disabled := false
+	for child in Missions._menu_list.get_children():
+		if child is Button and child.text.contains("Schulden eintreiben") and child.disabled:
+			target_entry_disabled = true
+	if not target_entry_disabled:
+		_fail("Missionsmenü muss Folgeaufträge während eines aktiven Auftrags sperren")
 	var v := SandboxVehicle.new()
 	v.position = _player.global_position + Vector3(3, 0.6, 0)
 	_world.add_child(v)
