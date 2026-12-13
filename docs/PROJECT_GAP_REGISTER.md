@@ -118,6 +118,11 @@ belegt sind.
   erfolgreich; alle 43 ausführbaren Jobs bestanden, der optionale Renderer-Capture-Job wurde
   übersprungen. Phase 96 prüft Erstwarnung, Cooldown, Eskalation beim zweiten Insult binnen
   zwölf Sekunden, Ablauf des Fensters und ausbleibenden direkten Schaden/Wanted-Zuwachs.
+- Vollständiger Headless-Workflow auf Commit `6516a9d`:
+  [Run 49125560830](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/49125560830)
+  erfolgreich; alle 43 ausführbaren Jobs bestanden, der optionale Renderer-Capture-Job wurde
+  übersprungen. Phase 96 prüft jetzt auch den ruhigen Ton bei niedrigem Persönlichkeitsstolz
+  und die deutlich empörte Antwort beim hochmütigen Späti-Besitzer.
 - Tests belegen deterministische Verträge und Script-Load, nicht automatisch Bildqualität,
   echtes Controllerverhalten, Audioeindruck oder Zielhardware-Performance; manuelle Prüfungen
   bleiben in den jeweiligen Lücken explizit offen.
