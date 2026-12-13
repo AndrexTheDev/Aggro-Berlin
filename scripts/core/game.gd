@@ -194,6 +194,8 @@ func get_settings() -> Dictionary:
 		"controller_sensitivity": controller_sensitivity,
 		"invert_y": invert_y,
 		"insult_keycode": insult_keycode,
+		"gesture_subtitles_enabled": gesture_subtitles_enabled,
+		"npc_voice_volume": npc_voice_volume,
 		"graphics": gfx.duplicate(),
 	}
 
@@ -203,6 +205,8 @@ func apply_settings(d: Dictionary) -> void:
 	controller_sensitivity = clampf(float(d.get("controller_sensitivity", 1.0)), 0.25, 3.0)
 	invert_y = bool(d.get("invert_y", false))
 	set_insult_keycode(int(d.get("insult_keycode", KEY_V)))
+	set_gesture_subtitles_enabled(bool(d.get("gesture_subtitles_enabled", true)))
+	set_npc_voice_volume(float(d.get("npc_voice_volume", 1.0)))
 	# Phase 78: Grafik-Block (fehlt in alten Spielständen -> Standardwerte).
 	gfx = GraphicsSettings.sanitize(d.get("graphics", {}))
 	apply_graphics()
@@ -225,6 +229,24 @@ func set_insult_keycode(keycode: int) -> void:
 	InputMap.action_add_event("insult", key_event)
 	if _insult_rebind_button != null:
 		_insult_rebind_button.text = "Geste umbelegen: %s" % OS.get_keycode_string(insult_keycode)
+
+
+func set_gesture_subtitles_enabled(enabled: bool) -> void:
+	gesture_subtitles_enabled = enabled
+	if _gesture_subtitles_check != null:
+		_gesture_subtitles_check.set_pressed_no_signal(enabled)
+	var voice := get_node_or_null("/root/VoiceManager")
+	if voice != null and voice.has_method("set_subtitles_enabled"):
+		voice.call("set_subtitles_enabled", enabled)
+
+
+func set_npc_voice_volume(volume: float) -> void:
+	npc_voice_volume = clampf(volume, 0.0, 1.0)
+	if _npc_voice_volume_slider != null:
+		_npc_voice_volume_slider.set_value_no_signal(npc_voice_volume * 100.0)
+	var voice := get_node_or_null("/root/VoiceManager")
+	if voice != null and voice.has_method("set_npc_voice_volume"):
+		voice.call("set_npc_voice_volume", npc_voice_volume)
 
 
 ## Phase 78: Grafik-Einstellungen auf Viewport, Sonne, Umgebungen, Kamera
@@ -808,6 +830,10 @@ var _controller_reset_button: Button
 var _controller_cancel_button: Button
 var _controller_binding_status: Label
 var insult_keycode: int = KEY_V
+var gesture_subtitles_enabled: bool = true
+var npc_voice_volume: float = 1.0
+var _gesture_subtitles_check: CheckBox
+var _npc_voice_volume_slider: HSlider
 
 const CONTROLLER_ACTION_LABELS := {
 	"insult": "Geste provozieren",
@@ -2491,6 +2517,23 @@ func _build_pause_menu() -> void:
 		show_hint("Neue Taste für die Geste drücken (Esc bricht ab)", 3.0))
 	set_tab.add_child(_insult_rebind_button)
 	set_insult_keycode(insult_keycode)
+	_gesture_subtitles_check = CheckBox.new()
+	_gesture_subtitles_check.text = "Gesten- und NPC-Untertitel"
+	_gesture_subtitles_check.button_pressed = gesture_subtitles_enabled
+	_gesture_subtitles_check.toggled.connect(set_gesture_subtitles_enabled)
+	set_tab.add_child(_gesture_subtitles_check)
+	var voice_volume_label := Label.new()
+	voice_volume_label.text = "Gesten-/NPC-Stimmenlautstärke (0 = stumm)"
+	set_tab.add_child(voice_volume_label)
+	_npc_voice_volume_slider = HSlider.new()
+	_npc_voice_volume_slider.min_value = 0.0
+	_npc_voice_volume_slider.max_value = 100.0
+	_npc_voice_volume_slider.step = 5.0
+	_npc_voice_volume_slider.focus_mode = Control.FOCUS_ALL
+	_npc_voice_volume_slider.value = npc_voice_volume * 100.0
+	_npc_voice_volume_slider.value_changed.connect(func(value: float) -> void:
+		set_npc_voice_volume(value / 100.0))
+	set_tab.add_child(_npc_voice_volume_slider)
 	_build_controller_rebind_controls(set_tab)
 	# Phase 14: Ziel-Assist-Stärke.
 	var assist_label := Label.new()

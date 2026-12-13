@@ -35,6 +35,8 @@ var _hud_meaning_label: Label = null
 var _hud_timer := 0.0
 var _hud_channel := ""
 var _ui_voice: Dictionary = {}   # {id, player} — nicht-räumliche Stimme (Cutscene/Telefon)
+var _npc_voice_volume: float = 1.0
+var _subtitles_enabled: bool = true
 
 
 func _ready() -> void:
@@ -47,6 +49,8 @@ func _ready() -> void:
 	_radio.broadcast_started.connect(_on_broadcast_started)
 	_radio.broadcast_finished.connect(_on_broadcast_finished)
 	_build_hud()
+	_npc_voice_volume = float(Game.npc_voice_volume)
+	_subtitles_enabled = bool(Game.gesture_subtitles_enabled)
 
 
 ## ------------------------------------------------------------
@@ -65,6 +69,7 @@ func say_npc(speaker_node: Node3D, archetype: String = "kiez_passant",
 		return -1
 	if not _within_voice_range(speaker_node.global_position):
 		return -1
+	stop_speaking(speaker_node)
 	# Anti-Audio-Brei: volles Budget → älteste Stimme verliert (barge-in).
 	if _active.size() >= MAX_ACTIVE_VOICES:
 		var oldest := _active[0] as Dictionary
@@ -93,7 +98,7 @@ func say_npc(speaker_node: Node3D, archetype: String = "kiez_passant",
 	player.area_mask = Sound.get_acoustic_area_mask()
 	player.unit_size = 3.2
 	player.max_distance = 60.0
-	player.volume_db = -4.0
+	player.volume_db = _npc_voice_volume_db()
 	speaker_node.add_child(player)
 	player.position = Vector3.ZERO
 	player.play()
@@ -104,8 +109,9 @@ func say_npc(speaker_node: Node3D, archetype: String = "kiez_passant",
 		"player": player,
 		"time_left": dur,
 	})
-	_bubbles.acquire(speaker_node, str(built.get("bubble_tag", "")),
-		shown_text, meaning, built.get("accent", Color.WHITE), dur + BUBBLE_EXTRA_S)
+	if _subtitles_enabled:
+		_bubbles.acquire(speaker_node, str(built.get("bubble_tag", "")),
+			shown_text, meaning, built.get("accent", Color.WHITE), dur + BUBBLE_EXTRA_S)
 	# Phase 64: Lip-Sync (Visme-Engine im Rig; Timing = Stream-Dauer, Silben
 	# aus der BerlinDialogueBank). Nur wenn der Sprecher den Handshake kann.
 	if speaker_node.has_method("start_lipsync"):
@@ -187,6 +193,33 @@ func announce_transit(station_or_node: Variant, line_name: String = "S7",
 ## Für Tests/Diagnose.
 func get_active_voice_count() -> int:
 	return _active.size()
+
+
+func set_subtitles_enabled(enabled: bool) -> void:
+	_subtitles_enabled = enabled
+	if not enabled and _bubbles != null:
+		_bubbles.release_all()
+
+
+func set_npc_voice_volume(volume: float) -> void:
+	_npc_voice_volume = clampf(volume, 0.0, 1.0)
+	var volume_db := _npc_voice_volume_db()
+	for entry_variant in _active:
+		var entry := entry_variant as Dictionary
+		var player: Variant = entry.get("player")
+		if is_instance_valid(player) and player is AudioStreamPlayer3D:
+			(player as AudioStreamPlayer3D).volume_db = volume_db
+
+
+func _npc_voice_volume_db() -> float:
+	if _npc_voice_volume <= 0.0:
+		return -80.0
+	return -4.0 + linear_to_db(_npc_voice_volume)
+
+
+func get_npc_voice_volume_db() -> float:
+	return _npc_voice_volume_db()
+
 
 func get_radio_system() -> RadioCommsSystem:
 	return _radio
