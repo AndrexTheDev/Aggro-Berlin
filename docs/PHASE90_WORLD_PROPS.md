@@ -50,8 +50,8 @@ A post-sync Jolt placement pass now resolves the stored `y = 0.0` feature candid
 against the streamed LOD0 ground collider, checks center plus four footprint corners,
 slope and box clearance, and rejects unsupported placements. The same queue corrects
 LOD0 vegetation MultiMesh transforms against the Jolt surface while keeping
-`ChunkGenerator` data deterministic and unchanged. `tests/phase110_test.gd` and CI slice
-`an` cover the placement API and snap helpers; their runtime result is still pending in
-this workspace. The implementation does not yet audit every legacy prop or LOD1 instance.
-Visual scale, collision feel, target-device cost and rendered screenshots still require
-manual/renderer review.
+`ChunkGenerator` data deterministic and unchanged. `tests/phase110_test.gd` passed in
+Godot 4.7.2 CI run `49166273359` (commit `6717a52`), including the placement API, gentle
+slope alignment, clearance, and snap fixtures. The implementation does not yet audit
+every legacy prop or LOD1 instance. Visual scale, collision feel, target-device cost and
+rendered screenshots still require manual/renderer review.

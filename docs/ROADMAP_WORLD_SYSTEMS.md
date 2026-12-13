@@ -11,9 +11,10 @@ ruins, wrecks and a treehouse.
 
 Industrial ruins and wrecked cars plus rare forest treehouses, using deterministic,
 cache-versioned chunk data and streamed low-cost static geometry. A post-sync Jolt
-placement queue now snaps Phase-90 features and audits LOD0 vegetation; `phase110_test`
-and CI slice `an` cover the helper and fixtures, but runtime verification is still pending.
-See [`PHASE90_WORLD_PROPS.md`](PHASE90_WORLD_PROPS.md).
+placement queue now snaps Phase-90 features and audits LOD0 vegetation. `phase110_test`
+passed in Godot 4.7.2 CI run `49166273359` (commit `6717a52`), including the helper
+fixtures; visual inspection and broader prop coverage are still pending. See
+[`PHASE90_WORLD_PROPS.md`](PHASE90_WORLD_PROPS.md).
 
 ## Requested world-expansion work
 

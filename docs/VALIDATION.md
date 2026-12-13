@@ -166,11 +166,12 @@ erhöht. LOD1-Vegetation wird erst auditiert, wenn der Chunk zu LOD0 wechselt.
 8-Grad-Rampe (einschließlich Natur-Prop-Ausrichtung an der Jolt-Normale), Wand-
 und Area-Überlappung sowie Y-Snap für Phase-90-Feature und Vegetationsinstanz ab;
 Slice `an` in `.github/workflows/headless-tests.yml` führt ihn nach dem bestehenden
-Import-Schritt aus. **Der neue Laufzeittest ist hier noch nicht ausgeführt.** Bis ein
-Godot-4.7.2-CI-/Lokal-Lauf erfolgreich ist, gelten Implementierung und Audit als
-unbestätigt. Außerdem ist diese erste Integration auf Phase-90-Features und
+Import-Schritt aus. Der Godot-4.7.2-Runner-Lauf `49166273359` auf Commit `6717a52`
+beendete alle 26 Test-Matrix-Jobs erfolgreich; darin bestand auch `phase110_test`.
+Damit sind die abgedeckten Support-, Neigungs-, Clearance- und Snap-Fixtures zur
+Laufzeit bestätigt. Die erste Integration bleibt auf Phase-90-Features und
 MultiMesh-Vegetation in LOD0 begrenzt; sie ist kein pauschaler Audit aller Props oder
-LOD1-Instanzen.
+LOD1-Instanzen. Visuelle und Zielhardware-Prüfungen bleiben offen.
 
 ## Validierungs-Status (CI-Lauf 2026-12-07, Seed 20261204)
 
