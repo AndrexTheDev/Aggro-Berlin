@@ -67,7 +67,24 @@ func _check_npc_reactions() -> void:
 	high_pride.archetype = "spaeti_besitzer"
 	high_pride.position = Vector3(2.0, 0.0, -2.0)
 	add_child(high_pride)
+	var panicking := NpcAI.new()
+	panicking.name = "PanickingInsultTarget"
+	panicking.position = Vector3(3.0, 0.0, 3.0)
+	add_child(panicking)
+	var fighting := NpcAI.new()
+	fighting.name = "FightingInsultTarget"
+	fighting.position = Vector3(3.0, 0.0, -3.0)
+	add_child(fighting)
 	await get_tree().process_frame
+	panicking.state = NpcAI.State.PANIK
+	fighting.start_brawl(source)
+	var panicking_ignored_insult := not panicking.on_insult(source)
+	var fighting_ignored_insult := not fighting.on_insult(source)
+	_check("active_states_ignore_insult", panicking_ignored_insult and fighting_ignored_insult \
+		and panicking.state == NpcAI.State.PANIK and fighting.state == NpcAI.State.KAMPF \
+		and panicking._insult_count == 0 and fighting._insult_count == 0 \
+		and panicking._insult_cooldown == 0.0 and fighting._insult_cooldown == 0.0,
+		"panic and combat states should not be interrupted or consume insult escalation")
 	var civilian_reacted := civilian.on_insult(source)
 	var wanted_before_gang_gesture := Game.wanted_level
 	var gang_health_before := gang.health
@@ -126,6 +143,8 @@ func _check_npc_reactions() -> void:
 	police.queue_free()
 	low_pride.queue_free()
 	high_pride.queue_free()
+	panicking.queue_free()
+	fighting.queue_free()
 	occluded_npc.queue_free()
 
 

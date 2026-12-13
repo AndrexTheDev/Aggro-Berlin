@@ -707,7 +707,9 @@ func _tick_faction() -> void:
 ## Fraktions-/Gang-NPCs werden feindselig, Polizei warnt bzw. verfolgt bei
 ## bereits aktivem Wanted-Level. Rückgabe false bedeutet: ignoriert/Cooldown.
 func on_insult(source: Node3D) -> bool:
-	if _dead or in_vehicle or source == null or not is_instance_valid(source) or _insult_cooldown > 0.0:
+	if _dead or in_vehicle or lassoed or state != State.ALLTAG \
+			or (_rig != null and _rig.is_sitting()) \
+			or source == null or not is_instance_valid(source) or _insult_cooldown > 0.0:
 		return false
 	if source.global_position.distance_to(global_position) > 18.0 or not _insult_has_line_of_sight(source):
 		return false

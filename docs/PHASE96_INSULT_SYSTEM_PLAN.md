@@ -14,8 +14,10 @@ NPC-Textvarianten, NPC-Cooldowns sowie zivile/Fraktions-/Polizeireaktionen. Zivi
 reagieren zusätzlich mit einem ruhigen Ton bei niedrigem und einer deutlich empörten
 Antwort bei hohem Persönlichkeitsstolz. Fraktions- und Gang-NPCs warnen beim ersten
 gezielten Insult; ein zweiter gültiger Insult innerhalb von 12 Sekunden provoziert sie.
-Cooldown, Eskalationsfenster, Profilton und kein unmittelbarer Schaden/Wanted-Zuwachs durch
-die Geste sind in `tests/phase96_test.gd` abgedeckt. Das ist ausdrücklich noch kein
+Cooldown, Eskalationsfenster, Profilton, Ignorieren während Panik/Kampf sowie kein
+unmittelbarer Schaden/Wanted-Zuwachs durch die Geste sind in `tests/phase96_test.gd`
+abgedeckt. Nicht-alltägliche Zustände, Sitzen und Lasso blockieren eine neue Reaktion,
+ohne Cooldown oder Eskalationszähler zu verbrauchen. Das ist ausdrücklich noch kein
 Abschluss der Phase: Third-Person nutzt vorerst den vorhandenen Point-Clip und liefert dort
 noch keine geprüfte Mittelfinger-Silhouette. Ein separates prozedurales Finger-Overlay für
 First-Person wurde in Phase 97 ergänzt; der Headless-Workflow für den aktuellen Gameplay-Stand
