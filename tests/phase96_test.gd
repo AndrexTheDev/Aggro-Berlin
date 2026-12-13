@@ -196,9 +196,12 @@ func _check_npc_reactions() -> void:
 	wall.queue_free()
 	await get_tree().process_frame
 	await get_tree().physics_frame
+	var clear_los := occluded_npc._insult_has_line_of_sight(source)
 	var visible_reaction := occluded_npc.on_insult(source)
 	_check("clear_line_reacts", visible_reaction and occluded_npc._insult_count == 1,
-		"visible NPC within range should consume one response")
+		"visible NPC within range should consume one response (los=%s, reacted=%s, count=%d, cooldown=%.2f)" % [
+			str(clear_los), str(visible_reaction), occluded_npc._insult_count, occluded_npc._insult_cooldown,
+		])
 	source.queue_free()
 	civilian.queue_free()
 	gang.queue_free()
