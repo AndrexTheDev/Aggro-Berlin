@@ -84,6 +84,11 @@ belegt sind.
   erfolgreich; alle 43 ausführbaren Jobs bestanden, der optionale Renderer-Capture-Job wurde
   übersprungen. Phase 8 prüft die geordnete Drei-Halt-Kurierroute samt gespeichertem
   Zwischenfortschritt; Phase 71 prüft aktualisierte Katalog- und KiezFon-Zahlen.
+- Vollständiger Headless-Workflow auf Commit `3ffdc90`:
+  [Run 49045698690](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/49045698690)
+  erfolgreich; alle 43 ausführbaren Jobs bestanden, der optionale Renderer-Capture-Job wurde
+  übersprungen. Phase 93 prüft nun auch tatsächlich berechneten Nassgrip an einem KI-Fahrzeug
+  inklusive beschädigtem Reifen; Sicht- und Zielhardware-QA bleiben offen.
 - Tests belegen deterministische Verträge und Script-Load, nicht automatisch Bildqualität,
   echtes Controllerverhalten, Audioeindruck oder Zielhardware-Performance; manuelle Prüfungen
   bleiben in den jeweiligen Lücken explizit offen.
