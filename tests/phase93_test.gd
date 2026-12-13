@@ -162,6 +162,7 @@ func _check_ai_vehicle_grip() -> void:
 	add_child(vehicle)
 	await get_tree().process_frame
 	_weather.set_weather(WeatherLib.RAIN, 0.0)
+	var rain_intensity := vehicle._weather_rain_intensity()
 	vehicle._apply_ai_weather_grip()
 	var rain_slip := vehicle._wheels[0].wheel_friction_slip
 	vehicle.tire_states[0] = SandboxVehicle.TireState.DAMAGED
@@ -174,7 +175,9 @@ func _check_ai_vehicle_grip() -> void:
 		"ai_vehicle_wet_grip",
 		is_equal_approx(rain_slip, 2.704) and is_equal_approx(damaged_rain_slip, 1.94688)
 			and is_equal_approx(dry_slip, 3.2),
-		"Verkehrs-KI muss bei Regen weniger Grip haben und den Reifenschaden-Modifikator behalten"
+		"Verkehrs-KI muss Regen und Reifenschäden anwenden (gemessen %.3f/%.3f/%.3f, Regen %.3f, System %s)" % [
+			rain_slip, damaged_rain_slip, dry_slip, rain_intensity, str(vehicle._weather_system != null),
+		]
 	)
 	vehicle.queue_free()
 	await get_tree().process_frame
