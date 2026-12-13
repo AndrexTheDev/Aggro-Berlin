@@ -113,6 +113,11 @@ belegt sind.
   [Run 49055605251](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/49055605251)
   erfolgreich; 43 Test-/Audit-/Validierungsjobs bestanden, einer optionaler Renderer-Capture
   wurde übersprungen. Phase 96 prüft blockierte und freie Sichtlinien bei NPC-Gesten.
+- Vollständiger Headless-Workflow auf Commit `4dcc7fc`:
+  [Run 49093131701](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/49093131701)
+  erfolgreich; alle 43 ausführbaren Jobs bestanden, der optionale Renderer-Capture-Job wurde
+  übersprungen. Phase 96 prüft Erstwarnung, Cooldown, Eskalation beim zweiten Insult binnen
+  zwölf Sekunden, Ablauf des Fensters und ausbleibenden direkten Schaden/Wanted-Zuwachs.
 - Tests belegen deterministische Verträge und Script-Load, nicht automatisch Bildqualität,
   echtes Controllerverhalten, Audioeindruck oder Zielhardware-Performance; manuelle Prüfungen
   bleiben in den jeweiligen Lücken explizit offen.
