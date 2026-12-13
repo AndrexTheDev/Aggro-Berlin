@@ -44,5 +44,14 @@ matrix jobs passed.
 
 These are deliberately low-poly procedural scene props, not photogrammetry or full
 vehicle wreck simulation. The treehouse is scenery and is not currently climbable or
-enterable. Validate placement and visual scale in-game on representative industrial and
-forest chunks before increasing density or adding finer collision.
+enterable.
+
+A post-sync Jolt placement pass now resolves the stored `y = 0.0` feature candidate
+against the streamed LOD0 ground collider, checks center plus four footprint corners,
+slope and box clearance, and rejects unsupported placements. The same queue corrects
+LOD0 vegetation MultiMesh transforms against the Jolt surface while keeping
+`ChunkGenerator` data deterministic and unchanged. `tests/phase110_test.gd` and CI slice
+`an` cover the placement API and snap helpers; their runtime result is still pending in
+this workspace. The implementation does not yet audit every legacy prop or LOD1 instance.
+Visual scale, collision feel, target-device cost and rendered screenshots still require
+manual/renderer review.

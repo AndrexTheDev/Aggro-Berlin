@@ -160,6 +160,136 @@ static func _shape_aabb(shape: Shape3D) -> Variant:
 
 
 ## ------------------------------------------------------------
+## Chunk-prop placement (Jolt-backed, called after physics sync)
+## ------------------------------------------------------------
+## `placement_ground` metadata marks only terrain/ground colliders as valid
+## support. A building roof or another prop hit by the ray is an obstruction,
+## not a substitute ground surface.
+static func validate_prop_placement(
+	space: PhysicsDirectSpaceState3D,
+	candidate: Vector3,
+	yaw_rad: float,
+	footprint_half: Vector2,
+	clearance_size: Vector3,
+	ground_mask: int,
+	obstacle_mask: int,
+	max_slope_deg: float = 12.0,
+	corner_tolerance_m: float = 0.05,
+	align_to_normal: bool = false,
+	exclude_rids: Array[RID] = []
+) -> Dictionary:
+	if footprint_half.x <= 0.0 or footprint_half.y <= 0.0 or clearance_size.x <= 0.0 or clearance_size.y <= 0.0 or clearance_size.z <= 0.0:
+		return {"ok": false, "reason": "invalid_bounds"}
+
+	var center_from := candidate + Vector3.UP * 64.0
+	var center_to := candidate - Vector3.UP * 32.0
+	var center_hit := _placement_ground_hit(space, center_from, center_to, ground_mask, exclude_rids)
+	if center_hit.is_empty():
+		return {"ok": false, "reason": "no_ground_center"}
+
+	var center_position: Vector3 = center_hit["position"]
+	var center_normal: Vector3 = (center_hit["normal"] as Vector3).normalized()
+	var slope_deg := rad_to_deg(center_normal.angle_to(Vector3.UP))
+	if slope_deg > max_slope_deg:
+		return {"ok": false, "reason": "slope_too_steep", "slope_deg": slope_deg}
+
+	var placement_basis := _placement_basis(center_normal if align_to_normal else Vector3.UP, yaw_rad)
+	var corner_offsets := [
+		Vector3(-footprint_half.x, 0.0, -footprint_half.y),
+		Vector3(footprint_half.x, 0.0, -footprint_half.y),
+		Vector3(-footprint_half.x, 0.0, footprint_half.y),
+		Vector3(footprint_half.x, 0.0, footprint_half.y),
+	]
+	var support_y := center_position.y
+	var max_corner_delta := 0.0
+	for local_offset in corner_offsets:
+		var world_offset: Vector3 = placement_basis * local_offset
+		var corner_base := Vector3(candidate.x, center_position.y, candidate.z) + world_offset
+		# Start well above the previous surface. This is deliberately much more
+		# than Jolt's 0.05 m minimum to avoid a same-surface self-hit.
+		var corner_hit := _placement_ground_hit(
+			space,
+			Vector3(corner_base.x, corner_base.y + 2.0, corner_base.z),
+			Vector3(corner_base.x, corner_base.y - 2.0, corner_base.z),
+			ground_mask,
+			exclude_rids
+		)
+		if corner_hit.is_empty():
+			return {"ok": false, "reason": "unsupported_corner", "supported_corners": 0}
+		var corner_position: Vector3 = corner_hit["position"]
+		var corner_delta := absf(corner_position.y - corner_base.y)
+		max_corner_delta = maxf(max_corner_delta, corner_delta)
+		if corner_delta > corner_tolerance_m:
+			return {
+				"ok": false,
+				"reason": "unsupported_corner",
+				"corner_delta_m": corner_delta,
+				"max_corner_delta_m": max_corner_delta,
+			}
+		support_y = maxf(support_y, corner_position.y)
+
+	# Expand the actual shape dimensions instead of relying on Jolt's shape
+	# margin (which may shrink query shapes). Keep a 0.05 m gap to the support.
+	var clearance := 0.1
+	var box := BoxShape3D.new()
+	box.size = clearance_size + Vector3.ONE * clearance
+	var box_origin := Vector3(candidate.x, support_y + clearance_size.y * 0.5 + clearance, candidate.z)
+	if align_to_normal:
+		box_origin = Vector3(candidate.x, center_position.y, candidate.z) + center_normal * (clearance_size.y * 0.5 + clearance)
+	var params := PhysicsShapeQueryParameters3D.new()
+	params.shape = box
+	params.transform = Transform3D(placement_basis, box_origin)
+	params.collision_mask = obstacle_mask
+	params.collide_with_bodies = true
+	params.collide_with_areas = true
+	params.margin = 0.0
+	params.exclude = exclude_rids.duplicate()
+	var overlaps := space.intersect_shape(params, 16)
+	if not overlaps.is_empty():
+		return {"ok": false, "reason": "overlap", "overlap_count": overlaps.size()}
+
+	return {
+		"ok": true,
+		"reason": "ok",
+		"ground_y": center_position.y if align_to_normal else support_y,
+		"center_ground_y": center_position.y,
+		"normal": center_normal,
+		"basis": placement_basis,
+		"slope_deg": slope_deg,
+		"max_corner_delta_m": max_corner_delta,
+	}
+
+
+static func _placement_basis(up: Vector3, yaw: float) -> Basis:
+	var surface_up := up.normalized()
+	var forward := Basis(Vector3.UP, yaw) * Vector3(0.0, 0.0, -1.0)
+	forward = (forward - surface_up * forward.dot(surface_up)).normalized()
+	if forward.length_squared() < 0.0001:
+		forward = Vector3.FORWARD
+	var right := forward.cross(surface_up).normalized()
+	var back := right.cross(surface_up).normalized()
+	return Basis(right, surface_up, back).orthonormalized()
+
+
+static func _placement_ground_hit(
+	space: PhysicsDirectSpaceState3D,
+	from: Vector3,
+	to: Vector3,
+	collision_mask: int,
+	exclude_rids: Array[RID]
+) -> Dictionary:
+	var query := PhysicsRayQueryParameters3D.create(from, to, collision_mask, exclude_rids)
+	query.collide_with_areas = false
+	var hit := space.intersect_ray(query)
+	if hit.is_empty():
+		return {}
+	var collider := hit.get("collider") as Object
+	if collider == null or not collider.has_meta("placement_ground") or not bool(collider.get_meta("placement_ground")):
+		return {}
+	return hit
+
+
+## ------------------------------------------------------------
 ## (3+4) Spawn-Freiraum & Boden
 ## ------------------------------------------------------------
 static func _spawn_candidates(root: Node) -> Array[Node3D]:

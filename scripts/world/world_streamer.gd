@@ -31,9 +31,14 @@ const MAX_INTERIORS := 6
 const WALL_T := 0.3
 const DOOR_W := 1.8
 const DOOR_H := 2.4
+const PLACEMENT_GROUND_MASK := 1
+const PLACEMENT_OBSTACLE_MASK := 1 | 4 | 32 # world, props, interactable/area zones
+const PLACEMENT_INSTANCES_PER_FRAME := 4
 
 var _chunks: Dictionary = {}      # Vector2i -> {lod, node, data, doors}
 var _interiors: Dictionary = {}   # door_key -> Node3D
+var _placement_audit_queue: Array[Dictionary] = []
+var _placement_audit_running := false
 var _player: Node3D = null
 var _timer: float = 0.0
 var _ground: MeshInstance3D = null
@@ -118,6 +123,10 @@ func _ensure_chunk(coord: Vector2i, lod: int) -> void:
 	add_child(node)
 	_chunks[coord] = {"lod": lod, "node": node, "data": data, "doors": _collect_doors(data, lod)}
 	_lod2_dirty = true
+	# Placement queries require the committed world/terrain colliders. Keep
+	# the pure deterministic chunk data independent from PhysicsServer state.
+	if lod == 0 and _chunk_has_placement_targets(node):
+		_queue_placement_audit(coord, node)
 
 
 func _unload_chunk(coord: Vector2i) -> void:
@@ -129,9 +138,185 @@ func _unload_chunk(coord: Vector2i) -> void:
 		if (key as String).begins_with("%d_%d_" % [coord.x, coord.y]):
 			_interiors[key].queue_free()
 			_interiors.erase(key)
+	for i in range(_placement_audit_queue.size() - 1, -1, -1):
+		if _placement_audit_queue[i]["node"] == entry["node"]:
+			_placement_audit_queue.remove_at(i)
 	entry["node"].queue_free()
 	_chunks.erase(coord)
 	_lod2_dirty = true
+
+
+func _chunk_has_placement_targets(root: Node) -> bool:
+	for body in root.find_children("*", "StaticBody3D", true, false):
+		if body.has_meta("placement_requires_jolt") and bool(body.get_meta("placement_requires_jolt")):
+			return true
+	for node in root.find_children("*", "MultiMeshInstance3D", true, false):
+		if node.has_meta("placement_kind"):
+			return true
+	return false
+
+
+func _queue_placement_audit(coord: Vector2i, chunk_root: Node3D) -> void:
+	_placement_audit_queue.append({"coord": coord, "node": chunk_root})
+	if _placement_audit_running:
+		return
+	_placement_audit_running = true
+	call_deferred("_drain_placement_audit_queue")
+
+
+func _drain_placement_audit_queue() -> void:
+	while not _placement_audit_queue.is_empty():
+		var item: Dictionary = _placement_audit_queue.pop_front()
+		var coord: Vector2i = item["coord"]
+		var chunk_root: Node3D = item["node"]
+		# A chunk's CollisionShape3D nodes do not enter Jolt's query space at
+		# add_child time. Wait two complete physics syncs before auditing it.
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		if not is_instance_valid(chunk_root) or not chunk_root.is_inside_tree():
+			continue
+		if not _chunks.has(coord) or _chunks[coord]["node"] != chunk_root or int(_chunks[coord]["lod"]) != 0:
+			continue
+		var chunk_data: WorldChunk = _chunks[coord]["data"]
+		await _audit_chunk_placements(chunk_root, chunk_data)
+	_placement_audit_running = false
+
+
+func _audit_chunk_placements(chunk_root: Node3D, data: WorldChunk) -> void:
+	var world := get_world_3d()
+	if world == null:
+		push_error("[PLACEMENT] World3D fehlt; Chunk %s bleibt ungeprüft" % str(data.coord))
+		return
+	var space := world.direct_space_state
+	var feature_nodes := chunk_root.find_children("*", "StaticBody3D", true, false)
+	for node in feature_nodes:
+		var feature := node as StaticBody3D
+		if feature.has_meta("placement_requires_jolt") and bool(feature.get_meta("placement_requires_jolt")):
+			_audit_world_feature(feature, data.coord, data.has_road, space)
+
+	var audited_instances := 0
+	var rejected_instances := 0
+	var frame_budget := 0
+	var multimesh_nodes := chunk_root.find_children("*", "MultiMeshInstance3D", true, false)
+	for node in multimesh_nodes:
+		var instance := node as MultiMeshInstance3D
+		if not instance.has_meta("placement_kind") or instance.multimesh == null or instance.multimesh.mesh == null:
+			continue
+		var multimesh := instance.multimesh
+		var valid_transforms: Array[Transform3D] = []
+		var original_count := multimesh.instance_count
+		for i in original_count:
+			if not is_instance_valid(instance) or not instance.is_inside_tree():
+				return
+			var local_transform := multimesh.get_instance_transform(i)
+			var query_space := get_world_3d().direct_space_state
+			var resolved := _resolve_vegetation_transform(instance, local_transform, query_space)
+			audited_instances += 1
+			if bool(resolved.get("ok", false)):
+				valid_transforms.append(resolved["transform"] as Transform3D)
+			else:
+				rejected_instances += 1
+			frame_budget += 1
+			if frame_budget >= PLACEMENT_INSTANCES_PER_FRAME and i + 1 < original_count:
+				frame_budget = 0
+				await get_tree().physics_frame
+		# Compact accepted instances in place; avoid per-prop nodes and keep the
+		# deterministic source chunk data unchanged.
+		multimesh.instance_count = valid_transforms.size()
+		for i in valid_transforms.size():
+			multimesh.set_instance_transform(i, valid_transforms[i])
+		if valid_transforms.is_empty():
+			instance.visible = false
+	if audited_instances > 0:
+		print("[PLACEMENT] Chunk %s vegetation instances: %d checked, %d rejected by Jolt" % [
+			str(data.coord), audited_instances, rejected_instances])
+
+
+func _resolve_vegetation_transform(
+	instance: MultiMeshInstance3D,
+	local_transform: Transform3D,
+	space: PhysicsDirectSpaceState3D
+) -> Dictionary:
+	if instance.multimesh == null or instance.multimesh.mesh == null:
+		return {"ok": false, "reason": "missing_multimesh"}
+	var world_transform := instance.global_transform * local_transform
+	var scale := world_transform.basis.get_scale().abs()
+	var radius_base := float(instance.get_meta("placement_footprint_radius", 0.25))
+	var radius := maxf(0.08, radius_base * maxf(scale.x, scale.z))
+	var max_slope := float(instance.get_meta("placement_max_slope_deg", 30.0))
+	var natural := bool(instance.get_meta("placement_natural", true))
+	var mesh_height := maxf(instance.multimesh.mesh.get_aabb().size.y, 0.2)
+	var clearance_height := clampf(mesh_height * maxf(scale.y, 0.01), 0.3, 3.0)
+	var yaw := world_transform.basis.get_euler().y
+	var result := PhysicsValidator.validate_prop_placement(
+		space,
+		world_transform.origin,
+		yaw,
+		Vector2(radius, radius),
+		Vector3(radius * 2.0, clearance_height, radius * 2.0),
+		PLACEMENT_GROUND_MASK,
+		PLACEMENT_OBSTACLE_MASK,
+		max_slope,
+		0.05,
+		natural
+	)
+	if not bool(result.get("ok", false)):
+		return result
+	var placement_basis: Basis = result["basis"]
+	var instance_scale := world_transform.basis.get_scale().abs()
+	world_transform.basis = placement_basis.scaled(instance_scale)
+	world_transform.origin.y = float(result["ground_y"])
+	return {
+		"ok": true,
+		"transform": instance.global_transform.affine_inverse() * world_transform,
+		"ground_y": float(result["ground_y"]),
+	}
+
+
+func _audit_world_feature(
+	feature: StaticBody3D,
+	coord: Vector2i,
+	has_road: bool,
+	space: PhysicsDirectSpaceState3D
+) -> bool:
+	var kind := int(feature.get_meta("world_feature_type", -1))
+	var spec := WorldFeatureFactory.placement_spec(kind)
+	if spec.is_empty():
+		feature.collision_layer = 0
+		feature.queue_free()
+		return false
+	var yaw := feature.global_rotation.y
+	var natural := bool(spec["natural"])
+	if not natural and has_road:
+		var along_z := coord.x % 4 == 0 and coord.y % 4 != 0
+		yaw = 0.0 if along_z else PI * 0.5
+	var exclude: Array[RID] = [feature.get_rid()]
+	var result := PhysicsValidator.validate_prop_placement(
+		space,
+		feature.global_position,
+		yaw,
+		spec["footprint_half"],
+		spec["clearance_size"],
+		PLACEMENT_GROUND_MASK,
+		PLACEMENT_OBSTACLE_MASK,
+		float(spec["max_slope_deg"]),
+		0.05,
+		natural,
+		exclude
+	)
+	if not bool(result.get("ok", false)):
+		print("[PLACEMENT] Rejected %s in chunk %s: %s" % [feature.name, str(coord), str(result.get("reason", "unknown"))])
+		feature.collision_layer = 0
+		feature.queue_free()
+		return false
+	var placement_basis: Basis = result["basis"]
+	var feature_scale := feature.global_basis.get_scale().abs()
+	feature.global_transform = Transform3D(
+		placement_basis.scaled(feature_scale),
+		Vector3(feature.global_position.x, float(result["ground_y"]), feature.global_position.z)
+	)
+	feature.set_meta("placement_audited", true)
+	return true
 
 
 func _collect_doors(data: WorldChunk, lod: int) -> Array:
@@ -326,6 +511,7 @@ func _add_ground_collision(root: Node3D, origin: Vector3, data: WorldChunk) -> v
 	body.collision_layer = 1
 	body.collision_mask = 0
 	body.position = origin
+	body.set_meta("placement_ground", true)
 	# Phase 38: HL2-$surfaceprop-Parität — Boden-Zone → Oberflächen-Tag
 	# (Fußschritt-Klänge; reine Metadaten, KEINE Physikänderung).
 	body.set_meta("sound_surface", _surface_for_zone(data.zone))
@@ -542,6 +728,10 @@ func _add_trees(root: Node3D, data: WorldChunk, fraction: float) -> void:
 	mmi.material_override = VegetationLib.get_material(tree_species)
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	mmi.set_meta("validation_category", "prop_tree")
+	mmi.set_meta("placement_kind", "tree")
+	mmi.set_meta("placement_footprint_radius", 0.32)
+	mmi.set_meta("placement_max_slope_deg", 28.0)
+	mmi.set_meta("placement_natural", true)
 	root.add_child(mmi)
 	# Büsche + Gras (deterministisch aus Chunk-Seed, auf Terrain-Höhe).
 	if data.zone == WorldChunk.Zone.PARK or data.zone == WorldChunk.Zone.FOREST:
@@ -576,6 +766,10 @@ func _add_scatter(root: Node3D, species: int, n: int, origin: Vector3, half: flo
 	mmi.multimesh = mm
 	mmi.material_override = VegetationLib.get_material(species)
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.set_meta("placement_kind", "grass" if species == VegetationLib.Species.GRASS else "bush")
+	mmi.set_meta("placement_footprint_radius", 0.08 if species == VegetationLib.Species.GRASS else 0.2)
+	mmi.set_meta("placement_max_slope_deg", 38.0 if species == VegetationLib.Species.GRASS else 32.0)
+	mmi.set_meta("placement_natural", true)
 	root.add_child(mmi)
 
 
