@@ -4,7 +4,7 @@ extends RefCounted
 ## MissionCatalog — Auftragstypen und fester Auftragskatalog
 ## ------------------------------------------------------------
 ## Aus MissionSystem ausgelagert (2026-12-07, Audit „Monolith“): das Enum
-## Type und die zehn festen Auftraege an festen Berlin-Orten. Keine
+## Type und die elf festen Auftraege an festen Berlin-Orten. Keine
 ## Abhaengigkeiten, kein Zufall — MissionSystem liest beides direkt.
 ## ============================================================
 
@@ -19,6 +19,14 @@ static var CATALOG: Array[Dictionary] = [
 		"district": "Friedrichshain", "pos": Vector3(430, 0, 210), "radius": 12.0,
 		"reward": {"scrap_metal": 4, "electronics": 1},
 		"desc": "Fahr mit einem Wagen zur Oberbaumbrücke.",
+	},
+	{
+		"id": "delivery_berlin_route", "title": "Berliner Kurierfahrt", "type": Type.DELIVERY,
+		"cash": 500,
+		"district": "Mitte", "pos": Vector3(40, 0, -20), "radius": 12.0,
+		"route": [Vector3(40, 0, -20), Vector3(90, 0, 60), Vector3(150, 0, 120)],
+		"reward": {"scrap_metal": 3, "electronics": 2},
+		"desc": "Fahr mit einem Wagen alle drei Halte in Mitte ab.",
 	},
 	{
 		"id": "target_rathaus", "title": "Schulden eintreiben", "type": Type.TARGET,

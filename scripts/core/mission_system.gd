@@ -29,6 +29,7 @@ const ENTITY_ACTIVE_DIST := 70.0   # Entities erst in LOD0-Nähe physikalisch ak
 
 var active_id: String = ""
 var completed: Dictionary = {}
+var _route_index: int = 0
 var _active: Dictionary = {}
 var _target: NpcAI = null
 var _bottles: Array[GasBottle] = []
@@ -160,7 +161,11 @@ func force_tick() -> void:
 
 
 func get_save_data() -> Dictionary:
-	return {"active": active_id, "completed": completed.keys()}
+	return {
+		"active": active_id,
+		"completed": completed.keys(),
+		"route_index": _route_index,
+	}
 
 
 func load_save_data(data: Variant) -> void:
@@ -173,10 +178,11 @@ func load_save_data(data: Variant) -> void:
 	var act := str(data.get("active", ""))
 	var m := _find_mission(act)
 	if not m.is_empty():
-		_start_mission(m, true)
+		_start_mission(m, true, int(data.get("route_index", 0)))
 	else:
 		active_id = ""
 		_active = {}
+		_route_index = 0
 		_cleanup_entities()
 	_rebuild_menu()
 	_update_hud()
@@ -186,11 +192,22 @@ func load_save_data(data: Variant) -> void:
 # Auftragsstart / Entities (Pooling)
 # ------------------------------------------------------------
 
-func _start_mission(m: Dictionary, from_save: bool) -> void:
+func _mission_target_position() -> Vector3:
+	var route: Array = _active.get("route", [])
+	if not route.is_empty():
+		var index := clampi(_route_index, 0, route.size() - 1)
+		var route_pos: Vector3 = route[index]
+		return route_pos
+	return _active.get("pos", Vector3.ZERO)
+
+
+func _start_mission(m: Dictionary, from_save: bool, saved_route_index: int = 0) -> void:
 	_cleanup_entities()
 	active_id = str(m["id"])
 	_active = m
-	var pos: Vector3 = m["pos"]
+	var route: Array = m.get("route", [])
+	_route_index = clampi(saved_route_index, 0, route.size() - 1) if from_save and not route.is_empty() else 0
+	var pos: Vector3 = _mission_target_position()
 	_marker.global_position = pos + Vector3(0, 30, 0)
 	_marker.visible = true
 	var t: int = m["type"]
@@ -270,11 +287,22 @@ func _tick_objectives() -> void:
 	var t: int = _active["type"]
 	match t:
 		MissionCatalog.Type.DELIVERY:
+			var route: Array = _active.get("route", [])
+			var target_pos := _mission_target_position()
 			for v in get_tree().get_nodes_in_group("vehicle"):
 				if v is SandboxVehicle:
 					var sv := v as SandboxVehicle
-					if sv.is_driven() and sv.global_position.distance_to(pos) <= radius:
-						_complete_mission()
+					if sv.is_driven() and sv.global_position.distance_to(target_pos) <= radius:
+						if route.is_empty():
+							_complete_mission()
+						else:
+							_route_index += 1
+							if _route_index >= route.size():
+								_complete_mission()
+							else:
+								_marker.global_position = _mission_target_position() + Vector3(0, 30, 0)
+								Game.show_hint("Zwischenstopp %d/%d erreicht" % [_route_index, route.size()], 1.4)
+								_update_hud()
 						return
 		MissionCatalog.Type.TARGET:
 			if _target != null and is_instance_valid(_target):
@@ -318,6 +346,7 @@ func _complete_mission() -> void:
 	_cleanup_entities()
 	active_id = ""
 	_active = {}
+	_route_index = 0
 	mission_completed.emit(id)
 	Game.save_game()
 	_rebuild_menu()
@@ -330,6 +359,7 @@ func _fail_mission(reason: String) -> void:
 	_cleanup_entities()
 	active_id = ""
 	_active = {}
+	_route_index = 0
 	mission_failed.emit(id)
 	_rebuild_menu()
 	_update_hud()
@@ -345,10 +375,13 @@ func _update_hud() -> void:
 		_objective_label.text = "Kein Auftrag — [M] Aufträge"
 		_minimap.set_data(player, Vector3.ZERO, false)
 		return
-	var pos: Vector3 = _active["pos"]
+	var pos: Vector3 = _mission_target_position()
 	var objective := str(_active["desc"])
 	var t: int = _active["type"]
-	if t == MissionCatalog.Type.SABOTAGE:
+	var route: Array = _active.get("route", [])
+	if t == MissionCatalog.Type.DELIVERY and not route.is_empty():
+		objective = "Halte abfahren (%d/%d) — mit Wagen zum nächsten Ziel" % [_route_index + 1, route.size()]
+	elif t == MissionCatalog.Type.SABOTAGE:
 		var exploded := 0
 		for b in _bottles:
 			if is_instance_valid(b) and b._exploded:

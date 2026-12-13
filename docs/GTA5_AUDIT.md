@@ -63,7 +63,7 @@ Legende: ✅ umgesetzt · 🟡 teilweise · ⬜ geplant (Folgephase).
 ## Missionen & Story
 | GTA5 | SPREE-SANDBOX | Status |
 |---|---|---|
-| Aufträge mit Zielen | 6 feste Aufträge, 4 Typen (Lieferung/Ziel/Sabotage/Flucht) | ✅ |
+| Aufträge mit Zielen | 11 feste Aufträge, 4 Typen (Lieferung/Ziel/Sabotage/Flucht), inkl. Mehrstopp-Kurierroute | ✅ |
 | Missionsmenü | `M`, Liste mit Bezirk/Typ/Belohnung, Minimap-Ziel | ✅ |
 | „Mission Passed"-Screen | Goldener Titel + Belohnung + RESPEKT, blendet ein/aus | ✅ |
 | Cash-Belohnung | €300–650 pro Auftrag + Komponenten | ✅ |
