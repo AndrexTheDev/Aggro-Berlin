@@ -51,7 +51,8 @@ against the streamed LOD0 ground collider, checks center plus four footprint cor
 slope and box clearance, and rejects unsupported placements. The same queue corrects
 LOD0 vegetation MultiMesh transforms against the Jolt surface while keeping
 `ChunkGenerator` data deterministic and unchanged. `tests/phase110_test.gd` passed in
-Godot 4.7.2 CI run `49166273359` (commit `6717a52`), including the placement API, gentle
-slope alignment, clearance, and snap fixtures. The implementation does not yet audit
-every legacy prop or LOD1 instance. Visual scale, collision feel, target-device cost and
+Godot 4.7.2 CI run `49169869098` (commit `18e10e3`), covering ruin, wrecked car, and
+treehouse snapping plus urban road-tangent and natural surface-up alignment. It also
+covers the placement API, gentle slope, clearance, and vegetation snap. The
+implementation does not yet audit every legacy prop or LOD1 instance. Visual scale, collision feel, target-device cost and
 rendered screenshots still require manual/renderer review.
