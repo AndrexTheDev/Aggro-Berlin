@@ -8,6 +8,32 @@ const WRECKED_CAR := 4
 const TREEHOUSE := 5
 
 
+static func placement_spec(kind: int) -> Dictionary:
+	match kind:
+		RUIN:
+			return {
+				"footprint_half": Vector2(3.6, 3.0),
+				"clearance_size": Vector3(7.2, 3.2, 6.0),
+				"max_slope_deg": 8.0,
+				"natural": false,
+			}
+		WRECKED_CAR:
+			return {
+				"footprint_half": Vector2(2.2, 1.05),
+				"clearance_size": Vector3(4.5, 2.0, 2.2),
+				"max_slope_deg": 6.0,
+				"natural": false,
+			}
+		TREEHOUSE:
+			return {
+				"footprint_half": Vector2(1.6, 1.5),
+				"clearance_size": Vector3(4.2, 7.8, 4.0),
+				"max_slope_deg": 12.0,
+				"natural": true,
+			}
+	return {}
+
+
 static func build(kind: int, seed_value: int) -> StaticBody3D:
 	var root := StaticBody3D.new()
 	root.name = feature_name(kind)
@@ -15,6 +41,8 @@ static func build(kind: int, seed_value: int) -> StaticBody3D:
 	root.collision_mask = 0
 	root.set_meta("validation_category", "prop_world")
 	root.set_meta("world_feature_type", kind)
+	root.set_meta("placement_requires_jolt", true)
+	root.set_meta("placement_natural", kind == TREEHOUSE)
 	var primary := SurfaceTool.new()
 	primary.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var secondary := SurfaceTool.new()

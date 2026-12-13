@@ -10,8 +10,10 @@ ruins, wrecks and a treehouse.
 ### Phase 90 — world landmarks
 
 Industrial ruins and wrecked cars plus rare forest treehouses, using deterministic,
-cache-versioned chunk data and streamed low-cost static geometry. See
-[`PHASE90_WORLD_PROPS.md`](PHASE90_WORLD_PROPS.md).
+cache-versioned chunk data and streamed low-cost static geometry. A post-sync Jolt
+placement queue now snaps Phase-90 features and audits LOD0 vegetation; `phase110_test`
+and CI slice `an` cover the helper and fixtures, but runtime verification is still pending.
+See [`PHASE90_WORLD_PROPS.md`](PHASE90_WORLD_PROPS.md).
 
 ## Requested world-expansion work
 
@@ -114,47 +116,41 @@ and manual camera-distance review remain open. Reuse the existing `NpcAI`, `Fact
 not create a parallel NPC FSM. No new asset is assumed. Full plan and acceptance criteria:
 [`PHASE96_INSULT_SYSTEM_PLAN.md`](PHASE96_INSULT_SYSTEM_PLAN.md).
 
-### Phase 97 — HUD, map and menu refinement (in progress)
+### Phase 97 — camera, player actions and vehicle states (in progress)
 
-**Implemented increments:** the `N` overlay fits the current viewport, preserves its aspect
-ratio and reserves space for help; it shares the pause-menu map. The full map now supports
-bounded mouse-wheel zoom (anchored at the pointer) and click-drag pan, and hover/hit-testing
-uses the same transform as rendering. `phase11_test` covers 1280×720 and 640×360 fit
-calculations, zoom bounds, pointer-anchor preservation, world/screen round-trip, marker
-hit-testing after pan/zoom and the live overlay size.
+The active Phase 97 plan is [`PHASE97_CAMERA_ANIMATION_VEHICLE_SYSTEMS_PLAN.md`](PHASE97_CAMERA_ANIMATION_VEHICLE_SYSTEMS_PLAN.md)
+(not the older HUD/map-refinement scope previously recorded here). Implemented slices cover
+four player-camera modes, a procedural first-person action viewmodel, context-checked hood
+slides, and vehicle cockpit/ride views. Vehicle damage slices add independent tire states and
+separate breakable window panes; action/pose cleanup on camera changes is regression-tested.
+The CI matrix now includes `phase97_test` and `phase99_test`–`phase109_test`; the latest
+observed full Godot 4.7.2 run on branch head `957fdad8` (run `49138505603`) passed the
+Phase 97 and Phase 98 test jobs, all other test slices, script loading, audit, and validation.
+That remote CI result does not establish local execution, visual quality, audio quality, or
+performance on target hardware.
 
-**Remaining:** run the Godot headless slice and inspect map legend/marker readability at small
-sizes; audit HUD/map/menu safe areas, text scaling, keyboard/controller focus and pause/input
-semantics. Keep existing map data and controls stable unless the audit and regression tests
-justify a change. No external assets are needed for these increments.
+**Remaining:** multi-angle in-game review of camera clipping, cockpit sightlines, action poses,
+hood-slide readability and tire/glass hit feedback; check animation transitions and failure
+paths interactively; profile representative vehicle/NPC scenarios on the target hardware.
+No foreign assets were introduced for these increments. See the dedicated plan for the detailed
+slice inventory, coverage and acceptance criteria.
 
-### Phase 98 — complete Xbox controller support (in progress)
+### Phase 98 — controller support (in progress)
 
-Baseline audit found 40 existing InputMap actions with no Joypad events, plus keyboard-only
-project overrides for `ui_accept`/`ui_cancel` and several
-direct-key UI/gameplay commands outside InputMap. Godot 4.7.2 supplies D-Pad/left-stick
-navigation defaults and focusable Buttons, but no proven menu start-focus or end-to-end flow.
-First increments now freeze player movement under every centralized input-blocked UI state,
-make phone dismissal/navigation event-based, add `ui_cancel` handling for active menus, and
-bind Xbox-standard core buttons/triggers plus left/right sticks to existing InputMap actions
-without removing keyboard/mouse controls. `phase11_test` checks those events, synthetic
-on-foot camera look and focused regressions; GDScript parsing passes, but Godot headless and
-physical Xbox 360/One verification are still pending. Pause/phone set an initial focus and use bumpers to switch
-tabs; the mission list now sets its first action as focus, and the weapon wheel supports LB-hold
-plus right-stick selection/release-to-equip. The full map now supports focused left-stick/D-pad
-panning, LT/RT zoom, Y recentering and focus on quick-map open, with synthetic regression coverage.
-Initial focus for remaining menus, extended utility actions, remapping and end-to-end menu support
-remain open. The first UtilityWheel now exposes common foot actions and context-specific vehicle
-actions (exit, landing gear, ladder, hydraulics), with D-Pad-down hold / RS select / RT confirm / B
-cancel. A shared VehicleCameraLook drives right-stick look on cars, bikes, boats, tram and aircraft;
-the tank retains its mouse path and adds stick yaw/pitch. GamepadService tracks the last meaningful
-input source and joypad hotplug metadata with a drift threshold. Synthetic radial and source checks
-are in phase11, vehicle look in phase11/22. Godot headless validation of this workspace increment
-remains pending. The architecture plan uses native InputMap and
-a narrow device/context service; no third-party plugin is needed. Scope includes
-keyboard/mouse preservation, Xbox 360/Xbox One mapping, remapping, UI navigation, prompts and
-physical hardware tests. Research, source/license findings, draft GTA-V-inspired control
-matrix and acceptance criteria: [`PHASE98_CONTROLLER_SUPPORT_PLAN.md`](PHASE98_CONTROLLER_SUPPORT_PLAN.md).
+The active controller design remains [`PHASE98_CONTROLLER_SUPPORT_PLAN.md`](PHASE98_CONTROLLER_SUPPORT_PLAN.md),
+but its former “Godot headless pending” status is stale. Native InputMap/Joypad support,
+focused controller paths, utility actions, remapping and controller-aware prompts have
+synthetic regression coverage in the existing input tests (notably `phase11_test` and
+`phase22_test`). The latest observed full Godot 4.7.2 run on branch head `957fdad8` (run
+`49138505603`) passed those test slices. **Naming caveat:** the current `phase98_test` CI
+slice checks the hood-slide traversal from the Phase 97 camera/animation plan; it is not the
+controller test. Keep the controller design distinct from the Phase 97 plan and avoid using
+phase-number labels alone to infer test scope.
+
+**Remaining:** physical Xbox 360/One device and usability checks, uncommon-device mappings,
+remaining focus/prompt coverage, and review of the full remap/conflict experience. Synthetic
+headless input tests do not replace real controller testing. The implementation uses Godot's
+native InputMap and project services; no third-party plugin is required.
 
 ## Compatibility and performance rules
 

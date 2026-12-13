@@ -143,6 +143,35 @@ Severity-Regeln:
 - Gebäude ↔ Fahrbahn-Befunde sind beim aktuellen Generator erwartet
   (Platzierung kennt den 8-m-Korridor nicht) — WARNs, keine Blocker.
 
+## Jolt-Platzierungsprüfung für gestreamte Props
+
+Der Platzierungsvalidator ist jetzt in `PhysicsValidator.validate_prop_placement()`
+ergänzt. Er verlangt eine als `placement_ground` markierte Bodenfläche, prüft
+Mittelpunkt und vier gedrehte Fußabdruck-Ecken, lehnt zu große Höhenunterschiede und
+unzulässige Oberflächenneigungen ab und verwendet eine leicht angehobene,
+sicherheitsvergrößerte `BoxShape3D`-Query mit `intersect_shape` für Bodies und Areas.
+Die Ray-Starts der Eckproben liegen 2 m über dem Mittelpunkt-Treffer und damit deutlich
+weiter als 0,05 m von der vorherigen Fläche entfernt.
+
+`WorldStreamer` stellt die deterministischen Chunk-Daten nicht um: Nach dem Einfügen
+eines LOD0-Chunks wartet eine serielle Queue zwei Physik-Frames, snappt Phase-90-
+Features auf den Jolt-Boden, richtet Natur-Features an der Treffer-Normale und urbane
+Features an `Vector3.UP` plus Straßentangente aus. LOD0-MultiMesh-Vegetation wird
+stückweise geprüft, auf den tatsächlichen Jolt-Boden korrigiert oder aus dem
+MultiMesh-Buffer entfernt. Die ursprünglichen `ChunkGenerator`-Daten und der Cache
+bleiben unverändert; `GEN_VERSION` wird deshalb für diesen reinen Laufzeit-Snap nicht
+erhöht. LOD1-Vegetation wird erst auditiert, wenn der Chunk zu LOD0 wechselt.
+
+`tests/phase110_test.gd` deckt Ebene, Bordsteinüberhang, zu steile und sanfte
+8-Grad-Rampe (einschließlich Natur-Prop-Ausrichtung an der Jolt-Normale), Wand-
+und Area-Überlappung sowie Y-Snap für Phase-90-Feature und Vegetationsinstanz ab;
+Slice `an` in `.github/workflows/headless-tests.yml` führt ihn nach dem bestehenden
+Import-Schritt aus. **Der neue Laufzeittest ist hier noch nicht ausgeführt.** Bis ein
+Godot-4.7.2-CI-/Lokal-Lauf erfolgreich ist, gelten Implementierung und Audit als
+unbestätigt. Außerdem ist diese erste Integration auf Phase-90-Features und
+MultiMesh-Vegetation in LOD0 begrenzt; sie ist kein pauschaler Audit aller Props oder
+LOD1-Instanzen.
+
 ## Validierungs-Status (CI-Lauf 2026-12-07, Seed 20261204)
 
 Stand: CI-Lauf `47932443016` (Commit `5520e4a`) — **Validate `exit=0`,
