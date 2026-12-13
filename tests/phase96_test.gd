@@ -189,6 +189,8 @@ func _check_npc_reactions() -> void:
 	add_child(wall)
 	await get_tree().process_frame
 	await get_tree().physics_frame
+	occluded_npc.state = NpcAI.State.ALLTAG
+	occluded_npc.stand_up()
 	var blocked_reaction := occluded_npc.on_insult(source)
 	_check("wall_blocks_insult", not blocked_reaction and occluded_npc._insult_count == 0
 		and occluded_npc._insult_cooldown == 0.0,
