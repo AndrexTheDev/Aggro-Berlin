@@ -24,6 +24,7 @@ func _ready() -> void:
 	_check("civilian_reply", TauntDialogue.npc_reply("zivilist", 55) in TauntDialogue.CIVILIAN_REPLIES, "civilian response should be selected from authored dialogue")
 	_check("gang_reply", TauntDialogue.npc_reply("gangster", 55) in TauntDialogue.GANG_REPLIES, "gang response should differ by context")
 	_check("police_reply", TauntDialogue.npc_reply("polizei", 55) in TauntDialogue.POLICE_REPLIES, "police response should be a warning")
+	_check("voice_taunt_context", "taunt" in BerlinDialogueBank.context_ids(), "Simlish voice bank should recognize taunt context")
 	Game.set_insult_keycode(KEY_B)
 	var remapped := false
 	for event in InputMap.action_get_events("insult"):
@@ -89,6 +90,41 @@ func _check_npc_reactions() -> void:
 		and panicking._insult_count == 0 and fighting._insult_count == 0 \
 		and panicking._insult_cooldown == 0.0 and fighting._insult_cooldown == 0.0,
 		"panic and combat states should not be interrupted or consume insult escalation")
+	var voice_manager := get_node_or_null("/root/VoiceManager")
+	var bubble_controller: SpeechBubbleController = null
+	if voice_manager != null:
+		bubble_controller = voice_manager.call("get_bubble_controller") as SpeechBubbleController
+	var authored_line := "Lass mich in Ruhe."
+	var voice_id := int(voice_manager.call("say_npc", source, "kiez_passant", "taunt",
+		"genervt", 412, authored_line)) if voice_manager != null else -1
+	var simlish_line := bubble_controller.bubble_text_for(source) if bubble_controller != null else ""
+	var subtitle_meaning := bubble_controller.bubble_meaning_for(source) if bubble_controller != null else ""
+	_check("taunt_simlish_separation", voice_id >= 0 and not simlish_line.contains(authored_line)
+		and subtitle_meaning == authored_line,
+		"authored German meaning should remain separate from generated Simlish audio/subtitle")
+	var saved_settings := Game.get_settings()
+	Game.set_gesture_subtitles_enabled(false)
+	var active_subtitles_hidden := bubble_controller != null \
+		and bubble_controller.bubble_text_for(source).is_empty()
+	_check("subtitle_option_clears_active", active_subtitles_hidden,
+		"disabling subtitles should hide active as well as future speech bubbles")
+	if voice_manager != null:
+		voice_manager.call("stop_speaking", source)
+	Game.set_npc_voice_volume(0.0)
+	var mute_id := int(voice_manager.call("say_npc", source, "kiez_passant", "taunt",
+		"genervt", 413, authored_line)) if voice_manager != null else -1
+	var muted_subtitle_hidden := bubble_controller != null and bubble_controller.bubble_text_for(source).is_empty()
+	var muted_volume_db := float(voice_manager.call("get_npc_voice_volume_db")) if voice_manager != null else 0.0
+	var stored_options := Game.get_settings()
+	_check("taunt_options_mute_subtitles", mute_id >= 0 and muted_subtitle_hidden
+		and is_equal_approx(muted_volume_db, -80.0)
+		and not bool(stored_options["gesture_subtitles_enabled"])
+		and is_equal_approx(float(stored_options["npc_voice_volume"]), 0.0),
+		"subtitle and mute settings should apply immediately and be included in saved settings")
+	if voice_manager != null:
+		voice_manager.call("stop_speaking", source)
+	Game.set_gesture_subtitles_enabled(bool(saved_settings["gesture_subtitles_enabled"]))
+	Game.set_npc_voice_volume(float(saved_settings["npc_voice_volume"]))
 	var civilian_close: Dictionary = civilian._civilian_insult_presentation(4.49)
 	var civilian_mid: Dictionary = civilian._civilian_insult_presentation(4.5)
 	var civilian_distant: Dictionary = civilian._civilian_insult_presentation(NpcAI.INSULT_DISTANT_RANGE)
@@ -114,7 +150,8 @@ func _check_npc_reactions() -> void:
 	var gang_reacted := gang.on_insult(source)
 	var gang_repeat_escalates := gang_reacted and gang.provoked and gang.state == NpcAI.State.ANGRIFF
 	var police_reacted := police.on_insult(source)
-	_check("civilian_tier", civilian_reacted and civilian.state == NpcAI.State.ALLTAG and civilian._bubble.visible, "civilian should give a de-escalating readable response")
+	_check("civilian_tier", civilian_reacted and civilian.state == NpcAI.State.ALLTAG \
+		and _npc_has_subtitle(civilian), "civilian should give a de-escalating readable response")
 	_check("gang_first_warning", gang_first_is_warning and gang_cooldown_rejects_repeat, "first gang insult should warn; immediate spam must be throttled")
 	_check("gang_repeat_escalates", gang_repeat_escalates, "second valid insult within the escalation window should provoke pursuit")
 	_check("gang_escalation_no_crime", is_equal_approx(gang.health, gang_health_before) and Game.wanted_level == wanted_before_gang_gesture, "insult escalation itself must not deal damage or add wanted level")
@@ -125,11 +162,14 @@ func _check_npc_reactions() -> void:
 	gang._insult_cooldown = 0.0
 	var expired_window_resets := gang.on_insult(source) and gang._insult_count == 1 and not gang.provoked
 	_check("insult_window_expiry", expired_window_resets, "old provocation must not escalate after the repeat window expires")
-	_check("police_tier", police_reacted and police.state == NpcAI.State.ALLTAG and police._bubble.visible, "police should warn without wanted level")
+	_check("police_tier", police_reacted and police.state == NpcAI.State.ALLTAG \
+		and _npc_has_subtitle(police), "police should warn without wanted level")
 	var low_pride_reacted := low_pride.on_insult(source)
 	var high_pride_reacted := high_pride.on_insult(source)
-	_check("low_pride_calm_tone", low_pride_reacted and low_pride._bubble.text.contains("Sinngemäß: gelassen"), "low-pride archetype should stay calm")
-	_check("high_pride_assertive_tone", high_pride_reacted and high_pride._bubble.text.contains("Sinngemäß: deutlich empört"), "high-pride archetype should respond more assertively")
+	_check("low_pride_calm_tone", low_pride_reacted \
+		and _npc_subtitle_meaning(low_pride).contains("gelassen"), "low-pride archetype should stay calm")
+	_check("high_pride_assertive_tone", high_pride_reacted \
+		and _npc_subtitle_meaning(high_pride).contains("deutlich empört"), "high-pride archetype should respond more assertively")
 	gang.position = Vector3(2.0, 0.0, 3.0)
 	police.position = Vector3(-2.0, 0.0, 3.0)
 	var occluded_npc := NpcAI.new()
@@ -149,13 +189,21 @@ func _check_npc_reactions() -> void:
 	add_child(wall)
 	await get_tree().process_frame
 	await get_tree().physics_frame
+	occluded_npc.state = NpcAI.State.ALLTAG
+	occluded_npc.stand_up()
 	var blocked_reaction := occluded_npc.on_insult(source)
-	_check("wall_blocks_insult", not blocked_reaction and not occluded_npc._bubble.visible, "NPC behind a world-layer wall must ignore the gesture")
+	_check("wall_blocks_insult", not blocked_reaction and occluded_npc._insult_count == 0
+		and occluded_npc._insult_cooldown == 0.0,
+		"NPC behind a world-layer wall must ignore the gesture without consuming a response")
 	wall.queue_free()
 	await get_tree().process_frame
 	await get_tree().physics_frame
+	var clear_los := occluded_npc._insult_has_line_of_sight(source)
 	var visible_reaction := occluded_npc.on_insult(source)
-	_check("clear_line_reacts", visible_reaction and occluded_npc._bubble.visible, "visible NPC within range should react")
+	_check("clear_line_reacts", visible_reaction and occluded_npc._insult_count == 1,
+		"visible NPC within range should consume one response (los=%s, reacted=%s, count=%d, cooldown=%.2f)" % [
+			str(clear_los), str(visible_reaction), occluded_npc._insult_count, occluded_npc._insult_cooldown,
+		])
 	source.queue_free()
 	civilian.queue_free()
 	gang.queue_free()
@@ -165,6 +213,26 @@ func _check_npc_reactions() -> void:
 	panicking.queue_free()
 	fighting.queue_free()
 	occluded_npc.queue_free()
+
+
+func _npc_has_subtitle(npc: NpcAI) -> bool:
+	var voice := get_node_or_null("/root/VoiceManager")
+	if voice != null:
+		var controller := voice.call("get_bubble_controller") as SpeechBubbleController
+		if controller != null and not controller.bubble_text_for(npc).is_empty():
+			return true
+	return npc._bubble != null and npc._bubble.visible
+
+
+func _npc_subtitle_meaning(npc: NpcAI) -> String:
+	var voice := get_node_or_null("/root/VoiceManager")
+	if voice != null:
+		var controller := voice.call("get_bubble_controller") as SpeechBubbleController
+		if controller != null:
+			return controller.bubble_meaning_for(npc)
+	if npc._bubble != null and npc._bubble.text.contains("Sinngemäß: "):
+		return npc._bubble.text.get_slice("Sinngemäß: ", 1)
+	return ""
 
 
 func _check(label: String, condition: bool, detail: String) -> void:

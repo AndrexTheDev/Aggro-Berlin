@@ -726,7 +726,7 @@ func on_insult(source: Node3D) -> bool:
 	var escalated := _insult_count >= INSULT_ESCALATION_HITS
 	var line_seed := int(get_instance_id()) + int(now_msec / 250)
 	if is_police or is_noose:
-		_show_bubble(TauntDialogue.npc_reply("polizei", line_seed), "Warnung")
+		_speak_insult_reply("polizei_berlin", "ansage", TauntDialogue.npc_reply("polizei", line_seed), "Warnung", line_seed)
 		_rig.set_face_expression("anger")
 		_rig.play_clip("talk_angry", 0.16, true)
 		if Game.wanted_level > 0:
@@ -736,8 +736,9 @@ func on_insult(source: Node3D) -> bool:
 	if faction != "" or is_gang:
 		_rig.set_face_expression("anger")
 		_rig.play_clip("talk_angry", 0.16, true)
-		_show_bubble(TauntDialogue.npc_reply("gangster", line_seed),
-			"Bedrohliche Reaktion" if escalated else "Warnung")
+		_speak_insult_reply("clubgaenger", "empört",
+			TauntDialogue.npc_reply("gangster", line_seed),
+			"Bedrohliche Reaktion" if escalated else "Warnung", line_seed)
 		if not escalated:
 			return true
 		provoked = true
@@ -749,10 +750,27 @@ func on_insult(source: Node3D) -> bool:
 		return true
 	# Zivilisten bleiben gewaltfrei; Nähe und Stolz steuern nur den Ton.
 	var presentation := _civilian_insult_presentation(distance)
-	_show_bubble(TauntDialogue.npc_reply("zivilist", line_seed), str(presentation["meaning"]))
+	var mood := "empört" if str(presentation["expression"]) == "anger" else "genervt"
+	if str(presentation["meaning"]) == "gelassen":
+		mood = "entspannt"
+	var voice_archetype := archetype if BerlinDialogueBank.archetype_ids().has(archetype) else "kiez_passant"
+	_speak_insult_reply(voice_archetype, mood, TauntDialogue.npc_reply("zivilist", line_seed),
+		str(presentation["meaning"]), line_seed)
 	_rig.set_face_expression(str(presentation["expression"]))
 	_rig.play_clip(str(presentation["clip"]), 0.18, true)
 	return true
+
+
+func _speak_insult_reply(voice_archetype: String, mood: String, authored_text: String,
+		meaning: String, seed: int) -> void:
+	var voice := get_node_or_null("/root/VoiceManager")
+	if voice != null:
+		var subtitle_meaning := "%s · %s" % [authored_text, meaning]
+		var utterance_id: Variant = voice.call("say_npc", self, voice_archetype,
+			"taunt", mood, seed, authored_text, subtitle_meaning)
+		if int(utterance_id) >= 0:
+			return
+	_show_bubble(authored_text, meaning)
 
 
 func _civilian_insult_presentation(distance: float) -> Dictionary:
@@ -868,7 +886,7 @@ func _say(kind: String) -> void:
 
 ## Sprechblase über dem Kopf (1 Label3D je NPC, wiederverwendet) — Rückfall.
 func _show_bubble(text: String, meaning: String = "") -> void:
-	if text == "":
+	if not Game.gesture_subtitles_enabled or text == "":
 		return
 	if _bubble == null:
 		_bubble = Label3D.new()

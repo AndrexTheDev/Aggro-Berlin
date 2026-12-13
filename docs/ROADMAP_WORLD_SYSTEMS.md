@@ -107,8 +107,10 @@ validation (18 m), with civilian tone tiers for close (<4.5 m), conversational (
 and distant (9–18 m) interactions; low pride remains calm and high pride is assertive only
 within 9 m. Phase 96 tests cover occlusion, active-state gating, range,
 distance/profile tones, cooldown, escalation-window expiry and no direct wanted/health change
-from the gesture. Broader temperament-specific stages, subtitle/audio options, readable
-third-person gesture acceptance and manual camera-distance review remain open. Reuse the existing `NpcAI`, `FactionLib`, voice, `provoked` and animation systems; do
+from the gesture. Persistent gesture/NPC subtitles and NPC voice volume controls are now
+available, including immediate mute at zero; generated Simlish stays separate from authored
+German meaning. Broader temperament-specific stages, readable third-person gesture acceptance
+and manual camera-distance review remain open. Reuse the existing `NpcAI`, `FactionLib`, voice, `provoked` and animation systems; do
 not create a parallel NPC FSM. No new asset is assumed. Full plan and acceptance criteria:
 [`PHASE96_INSULT_SYSTEM_PLAN.md`](PHASE96_INSULT_SYSTEM_PLAN.md).
 

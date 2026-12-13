@@ -24,8 +24,9 @@ First-Person wurde in Phase 97 ergänzt; der Headless-Workflow für den aktuelle
 ist erfolgreich (Run 48198670030, Commit f105d13). Manuelle Bildprüfung und präzise
 Third-Person-Fingerpose bleiben offen. Der aktuelle Inkrement ergänzt Reichweiten- und
 Sichtlinienprüfung gegen Welt-, Prop- und Fahrzeugkollisionen; Phase-96-Regressionsprüfungen
-decken eine blockierte und eine freie Sichtlinie ab. Die vollständige Reaktionsmatrix sowie
-Untertitel-/Audiooptionen sind weiterhin offen.
+decken eine blockierte und eine freie Sichtlinie ab. Die vollständige Reaktionsmatrix,
+profilbezogene Reaktionsstufen und die manuelle Gesten-/Kameraabnahme bleiben offen. Für
+Gesten und NPC-Stimmen sind nun persistente Untertitel- und Lautstärkeoptionen vorgesehen.
 
 ## Bestandsfund und Integrationspunkte
 
@@ -80,6 +81,12 @@ keine Hand-/Arm-Pose-Reste nach Abschluss.
   begrenzt. Kein Anlass-Text darf unbeabsichtigt in die Simlish-Audio-Synthese gelangen.
 - Spieloptionen für verbale Inhalte: Lautstärke/Stummschalten und Untertitel ein/aus;
   Geste bleibt unabhängig davon sichtbar.
+
+**Umgesetzt:** Die Pauseneinstellungen speichern eine Untertiteloption für Geste/NPC-Dialoge
+und einen NPC-Stimmenregler mit 0 als Stummschaltung. Einstellungen wirken sofort; die Geste
+bleibt bei ausgeblendeten Untertiteln verfügbar. Spieler- und NPC-Insults nutzen die
+prozedurale Simlish-Stimme; authored deutsche Zeilen bleiben separat als Bedeutung und
+fließen nur als Wortzahl in die Synthese ein.
 
 **Abnahme:** Text-/Kontextmatrix, deterministische Tests, Untertitel- und Stummschalt-Tests,
 keine Klartext-Leaks in der Simlish-Zeile.

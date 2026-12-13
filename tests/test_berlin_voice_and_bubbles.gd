@@ -3,7 +3,7 @@ extends Node
 ## Berlin-Voice-&-Bubbles-Headless-Test (Simlinerisch-Stimmen)
 ##  (A) VoiceManager / RadioCommsSystem / SimVoiceEngine /
 ##      BerlinDialogueBank initialisieren ohne Fehler.
-##  (B) Bank-Matrix: 7 Archetypen × 7 Kontexte × 6 Stimmungen →
+##  (B) Bank-Matrix: 7 Archetypen × 8 Kontexte × 6 Stimmungen →
 ##      gültiger Simlish-Text, verständliche Einordnung, Silben, finite
 ##      Dauer; Determinismus; Anlass-Text steuert Wortzahl und Einordnung.
 ##  (C) Engine: WAV 22050 Hz mono 16-bit, nicht still,
@@ -77,11 +77,11 @@ func _check_autoloads() -> void:
 	var archetypes := BerlinDialogueBank.archetype_ids()
 	var contexts := BerlinDialogueBank.context_ids()
 	var moods := BerlinDialogueBank.mood_ids()
-	if archetypes.size() != 7 or contexts.size() != 7 or moods.size() != 6:
+	if archetypes.size() != 7 or contexts.size() != 8 or moods.size() != 6:
 		_fail("IDs unvollständig: %d Archetypen, %d Kontexte, %d Stimmungen" % [
 			archetypes.size(), contexts.size(), moods.size()])
 	else:
-		_ok("BerlinDialogueBank OK (7 Archetypen, 7 Kontexte, 6 Stimmungen)")
+		_ok("BerlinDialogueBank OK (7 Archetypen, 8 Kontexte, 6 Stimmungen)")
 
 
 ## (B) Bank-Matrix inkl. Determinismus und Custom-Text.

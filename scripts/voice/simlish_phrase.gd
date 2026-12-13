@@ -45,7 +45,7 @@ const SAFE_APPENDS := 4
 ## Wortzahl je Kontext: [min, max]
 const LENGTH := {
 	"traffic": [5, 8], "theft": [3, 5], "spaeti": [4, 6], "weather": [4, 6],
-	"police": [4, 7], "bump": [2, 3], "idle": [3, 5],
+	"police": [4, 7], "bump": [2, 3], "taunt": [2, 5], "idle": [3, 5],
 }
 ## Klangbild je Archetyp: bevorzugte Anfänge und Vokale
 const FLAVOR := {

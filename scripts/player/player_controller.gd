@@ -295,7 +295,14 @@ func _try_insult() -> bool:
 	if now - _last_insult_time_msec < 1200:
 		return false
 	_last_insult_time_msec = now
-	Game.show_hint(TauntDialogue.player_line(now), 1.8)
+	var authored_line := TauntDialogue.player_line(now)
+	var voice := get_node_or_null("/root/VoiceManager")
+	var voiced := false
+	if voice != null:
+		voiced = int(voice.call("say_npc", self, "kiez_passant", "taunt",
+			"genervt", now, authored_line)) >= 0
+	if Game.gesture_subtitles_enabled and not voiced:
+		Game.show_hint(authored_line, 1.8)
 	var body_mesh := _body_mesh as PlayerBodyMesh
 	if body_mesh != null:
 		body_mesh.play_gesture_animation()

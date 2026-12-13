@@ -20,12 +20,12 @@ const ARCHETYPE_IDS := [
 	"kiez_passant", "spaeti_besitzer", "clubgaenger", "rentner_fenster",
 	"polizei_berlin", "ordnungsamt", "kurier_radler",
 ]
-const CONTEXT_IDS := ["traffic", "theft", "spaeti", "weather", "police", "bump", "idle"]
+const CONTEXT_IDS := ["traffic", "theft", "spaeti", "weather", "police", "bump", "taunt", "idle"]
 const MOOD_IDS := ["neutral", "genervt", "panisch", "empört", "entspannt", "ansage"]
 
 const CONTEXT_LABEL := {
 	"traffic": "VERKEHR", "theft": "DIEBSTAHL", "spaeti": "SPÄTI",
-	"weather": "WETTER", "police": "POLIZEI", "bump": "REMPLER", "idle": "KIEZ",
+	"weather": "WETTER", "police": "POLIZEI", "bump": "REMPLER", "taunt": "GESTE", "idle": "KIEZ",
 }
 
 ## Stimmprofile liegen in BerlinDialogueData (reine Tabelle).
@@ -98,6 +98,7 @@ static func meaning_for(context: String, mood: String, custom_text: String = "")
 		"weather": "Ein Kommentar zu Wetter oder Nachtleben.",
 		"police": "Hinweis auf Polizei oder einen Einsatz.",
 		"bump": "Die Person reagiert auf einen Zusammenstoß.",
+		"taunt": "Eine Reaktion auf eine Geste.",
 		"idle": "Ein beiläufiger Kommentar aus dem Kiez.",
 	}
 	var meaning := str(context_meaning.get(context, context_meaning["idle"]))
