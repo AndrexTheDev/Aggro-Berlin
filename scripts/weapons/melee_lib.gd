@@ -97,6 +97,20 @@ static func uses_after(id: String, left: int) -> int:
 	return maxi(0, left - 1)
 
 
+## Existing hit clips: powerful melee impacts use a full-body stagger; lighter
+## impacts and ordinary low-damage hits keep the hit-location reaction.
+static func hit_reaction_clip(id: String, damage: float, local_hit_y: float) -> String:
+	if id != "" and not is_melee(id):
+		return ""
+	if damage >= 25.0:
+		return "stagger_back" if id != "" else ""
+	if local_hit_y >= 1.35:
+		return "hit_head"
+	if local_hit_y >= 0.70:
+		return "hit_gut"
+	return "stagger_back"
+
+
 ## HUD-Text: „Baseballschläger (12 Treffer)" / „Fäuste".
 static func summary(id: String, left: int) -> String:
 	var m := by_id(id)

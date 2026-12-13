@@ -1260,7 +1260,7 @@ func apply_damage(amount: float, _hit_pos: Vector3, dir: Vector3, _type: String 
 		Game.armor = maxf(0.0, Game.armor - absorb)
 		amount -= absorb
 	# Phase 70: Klamotten dämpfen nur Nahkampf/Tritt (max. 15 %), nie Kugeln.
-	if _clothing != null and (_type == "kick" or _type == "melee"):
+	if _clothing != null and (_type == "kick" or _type == "melee" or _type.begins_with("melee:")):
 		amount *= 1.0 - _clothing.armor()
 	health -= amount
 	# Phase 68: Verletzung aus dem Treffer ableiten (Region/Art/Schwere).
