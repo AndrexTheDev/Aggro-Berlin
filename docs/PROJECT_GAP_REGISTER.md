@@ -104,6 +104,11 @@ belegt sind.
   erfolgreich; alle 43 ausführbaren Jobs bestanden, der optionale Renderer-Capture-Job wurde
   übersprungen. Phase 76 prüft den verzögerten Schlag als Treffer-Pending: derselbe Gegner
   behält ihn, Zielwechsel und Brawl-Abbruch verwerfen ihn, ohne Gesundheit abzuziehen.
+- Vollständiger Headless-Workflow auf Commit `ad1c53a`:
+  [Run 49054216465](https://github.com/AndrexTheDev/Aggro-Berlin/actions/runs/49054216465)
+  erfolgreich; alle 43 ausführbaren Jobs bestanden, der optionale Renderer-Capture-Job wurde
+  übersprungen. Phase 76 prüft nun auch Pending-Treffer-Bereinigung bei Spielerprovokation,
+  Tod, Fahrzeugeinstieg und Pool-Reuse; der Provokationsfall darf dem Ziel keinen Schaden zufügen.
 - Tests belegen deterministische Verträge und Script-Load, nicht automatisch Bildqualität,
   echtes Controllerverhalten, Audioeindruck oder Zielhardware-Performance; manuelle Prüfungen
   bleiben in den jeweiligen Lücken explizit offen.
