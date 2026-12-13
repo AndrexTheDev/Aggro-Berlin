@@ -851,6 +851,8 @@ func _tick_bubble(delta: float) -> void:
 ## Gegner für den Konflikt setzen (KiezConflictSystem, 1 Hz).
 ## Provozierte NPCs bleiben beim Spieler (ANGRIFF).
 func start_brawl(target: Node3D) -> void:
+	if target != brawl_target:
+		_cancel_pending_melee_attack()
 	brawl_target = target
 	if _dead or provoked or in_vehicle:
 		return
@@ -860,9 +862,16 @@ func start_brawl(target: Node3D) -> void:
 
 func stop_brawl() -> void:
 	brawl_target = null
+	_cancel_pending_melee_attack()
 	if state == State.KAMPF:
 		state = State.ALLTAG
 		_pick_target()
+
+
+func _cancel_pending_melee_attack() -> void:
+	_melee_pending_target = null
+	_melee_pending_clip = ""
+	_melee_hit_timer = 0.0
 
 
 func _tick_kampf(delta: float) -> void:

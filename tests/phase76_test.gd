@@ -349,7 +349,29 @@ func _check_brawl() -> void:
 	if not bool(kc_state["active"]):
 		_fail("Konflikt ohne Eingreifen schon beendet")
 		return
-	_ok("Faustkampf läuft (A %.0f, B %.0f HP), Ruf bleibt ohne Eingreifen neutral" % [sa, sb])
+	var attacker := _kc._members_a[0]
+	var target_a := _kc._members_b[0]
+	var target_b := _kc._members_b[1]
+	var health_a := target_a.health
+	var health_b := target_b.health
+	attacker.start_brawl(target_a)
+	attacker._melee_pending_target = target_a
+	attacker._melee_pending_clip = "punch_r"
+	attacker._melee_hit_timer = 0.1
+	attacker.start_brawl(target_a)
+	var same_target_keeps_attack := attacker._melee_pending_target == target_a
+	attacker.start_brawl(target_b)
+	var retarget_cancels_attack := attacker._melee_pending_target == null and attacker._melee_hit_timer == 0.0
+	attacker._melee_pending_target = target_b
+	attacker._melee_pending_clip = "punch_r"
+	attacker._melee_hit_timer = 0.1
+	attacker.stop_brawl()
+	attacker._resolve_melee_attack(1.0)
+	var stop_cancels_attack := attacker._melee_pending_target == null and is_equal_approx(target_a.health, health_a) and is_equal_approx(target_b.health, health_b)
+	if not same_target_keeps_attack or not retarget_cancels_attack or not stop_cancels_attack:
+		_fail("Brawl-Abbruch/Zielwechsel lässt verzögerten Treffer durch oder löscht denselben Gegner")
+		return
+	_ok("Faustkampf läuft (A %.0f, B %.0f HP), Ruf bleibt neutral; Abbruch verwirft Pending-Treffer" % [sa, sb])
 	_mark("brawl")
 	_next(1500)
 
