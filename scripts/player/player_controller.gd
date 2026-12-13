@@ -300,7 +300,7 @@ func _try_insult() -> bool:
 	if body_mesh != null:
 		body_mesh.play_gesture_animation()
 	var from := _camera.global_position
-	var to := from + (-_camera.global_transform.basis.z) * 18.0
+	var to := from + (-_camera.global_transform.basis.z) * NpcAI.INSULT_MAX_RANGE
 	# World/Props/Vehicles block insults; NPCs are the only valid reaction targets.
 	var query := PhysicsRayQueryParameters3D.create(from, to, 1 | 4 | 8 | 16, [get_rid()])
 	query.collide_with_areas = true

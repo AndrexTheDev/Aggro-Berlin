@@ -102,6 +102,13 @@ keine Klartext-Leaks in der Simlish-Zeile.
 Fraktion/Zustand), Sichtlinien-/Reichweitentests, Cooldown-/Spam-Test, kein Angriff bei
 fehlendem Kontext und kein ungeplanter Wanted-Zuwachs.
 
+**Umgesetzt in der aktuellen Reaktionsstufe:** Die Gesten-Reichweite ist für Zielstrahl und
+NPC-Prüfung auf 18 m vereinheitlicht. Zivilisten reagieren innerhalb dieser Reichweite nach
+Nähe: empört unter 4,5 m, genervt von 4,5 bis unter 9 m, knapp ab 9 m. Niedriger Stolz
+bleibt gelassen; hoher Stolz ist innerhalb von 9 m deutlich empört und bleibt auf Distanz
+knapp. Reichweiten- und Matrixfälle sind in `tests/phase96_test.gd` deterministisch geprüft.
+Weitere Temperament-/Reaktionsstufen sowie Untertitel-/Audiooptionen bleiben offen.
+
 ### 96.5 — Integration, Qualität und Lizenz-Gate
 
 - Mit bestehenden Fraktions-, Story-, Voice-, Wanted- und Konfliktsystemen verbinden, ohne
