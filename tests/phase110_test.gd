@@ -198,7 +198,7 @@ func _check_phase90_feature_snap() -> void:
 	var positions := [
 		Vector3(-20.0, 10.0, 20.0),
 		Vector3(0.0, 10.0, 20.0),
-		Vector3(20.0, 10.0, 20.0),
+		Vector3(-20.0, 10.0, -20.0),
 	]
 	for i in kinds.size():
 		var kind: int = kinds[i]
