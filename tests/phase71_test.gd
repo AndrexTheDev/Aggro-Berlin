@@ -692,12 +692,12 @@ func _check_phone() -> void:
 		_fail("Wiedergutmachung über das KiezFon falsch (%.1f)" % _fs.get_rep("neo"))
 		return
 	_phone.call("_set_tab", 1)
-	if _phone_button_count() != 6:
-		_fail("Auftrags-Tab zeigt bei neutralem Ruf %d statt 6 Aufträge" % _phone_button_count())
+	if _phone_button_count() != 7:
+		_fail("Auftrags-Tab zeigt bei neutralem Ruf %d statt 7 Aufträge" % _phone_button_count())
 		return
 	_fs.rep["links"] = 30.0
 	_phone.call("_set_tab", 1)
-	if _phone_button_count() != 7 or _phone_button("Flugblätter") == null \
+	if _phone_button_count() != 8 or _phone_button("Flugblätter") == null \
 			or not _phone_button("Flugblätter").text.contains("LIN"):
 		_fail("Auftrags-Tab zeigt Fraktions-Aufträge nicht")
 		return

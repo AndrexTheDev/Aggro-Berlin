@@ -879,7 +879,7 @@ func _check_phone() -> void:
 	_phone._set_tab(1)
 	var jobs := _count_buttons(_phone._list)
 	# Phase 71: Fraktions-Aufträge erscheinen erst ab dem nötigen Kiez-Ruf
-	# (bei neutralem Ruf sind es die 6 Basis-Aufträge).
+	# (bei neutralem Ruf sind es 7 Basis-Aufträge).
 	if jobs == Missions.get_available_catalog().size():
 		print("[P11] KiezFon-Aufträge OK (%d)" % jobs)
 	else:
