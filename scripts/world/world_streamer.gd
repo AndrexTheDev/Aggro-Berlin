@@ -125,7 +125,7 @@ func _ensure_chunk(coord: Vector2i, lod: int) -> void:
 	_lod2_dirty = true
 	# Placement queries require the committed world/terrain colliders. Keep
 	# the pure deterministic chunk data independent from PhysicsServer state.
-	if lod == 0 and _chunk_has_placement_targets(node):
+	if _placement_audit_lod_supported(lod) and _chunk_has_placement_targets(node):
 		_queue_placement_audit(coord, node)
 
 
@@ -144,6 +144,12 @@ func _unload_chunk(coord: Vector2i) -> void:
 	entry["node"].queue_free()
 	_chunks.erase(coord)
 	_lod2_dirty = true
+
+
+static func _placement_audit_lod_supported(lod: int) -> bool:
+	# LOD0 contains all marked props and vegetation; LOD1 retains the reduced
+	# tree MultiMesh and still has terrain collision, so it can be audited too.
+	return lod == 0 or lod == 1
 
 
 func _chunk_has_placement_targets(root: Node) -> bool:
@@ -175,7 +181,11 @@ func _drain_placement_audit_queue() -> void:
 		await get_tree().physics_frame
 		if not is_instance_valid(chunk_root) or not chunk_root.is_inside_tree():
 			continue
-		if not _chunks.has(coord) or _chunks[coord]["node"] != chunk_root or int(_chunks[coord]["lod"]) != 0:
+		if (
+			not _chunks.has(coord)
+			or _chunks[coord]["node"] != chunk_root
+			or not _placement_audit_lod_supported(int(_chunks[coord]["lod"]))
+		):
 			continue
 		var chunk_data: WorldChunk = _chunks[coord]["data"]
 		await _audit_chunk_placements(chunk_root, chunk_data)

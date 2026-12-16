@@ -160,7 +160,9 @@ Features an `Vector3.UP` plus Straßentangente aus. LOD0-MultiMesh-Vegetation wi
 stückweise geprüft, auf den tatsächlichen Jolt-Boden korrigiert oder aus dem
 MultiMesh-Buffer entfernt. Die ursprünglichen `ChunkGenerator`-Daten und der Cache
 bleiben unverändert; `GEN_VERSION` wird deshalb für diesen reinen Laufzeit-Snap nicht
-erhöht. LOD1-Vegetation wird erst auditiert, wenn der Chunk zu LOD0 wechselt.
+erhöht. Markierte LOD1-Baum-MultiMeshes werden ebenfalls nach dem Physics-Sync
+stückweise auditiert; LOD2 hat weder Placement-Ziele noch Ground-Collider und bleibt
+ausgeschlossen.
 
 `tests/phase110_test.gd` deckt Ebene, Bordsteinüberhang, zu steile und sanfte
 8-Grad-Rampe (einschließlich Natur-Prop-Ausrichtung an der Jolt-Normale), Wand-

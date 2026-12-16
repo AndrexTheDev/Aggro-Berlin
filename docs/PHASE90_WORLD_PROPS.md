@@ -53,6 +53,7 @@ LOD0 vegetation MultiMesh transforms against the Jolt surface while keeping
 `ChunkGenerator` data deterministic and unchanged. `tests/phase110_test.gd` passed in
 Godot 4.7.2 CI run `49169869098` (commit `18e10e3`), covering ruin, wrecked car, and
 treehouse snapping plus urban road-tangent and natural surface-up alignment. It also
-covers the placement API, gentle slope, clearance, and vegetation snap. The
-implementation does not yet audit every legacy prop or LOD1 instance. Visual scale, collision feel, target-device cost and
-rendered screenshots still require manual/renderer review.
+covers the placement API, gentle slope, clearance, and vegetation snap. LOD1 tree
+MultiMeshes are now included in the post-sync pass; legacy props outside Phase 90 and
+other unmarked LOD1 instances remain outside this audit. Visual scale, collision feel,
+target-device cost and rendered screenshots still require manual/renderer review.
