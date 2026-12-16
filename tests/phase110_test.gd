@@ -9,6 +9,7 @@ func _ready() -> void:
 	_build_fixtures()
 	# Use the existing WorldStreamer methods without starting its live chunk loop.
 	_streamer = WorldStreamer.new()
+	_check_lod1_audit_eligibility()
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 
@@ -27,6 +28,34 @@ func _ready() -> void:
 		print("[P110] FAIL — %d errors: %s" % [_failures.size(), str(_failures)])
 	_streamer.free()
 	get_tree().quit(0 if _failures.is_empty() else 1)
+
+
+func _check_lod1_audit_eligibility() -> void:
+	_check(
+		"lod0_audit_enabled",
+		WorldStreamer._placement_audit_lod_supported(0),
+		"LOD0 must be audited"
+	)
+	_check(
+		"lod1_audit_enabled",
+		WorldStreamer._placement_audit_lod_supported(1),
+		"LOD1 tree MultiMeshes must be audited"
+	)
+	_check(
+		"lod2_audit_disabled",
+		not WorldStreamer._placement_audit_lod_supported(2),
+		"LOD2 has no placement colliders"
+	)
+	var chunk_root := Node3D.new()
+	var trees := MultiMeshInstance3D.new()
+	trees.set_meta("placement_kind", "tree")
+	chunk_root.add_child(trees)
+	_check(
+		"lod1_tree_target_detected",
+		_streamer._chunk_has_placement_targets(chunk_root),
+		"LOD1 tree MultiMesh metadata must enter the post-sync audit queue"
+	)
+	chunk_root.free()
 
 
 func _build_fixtures() -> void:
