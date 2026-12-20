@@ -86,11 +86,14 @@ network transport/RPC or multiplayer test harness. One local `Game` singleton an
 `user://save.bin` writer are shared foundations that need explicit session/player ownership
 before replication. See [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md).
 
-**Next gate (not yet approved or implemented):** define transport/topology, the authority
-matrix, peer/session lifecycle, replication/interpolation and budgets, persistence ownership
-and conflict policy, and client-input security. Only then build a two-client vertical slice
-and headless tests for join/leave, late join, reconnect/host loss, latency/loss, authorization
-and save conflicts. Do not advertise online co-op as implemented until these gates pass.
+**Topology selected; design proposal in progress:** the first slice will use a
+host-authoritative listen server. A proposed domain authority matrix, direct-ENet candidate,
+reachability caveat, session/save policy and acceptance gates are recorded in
+[`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md); internet reachability,
+shared-versus-per-player progress and host-loss behavior still need approval. No network code
+has been added. After the design gate, build a two-client vertical slice and headless tests for
+join/leave, late join, latency/loss, authorization and save conflicts. Do not advertise online
+co-op as implemented until these gates pass.
 
 ### Phase 95 — spatial audio: workshop-first slice
 
