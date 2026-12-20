@@ -6,6 +6,7 @@ var _weather: WeatherSystem
 var _day_night: DayNight
 var _environment: Environment
 var _sun: DirectionalLight3D
+var _ray_player: Node3D
 var _base_fog_density := 0.0
 var _base_sun_energy := 0.0
 
@@ -21,6 +22,10 @@ func _ready() -> void:
 	add_child(_sun)
 	_day_night = DayNight.new()
 	add_child(_day_night)
+	_ray_player = Node3D.new()
+	_ray_player.name = "WeatherRayTestPlayer"
+	_ray_player.add_to_group("player")
+	add_child(_ray_player)
 	await get_tree().process_frame
 	_base_fog_density = _environment.fog_density
 	_base_sun_energy = _sun.light_energy
@@ -29,6 +34,7 @@ func _ready() -> void:
 	add_child(_weather)
 	await get_tree().process_frame
 	_check_profiles_and_forecast()
+	await _check_roof_ray()
 	_check_transitions()
 	await _check_ai_vehicle_grip()
 	_check_save_restore()
@@ -136,6 +142,37 @@ func _check_profiles_and_forecast() -> void:
 	)
 
 
+func _check_roof_ray() -> void:
+	await get_tree().physics_frame
+	var exposed_before := not _weather._has_roof_overhead()
+	var roof := StaticBody3D.new()
+	roof.name = "WeatherRayTestRoof"
+	var roof_shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(8.0, 0.5, 8.0)
+	roof_shape.shape = box
+	roof.add_child(roof_shape)
+	roof.position = Vector3(0.0, 5.0, 0.0)
+	add_child(roof)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var sheltered := _weather._has_roof_overhead()
+	roof.queue_free()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var exposed_after := not _weather._has_roof_overhead()
+	_check(
+		"roof_ray_open_sky",
+		exposed_before and exposed_after,
+		"Aufwärtsstrahl muss ohne Dach frei bleiben"
+	)
+	_check(
+		"roof_ray_shelter",
+		sheltered,
+		"Kollidierbares Dach über dem Spieler muss den Regenstrahl blockieren"
+	)
+
+
 func _check_transitions() -> void:
 	_weather.set_weather(WeatherLib.CLEAR, 0.0)
 	_weather.set_weather(WeatherLib.CLOUDY, 4.0)
@@ -174,11 +211,21 @@ func _check_ai_vehicle_grip() -> void:
 	var dry_slip := vehicle._wheels[0].wheel_friction_slip
 	_check(
 		"ai_vehicle_wet_grip",
-		is_equal_approx(rain_slip, 2.704) and is_equal_approx(damaged_rain_slip, 1.94688)
-			and is_equal_approx(dry_slip, 3.2),
-		"Verkehrs-KI muss Regen und Reifenschäden anwenden (gemessen %.3f/%.3f/%.3f, Regen %.3f, System %s)" % [
-			rain_slip, damaged_rain_slip, dry_slip, rain_intensity, str(vehicle._weather_system != null),
-		]
+		(
+			is_equal_approx(rain_slip, 2.704)
+			and is_equal_approx(damaged_rain_slip, 1.94688)
+			and is_equal_approx(dry_slip, 3.2)
+		),
+		(
+			"AI-Grip mismatch: %.3f/%.3f/%.3f, rain %.3f, system %s"
+			% [
+				rain_slip,
+				damaged_rain_slip,
+				dry_slip,
+				rain_intensity,
+				str(vehicle._weather_system != null),
+			]
+		)
 	)
 	vehicle.queue_free()
 	await get_tree().process_frame

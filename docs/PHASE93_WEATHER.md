@@ -21,7 +21,10 @@ new shadow-casting lights.
 
 `tests/phase93_test.gd` covers profile validity, repeatable forecast segments, smooth
 transitions, invalid-state rejection, save/restore sanitization, a clear-weather baseline,
-quality budgets and effect cleanup. It runs in CI slice `x` and locally with:
+quality budgets and effect cleanup. A physics fixture also verifies that the actual upward
+weather ray detects a collidable roof and returns to open-sky behavior when the roof is
+removed. This headless fixture does not replace validation against streamed world geometry
+or authored interior zones. It runs in CI slice `x` and locally with:
 
 ```sh
 godot --headless --path . res://tests/phase93_test.tscn
