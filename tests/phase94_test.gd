@@ -51,7 +51,7 @@ func _ready() -> void:
 			_session.get_state() == CoopSessionService.State.OFFLINE
 			and not _session.is_host()
 			and _session.get_local_peer_id() == 0
-			and get_tree().multiplayer.multiplayer_peer is OfflineMultiplayerPeer
+			and _session.multiplayer.multiplayer_peer is OfflineMultiplayerPeer
 		),
 		"Leaving must close the ENet peer and restore OfflineMultiplayerPeer"
 	)
