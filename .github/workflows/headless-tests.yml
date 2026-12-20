@@ -68,6 +68,7 @@ jobs:
           - { slice: "al", tests: "phase108_test" }
           - { slice: "am", tests: "phase109_test" }
           - { slice: "an", tests: "phase110_test" }
+          - { slice: "ao", tests: "phase94_test" }
     steps:
       - uses: actions/checkout@v4
 

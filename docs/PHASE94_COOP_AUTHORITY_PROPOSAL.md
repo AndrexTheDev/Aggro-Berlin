@@ -4,7 +4,7 @@
 
 The first two-player slice will use a **host-authoritative listen server**: one player hosts
 and plays locally; the other connects as a client. This fixes the topology, not every policy
-below. There is still no multiplayer implementation in the project.
+below. The project now has an initial ENet session-lifecycle service; player replication and gameplay RPCs are still absent.
 
 ## Proposed first-slice authority matrix (review required)
 
@@ -15,35 +15,35 @@ below. There is still no multiplayer implementation in the project.
 | Health, weapons and inventory | Host | Clients request actions; host validates weapon/state/cooldown/range and applies effects, then replicates results. | Prefer a small explicitly selected interaction before replicating full combat/inventory. |
 | Vehicles | Host | Client may submit bounded driving input only after host confirms the current driver/seat; host simulates `VehicleBody3D`; clients interpolate replicated vehicle state. | No client authority transfer or arbitrary vehicle transform in the first slice. |
 | NPCs and traffic | Host | Host owns AI decisions and entity spawn/despawn; clients receive bounded state snapshots and render remote entities. | Avoid running duplicate authoritative AI on each peer; measure host CPU before increasing NPC counts. |
-| Missions, money and rewards | Host | Host owns mission start/progress/completion and calculates rewards; clients send requests and receive confirmed state. | Whether progress/rewards are shared or per-player remains undecided. |
+| Missions, money and rewards | Host | Host owns mission start/progress/completion and calculates rewards; clients send requests and receive confirmed state. | User chose per-player progression. The shared trigger is a reusable world location; each peer's acceptance/progress must be recorded separately and one player's use must not consume it for others. |
 | Static world/chunks | Deterministic local generation on each peer, based on host-approved world/map/generation versions and seed. | Each peer streams local visual/physics chunks around its local player; host replicates dynamic world changes and relevant shared entities. | Existing `user://chunks` cache is local cache only, not authority or replication. Validate exact version agreement before joining. |
 | Dynamic destruction/world state | Host | Host accepts validated actions and replicates compact state changes; joining clients receive a current snapshot. | Scope and persistence granularity remain to be selected for the slice. |
 | Clock/weather | Host owns canonical in-game time and weather segment; clients interpolate presentation from host state. | Do not let each peer independently advance divergent campaign time. | Local weather rendering remains client-side; target-hardware visual/perf QA is separate. |
 | UI, graphics, controls | Each peer locally | No replication for personal input bindings, window/render settings, menus or HUD preferences. | Do not put these in shared campaign state. |
-| Persistence | Host is the sole writer of canonical co-op world/campaign data. | Clients never write host campaign state. Preserve the existing single-player `user://save.bin` untouched. | Recommend a separate versioned co-op save; whether it lives only on host or is later cloud-backed remains open. |
+| Persistence | Host is the sole writer of canonical co-op world/session data. | Clients never write host campaign state. Preserve the existing single-player `user://save.bin` untouched. | Per-player progression is selected, but persistence across sessions needs a stable identity policy; session `peer_id` alone is ephemeral. A separate versioned co-op save is recommended. |
 
 This proposal deliberately keeps the listen host as the only gameplay authority. It is not a
 peer-to-peer trust model. A host can still cheat in its own session; the goal is to prevent
 guests from forging state and to keep both clients consistent.
 
-## Transport candidate and reachability caveat
+## Selected first-slice transport
 
-**Candidate for the first local/headless harness:** Godot's `ENetMultiplayerPeer` with a
-listen host and direct client connection. It fits the chosen topology and can exercise two
-peers without adding a third-party SDK. This repository currently has no transport code, so
-the candidate has not been compiled or tested here.
+The first slice uses Godot's `ENetMultiplayerPeer` with direct host/client connection. The
+user confirmed that entering a direct address and configuring port forwarding when needed is
+acceptable. The initial `CoopSessionService` now exposes host and client startup plus leave;
+its server lifecycle is the first test target. This is a direct-connect choice, not a
+matchmaking, relay or account service.
 
-Direct ENet connectivity does not itself provide matchmaking, NAT traversal or a relay. Before
-choosing it for a public-internet slice, decide whether users may need to enter an address or
-configure port forwarding. If the requirement is invite-and-join from arbitrary home networks
-without router setup, evaluate a relay/platform networking service before implementation.
-No credentials, backend or platform dependency is selected by this proposal.
+Direct ENet connectivity does not itself provide matchmaking, NAT traversal or a relay. If a
+later requirement changes to invite-and-join from arbitrary home networks without router
+setup, evaluate a relay/platform networking service as a separate transport change. No
+credentials, backend or platform dependency is selected.
 
 ## Session and failure policy proposal
 
 - Use ephemeral session peer IDs for the first slice; do not equate them with save/profile IDs.
-- Host departure ends the session cleanly and returns peers to menu. No host migration in the
-  first slice unless explicitly added to requirements.
+- On host departure, end the session cleanly and return peers to menu; this is the selected
+  first-slice policy. No host migration.
 - A disconnect removes that peer's controlled entities and releases vehicle/interaction
   ownership through host-side cleanup; reconnect is a new authorization/spawn decision.
 - Keep lobby/session state separate from persistent campaign state. Guests cannot write the
@@ -53,16 +53,25 @@ No credentials, backend or platform dependency is selected by this proposal.
   state transitions and relevant world constraints on the host; never expose generic remote
   method execution.
 
-## Open approvals before network code
+## User-selected slice decisions
 
-1. Public-internet reachability: direct address/port-forwarding acceptable, or must joining work
-   without router setup via relay/platform service?
-2. Campaign semantics: shared campaign/money/mission progress, or per-player progression inside
-   one session? The authority rule is host either way, but save schema and gameplay differ.
-3. Host departure policy: end the session (recommended for first slice) or require host
-   migration/recovery?
-4. Slice content: select one shared interaction whose authority can be tested before adding
-   all combat, inventory, missions and vehicle systems.
+- Direct address/port-forwarding is acceptable; use direct ENet for the initial slice.
+- Progression is per-player within the shared world. The shared mission trigger remains
+  available to each peer; acceptance/progress belongs to the activating peer.
+- Host departure ends the session and returns clients to menu; no host migration.
+- The first interaction is a shared-world mission trigger.
+
+## Remaining design decisions
+
+1. **Persistence identity:** whether guest progression only lasts for the session or must persist
+   across sessions. Godot peer IDs are ephemeral; cross-session persistence needs an identity
+   mechanism not present in the project.
+2. **Trigger contract:** select the initial mission ID, eligibility/repeat behavior, interaction
+   distance and whether the host can accept its own mission through the same path.
+3. **Host save policy:** whether the host persists only its own progress or also guest progress
+   into the separate co-op slot; how guest data is exported/recovered if the host disappears.
+4. **Player identity binding:** how the host binds an authenticated or session-local peer to
+   one controlled player node. The initial ENet lifecycle service does not yet do this.
 
 ## Acceptance gates
 

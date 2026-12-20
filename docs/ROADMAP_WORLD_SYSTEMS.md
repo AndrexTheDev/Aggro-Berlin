@@ -86,14 +86,15 @@ network transport/RPC or multiplayer test harness. One local `Game` singleton an
 `user://save.bin` writer are shared foundations that need explicit session/player ownership
 before replication. See [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md).
 
-**Topology selected; design proposal in progress:** the first slice will use a
-host-authoritative listen server. A proposed domain authority matrix, direct-ENet candidate,
-reachability caveat, session/save policy and acceptance gates are recorded in
-[`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md); internet reachability,
-shared-versus-per-player progress and host-loss behavior still need approval. No network code
-has been added. After the design gate, build a two-client vertical slice and headless tests for
-join/leave, late join, latency/loss, authorization and save conflicts. Do not advertise online
-co-op as implemented until these gates pass.
+**Design decisions selected:** host-authoritative listen server, direct ENet with port
+forwarding acceptable, per-player progression in one shared world, a reusable shared mission
+trigger, and clean session termination on host loss. The authority/persistence proposal is in
+[`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md). The first code
+increment adds `CoopSessionService` host/client lifecycle plumbing and a headless host-start/
+leave test; it does not yet replicate player state or implement the mission trigger. Next:
+verify a two-peer loopback connection, then bind peer IDs to player state and implement the
+host-validated per-player mission trigger. Do not advertise online co-op as implemented until
+join/leave, authorization, latency/loss, persistence and budget gates pass.
 
 ### Phase 95 — spatial audio: workshop-first slice
 

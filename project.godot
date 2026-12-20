@@ -34,6 +34,8 @@ MatLib="*res://scripts/core/mat_lib.gd"
 ; Phase 33: Low-Poly-Modell-Skins (CC0-GLBs, Runtime-Load) nach MatLib.
 SkinLib="*res://scripts/core/skin_lib.gd"
 Game="*res://scripts/core/game.gd"
+; Phase 94: direct ENet host/client lifecycle; gameplay replication is still gated.
+CoopSession="*res://scripts/core/coop_session.gd"
 ; Phase 98: Eingabequelle/Hotplug-Status; InputMap bleibt Aktionsquelle.
 Gamepad="*res://scripts/core/gamepad_service.gd"
 ; Phase 92: GTA-style Bullet Time — zentraler Owner von Engine.time_scale.

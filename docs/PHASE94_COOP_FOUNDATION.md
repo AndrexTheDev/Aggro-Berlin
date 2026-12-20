@@ -2,12 +2,13 @@
 
 ## Status
 
-This document records the current single-player baseline and the decisions required before
-network gameplay is implemented. The user selected a **host-authoritative listen-server**
-topology for the first two-player slice. This is a topology choice only, not evidence of
-multiplayer support: no transport, peer identity, replicated state, RPC surface or host/client
-test harness has been introduced. The accompanying authority/transport proposal is in
-[`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
+This document records the original single-player baseline. The user selected a
+**host-authoritative listen server**, direct ENet connection with port-forwarding acceptable,
+per-player progression in a shared world, a shared mission trigger, and session termination
+on host loss. `CoopSessionService` now provides an initial ENet host/client lifecycle API, but
+there is still no peer-to-player binding, replicated gameplay state, RPC surface or tested
+host/client interaction. The current authority proposal and remaining persistence/trigger
+questions are in [`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
 
 ## Current architecture inventory
 
@@ -21,7 +22,7 @@ test harness has been introduced. The accompanying authority/transport proposal 
 | Vehicles | `SandboxVehicle` is a local `VehicleBody3D` simulation with a single `_driver` reference and local input/AI modes. `vehicle_id` supports local garage/save identification. | No per-peer input ownership, authoritative vehicle simulation, snapshot interpolation, transfer rules or protection against competing drivers exists. A stable local ID is not a network entity ID. |
 | Missions | `MissionSystem` stores one global active mission, completed IDs and route index; it spawns and ticks objective entities locally. `MissionCatalog` is static data. | Party ownership, shared/individual objectives, mission race conditions and authoritative reward resolution have not been defined. |
 | Save/persistence | `Game.save_game()` writes a single `user://save.bin` using `StreamPeerBuffer.put_var`; `SAVE_VERSION` is currently 1. It combines one player selected from group `player` with money/settings and many service snapshots. Load rejects a different schema version and applies state to that one local player. | There is one local writer and no session identity, host authority, save lock, merge policy, conflict recovery, transactional cloud/server store or per-player profile boundary. Concurrent writes would be unsafe. |
-| Networking/tests | No `@rpc`, `MultiplayerAPI`/`ENetMultiplayerPeer` use, network session service or network-specific test appears in the current `scripts/` and `tests/` inventory. | No networking behavior can be claimed or accepted yet. |
+| Networking/tests | `scripts/core/coop_session.gd` now owns a direct ENet listen-host/client lifecycle; `tests/phase94_test.gd` checks host start/leave invariants. No gameplay RPC, peer-to-player binding, state replication or two-peer interaction test exists yet. | This is transport/session plumbing only. It does not yet provide multiplayer gameplay or satisfy the two-client acceptance gate. |
 
 ## Decisions required before the vertical slice
 
@@ -41,4 +42,4 @@ Record and review these as explicit design choices rather than assuming defaults
 3. **Vertical slice:** one small test area, two clients, replicated player movement and one explicitly selected shared interaction. Test late join, disconnect/reconnect, host loss policy, malformed/unauthorized requests, duplicate actions and save conflict behavior.
 4. **Load/quality gate:** simulate latency and packet loss; measure server CPU, memory and bandwidth; verify NPC/traffic budgets and deterministic cleanup under join/leave churn.
 
-Do not advertise online co-op as implemented until the end-to-end slice and all relevant gates pass. The listen-host topology is user-selected; the domain-level authority matrix and transport remain proposals until approved.
+Do not advertise online co-op as implemented until the end-to-end slice and all relevant gates pass. The listen-host topology, direct ENet reachability and selected first-slice behavior are user decisions; the fine-grained authority matrix and persistence contract remain to be tested and completed.
