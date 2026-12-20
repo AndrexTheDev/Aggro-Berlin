@@ -2,5 +2,7 @@
 
 [ext_resource type="Script" path="res://tests/phase92_test.gd" id="1"]
 
-[node name="Phase92Test" type="Node"]
+[node name="Phase92TestHarness" type="Node"]
+
+[node name="Phase92Test" type="Node" parent="."]
 script = ExtResource("1")
