@@ -96,12 +96,16 @@ that proxy to the peer, and removes it on disconnect or session end. The proxy i
 not a `PlayerController`; there is no guest input or transform replication. CI phase 94 covers
 roster spawning and cleanup alongside the trigger tests.
 
-**Still not a playable co-op slice:** guest proxies are stationary and do not mirror the real
-client player. There is no input/movement replication, HUD/`MissionSystem` integration,
-persistence identity or saved guest progress. Next bounded increment: define a host-authoritative
-movement command/snapshot contract and focused latency/rate-limit tests before connecting guest
-input to gameplay. Then continue through late-join snapshots, network impairment and
-CPU/bandwidth gates. Do not advertise online co-op as implemented until
+**Movement-command contract implemented as a service/test prototype:** guests can send only a
+bounded 2D direction plus monotonic sequence number. The host rejects non-finite/out-of-range,
+replayed, large-jump and over-rate input; accepted input moves only the host-side proxy and
+expires after a short timeout. This is not wired to `PlayerController`, has no collision-aware
+character simulation, and sends no state snapshots back to guests.
+
+**Still not a playable co-op slice:** guest proxies do not mirror the real client player. Next
+bounded increment: replicate host snapshots for these proxy nodes and test authority, ordering
+and stale-state handling; only then wire local controls into the intent API. HUD/`MissionSystem`
+integration, persistence identity, network impairment and CPU/bandwidth gates remain open. Do not advertise online co-op as implemented until
 those end-to-end gates pass.
 
 ### Phase 95 — spatial audio: workshop-first slice

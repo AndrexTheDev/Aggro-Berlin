@@ -80,6 +80,7 @@ func _ready() -> void:
 	if connected and host_registered_peer:
 		_check_initial_peer_player_bindings(client_peer_id)
 		await _check_authoritative_mission_trigger(client_peer_id)
+		await _check_host_authoritative_movement()
 		client_peer_id = await _check_guest_disconnect_cleanup(client_peer_id, port)
 	else:
 		_check("mission_trigger_skipped", false, "Requires a registered direct ENet guest")
@@ -257,6 +258,69 @@ func _check_authoritative_mission_trigger(client_peer_id: int) -> void:
 			and _host.get_peer_mission_progress(client_peer_id).size() == 1
 		),
 		"Host must reject duplicate acceptance without mutating per-player progress"
+	)
+
+
+func _check_host_authoritative_movement() -> void:
+	var start_position := _guest_player.global_position
+	var first_sequence := _client.request_movement_input(Vector2.RIGHT)
+	_check(
+		"movement_intent_queued",
+		first_sequence > 0,
+		"Connected guest may submit a bounded movement intent"
+	)
+	_check(
+		"client_movement_rate_limited",
+		_client.request_movement_input(Vector2.LEFT) == 0,
+		"Client API must pace movement inputs to its configured send interval"
+	)
+	_check(
+		"client_rejects_out_of_bounds_intent",
+		_client.request_movement_input(Vector2(INF, 0.0)) == 0,
+		"Client API must reject non-finite movement intent values"
+	)
+
+	await _wait_real_msec(CoopSessionService.MOVEMENT_INPUT_INTERVAL_MSEC + 20)
+	_client.rpc_submit_movement_input.rpc_id(
+		CoopSessionService.SERVER_PEER_ID, first_sequence, Vector2.LEFT
+	)
+	await _wait_real_msec(120)
+	var after_replay := _guest_player.global_position
+	_check(
+		"host_rejects_replayed_sequence",
+		after_replay.x > start_position.x + 0.1 and absf(after_replay.z - start_position.z) < 0.05,
+		"Replayed movement sequence must not overwrite host-accepted intent"
+	)
+
+	var second_sequence := _client.request_movement_input(Vector2.LEFT)
+	_check(
+		"movement_sequence_increments",
+		second_sequence == first_sequence + 1,
+		"Client movement sequence should advance monotonically"
+	)
+	_client.rpc_submit_movement_input.rpc_id(
+		CoopSessionService.SERVER_PEER_ID, second_sequence + 1, Vector2(0.0, -1.0)
+	)
+	await _wait_real_msec(100)
+	var after_rate_limited_packet := _guest_player.global_position
+	_check(
+		"host_rate_limits_guest_input",
+		(
+			after_rate_limited_packet.x < after_replay.x - 0.05
+			and absf(after_rate_limited_packet.z - after_replay.z) < 0.05
+		),
+		"Host should apply the accepted left intent and ignore an over-rate newer packet"
+	)
+
+	await _wait_real_msec(CoopSessionService.MOVEMENT_INPUT_INTERVAL_MSEC + 20)
+	_client.rpc_submit_movement_input.rpc_id(
+		CoopSessionService.SERVER_PEER_ID, second_sequence + 1, Vector2(0.0, -1.0)
+	)
+	await _wait_real_msec(100)
+	_check(
+		"host_resumes_after_input_cooldown",
+		_guest_player.global_position.z < after_rate_limited_packet.z - 0.05,
+		"A valid next movement sequence should be accepted after host cooldown"
 	)
 
 

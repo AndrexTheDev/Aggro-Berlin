@@ -17,6 +17,10 @@ const MAX_REMOTE_PEERS := 1
 const SERVER_PEER_ID := 1
 const MAX_TRIGGER_ID_LENGTH := 64
 const MISSION_TRIGGER_REQUEST_COOLDOWN_MSEC := 200
+const MOVEMENT_INPUT_INTERVAL_MSEC := 50
+const MOVEMENT_INPUT_TIMEOUT_MSEC := 180
+const MAX_MOVEMENT_SEQUENCE_ADVANCE := 64
+const PLAYER_PROXY_SPEED := 4.2
 
 var _state: State = State.OFFLINE
 var _peer: MultiplayerPeer
@@ -24,6 +28,12 @@ var _mission_triggers: Dictionary = {}
 var _peer_players: Dictionary = {}
 var _peer_mission_progress: Dictionary = {}
 var _last_trigger_request_msec: Dictionary = {}
+var _last_movement_sequence: Dictionary = {}
+var _last_movement_request_msec: Dictionary = {}
+var _last_movement_input_msec: Dictionary = {}
+var _peer_movement_inputs: Dictionary = {}
+var _local_movement_sequence := 0
+var _last_local_movement_request_msec := -MOVEMENT_INPUT_INTERVAL_MSEC
 
 
 func _ready() -> void:
@@ -153,6 +163,67 @@ func get_bound_player(peer_id: int) -> Node3D:
 	return _peer_players.get(peer_id) as Node3D
 
 
+func request_movement_input(direction: Vector2) -> int:
+	if not is_connected_to_host() or not _is_valid_movement_input(direction):
+		return 0
+	var now_msec := Time.get_ticks_msec()
+	if now_msec - _last_local_movement_request_msec < MOVEMENT_INPUT_INTERVAL_MSEC:
+		return 0
+	_last_local_movement_request_msec = now_msec
+	_local_movement_sequence += 1
+	rpc_submit_movement_input.rpc_id(SERVER_PEER_ID, _local_movement_sequence, direction)
+	return _local_movement_sequence
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func rpc_submit_movement_input(sequence: int, direction: Vector2) -> void:
+	if not is_host():
+		return
+	var peer_id := multiplayer.get_remote_sender_id()
+	if peer_id <= SERVER_PEER_ID or not multiplayer.get_peers().has(peer_id):
+		return
+	if not _peer_players.has(peer_id) or not _is_valid_movement_input(direction):
+		return
+	var previous_sequence := int(_last_movement_sequence.get(peer_id, 0))
+	if (
+		sequence <= previous_sequence
+		or sequence - previous_sequence > MAX_MOVEMENT_SEQUENCE_ADVANCE
+	):
+		return
+	var now_msec := Time.get_ticks_msec()
+	var previous_request_msec := int(
+		_last_movement_request_msec.get(peer_id, -MOVEMENT_INPUT_INTERVAL_MSEC)
+	)
+	if now_msec - previous_request_msec < MOVEMENT_INPUT_INTERVAL_MSEC:
+		return
+	_last_movement_sequence[peer_id] = sequence
+	_last_movement_request_msec[peer_id] = now_msec
+	_last_movement_input_msec[peer_id] = now_msec
+	_peer_movement_inputs[peer_id] = direction
+
+
+func _physics_process(delta: float) -> void:
+	if not is_host():
+		return
+	var now_msec := Time.get_ticks_msec()
+	var safe_delta := minf(delta, 0.1)
+	for peer_id in _peer_movement_inputs:
+		var player := _peer_players.get(peer_id) as Node3D
+		if not is_instance_valid(player) or player.is_queued_for_deletion():
+			continue
+		var input_msec := int(_last_movement_input_msec.get(peer_id, 0))
+		if now_msec - input_msec > MOVEMENT_INPUT_TIMEOUT_MSEC:
+			_peer_movement_inputs[peer_id] = Vector2.ZERO
+			continue
+		var direction: Vector2 = _peer_movement_inputs[peer_id]
+		if direction.is_zero_approx():
+			continue
+		var displacement := Vector3(direction.x, 0.0, direction.y) * PLAYER_PROXY_SPEED * safe_delta
+		var next_position := player.global_position + displacement
+		if _is_finite_position(next_position):
+			player.global_position = next_position
+
+
 func request_mission_trigger(trigger_id: String) -> bool:
 	var clean_id := trigger_id.strip_edges()
 	if clean_id.is_empty() or clean_id.length() > MAX_TRIGGER_ID_LENGTH:
@@ -241,6 +312,10 @@ func _on_peer_disconnected(peer_id: int) -> void:
 		_peer_players.erase(peer_id)
 		_peer_mission_progress.erase(peer_id)
 		_last_trigger_request_msec.erase(peer_id)
+		_last_movement_sequence.erase(peer_id)
+		_last_movement_request_msec.erase(peer_id)
+		_last_movement_input_msec.erase(peer_id)
+		_peer_movement_inputs.erase(peer_id)
 		remote_peer_left.emit(peer_id)
 
 
@@ -261,6 +336,10 @@ func _on_server_disconnected() -> void:
 		leave_session()
 
 
+func _is_valid_movement_input(direction: Vector2) -> bool:
+	return is_finite(direction.x) and is_finite(direction.y) and direction.length_squared() <= 1.0
+
+
 func _is_finite_position(position: Vector3) -> bool:
 	return is_finite(position.x) and is_finite(position.y) and is_finite(position.z)
 
@@ -270,6 +349,12 @@ func _clear_authority_state() -> void:
 	_peer_players.clear()
 	_peer_mission_progress.clear()
 	_last_trigger_request_msec.clear()
+	_last_movement_sequence.clear()
+	_last_movement_request_msec.clear()
+	_last_movement_input_msec.clear()
+	_peer_movement_inputs.clear()
+	_local_movement_sequence = 0
+	_last_local_movement_request_msec = -MOVEMENT_INPUT_INTERVAL_MSEC
 
 
 func _set_state(next_state: State) -> void:

@@ -4,7 +4,7 @@
 
 The first two-player slice will use a **host-authoritative listen server**: one player hosts
 and plays locally; the other connects as a client. This fixes the topology, not every policy
-below. The project now has an ENet session-lifecycle service, a narrow mission-trigger RPC and a host-side placeholder roster; player input/state replication and production gameplay integration are still absent.
+below. The project now has an ENet lifecycle service, a narrow mission-trigger RPC, a host-side placeholder roster and a bounded movement-intent test prototype. The intent API is not connected to `PlayerController`, does not use collision-aware character simulation and sends no state snapshots; production gameplay integration remains absent.
 
 ## Proposed first-slice authority matrix (review required)
 
