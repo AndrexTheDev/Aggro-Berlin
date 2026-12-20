@@ -1,0 +1,41 @@
+# Phase 94 — online co-op foundation (pre-implementation inventory)
+
+## Status
+
+This document records the current single-player baseline and the decisions required before
+network gameplay is implemented. It is **not** evidence of multiplayer support. No transport,
+peer identity, replicated state, RPC surface or host/client test harness has been introduced.
+
+## Current architecture inventory
+
+| Area | Current single-player implementation | Co-op consequence |
+|---|---|---|
+| Boot/world ownership | `project.godot` starts `scenes/world/world.tscn`. The scene instantiates the Safehouse/player and a `WorldStreamer`; `scripts/world/world.gd` creates NPC, traffic, missions and other world systems as local nodes. | World services currently live in one local scene tree; a session/world lifecycle does not exist. |
+| Input and movement | `scripts/player/player_controller.gd` handles local `_unhandled_input` and runs movement/physics locally in `_physics_process`. It reads the shared `Game.input_blocked()` state. | No input command stream, server validation, per-peer controller binding, prediction or interpolation exists. |
+| Global game state | `Game` is a project autoload (`scripts/core/game.gd`) and owns shared money, wanted state, settings and UI/context flags. `Missions` is another autoload with one `active_id`, completion set and route index. | Important state is singleton/global rather than scoped to a session, player identity or network authority. A second player could mutate or observe the same state. |
+| NPCs and traffic | `NpcPool` and `TrafficManager` are created by `World`; both acquire the first node in group `player`, manage local free lists and use local deterministic RNG seeds. NPC/vehicle AI ticks inside the local simulation. | No server-owned entity lifecycle, replicated spawn/despawn, per-entity network identity or reconciliation rules exist. |
+| Chunk streaming | `WorldStreamer` tracks one `_player`, selected via `get_first_node_in_group("player")`; it builds and unloads local chunks. `ChunkGenerator` uses deterministic map/layout seeds and a local `user://chunks` cache. | Deterministic generation is a useful foundation, but there is no shared world seed negotiation, interest-management policy, authoritative chunk state or streamed entity handoff. The chunk cache is not a network protocol. |
+| Vehicles | `SandboxVehicle` is a local `VehicleBody3D` simulation with a single `_driver` reference and local input/AI modes. `vehicle_id` supports local garage/save identification. | No per-peer input ownership, authoritative vehicle simulation, snapshot interpolation, transfer rules or protection against competing drivers exists. A stable local ID is not a network entity ID. |
+| Missions | `MissionSystem` stores one global active mission, completed IDs and route index; it spawns and ticks objective entities locally. `MissionCatalog` is static data. | Party ownership, shared/individual objectives, mission race conditions and authoritative reward resolution have not been defined. |
+| Save/persistence | `Game.save_game()` writes a single `user://save.bin` using `StreamPeerBuffer.put_var`; `SAVE_VERSION` is currently 1. It combines one player selected from group `player` with money/settings and many service snapshots. Load rejects a different schema version and applies state to that one local player. | There is one local writer and no session identity, host authority, save lock, merge policy, conflict recovery, transactional cloud/server store or per-player profile boundary. Concurrent writes would be unsafe. |
+| Networking/tests | No `@rpc`, `MultiplayerAPI`/`ENetMultiplayerPeer` use, network session service or network-specific test appears in the current `scripts/` and `tests/` inventory. | No networking behavior can be claimed or accepted yet. |
+
+## Decisions required before the vertical slice
+
+Record and review these as explicit design choices rather than assuming defaults:
+
+1. **Session topology and transport:** listen-server host versus dedicated authority; transport candidate and deployment constraints; protocol/version compatibility.
+2. **Authority map:** who may write player movement/health, inventory/money, mission progress/rewards, vehicle controls/state, NPC/traffic state, destruction and world persistence. Define validation and rate limits for every client-originated command.
+3. **Identity and lifecycle:** stable peer/player IDs; spawn/despawn; reconnect; late join; host departure/loss; duplicate session handling; clean return to single-player/menu state.
+4. **Replication and budgets:** state snapshots/events, update rates, interpolation/prediction/rollback needs per entity class, interest management, packet/bandwidth limits and server CPU budget for representative NPC/traffic counts.
+5. **Persistence ownership:** one canonical save writer, host/server save authority, per-player versus shared state, save migration/versioning, atomicity, conflict policy and recovery after disconnect or host loss.
+6. **Security and trust:** never accept client-provided rewards, ownership, mission completion or arbitrary transforms without server-side checks; identify RPC allowlists and abuse limits.
+
+## Proposed staged acceptance
+
+1. **Design gate:** approve a state-ownership matrix, session lifecycle diagram, protocol/transport choice, persistence policy and initial CPU/bandwidth budgets before gameplay replication.
+2. **Harness gate:** headless tests start two local peers, establish/close sessions deterministically, and verify each peer's identity and authority boundaries.
+3. **Vertical slice:** one small test area, two clients, replicated player movement and one explicitly selected shared interaction. Test late join, disconnect/reconnect, host loss policy, malformed/unauthorized requests, duplicate actions and save conflict behavior.
+4. **Load/quality gate:** simulate latency and packet loss; measure server CPU, memory and bandwidth; verify NPC/traffic budgets and deterministic cleanup under join/leave churn.
+
+Do not advertise online co-op as implemented until the end-to-end slice and all relevant gates pass. No transport or authority model is selected by this inventory alone.
