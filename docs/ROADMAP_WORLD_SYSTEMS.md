@@ -54,8 +54,10 @@ folder scaffolding are in place, implementation remains gated on reviewing the b
 0.25-second smooth ramp-in, 3-second hold at 0.35 simulation scale, 0.30-second ramp-out,
 and a 10-second cooldown. The `SlowMotion` autoload centralizes time-scale ownership and
 uses unscaled time for the ability lifecycle. Pause, blocking menus/cutscenes and player
-death prevent activation; context changes restore normal time. `phase92_test` covers
-activation, transitions, cooldown and cleanup. See [`PHASE92_SLOW_MOTION.md`](PHASE92_SLOW_MOTION.md).
+death prevent activation; context changes restore normal time. The Phase 92 regression now
+covers blocked activation (phone, pause, death, disabled), disable-during-effect cleanup,
+transitions, cooldown and interruption cleanup. Scene-change cleanup remains without a
+dedicated regression. See [`PHASE92_SLOW_MOTION.md`](PHASE92_SLOW_MOTION.md).
 
 **Remaining:** profile physics/NPC behavior at minimum scale; verify audio/UI behavior and
 scene-change cleanup; decide whether charge is progression-based; add accessibility and

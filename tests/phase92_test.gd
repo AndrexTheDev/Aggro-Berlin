@@ -16,6 +16,7 @@ func _ready() -> void:
 		InputMap.has_action("special_ability"),
 		"Q special-ability action must exist"
 	)
+	_check_activation_guards()
 	_check_activation_and_timing()
 	_check_manual_cancel()
 	_check_context_interrupt()
@@ -35,6 +36,39 @@ func _check(name: String, ok: bool, detail: String) -> void:
 	if not ok:
 		_failures.append("%s: %s" % [name, detail])
 		print("[P92] FAIL: ", name, " — ", detail)
+
+
+func _check_activation_guards() -> void:
+	Game.phone_active = true
+	var phone_blocked := not _system.activate() and is_equal_approx(Engine.time_scale, 1.0)
+	Game.phone_active = false
+	_check(
+		"phone_activation_guard", phone_blocked, "Ability darf bei geöffnetem KiezFon nicht starten"
+	)
+
+	Game.paused = true
+	var pause_blocked := not _system.activate() and is_equal_approx(Engine.time_scale, 1.0)
+	Game.paused = false
+	_check("pause_activation_guard", pause_blocked, "Ability darf im Pausezustand nicht starten")
+
+	_test_player_dead = true
+	var death_blocked := not _system.activate() and is_equal_approx(Engine.time_scale, 1.0)
+	_test_player_dead = false
+	_check("death_activation_guard", death_blocked, "Ability darf bei totem Spieler nicht starten")
+
+	_system.set_enabled(false)
+	var disabled_blocked := (
+		not _system.can_activate()
+		and not _system.activate()
+		and is_equal_approx(Engine.time_scale, 1.0)
+	)
+	_system.set_enabled(true)
+	_check("disabled_activation_guard", disabled_blocked, "Deaktivierte Ability darf nicht starten")
+	_check(
+		"activation_guard_state",
+		_system.can_activate() and _system.get_mode() == SlowMotionSystem.Mode.READY,
+		"Abgewiesene Aktivierungen dürfen den Bereitschaftszustand nicht verändern"
+	)
 
 
 func _check_activation_and_timing() -> void:
@@ -131,3 +165,16 @@ func _check_context_interrupt() -> void:
 	death_cleanup = death_cleanup and is_equal_approx(Engine.time_scale, 1.0)
 	_test_player_dead = false
 	_check("death_interrupt", death_cleanup, "Spielertod muss die globale Zeit normalisieren")
+
+	_system.reset_for_test()
+	_system.activate()
+	_system.advance_real_time(SlowMotionSystem.RAMP_IN_SECONDS)
+	_system.set_enabled(false)
+	var disabled_cleanup := _system.get_mode() == SlowMotionSystem.Mode.COOLDOWN
+	disabled_cleanup = disabled_cleanup and is_equal_approx(Engine.time_scale, 1.0)
+	_system.set_enabled(true)
+	_check(
+		"disable_interrupt",
+		disabled_cleanup,
+		"Deaktivieren muss aktive Slow Motion sofort normalisieren"
+	)
