@@ -37,26 +37,25 @@ func _check_scene_change_interrupt() -> void:
 	_system.reset_for_test()
 	_system.activate()
 	_system.advance_real_time(SlowMotionSystem.RAMP_IN_SECONDS)
-	var previous_scene: Node = get_tree().current_scene
+	var tree := get_tree()
+	var previous_scene: Node = tree.current_scene
 	if previous_scene == null:
 		_check("scene_change_fixture", false, "Phase-92-Testszene muss current_scene sein")
 		_system.reset_for_test()
 		return
 
 	previous_scene.remove_child(self)
-	get_tree().root.add_child(self)
-	var change_error := get_tree().change_scene_to_file(
-		"res://tests/phase92_scene_change_fixture.tscn"
-	)
+	tree.root.add_child(self)
+	var change_error := tree.change_scene_to_file("res://tests/phase92_scene_change_fixture.tscn")
 	if change_error != OK:
 		_check("scene_change_request", false, "Fixture-Szenenwechsel muss erfolgreich starten")
 		_system.reset_for_test()
 		return
 
-	await get_tree().scene_changed
+	await tree.scene_changed
 	var fixture_loaded := (
-		get_tree().current_scene != null
-		and get_tree().current_scene.scene_file_path.ends_with("phase92_scene_change_fixture.tscn")
+		tree.current_scene != null
+		and tree.current_scene.scene_file_path.ends_with("phase92_scene_change_fixture.tscn")
 	)
 	var cleanup := (
 		_system.get_mode() == SlowMotionSystem.Mode.COOLDOWN
