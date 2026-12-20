@@ -36,7 +36,7 @@ validation, audit and performance jobs. Run the focused test locally with:
 godot --headless --path . res://tests/phase91_test.tscn
 ```
 
-## Follow-up: first start/stop overlay batch (engine verification pending)
+## Follow-up: start/stop overlays and pool-reset regression (headless verified; visual gate open)
 
 A later pipeline increment adds four short, non-looping Godot overlays to the shared rig:
 `start_walk`, `stop_walk`, `start_run` and `stop_run`. They affect only the upper-body mask;
@@ -52,8 +52,14 @@ software OpenGL). The artifact is available for visual review, but I could not f
 image bytes into this sandbox; therefore I have not signed off pose continuity or foot
 sliding. Software rendering is not target-iGPU performance evidence.
 
-Remaining follow-up: inspect the artifact frames in Godot's renderer workflow, assess pose
-continuity and foot sliding, then decide whether targeted Blender-authored clips are needed. Turn-in-
+A separate headless regression now covers NPC-pool reuse: `reset_bind_pose()` restores the
+locomotion state to Idle, preventing a stationary reused rig from playing a stale `stop_run`
+overlay after its previous Run state. `phase91_test` exercises Run → reset → stationary Idle;
+the full Godot 4.7.2 workflow passed on commit `597e3d4` (run `50671882108`), including
+slice `v`. No renderer capture was run for this increment.
+
+Remaining follow-up: if/when visual review resumes, inspect the existing artifact frames in
+Godot's renderer workflow, assess pose continuity and foot sliding, then decide whether targeted Blender-authored clips are needed. Turn-in-
 place, directional gait, combat/react transitions and NPC-count frame budgets remain open.
 Visual review requires a working Godot renderer; sandbox capture limitations are recorded
 in [`SCREENSHOT_RENDERING.md`](SCREENSHOT_RENDERING.md).

@@ -861,6 +861,9 @@ func _update_death_fall(delta: float) -> void:
 func reset_bind_pose() -> void:
 	_sitting = false
 	_sit_native = false
+	# Pool reuse must restart locomotion from the neutral state; otherwise a
+	# prior RUN mode can emit a stale stop_run overlay on the next idle update.
+	_locomotion_mode = LocomotionMode.IDLE
 	if _anim_library != null:
 		_anim_library.stop(0.001)
 		_anim_library.set_enabled(true)
