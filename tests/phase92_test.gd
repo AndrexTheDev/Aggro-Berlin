@@ -20,6 +20,7 @@ func _ready() -> void:
 	_check_activation_and_timing()
 	_check_manual_cancel()
 	_check_context_interrupt()
+	await _check_scene_change_interrupt()
 	_system.reset_for_test()
 	if _failures.is_empty():
 		print("[P92] PASS — Zeitlupe-Rampe, Dauer, Cooldown und Unterbrechung grün")
@@ -30,6 +31,46 @@ func _ready() -> void:
 
 func is_dead() -> bool:
 	return _test_player_dead
+
+
+func _check_scene_change_interrupt() -> void:
+	_system.reset_for_test()
+	_system.activate()
+	_system.advance_real_time(SlowMotionSystem.RAMP_IN_SECONDS)
+	var tree := get_tree()
+	var previous_scene: Node = tree.current_scene
+	if previous_scene == null:
+		_check("scene_change_fixture", false, "Phase-92-Testszene muss current_scene sein")
+		_system.reset_for_test()
+		return
+
+	previous_scene.remove_child(self)
+	tree.root.add_child(self)
+	var change_error := tree.change_scene_to_file("res://tests/phase92_scene_change_fixture.tscn")
+	if change_error != OK:
+		_check("scene_change_request", false, "Fixture-Szenenwechsel muss erfolgreich starten")
+		_system.reset_for_test()
+		return
+
+	await tree.scene_changed
+	var fixture_loaded := (
+		tree.current_scene != null
+		and tree.current_scene.scene_file_path.ends_with("phase92_scene_change_fixture.tscn")
+	)
+	var cleanup := (
+		_system.get_mode() == SlowMotionSystem.Mode.COOLDOWN
+		and is_equal_approx(Engine.time_scale, 1.0)
+	)
+	_check(
+		"scene_change_fixture",
+		fixture_loaded,
+		"Der echte Szenenwechsel muss das Test-Fixture laden"
+	)
+	_check(
+		"scene_change_interrupt",
+		cleanup,
+		"SceneTree.scene_changed muss aktive Slow Motion beenden und Normalzeit wiederherstellen"
+	)
 
 
 func _check(name: String, ok: bool, detail: String) -> void:

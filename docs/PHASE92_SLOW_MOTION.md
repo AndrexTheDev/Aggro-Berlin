@@ -27,9 +27,10 @@ separate design and accessibility/performance pass.
 `tests/phase92_test.gd` checks the configured input action; activation rejection while the
 phone, pause, player-death or disabled guards are active; eased in/out ramps, real-time hold
 and cooldown; manual cancellation; phone, pause and death interruption; disabling during
-an active effect; and restoration of `Engine.time_scale` to 1.0. Scene transitions are wired
-to abort through `SceneTree.scene_changed`, but do not yet have a dedicated regression test.
-The test is in workflow slice `w`:
+an active effect; restoration of `Engine.time_scale` to 1.0; and a real fixture scene change
+while the effect is active. The test verifies the new scene loads, the autoload receives
+`SceneTree.scene_changed`, and the global time scale returns to 1.0. The test is in workflow
+slice `w`:
 
 ```sh
 godot --headless --path . res://tests/phase92_test.tscn
@@ -37,7 +38,7 @@ godot --headless --path . res://tests/phase92_test.tscn
 
 ## Follow-up
 
-Add a dedicated headless regression for scene-change cleanup. Profile physics/NPC behavior at 0.35 scale in a real render session. Verify audio pitch,
-UI timing, death and scene-change cleanup, and decide whether ability charge should be
-player progression or a simple cooldown. This is a playable first pass, not a completed
+Profile physics/NPC behavior at 0.35 scale in a real render session. Verify audio pitch
+and UI timing, and decide whether ability charge should be player progression or a simple
+cooldown. This is a playable first pass, not a completed
 GTA-style ability suite.

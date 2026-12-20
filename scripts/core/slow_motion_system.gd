@@ -133,7 +133,7 @@ func _abort_now() -> void:
 	_emit_state()
 
 
-func _on_scene_changed(_scene: Node) -> void:
+func _on_scene_changed() -> void:
 	if is_active():
 		_abort_now()
 

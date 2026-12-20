@@ -56,12 +56,12 @@ and a 10-second cooldown. The `SlowMotion` autoload centralizes time-scale owner
 uses unscaled time for the ability lifecycle. Pause, blocking menus/cutscenes and player
 death prevent activation; context changes restore normal time. The Phase 92 regression now
 covers blocked activation (phone, pause, death, disabled), disable-during-effect cleanup,
-transitions, cooldown and interruption cleanup. Scene-change cleanup remains without a
-dedicated regression. See [`PHASE92_SLOW_MOTION.md`](PHASE92_SLOW_MOTION.md).
+transitions, cooldown, interruption cleanup and a real scene-change abort through
+`SceneTree.scene_changed`. See [`PHASE92_SLOW_MOTION.md`](PHASE92_SLOW_MOTION.md).
 
-**Remaining:** profile physics/NPC behavior at minimum scale; verify audio/UI behavior and
-scene-change cleanup; decide whether charge is progression-based; add accessibility and
-multiplayer policy before calling the ability complete.
+**Remaining:** profile physics/NPC behavior at minimum scale; verify audio/UI behavior;
+decide whether charge is progression-based; add accessibility and multiplayer policy before
+calling the ability complete.
 
 ### Phase 93 — complete weather system
 
