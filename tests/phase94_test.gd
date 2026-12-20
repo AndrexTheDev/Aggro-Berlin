@@ -5,6 +5,8 @@ var _failures: Array[String] = []
 var _session_autoload: CoopSessionService
 var _host: CoopSessionService
 var _client: CoopSessionService
+var _host_player: Node3D
+var _guest_player: Node3D
 var _host_joined_peer := 0
 var _client_host_lost := false
 var _client_trigger_results: Array[Dictionary] = []
@@ -75,6 +77,7 @@ func _ready() -> void:
 	)
 
 	if connected and host_registered_peer:
+		_check_initial_peer_player_bindings(client_peer_id)
 		await _check_authoritative_mission_trigger(client_peer_id)
 		client_peer_id = await _check_guest_disconnect_cleanup(client_peer_id, port)
 	else:
@@ -92,8 +95,9 @@ func _ready() -> void:
 		(
 			_host.get_peer_mission_progress(client_peer_id).is_empty()
 			and _client.get_peer_mission_progress(client_peer_id).is_empty()
+			and _host.get_bound_player(client_peer_id) == null
 		),
-		"Host-loss cleanup must discard all session-scoped mission progress"
+		"Host-loss cleanup must discard session progress and all peer-player bindings"
 	)
 	_finish_and_quit()
 
@@ -113,6 +117,45 @@ func _make_session_node(container: Node) -> CoopSessionService:
 	return session
 
 
+func _check_initial_peer_player_bindings(client_peer_id: int) -> void:
+	_host_player = _make_host_player("HostPlayer", Vector3.ZERO)
+	_guest_player = _make_host_player("GuestPlayer", Vector3(20.0, 0.0, 0.0))
+	_check(
+		"host_player_binding",
+		(
+			_host.bind_peer_player(CoopSessionService.SERVER_PEER_ID, _host_player)
+			and _host.get_bound_player(CoopSessionService.SERVER_PEER_ID) == _host_player
+		),
+		"Host must bind its local session peer to one host-side player node"
+	)
+	_check(
+		"guest_player_binding",
+		(
+			_host.bind_peer_player(client_peer_id, _guest_player)
+			and _host.get_bound_player(client_peer_id) == _guest_player
+		),
+		"Host must bind the connected guest peer to its host-side player node"
+	)
+	_check(
+		"client_cannot_bind_players",
+		not _client.bind_peer_player(client_peer_id, _guest_player),
+		"Only the host may establish peer-to-player bindings"
+	)
+	_check(
+		"player_cannot_bind_to_two_peers",
+		not _host.bind_peer_player(client_peer_id, _host_player),
+		"A player node cannot be assigned to more than one peer"
+	)
+
+
+func _make_host_player(player_name: String, position: Vector3) -> Node3D:
+	var player := Node3D.new()
+	player.name = player_name
+	_host.get_parent().add_child(player)
+	player.global_position = position
+	return player
+
+
 func _check_authoritative_mission_trigger(client_peer_id: int) -> void:
 	var trigger_id := "phase94_shared_trigger"
 	var trigger_position := Vector3.ZERO
@@ -128,52 +171,58 @@ func _check_authoritative_mission_trigger(client_peer_id: int) -> void:
 		"Host must reject non-finite trigger ranges"
 	)
 	_check(
-		"server_position_registration",
-		(
-			_host.set_authoritative_peer_position(client_peer_id, Vector3(20.0, 0.0, 0.0))
-			and _host.set_authoritative_peer_position(
-				CoopSessionService.SERVER_PEER_ID, Vector3.ZERO
-			)
-		),
-		"Host must own authoritative positions for the host and guest"
-	)
-	_check(
-		"client_cannot_set_authoritative_position",
-		not _client.set_authoritative_peer_position(client_peer_id, Vector3.ZERO),
-		"Client-side code must not be able to overwrite host-owned peer positions"
+		"guest_starts_outside_trigger",
+		_guest_player.global_position.distance_to(trigger_position) > trigger_radius,
+		"Bound host-side guest player must start outside the trigger range"
 	)
 
+	_guest_player.global_position = Vector3(INF, 0.0, 0.0)
+	_check(
+		"guest_request_queued_with_invalid_position",
+		_client.request_mission_trigger(trigger_id),
+		"Connected guest should be able to submit a trigger ID"
+	)
+	await _wait_for_client_trigger_results(1, 4000)
+	_check(
+		"host_rejects_non_finite_player_position",
+		_client_trigger_results.size() >= 1 and not bool(_client_trigger_results[0]["accepted"]),
+		"Host must reject a bound player node with a non-finite position"
+	)
+
+	await _wait_real_msec(CoopSessionService.MISSION_TRIGGER_REQUEST_COOLDOWN_MSEC + 50)
+	_guest_player.global_position = Vector3(20.0, 0.0, 0.0)
 	_check(
 		"guest_request_queued_outside",
 		_client.request_mission_trigger(trigger_id),
 		"Connected guest should be able to submit only the trigger ID"
 	)
-	await _wait_for_client_trigger_results(1, 4000)
+	await _wait_for_client_trigger_results(2, 4000)
 	_check(
 		"host_rejects_outside_guest",
 		(
-			_client_trigger_results.size() >= 1
-			and not bool(_client_trigger_results[0]["accepted"])
+			_client_trigger_results.size() >= 2
+			and not bool(_client_trigger_results[1]["accepted"])
 			and not _host.has_peer_accepted_mission(client_peer_id, trigger_id)
 		),
 		"Host must reject guest while its trusted position is outside trigger range"
 	)
 
 	await _wait_real_msec(CoopSessionService.MISSION_TRIGGER_REQUEST_COOLDOWN_MSEC + 50)
+	_guest_player.global_position = Vector3(1.0, 0.0, 0.0)
 	_check(
 		"guest_position_updated_by_host",
-		_host.set_authoritative_peer_position(client_peer_id, Vector3(1.0, 0.0, 0.0)),
-		"Test host must update the guest's authoritative position"
+		_guest_player.global_position == Vector3(1.0, 0.0, 0.0),
+		"Test host must update the bound guest player's host-owned position"
 	)
 	_check(
 		"guest_request_queued_inside",
 		_client.request_mission_trigger(trigger_id),
 		"Guest should be able to request the shared trigger when in range"
 	)
-	await _wait_for_client_trigger_results(2, 4000)
+	await _wait_for_client_trigger_results(3, 4000)
 	var guest_accepted := (
-		_client_trigger_results.size() >= 2
-		and bool(_client_trigger_results[1]["accepted"])
+		_client_trigger_results.size() >= 3
+		and bool(_client_trigger_results[2]["accepted"])
 		and _host.has_peer_accepted_mission(client_peer_id, trigger_id)
 		and not _host.has_peer_accepted_mission(CoopSessionService.SERVER_PEER_ID, trigger_id)
 	)
@@ -199,12 +248,12 @@ func _check_authoritative_mission_trigger(client_peer_id: int) -> void:
 		_client.request_mission_trigger(trigger_id),
 		"A repeated guest request should reach the host for duplicate rejection"
 	)
-	await _wait_for_client_trigger_results(3, 4000)
+	await _wait_for_client_trigger_results(4, 4000)
 	_check(
 		"duplicate_request_rejected",
 		(
-			_client_trigger_results.size() >= 3
-			and not bool(_client_trigger_results[2]["accepted"])
+			_client_trigger_results.size() >= 4
+			and not bool(_client_trigger_results[3]["accepted"])
 			and _host.get_peer_mission_progress(client_peer_id).size() == 1
 		),
 		"Host must reject duplicate acceptance without mutating per-player progress"
@@ -215,10 +264,16 @@ func _check_guest_disconnect_cleanup(previous_peer_id: int, port: int) -> int:
 	_client.leave_session()
 	var host_removed_peer := await _wait_for_host_peer_left(previous_peer_id, 4000)
 	_check(
-		"guest_disconnect_cleans_progress",
-		host_removed_peer and _host.get_peer_mission_progress(previous_peer_id).is_empty(),
-		"Host must remove the disconnected guest's session progress"
+		"guest_disconnect_cleans_progress_and_binding",
+		(
+			host_removed_peer
+			and _host.get_peer_mission_progress(previous_peer_id).is_empty()
+			and _host.get_bound_player(previous_peer_id) == null
+		),
+		"Host must remove the disconnected guest's progress and player binding"
 	)
+	_guest_player.queue_free()
+	await get_tree().process_frame
 
 	var reconnect_result := _client.join_direct("127.0.0.1", port)
 	var reconnected := (
@@ -227,10 +282,18 @@ func _check_guest_disconnect_cleanup(previous_peer_id: int, port: int) -> int:
 	)
 	var new_peer_id := _client.get_local_peer_id()
 	var host_registered_reconnect := reconnected and await _wait_for_host_peer(new_peer_id, 6000)
+	_guest_player = _make_host_player("ReconnectedGuestPlayer", Vector3(1.0, 0.0, 0.0))
+	var binding_restored := (
+		host_registered_reconnect and _host.bind_peer_player(new_peer_id, _guest_player)
+	)
 	_check(
-		"guest_reconnect_gets_fresh_session_progress",
-		host_registered_reconnect and _host.get_peer_mission_progress(new_peer_id).is_empty(),
-		"Reconnect must be registered as a fresh peer with no inherited mission progress"
+		"guest_reconnect_gets_fresh_session_progress_and_binding",
+		(
+			binding_restored
+			and _host.get_peer_mission_progress(new_peer_id).is_empty()
+			and _host.get_bound_player(new_peer_id) == _guest_player
+		),
+		"Reconnect must have a fresh peer-to-player binding and no inherited progress"
 	)
 	return new_peer_id
 

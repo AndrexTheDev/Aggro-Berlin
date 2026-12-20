@@ -71,7 +71,8 @@ credentials, backend or platform dependency is selected.
 2. **Production trigger contract:** select real mission IDs and eligibility behavior, interaction
    distances and HUD/`MissionSystem` integration. The test prototype uses a registered trigger ID,
    host-owned position/radius, per-peer one-time acceptance and host acceptance through the same
-   validation path; these service APIs are not yet connected to gameplay movement.
+   validation path. The host samples position from its peer-bound `Node3D`; fixture bindings are
+   tested, but actual player spawning/movement and `MissionSystem` integration remain future work.
 3. **Host save policy:** whether the host persists only its own progress or also guest progress
    into the separate co-op slot; how guest data is exported/recovered if the host disappears.
 4. **Player identity binding:** how the host binds an authenticated or session-local peer to

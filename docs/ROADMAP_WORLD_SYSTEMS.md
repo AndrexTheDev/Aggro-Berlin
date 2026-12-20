@@ -90,11 +90,12 @@ progress, duplicate rejection, guest disconnect cleanup/reconnect initialization
 cleanup. See [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md) and
 [`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
 
-**Still not a playable co-op slice:** peer IDs are not bound to player nodes, authoritative
-positions are service/test-set rather than sourced from replicated movement, and there is no
-movement/state replication, HUD/`MissionSystem` integration, persistence identity or saved guest
-progress. Next bounded increment: define and test the peer-to-player binding contract before
-connecting positions or mission outcomes to gameplay. Then continue through late-join snapshots,
+**Still not a playable co-op slice:** the service prototype binds session peers to host-side
+`Node3D` fixtures and samples those nodes for trigger range, but it is not wired to actual player
+spawning, controller ownership or movement. There is no movement/state replication,
+HUD/`MissionSystem` integration, persistence identity or saved guest progress. Next bounded
+increment: connect the tested binding contract to real spawned player entities and define their
+spawn/despawn ownership before movement replication. Then continue through late-join snapshots,
 network impairment and CPU/bandwidth gates. Do not advertise online co-op as implemented until
 those end-to-end gates pass.
 

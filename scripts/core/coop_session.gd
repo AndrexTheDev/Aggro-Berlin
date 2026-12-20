@@ -21,7 +21,7 @@ const MISSION_TRIGGER_REQUEST_COOLDOWN_MSEC := 200
 var _state: State = State.OFFLINE
 var _peer: MultiplayerPeer
 var _mission_triggers: Dictionary = {}
-var _authoritative_peer_positions: Dictionary = {}
+var _peer_players: Dictionary = {}
 var _peer_mission_progress: Dictionary = {}
 var _last_trigger_request_msec: Dictionary = {}
 
@@ -53,9 +53,6 @@ func start_host(port: int) -> Error:
 	multiplayer.multiplayer_peer = enet
 	_clear_authority_state()
 	_peer_mission_progress[SERVER_PEER_ID] = {}
-	var local_player := get_tree().get_first_node_in_group("player") as Node3D
-	if local_player != null:
-		_authoritative_peer_positions[SERVER_PEER_ID] = local_player.global_position
 	_set_state(State.HOSTING)
 	return OK
 
@@ -132,15 +129,28 @@ func register_mission_trigger(trigger_id: String, position: Vector3, radius: flo
 	return true
 
 
-func set_authoritative_peer_position(peer_id: int, position: Vector3) -> bool:
-	if not is_host() or not _is_finite_position(position):
+func bind_peer_player(peer_id: int, player: Node3D) -> bool:
+	if not is_host() or not is_instance_valid(player) or not player.is_inside_tree():
 		return false
 	if peer_id != SERVER_PEER_ID and not multiplayer.get_peers().has(peer_id):
 		return false
-	_authoritative_peer_positions[peer_id] = position
+	if _peer_players.has(peer_id):
+		var existing_player := _peer_players[peer_id] as Node3D
+		if is_instance_valid(existing_player):
+			return existing_player == player
+		_peer_players.erase(peer_id)
+	for bound_peer_id in _peer_players:
+		var bound_player := _peer_players[bound_peer_id] as Node3D
+		if is_instance_valid(bound_player) and bound_player == player:
+			return false
+	_peer_players[peer_id] = player
 	if not _peer_mission_progress.has(peer_id):
 		_peer_mission_progress[peer_id] = {}
 	return true
+
+
+func get_bound_player(peer_id: int) -> Node3D:
+	return _peer_players.get(peer_id) as Node3D
 
 
 func request_mission_trigger(trigger_id: String) -> bool:
@@ -197,17 +207,24 @@ func rpc_mission_trigger_result(trigger_id: String, accepted: bool) -> void:
 
 
 func _try_accept_mission_trigger(peer_id: int, trigger_id: String) -> bool:
-	if not _peer_mission_progress.has(peer_id) or not _authoritative_peer_positions.has(peer_id):
+	if (
+		not _peer_mission_progress.has(peer_id)
+		or not _peer_players.has(peer_id)
+		or not _mission_triggers.has(trigger_id)
+		or has_peer_accepted_mission(peer_id, trigger_id)
+	):
 		return false
-	if not _mission_triggers.has(trigger_id):
+	var player := _peer_players[peer_id] as Node3D
+	if not is_instance_valid(player) or player.is_queued_for_deletion():
 		return false
-	if has_peer_accepted_mission(peer_id, trigger_id):
-		return false
+	var player_position := player.global_position
 	var trigger: Dictionary = _mission_triggers[trigger_id]
-	var player_position: Vector3 = _authoritative_peer_positions[peer_id]
 	var trigger_position: Vector3 = trigger["position"]
 	var radius := float(trigger["radius"])
-	if player_position.distance_squared_to(trigger_position) > radius * radius:
+	if (
+		not _is_finite_position(player_position)
+		or player_position.distance_squared_to(trigger_position) > radius * radius
+	):
 		return false
 	_peer_mission_progress[peer_id][trigger_id] = true
 	return true
@@ -221,7 +238,7 @@ func _on_peer_connected(peer_id: int) -> void:
 
 func _on_peer_disconnected(peer_id: int) -> void:
 	if _state == State.HOSTING:
-		_authoritative_peer_positions.erase(peer_id)
+		_peer_players.erase(peer_id)
 		_peer_mission_progress.erase(peer_id)
 		_last_trigger_request_msec.erase(peer_id)
 		remote_peer_left.emit(peer_id)
@@ -250,7 +267,7 @@ func _is_finite_position(position: Vector3) -> bool:
 
 func _clear_authority_state() -> void:
 	_mission_triggers.clear()
-	_authoritative_peer_positions.clear()
+	_peer_players.clear()
 	_peer_mission_progress.clear()
 	_last_trigger_request_msec.clear()
 
