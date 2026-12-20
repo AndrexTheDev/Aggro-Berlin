@@ -90,9 +90,9 @@ before replication. See [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.m
 forwarding acceptable, per-player progression in one shared world, a reusable shared mission
 trigger, and clean session termination on host loss. The authority/persistence proposal is in
 [`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md). The first code
-increment adds `CoopSessionService` host/client lifecycle plumbing and a headless host-start/
-leave test; it does not yet replicate player state or implement the mission trigger. Next:
-verify a two-peer loopback connection, then bind peer IDs to player state and implement the
+increment adds `CoopSessionService` direct host/client lifecycle plumbing and a headless
+loopback test for peer IDs and host-loss cleanup; it does not yet replicate player state or
+implement the mission trigger. Next: bind session peers to per-player state and implement the
 host-validated per-player mission trigger. Do not advertise online co-op as implemented until
 join/leave, authorization, latency/loss, persistence and budget gates pass.
 

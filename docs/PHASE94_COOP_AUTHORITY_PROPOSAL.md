@@ -30,8 +30,9 @@ guests from forging state and to keep both clients consistent.
 
 The first slice uses Godot's `ENetMultiplayerPeer` with direct host/client connection. The
 user confirmed that entering a direct address and configuring port forwarding when needed is
-acceptable. The initial `CoopSessionService` now exposes host and client startup plus leave;
-its server lifecycle is the first test target. This is a direct-connect choice, not a
+acceptable. `CoopSessionService` exposes host and client startup plus leave; a headless test
+now creates separate host/client `SceneMultiplayer` APIs, checks loopback connection and peer
+IDs, then verifies client cleanup on host departure. This is a direct-connect choice, not a
 matchmaking, relay or account service.
 
 Direct ENet connectivity does not itself provide matchmaking, NAT traversal or a relay. If a
