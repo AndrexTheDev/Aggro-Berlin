@@ -80,15 +80,17 @@ Keep the clear-weather baseline free of weather overhead.
 
 ### Phase 94 — online co-op foundation and playable slice
 
-First inventory current single-player authority, persistent state, missions, vehicles,
-NPCs and chunk streaming. Define transport, server authority, player identity, session
-lifecycle, movement/state replication, prediction/interpolation, ownership, late join,
-reconnect, host loss, anti-cheat boundaries and save conflicts before building gameplay
-features on top. Deliver a two-client vertical slice in a small area, then expand
-interactions/missions/world persistence. Acceptance requires headless host/client tests,
-latency/loss simulation, disconnect/rejoin and authority/security checks, as well as
-network and server CPU/bandwidth budgets. Do not advertise online co-op as implemented
-until this end-to-end work is verified.
+**Pre-implementation inventory completed:** the current player, world systems, NPCs,
+traffic, vehicles, missions and persistence are single-player/local-authority; there is no
+network transport/RPC or multiplayer test harness. One local `Game` singleton and one
+`user://save.bin` writer are shared foundations that need explicit session/player ownership
+before replication. See [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md).
+
+**Next gate (not yet approved or implemented):** define transport/topology, the authority
+matrix, peer/session lifecycle, replication/interpolation and budgets, persistence ownership
+and conflict policy, and client-input security. Only then build a two-client vertical slice
+and headless tests for join/leave, late join, reconnect/host loss, latency/loss, authorization
+and save conflicts. Do not advertise online co-op as implemented until these gates pass.
 
 ### Phase 95 — spatial audio: workshop-first slice
 
