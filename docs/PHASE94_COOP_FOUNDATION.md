@@ -5,10 +5,12 @@
 This document records the original single-player baseline. The user selected a
 **host-authoritative listen server**, direct ENet connection with port-forwarding acceptable,
 per-player progression in a shared world, a shared mission trigger, and session termination
-on host loss. `CoopSessionService` now provides an initial ENet host/client lifecycle API, but
-there is still no peer-to-player binding, replicated gameplay state, RPC surface or tested
-host/client interaction. The current authority proposal and remaining persistence/trigger
-questions are in [`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
+on host loss. `CoopSessionService` provides the initial ENet host/client lifecycle and a narrow,
+host-authoritative mission-trigger service slice. A headless loopback test exercises the trigger
+RPC and per-peer progression; there is still no peer-to-player binding, movement replication,
+HUD or `MissionSystem` integration, or persistent co-op save. The current authority proposal
+and remaining persistence/trigger questions are in
+[`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
 
 ## Current architecture inventory
 
@@ -22,7 +24,7 @@ questions are in [`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_P
 | Vehicles | `SandboxVehicle` is a local `VehicleBody3D` simulation with a single `_driver` reference and local input/AI modes. `vehicle_id` supports local garage/save identification. | No per-peer input ownership, authoritative vehicle simulation, snapshot interpolation, transfer rules or protection against competing drivers exists. A stable local ID is not a network entity ID. |
 | Missions | `MissionSystem` stores one global active mission, completed IDs and route index; it spawns and ticks objective entities locally. `MissionCatalog` is static data. | Party ownership, shared/individual objectives, mission race conditions and authoritative reward resolution have not been defined. |
 | Save/persistence | `Game.save_game()` writes a single `user://save.bin` using `StreamPeerBuffer.put_var`; `SAVE_VERSION` is currently 1. It combines one player selected from group `player` with money/settings and many service snapshots. Load rejects a different schema version and applies state to that one local player. | There is one local writer and no session identity, host authority, save lock, merge policy, conflict recovery, transactional cloud/server store or per-player profile boundary. Concurrent writes would be unsafe. |
-| Networking/tests | `scripts/core/coop_session.gd` owns direct ENet listen-host/client lifecycle; `tests/phase94_test.gd` creates separate host/client APIs and checks loopback connect, peer IDs and host-loss cleanup. No gameplay RPC, peer-to-player binding or state replication exists yet. | This is transport/session plumbing only. It does not yet provide multiplayer gameplay or satisfy the mission-trigger gate. |
+| Networking/tests | `scripts/core/coop_session.gd` owns direct ENet listen-host/client lifecycle plus a narrow RPC for requesting a registered mission trigger; `tests/phase94_test.gd` exercises loopback connect, host-loss cleanup, host-checked range, duplicate rejection and separate session progress for host and guest. | Position write/trigger-registration APIs are host/service-side scaffolding, not movement replication or a hardened production boundary. No peer-to-player binding, HUD/`MissionSystem` integration, gameplay-state replication or persistence exists. |
 
 ## Decisions required before the vertical slice
 

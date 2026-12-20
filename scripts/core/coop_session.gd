@@ -1,20 +1,29 @@
 class_name CoopSessionService
 extends Node
-## Phase 94 — direct ENet listen-host/client session lifecycle.
-## Gameplay authority and replicated state are deliberately added in later slices.
+## Phase 94 — direct ENet session lifecycle and host-owned co-op trigger state.
+## Gameplay movement replication is deliberately a later increment.
 
 signal state_changed(state: int)
 signal remote_peer_joined(peer_id: int)
 signal remote_peer_left(peer_id: int)
 signal join_failed
 signal host_lost
+signal mission_trigger_resolved(peer_id: int, trigger_id: String, accepted: bool)
+signal mission_trigger_result(peer_id: int, trigger_id: String, accepted: bool)
 
 enum State { OFFLINE, HOSTING, CONNECTING, CONNECTED }
 
 const MAX_REMOTE_PEERS := 1
+const SERVER_PEER_ID := 1
+const MAX_TRIGGER_ID_LENGTH := 64
+const MISSION_TRIGGER_REQUEST_COOLDOWN_MSEC := 200
 
 var _state: State = State.OFFLINE
 var _peer: MultiplayerPeer
+var _mission_triggers: Dictionary = {}
+var _authoritative_peer_positions: Dictionary = {}
+var _peer_mission_progress: Dictionary = {}
+var _last_trigger_request_msec: Dictionary = {}
 
 
 func _ready() -> void:
@@ -42,6 +51,11 @@ func start_host(port: int) -> Error:
 		return result
 	_peer = enet
 	multiplayer.multiplayer_peer = enet
+	_clear_authority_state()
+	_peer_mission_progress[SERVER_PEER_ID] = {}
+	var local_player := get_tree().get_first_node_in_group("player") as Node3D
+	if local_player != null:
+		_authoritative_peer_positions[SERVER_PEER_ID] = local_player.global_position
 	_set_state(State.HOSTING)
 	return OK
 
@@ -58,6 +72,7 @@ func join_direct(address: String, port: int) -> Error:
 		return result
 	_peer = enet
 	multiplayer.multiplayer_peer = enet
+	_clear_authority_state()
 	_set_state(State.CONNECTING)
 	return OK
 
@@ -70,6 +85,7 @@ func leave_session() -> void:
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	if previous_peer != null:
 		previous_peer.close()
+	_clear_authority_state()
 	_set_state(State.OFFLINE)
 
 
@@ -101,13 +117,113 @@ func get_remote_peer_ids() -> PackedInt32Array:
 	return peers
 
 
+func register_mission_trigger(trigger_id: String, position: Vector3, radius: float) -> bool:
+	var clean_id := trigger_id.strip_edges()
+	if (
+		not is_host()
+		or clean_id.is_empty()
+		or clean_id.length() > MAX_TRIGGER_ID_LENGTH
+		or not is_finite(radius)
+		or radius <= 0.0
+		or not _is_finite_position(position)
+	):
+		return false
+	_mission_triggers[clean_id] = {"position": position, "radius": radius}
+	return true
+
+
+func set_authoritative_peer_position(peer_id: int, position: Vector3) -> bool:
+	if not is_host() or not _is_finite_position(position):
+		return false
+	if peer_id != SERVER_PEER_ID and not multiplayer.get_peers().has(peer_id):
+		return false
+	_authoritative_peer_positions[peer_id] = position
+	if not _peer_mission_progress.has(peer_id):
+		_peer_mission_progress[peer_id] = {}
+	return true
+
+
+func request_mission_trigger(trigger_id: String) -> bool:
+	var clean_id := trigger_id.strip_edges()
+	if clean_id.is_empty() or clean_id.length() > MAX_TRIGGER_ID_LENGTH:
+		return false
+	if is_host():
+		var peer_id := multiplayer.get_unique_id()
+		var accepted := _try_accept_mission_trigger(peer_id, clean_id)
+		mission_trigger_resolved.emit(peer_id, clean_id, accepted)
+		mission_trigger_result.emit(peer_id, clean_id, accepted)
+		return accepted
+	if not is_connected_to_host():
+		return false
+	rpc_request_mission_trigger.rpc_id(SERVER_PEER_ID, clean_id)
+	return true
+
+
+func has_peer_accepted_mission(peer_id: int, trigger_id: String) -> bool:
+	var progress: Dictionary = _peer_mission_progress.get(peer_id, {})
+	return bool(progress.get(trigger_id, false))
+
+
+func get_peer_mission_progress(peer_id: int) -> Dictionary:
+	var progress: Dictionary = _peer_mission_progress.get(peer_id, {})
+	return progress.duplicate(true)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func rpc_request_mission_trigger(trigger_id: String) -> void:
+	if not is_host():
+		return
+	var peer_id := multiplayer.get_remote_sender_id()
+	if peer_id <= SERVER_PEER_ID or not multiplayer.get_peers().has(peer_id):
+		return
+	var clean_id := trigger_id.strip_edges()
+	var accepted := false
+	if not clean_id.is_empty() and clean_id.length() <= MAX_TRIGGER_ID_LENGTH:
+		var now_msec := Time.get_ticks_msec()
+		var previous_msec := int(
+			_last_trigger_request_msec.get(peer_id, -MISSION_TRIGGER_REQUEST_COOLDOWN_MSEC)
+		)
+		if now_msec - previous_msec >= MISSION_TRIGGER_REQUEST_COOLDOWN_MSEC:
+			_last_trigger_request_msec[peer_id] = now_msec
+			accepted = _try_accept_mission_trigger(peer_id, clean_id)
+	mission_trigger_resolved.emit(peer_id, clean_id, accepted)
+	rpc_mission_trigger_result.rpc_id(peer_id, clean_id, accepted)
+
+
+@rpc("authority", "call_remote", "reliable")
+func rpc_mission_trigger_result(trigger_id: String, accepted: bool) -> void:
+	if _state == State.CONNECTED:
+		mission_trigger_result.emit(multiplayer.get_unique_id(), trigger_id, accepted)
+
+
+func _try_accept_mission_trigger(peer_id: int, trigger_id: String) -> bool:
+	if not _peer_mission_progress.has(peer_id) or not _authoritative_peer_positions.has(peer_id):
+		return false
+	if not _mission_triggers.has(trigger_id):
+		return false
+	if has_peer_accepted_mission(peer_id, trigger_id):
+		return false
+	var trigger: Dictionary = _mission_triggers[trigger_id]
+	var player_position: Vector3 = _authoritative_peer_positions[peer_id]
+	var trigger_position: Vector3 = trigger["position"]
+	var radius := float(trigger["radius"])
+	if player_position.distance_squared_to(trigger_position) > radius * radius:
+		return false
+	_peer_mission_progress[peer_id][trigger_id] = true
+	return true
+
+
 func _on_peer_connected(peer_id: int) -> void:
 	if _state == State.HOSTING:
+		_peer_mission_progress[peer_id] = {}
 		remote_peer_joined.emit(peer_id)
 
 
 func _on_peer_disconnected(peer_id: int) -> void:
 	if _state == State.HOSTING:
+		_authoritative_peer_positions.erase(peer_id)
+		_peer_mission_progress.erase(peer_id)
+		_last_trigger_request_msec.erase(peer_id)
 		remote_peer_left.emit(peer_id)
 
 
@@ -126,6 +242,17 @@ func _on_server_disconnected() -> void:
 	if _state == State.CONNECTED:
 		host_lost.emit()
 		leave_session()
+
+
+func _is_finite_position(position: Vector3) -> bool:
+	return is_finite(position.x) and is_finite(position.y) and is_finite(position.z)
+
+
+func _clear_authority_state() -> void:
+	_mission_triggers.clear()
+	_authoritative_peer_positions.clear()
+	_peer_mission_progress.clear()
+	_last_trigger_request_msec.clear()
 
 
 func _set_state(next_state: State) -> void:

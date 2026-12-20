@@ -66,9 +66,11 @@ credentials, backend or platform dependency is selected.
 
 1. **Persistence identity:** whether guest progression only lasts for the session or must persist
    across sessions. Godot peer IDs are ephemeral; cross-session persistence needs an identity
-   mechanism not present in the project.
-2. **Trigger contract:** select the initial mission ID, eligibility/repeat behavior, interaction
-   distance and whether the host can accept its own mission through the same path.
+   mechanism not present in the project. The current service prototype is session-scoped only.
+2. **Production trigger contract:** select real mission IDs and eligibility behavior, interaction
+   distances and HUD/`MissionSystem` integration. The test prototype uses a registered trigger ID,
+   host-owned position/radius, per-peer one-time acceptance and host acceptance through the same
+   validation path; these service APIs are not yet connected to gameplay movement.
 3. **Host save policy:** whether the host persists only its own progress or also guest progress
    into the separate co-op slot; how guest data is exported/recovered if the host disappears.
 4. **Player identity binding:** how the host binds an authenticated or session-local peer to
