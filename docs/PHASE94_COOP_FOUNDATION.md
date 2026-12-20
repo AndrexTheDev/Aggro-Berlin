@@ -3,8 +3,11 @@
 ## Status
 
 This document records the current single-player baseline and the decisions required before
-network gameplay is implemented. It is **not** evidence of multiplayer support. No transport,
-peer identity, replicated state, RPC surface or host/client test harness has been introduced.
+network gameplay is implemented. The user selected a **host-authoritative listen-server**
+topology for the first two-player slice. This is a topology choice only, not evidence of
+multiplayer support: no transport, peer identity, replicated state, RPC surface or host/client
+test harness has been introduced. The accompanying authority/transport proposal is in
+[`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
 
 ## Current architecture inventory
 
@@ -24,7 +27,7 @@ peer identity, replicated state, RPC surface or host/client test harness has bee
 
 Record and review these as explicit design choices rather than assuming defaults:
 
-1. **Session topology and transport:** listen-server host versus dedicated authority; transport candidate and deployment constraints; protocol/version compatibility.
+1. **Session transport and reachability:** listen-host topology is selected; direct ENet versus a relay/platform transport, address/port-forwarding expectations and protocol/version compatibility remain open.
 2. **Authority map:** who may write player movement/health, inventory/money, mission progress/rewards, vehicle controls/state, NPC/traffic state, destruction and world persistence. Define validation and rate limits for every client-originated command.
 3. **Identity and lifecycle:** stable peer/player IDs; spawn/despawn; reconnect; late join; host departure/loss; duplicate session handling; clean return to single-player/menu state.
 4. **Replication and budgets:** state snapshots/events, update rates, interpolation/prediction/rollback needs per entity class, interest management, packet/bandwidth limits and server CPU budget for representative NPC/traffic counts.
@@ -33,9 +36,9 @@ Record and review these as explicit design choices rather than assuming defaults
 
 ## Proposed staged acceptance
 
-1. **Design gate:** approve a state-ownership matrix, session lifecycle diagram, protocol/transport choice, persistence policy and initial CPU/bandwidth budgets before gameplay replication.
+1. **Design gate:** review [`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md), resolve its reachability/progression/host-loss/slice-content questions, and approve a state-ownership matrix, session lifecycle, transport, persistence policy and initial CPU/bandwidth budgets before gameplay replication.
 2. **Harness gate:** headless tests start two local peers, establish/close sessions deterministically, and verify each peer's identity and authority boundaries.
 3. **Vertical slice:** one small test area, two clients, replicated player movement and one explicitly selected shared interaction. Test late join, disconnect/reconnect, host loss policy, malformed/unauthorized requests, duplicate actions and save conflict behavior.
 4. **Load/quality gate:** simulate latency and packet loss; measure server CPU, memory and bandwidth; verify NPC/traffic budgets and deterministic cleanup under join/leave churn.
 
-Do not advertise online co-op as implemented until the end-to-end slice and all relevant gates pass. No transport or authority model is selected by this inventory alone.
+Do not advertise online co-op as implemented until the end-to-end slice and all relevant gates pass. The listen-host topology is user-selected; the domain-level authority matrix and transport remain proposals until approved.
