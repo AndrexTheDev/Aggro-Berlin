@@ -67,8 +67,10 @@ calling the ability complete.
 
 **First playable increment implemented:** deterministic six-game-hour weather profiles
 (clear, cloud, rain, fog, storm), 12-second transitions, day/night sky/light/fog blends,
-quality-budgeted rain particles and save/load state. Focused checks are in
-`tests/phase93_test.gd` (CI slice `x`); see [`PHASE93_WEATHER.md`](PHASE93_WEATHER.md).
+quality-budgeted rain particles and save/load state. Focused checks in `tests/phase93_test.gd`
+(CI slice `x`) cover a collidable-roof ray fixture as well as state/budget contracts; actual
+streamed-roof and interior-zone compatibility remains open. See
+[`PHASE93_WEATHER.md`](PHASE93_WEATHER.md).
 
 **Remaining:** render/profile on the target GL Compatibility low-spec setup; verify roof
 ray behavior with streamed geometry and complete interior/zone compatibility; add wet
