@@ -59,6 +59,7 @@ func _ready() -> void:
 			client, CoopSessionService.State.CONNECTED, 6000
 		)
 		var client_peer_id := client.get_local_peer_id()
+		var host_registered_peer := await _wait_for_host_peer(client_peer_id, 6000)
 		var host_peers := _session.get_remote_peer_ids()
 		_check(
 			"client_connected_state",
@@ -77,7 +78,7 @@ func _ready() -> void:
 		)
 		_check(
 			"host_peer_list",
-			host_peers.has(client_peer_id),
+			host_registered_peer and host_peers.has(client_peer_id),
 			"Host peer list %s must include client ID %d" % [str(host_peers), client_peer_id]
 		)
 		_check(
@@ -134,6 +135,13 @@ func _wait_for_client_state(
 	while client.get_state() != expected_state and Time.get_ticks_msec() < deadline:
 		await get_tree().process_frame
 	return client.get_state() == expected_state
+
+
+func _wait_for_host_peer(peer_id: int, timeout_msec: int) -> bool:
+	var deadline := Time.get_ticks_msec() + timeout_msec
+	while not _session.get_remote_peer_ids().has(peer_id) and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	return _session.get_remote_peer_ids().has(peer_id)
 
 
 func _on_host_peer_joined(peer_id: int) -> void:
