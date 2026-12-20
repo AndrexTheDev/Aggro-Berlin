@@ -80,21 +80,23 @@ Keep the clear-weather baseline free of weather overhead.
 
 ### Phase 94 — online co-op foundation and playable slice
 
-**Pre-implementation inventory completed:** the current player, world systems, NPCs,
-traffic, vehicles, missions and persistence are single-player/local-authority; there is no
-network transport/RPC or multiplayer test harness. One local `Game` singleton and one
-`user://save.bin` writer are shared foundations that need explicit session/player ownership
-before replication. See [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md).
+**Selected design and verified service slices:** host-authoritative listen server, direct ENet
+(port forwarding acceptable), per-player progression in one shared world, a reusable shared
+mission trigger, and session termination on host loss. `CoopSessionService` now covers direct
+host/client lifecycle plus host-validated trigger requests: guests send only a trigger ID, the
+host checks registered range against its service-owned peer position, and acceptance is tracked
+per peer. Headless CI tests loopback identity, range denial/acceptance, independent host/guest
+progress, duplicate rejection, guest disconnect cleanup/reconnect initialization and host-loss
+cleanup. See [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md) and
+[`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
 
-**Design decisions selected:** host-authoritative listen server, direct ENet with port
-forwarding acceptable, per-player progression in one shared world, a reusable shared mission
-trigger, and clean session termination on host loss. The authority/persistence proposal is in
-[`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md). The first code
-increment adds `CoopSessionService` direct host/client lifecycle plumbing and a headless
-loopback test for peer IDs and host-loss cleanup; it does not yet replicate player state or
-implement the mission trigger. Next: bind session peers to per-player state and implement the
-host-validated per-player mission trigger. Do not advertise online co-op as implemented until
-join/leave, authorization, latency/loss, persistence and budget gates pass.
+**Still not a playable co-op slice:** peer IDs are not bound to player nodes, authoritative
+positions are service/test-set rather than sourced from replicated movement, and there is no
+movement/state replication, HUD/`MissionSystem` integration, persistence identity or saved guest
+progress. Next bounded increment: define and test the peer-to-player binding contract before
+connecting positions or mission outcomes to gameplay. Then continue through late-join snapshots,
+network impairment and CPU/bandwidth gates. Do not advertise online co-op as implemented until
+those end-to-end gates pass.
 
 ### Phase 95 — spatial audio: workshop-first slice
 

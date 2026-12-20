@@ -76,6 +76,7 @@ func _ready() -> void:
 
 	if connected and host_registered_peer:
 		await _check_authoritative_mission_trigger(client_peer_id)
+		client_peer_id = await _check_guest_disconnect_cleanup(client_peer_id, port)
 	else:
 		_check("mission_trigger_skipped", false, "Requires a registered direct ENet guest")
 
@@ -208,6 +209,37 @@ func _check_authoritative_mission_trigger(client_peer_id: int) -> void:
 		),
 		"Host must reject duplicate acceptance without mutating per-player progress"
 	)
+
+
+func _check_guest_disconnect_cleanup(previous_peer_id: int, port: int) -> int:
+	_client.leave_session()
+	var host_removed_peer := await _wait_for_host_peer_left(previous_peer_id, 4000)
+	_check(
+		"guest_disconnect_cleans_progress",
+		host_removed_peer and _host.get_peer_mission_progress(previous_peer_id).is_empty(),
+		"Host must remove the disconnected guest's session progress"
+	)
+
+	var reconnect_result := _client.join_direct("127.0.0.1", port)
+	var reconnected := (
+		reconnect_result == OK
+		and await _wait_for_client_state(CoopSessionService.State.CONNECTED, 6000)
+	)
+	var new_peer_id := _client.get_local_peer_id()
+	var host_registered_reconnect := reconnected and await _wait_for_host_peer(new_peer_id, 6000)
+	_check(
+		"guest_reconnect_gets_fresh_session_progress",
+		host_registered_reconnect and _host.get_peer_mission_progress(new_peer_id).is_empty(),
+		"Reconnect must be registered as a fresh peer with no inherited mission progress"
+	)
+	return new_peer_id
+
+
+func _wait_for_host_peer_left(peer_id: int, timeout_msec: int) -> bool:
+	var deadline := Time.get_ticks_msec() + timeout_msec
+	while _host.get_remote_peer_ids().has(peer_id) and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	return not _host.get_remote_peer_ids().has(peer_id)
 
 
 func _wait_for_client_state(expected_state: int, timeout_msec: int) -> bool:

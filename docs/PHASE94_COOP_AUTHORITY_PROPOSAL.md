@@ -31,9 +31,10 @@ guests from forging state and to keep both clients consistent.
 The first slice uses Godot's `ENetMultiplayerPeer` with direct host/client connection. The
 user confirmed that entering a direct address and configuring port forwarding when needed is
 acceptable. `CoopSessionService` exposes host and client startup plus leave; a headless test
-now creates separate host/client `SceneMultiplayer` APIs, checks loopback connection and peer
-IDs, then verifies client cleanup on host departure. This is a direct-connect choice, not a
-matchmaking, relay or account service.
+now creates separate host/client `SceneMultiplayer` APIs and checks loopback connection, peer
+IDs, host-validated trigger requests, per-peer progression, duplicate rejection, guest
+disconnect/reconnect cleanup and client cleanup on host departure. This is a direct-connect
+choice, not a matchmaking, relay or account service.
 
 Direct ENet connectivity does not itself provide matchmaking, NAT traversal or a relay. If a
 later requirement changes to invite-and-join from arbitrary home networks without router
