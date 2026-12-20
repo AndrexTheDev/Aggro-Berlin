@@ -58,25 +58,46 @@ func _ready() -> void:
 		var connected := await _wait_for_client_state(
 			client, CoopSessionService.State.CONNECTED, 6000
 		)
+		var client_peer_id := client.get_local_peer_id()
+		var host_peers := _session.get_remote_peer_ids()
 		_check(
-			"two_peer_connection",
-			(
-				connected
-				and client.is_connected_to_host()
-				and client.get_local_peer_id() > 1
-				and _session.get_remote_peer_ids().has(client.get_local_peer_id())
-				and _host_joined_peer == client.get_local_peer_id()
-			),
-			"Host and loopback client must agree on the connected session peer"
+			"client_connected_state",
+			connected and client.get_state() == CoopSessionService.State.CONNECTED,
+			"Client state must reach CONNECTED (state=%d)" % client.get_state()
+		)
+		_check(
+			"client_transport_connected",
+			client.is_connected_to_host(),
+			"Client ENet transport must report connected (peer_id=%d)" % client_peer_id
+		)
+		_check(
+			"client_peer_id",
+			client_peer_id > 1,
+			"Client must have a non-server peer ID (actual=%d)" % client_peer_id
+		)
+		_check(
+			"host_peer_list",
+			host_peers.has(client_peer_id),
+			"Host peer list %s must include client ID %d" % [str(host_peers), client_peer_id]
+		)
+		_check(
+			"host_join_signal",
+			_host_joined_peer == client_peer_id,
+			"Host join signal ID %d must equal client ID %d" % [_host_joined_peer, client_peer_id]
 		)
 		_session.leave_session()
 		var client_closed := await _wait_for_client_state(
 			client, CoopSessionService.State.OFFLINE, 6000
 		)
 		_check(
-			"host_loss_ends_session",
-			client_closed and _client_host_lost,
-			"Listen-host departure must notify the guest and return it to Offline"
+			"client_offline_after_host_loss",
+			client_closed,
+			"Guest must return to Offline after host departure (state=%d)" % client.get_state()
+		)
+		_check(
+			"host_loss_signal",
+			_client_host_lost,
+			"Guest must receive the host_lost signal before leaving the session"
 		)
 	else:
 		client.leave_session()
