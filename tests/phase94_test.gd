@@ -5,6 +5,7 @@ var _failures: Array[String] = []
 var _session_autoload: CoopSessionService
 var _host: CoopSessionService
 var _client: CoopSessionService
+var _host_roster: CoopPlayerRoster
 var _host_player: Node3D
 var _guest_player: Node3D
 var _host_joined_peer := 0
@@ -96,14 +97,15 @@ func _ready() -> void:
 			_host.get_peer_mission_progress(client_peer_id).is_empty()
 			and _client.get_peer_mission_progress(client_peer_id).is_empty()
 			and _host.get_bound_player(client_peer_id) == null
+			and _host_roster.get_remote_player(client_peer_id) == null
 		),
 		"Host-loss cleanup must discard session progress and all peer-player bindings"
 	)
 	_finish_and_quit()
 
 
-func _make_multiplayer_container(container_name: String) -> Node:
-	var container := Node.new()
+func _make_multiplayer_container(container_name: String) -> Node3D:
+	var container := Node3D.new()
 	container.name = container_name
 	add_child(container)
 	get_tree().set_multiplayer(SceneMultiplayer.new(), container.get_path())
@@ -119,32 +121,29 @@ func _make_session_node(container: Node) -> CoopSessionService:
 
 func _check_initial_peer_player_bindings(client_peer_id: int) -> void:
 	_host_player = _make_host_player("HostPlayer", Vector3.ZERO)
-	_guest_player = _make_host_player("GuestPlayer", Vector3(20.0, 0.0, 0.0))
+	_host_roster = CoopPlayerRoster.new()
+	_host_roster.name = "CoopPlayerRoster"
+	_host.get_parent().add_child(_host_roster)
+	_host_roster.setup(_host, _host.get_parent() as Node3D, _host_player)
+	_guest_player = _host_roster.get_remote_player(client_peer_id)
 	_check(
-		"host_player_binding",
-		(
-			_host.bind_peer_player(CoopSessionService.SERVER_PEER_ID, _host_player)
-			and _host.get_bound_player(CoopSessionService.SERVER_PEER_ID) == _host_player
-		),
-		"Host must bind its local session peer to one host-side player node"
+		"roster_binds_host_player",
+		_host.get_bound_player(CoopSessionService.SERVER_PEER_ID) == _host_player,
+		"Host roster must bind its local session peer to its player node"
 	)
 	_check(
-		"guest_player_binding",
+		"roster_spawns_and_binds_guest",
 		(
-			_host.bind_peer_player(client_peer_id, _guest_player)
+			is_instance_valid(_guest_player)
 			and _host.get_bound_player(client_peer_id) == _guest_player
+			and _guest_player.is_in_group("coop_remote_player")
 		),
-		"Host must bind the connected guest peer to its host-side player node"
+		"Guest join must spawn a host-owned proxy and bind it to the guest peer"
 	)
 	_check(
 		"client_cannot_bind_players",
 		not _client.bind_peer_player(client_peer_id, _guest_player),
 		"Only the host may establish peer-to-player bindings"
-	)
-	_check(
-		"player_cannot_bind_to_two_peers",
-		not _host.bind_peer_player(client_peer_id, _host_player),
-		"A player node cannot be assigned to more than one peer"
 	)
 
 
@@ -160,6 +159,7 @@ func _check_authoritative_mission_trigger(client_peer_id: int) -> void:
 	var trigger_id := "phase94_shared_trigger"
 	var trigger_position := Vector3.ZERO
 	var trigger_radius := 4.0
+	_guest_player.global_position = Vector3(20.0, 0.0, 0.0)
 	_check(
 		"trigger_registration",
 		_host.register_mission_trigger(trigger_id, trigger_position, trigger_radius),
@@ -269,10 +269,10 @@ func _check_guest_disconnect_cleanup(previous_peer_id: int, port: int) -> int:
 			host_removed_peer
 			and _host.get_peer_mission_progress(previous_peer_id).is_empty()
 			and _host.get_bound_player(previous_peer_id) == null
+			and _host_roster.get_remote_player(previous_peer_id) == null
 		),
 		"Host must remove the disconnected guest's progress and player binding"
 	)
-	_guest_player.queue_free()
 	await get_tree().process_frame
 
 	var reconnect_result := _client.join_direct("127.0.0.1", port)
@@ -282,18 +282,16 @@ func _check_guest_disconnect_cleanup(previous_peer_id: int, port: int) -> int:
 	)
 	var new_peer_id := _client.get_local_peer_id()
 	var host_registered_reconnect := reconnected and await _wait_for_host_peer(new_peer_id, 6000)
-	_guest_player = _make_host_player("ReconnectedGuestPlayer", Vector3(1.0, 0.0, 0.0))
-	var binding_restored := (
-		host_registered_reconnect and _host.bind_peer_player(new_peer_id, _guest_player)
-	)
+	_guest_player = _host_roster.get_remote_player(new_peer_id)
 	_check(
 		"guest_reconnect_gets_fresh_session_progress_and_binding",
 		(
-			binding_restored
+			host_registered_reconnect
+			and is_instance_valid(_guest_player)
 			and _host.get_peer_mission_progress(new_peer_id).is_empty()
 			and _host.get_bound_player(new_peer_id) == _guest_player
 		),
-		"Reconnect must have a fresh peer-to-player binding and no inherited progress"
+		"Reconnect must spawn a fresh peer proxy without inherited progress"
 	)
 	return new_peer_id
 

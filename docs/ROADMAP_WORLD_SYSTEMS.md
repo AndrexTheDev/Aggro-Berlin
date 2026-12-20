@@ -90,13 +90,18 @@ progress, duplicate rejection, guest disconnect cleanup/reconnect initialization
 cleanup. See [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md) and
 [`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
 
-**Still not a playable co-op slice:** the service prototype binds session peers to host-side
-`Node3D` fixtures and samples those nodes for trigger range, but it is not wired to actual player
-spawning, controller ownership or movement. There is no movement/state replication,
-HUD/`MissionSystem` integration, persistence identity or saved guest progress. Next bounded
-increment: connect the tested binding contract to real spawned player entities and define their
-spawn/despawn ownership before movement replication. Then continue through late-join snapshots,
-network impairment and CPU/bandwidth gates. Do not advertise online co-op as implemented until
+**Spawn/despawn increment implemented:** `CoopPlayerRoster` is integrated into `World`. The
+host binds its local player, spawns a lightweight static proxy for each connected guest, binds
+that proxy to the peer, and removes it on disconnect or session end. The proxy is intentionally
+not a `PlayerController`; there is no guest input or transform replication. CI phase 94 covers
+roster spawning and cleanup alongside the trigger tests.
+
+**Still not a playable co-op slice:** guest proxies are stationary and do not mirror the real
+client player. There is no input/movement replication, HUD/`MissionSystem` integration,
+persistence identity or saved guest progress. Next bounded increment: define a host-authoritative
+movement command/snapshot contract and focused latency/rate-limit tests before connecting guest
+input to gameplay. Then continue through late-join snapshots, network impairment and
+CPU/bandwidth gates. Do not advertise online co-op as implemented until
 those end-to-end gates pass.
 
 ### Phase 95 — spatial audio: workshop-first slice

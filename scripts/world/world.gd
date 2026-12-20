@@ -11,14 +11,19 @@ extends Node3D
 
 
 func _ready() -> void:
-	# Kamera-Reichweite für Open World (Streaming bis ~600 m + Fog).
+	# Host-only co-op avatar roster; offline/single-player remains a no-op.
 	var player := get_tree().get_first_node_in_group("player") as PlayerController
+	var coop_roster := CoopPlayerRoster.new()
+	coop_roster.name = "CoopPlayerRoster"
+	coop_roster.setup(CoopSession, self, player)
+	add_child(coop_roster)
+	# Kamera-Reichweite für Open World (Streaming bis ~600 m + Fog).
 	if player != null and player.get_camera() != null:
 		player.get_camera().far = 700.0
 	# Nebel leichter als im Safehouse, damit die Ferne sichtbar bleibt,
 	# aber die Streaming-Grenze im Fog-Horizont verschwindet.
 	for we in find_children("*", "WorldEnvironment", true, false):
-		we.add_to_group(GraphicsSettings.GROUP_ENV)   # Phase 78
+		we.add_to_group(GraphicsSettings.GROUP_ENV)  # Phase 78
 		var env: Environment = (we as WorldEnvironment).environment
 		if env != null:
 			# Phase 35 (HL2-Look): etwas mehr Distanz-Haze + aerial perspective
@@ -28,7 +33,7 @@ func _ready() -> void:
 			env.fog_aerial_perspective = 0.6
 	# Schatten-Distanz der Sonne für Open World erhöhen (weiterhin 2 Cascades, 2048²).
 	for sun in find_children("*", "DirectionalLight3D", true, false):
-		sun.add_to_group(GraphicsSettings.GROUP_LIGHT)   # Phase 78
+		sun.add_to_group(GraphicsSettings.GROUP_LIGHT)  # Phase 78
 		(sun as DirectionalLight3D).directional_shadow_max_distance = 120.0
 	# Phase 5: gepoolte NPCs + Raycast-Wheel-Fahrzeuge in der Welt.
 	var pool := NpcPool.new()
@@ -235,7 +240,9 @@ func _ready() -> void:
 	if Game.load_game():
 		Game.show_hint("Spielstand geladen — willkommen zurück in Berlin", 2.5)
 	else:
-		Game.show_hint("Willkommen in Berlin — P: KiezFon (Murat anrufen) | N: Karte | F5 speichern", 4.5)
+		Game.show_hint(
+			"Willkommen in Berlin — P: KiezFon (Murat anrufen) | N: Karte | F5 speichern", 4.5
+		)
 
 	# Phase 80: Benzin-/Alkoholspuren (legen, anzünden, löschen).
 	var trails := TrailSystem.new()

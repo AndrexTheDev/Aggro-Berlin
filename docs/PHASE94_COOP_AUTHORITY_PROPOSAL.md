@@ -4,7 +4,7 @@
 
 The first two-player slice will use a **host-authoritative listen server**: one player hosts
 and plays locally; the other connects as a client. This fixes the topology, not every policy
-below. The project now has an initial ENet session-lifecycle service; player replication and gameplay RPCs are still absent.
+below. The project now has an ENet session-lifecycle service, a narrow mission-trigger RPC and a host-side placeholder roster; player input/state replication and production gameplay integration are still absent.
 
 ## Proposed first-slice authority matrix (review required)
 
@@ -30,11 +30,12 @@ guests from forging state and to keep both clients consistent.
 
 The first slice uses Godot's `ENetMultiplayerPeer` with direct host/client connection. The
 user confirmed that entering a direct address and configuring port forwarding when needed is
-acceptable. `CoopSessionService` exposes host and client startup plus leave; a headless test
-now creates separate host/client `SceneMultiplayer` APIs and checks loopback connection, peer
-IDs, host-validated trigger requests, per-peer progression, duplicate rejection, guest
-disconnect/reconnect cleanup and client cleanup on host departure. This is a direct-connect
-choice, not a matchmaking, relay or account service.
+acceptable. `CoopSessionService` exposes host and client startup plus leave; `CoopPlayerRoster`
+spawns a host-owned stationary proxy for each guest and binds the peer to it. A headless test
+creates separate host/client `SceneMultiplayer` APIs and checks loopback connection, peer IDs,
+roster spawn/despawn, host-validated trigger requests, per-peer progression, duplicate rejection,
+guest reconnect and host-loss cleanup. This is a direct-connect choice, not a matchmaking,
+relay or account service.
 
 Direct ENet connectivity does not itself provide matchmaking, NAT traversal or a relay. If a
 later requirement changes to invite-and-join from arbitrary home networks without router
@@ -75,8 +76,10 @@ credentials, backend or platform dependency is selected.
    tested, but actual player spawning/movement and `MissionSystem` integration remain future work.
 3. **Host save policy:** whether the host persists only its own progress or also guest progress
    into the separate co-op slot; how guest data is exported/recovered if the host disappears.
-4. **Player identity binding:** how the host binds an authenticated or session-local peer to
-   one controlled player node. The initial ENet lifecycle service does not yet do this.
+4. **Player identity binding:** the prototype binds one ephemeral session peer to one
+   host-side player node; guests currently map to stationary placeholder proxies. The production
+   policy for authenticated identity, actual `PlayerController` ownership and respawn/reconnect
+   binding remains open.
 
 ## Acceptance gates
 
