@@ -3,10 +3,15 @@ extends Node
 ## Host-side spawn/despawn registry for co-op peer avatars.
 ## Placeholders are not PlayerController instances. Only host-position snapshots update them.
 
+const POSITION_CORRECTION_SPEED := 12.0
+
 var _session: CoopSessionService
 var _world_root: Node3D
 var _local_player: Node3D
 var _remote_players: Dictionary = {}
+var _remote_snapshot_targets: Dictionary = {}
+var _local_authoritative_target := Vector3.ZERO
+var _has_local_authoritative_target := false
 
 
 func setup(session: CoopSessionService, world_root: Node3D, local_player: Node3D = null) -> void:
@@ -28,6 +33,22 @@ func setup(session: CoopSessionService, world_root: Node3D, local_player: Node3D
 
 func get_remote_player(peer_id: int) -> Node3D:
 	return _remote_players.get(peer_id) as Node3D
+
+
+func _process(delta: float) -> void:
+	if _session == null or not _session.is_connected_to_host():
+		return
+	if _has_local_authoritative_target and is_instance_valid(_local_player):
+		_local_player.global_position = _local_player.global_position.move_toward(
+			_local_authoritative_target, POSITION_CORRECTION_SPEED * delta
+		)
+	for peer_id in _remote_snapshot_targets:
+		var proxy := _remote_players.get(peer_id) as Node3D
+		if is_instance_valid(proxy):
+			var target: Vector3 = _remote_snapshot_targets[peer_id]
+			proxy.global_position = proxy.global_position.move_toward(
+				target, POSITION_CORRECTION_SPEED * delta
+			)
 
 
 func _sync_roster() -> void:
@@ -97,6 +118,7 @@ func _create_proxy(peer_id: int) -> Node3D:
 func _remove_remote_player(peer_id: int) -> void:
 	var proxy := _remote_players.get(peer_id) as Node3D
 	_remote_players.erase(peer_id)
+	_remote_snapshot_targets.erase(peer_id)
 	if is_instance_valid(proxy):
 		proxy.queue_free()
 
@@ -104,6 +126,8 @@ func _remove_remote_player(peer_id: int) -> void:
 func _clear_remote_players() -> void:
 	for peer_id in _remote_players.keys():
 		_remove_remote_player(int(peer_id))
+	_remote_snapshot_targets.clear()
+	_has_local_authoritative_target = false
 
 
 func _on_session_state_changed(_state: int) -> void:
@@ -121,6 +145,10 @@ func _on_remote_peer_left(peer_id: int) -> void:
 func _on_player_snapshot_received(peer_id: int, position: Vector3, _sequence: int) -> void:
 	if _session.is_host():
 		return
-	var proxy := _remote_players.get(peer_id) as Node3D
-	if is_instance_valid(proxy):
-		proxy.global_position = position
+	if peer_id == _session.get_local_peer_id():
+		_local_authoritative_target = position
+		_has_local_authoritative_target = true
+		return
+	if not _remote_players.has(peer_id):
+		return
+	_remote_snapshot_targets[peer_id] = position

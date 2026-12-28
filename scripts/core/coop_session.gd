@@ -240,20 +240,33 @@ func _physics_process(delta: float) -> void:
 func _send_host_position_snapshot(now_msec: int) -> void:
 	if now_msec - _last_snapshot_send_msec < POSITION_SNAPSHOT_INTERVAL_MSEC:
 		return
-	var host_player := get_bound_player(SERVER_PEER_ID)
-	if not is_instance_valid(host_player) or not _is_finite_position(host_player.global_position):
+	var snapshots: Array[Dictionary] = []
+	for snapshot_peer_id in _peer_players:
+		if snapshot_peer_id != SERVER_PEER_ID and not _last_movement_sequence.has(snapshot_peer_id):
+			continue
+		var player := _peer_players[snapshot_peer_id] as Node3D
+		if not is_instance_valid(player) or not _is_finite_position(player.global_position):
+			continue
+		snapshots.append({"peer_id": int(snapshot_peer_id), "position": player.global_position})
+	if snapshots.is_empty():
 		return
 	_last_snapshot_send_msec = now_msec
 	_movement_snapshot_sequence += 1
-	for peer_id in multiplayer.get_peers():
-		rpc_receive_player_snapshot.rpc_id(
-			peer_id, _movement_snapshot_sequence, SERVER_PEER_ID, host_player.global_position
-		)
+	for recipient_peer_id in multiplayer.get_peers():
+		for snapshot in snapshots:
+			rpc_receive_player_snapshot.rpc_id(
+				recipient_peer_id,
+				_movement_snapshot_sequence,
+				int(snapshot["peer_id"]),
+				snapshot["position"]
+			)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered", 1)
 func rpc_receive_player_snapshot(sequence: int, peer_id: int, position: Vector3) -> void:
-	if not is_connected_to_host() or peer_id != SERVER_PEER_ID or not _is_finite_position(position):
+	if not is_connected_to_host() or not _is_finite_position(position):
+		return
+	if peer_id != SERVER_PEER_ID and peer_id != multiplayer.get_unique_id():
 		return
 	if sequence <= get_last_received_snapshot_sequence(peer_id):
 		return

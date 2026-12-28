@@ -331,6 +331,7 @@ func _check_authoritative_mission_trigger(client_peer_id: int) -> void:
 
 func _check_host_authoritative_movement() -> void:
 	var start_position := _guest_player.global_position
+	var local_start_distance := _client_player.global_position.distance_to(start_position)
 	var first_sequence := _client.request_movement_input(Vector2.RIGHT)
 	_check(
 		"movement_intent_queued",
@@ -358,6 +359,14 @@ func _check_host_authoritative_movement() -> void:
 		"host_rejects_replayed_sequence",
 		after_replay.x > start_position.x + 0.1 and absf(after_replay.z - start_position.z) < 0.05,
 		"Replayed movement sequence must not overwrite host-accepted intent"
+	)
+	_check(
+		"client_interpolates_toward_authoritative_guest_snapshot",
+		(
+			_client_player.global_position.distance_to(_guest_player.global_position)
+			< local_start_distance
+		),
+		"Client's local player fixture must smoothly correct toward the host guest snapshot"
 	)
 
 	var second_sequence := _client.request_movement_input(Vector2.LEFT)
@@ -389,6 +398,12 @@ func _check_host_authoritative_movement() -> void:
 		"host_resumes_after_input_cooldown",
 		_guest_player.global_position.z < after_rate_limited_packet.z - 0.05,
 		"A valid next movement sequence should be accepted after host cooldown"
+	)
+	await _wait_real_msec(250)
+	_check(
+		"client_position_correction_converges",
+		_client_player.global_position.distance_to(_guest_player.global_position) < 0.75,
+		"Interpolated client correction should converge near the latest host-authoritative position"
 	)
 
 
