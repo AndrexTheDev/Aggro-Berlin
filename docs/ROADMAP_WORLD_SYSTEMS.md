@@ -96,8 +96,8 @@ sequence/rate validation, snapshot correction and stale-snapshot rejection. See
 
 **Collision-aware horizontal host motion implemented:** each guest proxy is a host-owned
 `CharacterBody3D` with a capsule collider; accepted horizontal intent now goes through
-`move_and_slide()`. A headless wall fixture checks that the proxy stops instead of passing
-through geometry. Client-side `PlayerController` still predicts locally, and the host model does
+`move_and_slide()`. The Phase-94 Godot 4.7.2 headless CI slice passes its wall fixture,
+confirming the proxy stops instead of passing through geometry. Client-side `PlayerController` still predicts locally, and the host model does
 not yet simulate gravity, jump, sprint/crouch, acceleration or the full player state. Snapshots
 are not a late-join state package. HUD/`MissionSystem` integration and persistent guest progress
 remain absent.

@@ -13,8 +13,9 @@ forwards bounded horizontal intent, with the offline helper remaining a no-op. T
 the guest's collision-aware `CharacterBody3D` proxy and publishes snapshots; the client
 interpolates those corrections toward its local player node. The Phase-94 loopback test covers
 roster lifecycle, trigger authority, per-peer progression, input sequence/rate validation, proxy
-motion, host/guest snapshots, correction convergence and stale-snapshot rejection; a wall fixture
-now asserts collision-limited host movement (runtime verification is pending). Client prediction
+motion, host/guest snapshots, correction convergence and stale-snapshot rejection. The Godot
+4.7.2 Phase-94 CI slice passes the wall fixture asserting collision-limited host movement.
+Client prediction
 and collision still run locally, while host movement is limited to horizontal input through a
 capsule-equipped `CharacterBody3D`. The host model has no gravity, jump, sprint or full
 `PlayerController` state. HUD or

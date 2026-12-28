@@ -31,10 +31,10 @@ guests from forging state and to keep both clients consistent.
 The first slice uses Godot's `ENetMultiplayerPeer` with direct host/client connection. The
 user confirmed that entering a direct address and configuring port forwarding when needed is
 acceptable. `CoopSessionService` exposes host and client startup plus leave; `CoopPlayerRoster`
-spawns a host-owned stationary proxy for each guest and binds the peer to it. A headless test
-creates separate host/client `SceneMultiplayer` APIs and checks loopback connection, peer IDs,
-roster spawn/despawn, host-validated trigger requests, per-peer progression, duplicate rejection,
-guest reconnect and host-loss cleanup. This is a direct-connect choice, not a matchmaking,
+spawns a host-owned collision-aware horizontal `CharacterBody3D` proxy for each guest and
+binds the peer to it. A headless test creates separate host/client `SceneMultiplayer` APIs and
+checks loopback connection, peer IDs, roster spawn/despawn, host-validated trigger requests,
+per-peer progression, duplicate rejection, guest reconnect, host-loss cleanup and wall collision. This is a direct-connect choice, not a matchmaking,
 relay or account service.
 
 Direct ENet connectivity does not itself provide matchmaking, NAT traversal or a relay. If a
@@ -77,7 +77,7 @@ credentials, backend or platform dependency is selected.
 3. **Host save policy:** whether the host persists only its own progress or also guest progress
    into the separate co-op slot; how guest data is exported/recovered if the host disappears.
 4. **Player identity binding:** the prototype binds one ephemeral session peer to one
-   host-side player node; guests currently map to stationary placeholder proxies. The production
+   host-side player node; guests currently map to collision-aware horizontal placeholder bodies. The production
    policy for authenticated identity, actual `PlayerController` ownership and respawn/reconnect
    binding remains open.
 
