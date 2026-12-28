@@ -27,10 +27,14 @@ Relay counters require actual drops, delays, reordering and byte traffic per pro
 The test checks snapshot progress, at least five settled targets, p95 convergence (≤1.5 s),
 p95 steady-state error (≤0.1 m), final error (≤0.15 m), bounded maximum correction step, and
 guest input movement. It emits p95 transient error and mean/max process-frame time; the relay
-records bytes/sec per direction. GitHub Actions run 52398249731 passed, including Phase-94
-job 162079824371 (Godot 4.7.2). The preceding 2.2-second-profile run 52392956660 is superseded
-by this longer sweep. These localhost measurements are diagnostic—not production CPU/bandwidth
-gates or general Internet-path results; the p95 frame/byte values are not yet release budgets.
+records bytes/sec per direction. GitHub Actions run 52401862898 passed three repeated 30-second
+sweeps on both `ubuntu-latest` and `ubuntu-22.04` (Phase-94 jobs 162092065683 and 162092065670,
+Godot 4.7.2). It retains three structured JSON reports per runner in `phase94-soak-metrics-ao`
+and `phase94-soak-metrics-ap` (30-day retention), including per-profile correction, frame-time,
+relay byte-rate, run, image and repetition metadata. This extends the single-runner repetitions
+from 52400533572; earlier 2.2-second-profile run 52392956660 is superseded. These localhost
+measurements are diagnostic—not production CPU/bandwidth gates or general Internet-path results;
+the p95 frame/byte values are not yet release budgets.
 Host jump is floor-validated and cooldown-limited; nominal speed
 and acceleration values follow `PlayerController`. Local stamina/injury modifiers, crouch shape,
 jump buffer/coyote/mantle parity and full player state are not replicated. HUD or
