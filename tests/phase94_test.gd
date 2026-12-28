@@ -97,6 +97,7 @@ func _ready() -> void:
 		await _check_host_collision_limited_movement()
 		await _check_host_vertical_gravity()
 		await _check_host_authoritative_jump()
+		await _check_jittered_snapshot_delivery()
 		client_peer_id = await _check_guest_disconnect_cleanup(client_peer_id, port)
 	else:
 		_check("mission_trigger_skipped", false, "Requires a registered direct ENet guest")
@@ -631,6 +632,88 @@ func _check_host_authoritative_jump() -> void:
 			and body.velocity.y < vertical_speed_before_airborne_repeat
 		),
 		"Host must not reset vertical velocity when a jump edge arrives while airborne"
+	)
+
+
+func _check_jittered_snapshot_delivery() -> void:
+	if not is_instance_valid(_client_host_proxy):
+		_check("snapshot_impairment_proxy", false, "Client host proxy must exist")
+		return
+	var peer_id := CoopSessionService.SERVER_PEER_ID
+	var proxy := _client_host_proxy
+	var start_position := proxy.global_position
+	var first_sequence := _client.get_last_received_snapshot_sequence(peer_id) + 10000
+	var first_target := start_position + Vector3(4.0, 0.0, 0.0)
+	await _wait_real_msec(120)  # deterministic delivery delay
+	_client.rpc_receive_player_snapshot(first_sequence, peer_id, first_target)
+	await _wait_real_msec(80)
+	var after_first_delivery := proxy.global_position
+	_check(
+		"delayed_snapshot_accepted_without_teleport",
+		(
+			_client.get_last_received_snapshot_sequence(peer_id) == first_sequence
+			and after_first_delivery.distance_to(start_position) > 0.05
+			and after_first_delivery.distance_to(start_position) < 2.0
+		),
+		"Delayed snapshot should start bounded interpolation instead of snapping the proxy"
+	)
+
+	# Omit first_sequence + 1 to model a dropped update; the prior target must remain stable.
+	await _wait_real_msec(100)
+	var after_dropped_update := proxy.global_position
+	_check(
+		"dropped_snapshot_keeps_last_target",
+		(
+			_client.get_last_received_snapshot_sequence(peer_id) == first_sequence
+			and after_dropped_update.x >= after_first_delivery.x
+			and (
+				after_dropped_update.distance_to(first_target)
+				< after_first_delivery.distance_to(first_target)
+			)
+		),
+		"Missing snapshot must not rewind the last accepted target or stop smooth convergence"
+	)
+
+	await _wait_real_msec(35)  # shorter next delay models jitter
+	var before_second_delivery := proxy.global_position
+	var second_sequence := first_sequence + 2
+	var second_target := start_position + Vector3(4.0, 0.0, 4.0)
+	_client.rpc_receive_player_snapshot(second_sequence, peer_id, second_target)
+	await _wait_real_msec(80)
+	var after_second_delivery := proxy.global_position
+	_check(
+		"jittered_snapshot_correction_is_bounded",
+		(
+			_client.get_last_received_snapshot_sequence(peer_id) == second_sequence
+			and after_second_delivery.distance_to(before_second_delivery) < 2.0
+			and (
+				after_second_delivery.distance_to(second_target)
+				< before_second_delivery.distance_to(second_target)
+			)
+		),
+		"Jittered target change should continue bounded, non-oscillating interpolation"
+	)
+
+	var reordered_sequence := second_sequence + 2
+	var reordered_target := start_position + Vector3(4.0, 0.0, 6.0)
+	_client.rpc_receive_player_snapshot(reordered_sequence, peer_id, reordered_target)
+	await _wait_real_msec(45)
+	var before_late_packet := proxy.global_position
+	_client.rpc_receive_player_snapshot(
+		second_sequence + 1, peer_id, start_position + Vector3(-50.0, 0.0, -50.0)
+	)
+	await _wait_real_msec(45)
+	_check(
+		"late_reordered_snapshot_cannot_destabilize_proxy",
+		(
+			_client.get_last_received_snapshot_sequence(peer_id) == reordered_sequence
+			and proxy.global_position.distance_to(before_late_packet) < 1.5
+			and (
+				proxy.global_position.distance_to(reordered_target)
+				< proxy.global_position.distance_to(start_position + Vector3(-50.0, 0.0, -50.0))
+			)
+		),
+		"Late out-of-order packet must be rejected without a large correction or reversal"
 	)
 
 
