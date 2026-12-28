@@ -19,7 +19,11 @@ also exercises delayed delivery, a missing sequence, jittered follow-up delivery
 interpolation, and rejection of a late reordered packet. Godot 4.7.2 CI passes these checks
 alongside wall-blocking, airborne gravity, floor landing, grounded-jump/airborne-repeat checks
 and walk/sprint/crouch acceleration and speed caps (run 52371489022; Phase-94 job passed).
-This is an in-process delivery schedule, not a transport-level packet-loss or latency benchmark.
+A separate GitHub Actions test now routes the live loopback ENet client through a deterministic
+UDP relay: host-to-guest datagrams receive variable 8–140 ms delays, with one in nine dropped and
+natural reordering observed by relay counters. The Phase-94 test verifies sequence progress,
+correction convergence and bounded sampled movement; run 52375129052 passed. This covers the
+host-to-guest loopback path, not general Internet conditions or guest-to-host impairment.
 Host jump is floor-validated and cooldown-limited; nominal speed
 and acceleration values follow `PlayerController`. Local stamina/injury modifiers, crouch shape,
 jump buffer/coyote/mantle parity and full player state are not replicated. HUD or
