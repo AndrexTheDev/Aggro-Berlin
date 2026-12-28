@@ -90,7 +90,10 @@ horizontal movement intent only while connected; its offline path remains unchan
 moves the guest proxy at a capped rate and sends sequenced 10 Hz snapshots. The client
 interpolates host proxies and authoritative guest corrections. Phase-94 headless tests cover
 loopback, range and duplicate rejection, separate progress, spawn/reconnect cleanup, movement
-sequence/rate validation, snapshot correction and stale-snapshot rejection. See
+sequence/rate validation, snapshot correction and stale-snapshot rejection. The deterministic
+snapshot schedule covers delayed delivery, a missing update, jittered delivery and late reordered
+packet rejection with bounded interpolation (GitHub Actions run 52371489022, Phase-94 job passed).
+It is an in-process test, not an ENet impairment benchmark. See
 [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md) and
 [`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
 
@@ -107,10 +110,11 @@ absent.
 
 **Still not a playable/production co-op slice:** client prediction and host authority are not
 yet exercised under adverse network conditions, and movement modifiers/world interactions are
-not fully aligned. Next bounded increment: run deterministic latency, jitter and packet-loss
-conditions, measure correction stability and document limits. Continue with late join,
-persistence, gameplay authority and CPU/bandwidth gates. Do not advertise online co-op as
-implemented until the end-to-end slice passes.
+not fully aligned. The deterministic snapshot-delivery schedule verifies correction handling in
+process, but actual ENet latency/jitter/loss injection and correction-quality measurements remain
+open. Next bounded increment: add transport-level impairment coverage and measure correction
+stability. Continue with late join, persistence, gameplay authority and CPU/bandwidth gates. Do
+not advertise online co-op as implemented until the end-to-end slice passes.
 
 ### Phase 95 — spatial audio: workshop-first slice
 

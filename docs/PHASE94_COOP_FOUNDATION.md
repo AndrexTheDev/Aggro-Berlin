@@ -14,9 +14,13 @@ connected; its offline path remains unchanged. The host moves the guest's collis
 `CharacterBody3D` proxy and publishes snapshots; the client interpolates those corrections toward
 its local player node. The Phase-94 loopback test covers roster lifecycle, trigger authority,
 per-peer progression, input sequence/rate validation, proxy motion, host/guest snapshots,
-correction convergence and stale-snapshot rejection. Godot 4.7.2 CI passes wall-blocking,
-airborne gravity, floor landing, grounded-jump/airborne-repeat checks and walk/sprint/crouch
-acceleration and speed caps. Host jump is floor-validated and cooldown-limited; nominal speed
+correction convergence and stale-snapshot rejection. The deterministic snapshot-delivery test
+also exercises delayed delivery, a missing sequence, jittered follow-up delivery, bounded
+interpolation, and rejection of a late reordered packet. Godot 4.7.2 CI passes these checks
+alongside wall-blocking, airborne gravity, floor landing, grounded-jump/airborne-repeat checks
+and walk/sprint/crouch acceleration and speed caps (run 52371489022; Phase-94 job passed).
+This is an in-process delivery schedule, not a transport-level packet-loss or latency benchmark.
+Host jump is floor-validated and cooldown-limited; nominal speed
 and acceleration values follow `PlayerController`. Local stamina/injury modifiers, crouch shape,
 jump buffer/coyote/mantle parity and full player state are not replicated. HUD or
 `MissionSystem` integration and persistent co-op saves are also absent. The current authority
