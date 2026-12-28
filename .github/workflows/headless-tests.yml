@@ -152,8 +152,12 @@ jobs:
           FAILED=()
           for t in ${{ matrix.tests }}; do
             echo "================ $t"
-            OUT=$(timeout 180 "$GODOT_BIN" --headless --path . "res://tests/$t.tscn" 2>&1); CODE=$?
-            echo "$OUT" | tail -5
+            if [ "$t" = "phase94_test" ]; then
+              OUT=$(timeout 180 python3 tests/support/phase94_udp_impairment_runner.py "$GODOT_BIN" 2>&1); CODE=$?
+            else
+              OUT=$(timeout 180 "$GODOT_BIN" --headless --path . "res://tests/$t.tscn" 2>&1); CODE=$?
+            fi
+            echo "$OUT" | tail -12
             if [ $CODE -eq 0 ]; then
               # Erfolgs-Annotation: PASS-Zeile des Tests (Logs für Außenstehende nicht lesbar).
               PASSMSG=$(printf '%s' "$OUT" | grep -E "PASS|BESTANDEN" | tail -1 | sed -e 's/%/%25/g' -e 's/\r//g' | tr '\n' ' ')

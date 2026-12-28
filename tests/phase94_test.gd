@@ -46,7 +46,10 @@ func _ready() -> void:
 	_client.host_lost.connect(_on_client_host_lost)
 	_client.mission_trigger_result.connect(_on_client_trigger_result)
 
-	var port := 20000 + (OS.get_process_id() % 40000)
+	var configured_host_port := int(OS.get_environment("COOP_TEST_HOST_PORT"))
+	var port := (
+		configured_host_port if configured_host_port > 0 else 20000 + (OS.get_process_id() % 40000)
+	)
 	var host_result := _host.start_host(port)
 	_check(
 		"host_started",
@@ -62,7 +65,9 @@ func _ready() -> void:
 		_finish_and_quit()
 		return
 
-	var client_result := _client.join_direct("127.0.0.1", port)
+	var proxy_port := int(OS.get_environment("COOP_TEST_PROXY_PORT"))
+	var client_port := proxy_port if proxy_port > 0 else port
+	var client_result := _client.join_direct("127.0.0.1", client_port)
 	_check(
 		"client_join_started",
 		client_result == OK and _client.get_state() == CoopSessionService.State.CONNECTING,
@@ -97,6 +102,7 @@ func _ready() -> void:
 		await _check_host_collision_limited_movement()
 		await _check_host_vertical_gravity()
 		await _check_host_authoritative_jump()
+		await _check_udp_transport_impairments()
 		await _check_jittered_snapshot_delivery()
 		client_peer_id = await _check_guest_disconnect_cleanup(client_peer_id, port)
 	else:
@@ -640,6 +646,100 @@ func _check_host_authoritative_jump() -> void:
 		),
 		"Host must not reset vertical velocity when a jump edge arrives while airborne"
 	)
+
+
+func _check_udp_transport_impairments() -> void:
+	var control_port := int(OS.get_environment("COOP_TEST_CONTROL_PORT"))
+	if control_port <= 0:
+		print("[P94] SKIP: UDP impairment relay is not configured")
+		return
+	var relay_enabled := await _send_udp_relay_command(control_port, "enable")
+	_check(
+		"udp_impairment_relay_enabled",
+		relay_enabled,
+		"The CI UDP relay must enable real loopback delay, loss, and reordering"
+	)
+	if not relay_enabled:
+		return
+	if not is_instance_valid(_client_host_proxy):
+		_check("udp_impairment_proxy", false, "Client host proxy must exist")
+		return
+
+	var peer_id := CoopSessionService.SERVER_PEER_ID
+	var proxy := _client_host_proxy
+	var sequence_before_impairment := _client.get_last_received_snapshot_sequence(peer_id)
+	var target := _host_player.global_position + Vector3(4.0, 0.0, 0.0)
+	_host_player.global_position = target
+	var previous_position := proxy.global_position
+	var largest_sampled_step := 0.0
+	var impairment_min_end := Time.get_ticks_msec() + 1500
+	var deadline := Time.get_ticks_msec() + 4000
+	while (
+		Time.get_ticks_msec() < deadline
+		and (
+			Time.get_ticks_msec() < impairment_min_end
+			or _client.get_last_received_snapshot_sequence(peer_id) <= sequence_before_impairment
+			or proxy.global_position.distance_to(target) > 0.1
+		)
+	):
+		await _wait_real_msec(25)
+		var current_position := proxy.global_position
+		largest_sampled_step = maxf(
+			largest_sampled_step, current_position.distance_to(previous_position)
+		)
+		previous_position = current_position
+	var sequence_after_impairment := _client.get_last_received_snapshot_sequence(peer_id)
+	_check(
+		"snapshot_advances_over_impaired_udp",
+		sequence_after_impairment > sequence_before_impairment,
+		(
+			"Host snapshot sequence must advance through the UDP relay; %d -> %d"
+			% [sequence_before_impairment, sequence_after_impairment]
+		)
+	)
+	_check(
+		"correction_converges_over_impaired_udp",
+		proxy.global_position.distance_to(target) <= 0.1,
+		(
+			"Snapshot correction should converge after relay impairment; distance %.3f, sequence %d"
+			% [proxy.global_position.distance_to(target), sequence_after_impairment]
+		)
+	)
+	_check(
+		"impaired_snapshot_correction_remains_bounded",
+		largest_sampled_step < 1.5,
+		(
+			"Interpolated proxy should not make a large sampled correction step; max %.3f"
+			% largest_sampled_step
+		)
+	)
+	_host_player.global_position -= Vector3(4.0, 0.0, 0.0)
+	var relay_disabled := await _send_udp_relay_command(control_port, "disable")
+	_check(
+		"udp_impairment_relay_disabled",
+		relay_disabled,
+		"The UDP relay should return to transparent forwarding after the impairment slice"
+	)
+
+
+func _send_udp_relay_command(control_port: int, command: String) -> bool:
+	var control := PacketPeerUDP.new()
+	if control.bind(0, "127.0.0.1") != OK:
+		return false
+	if control.set_dest_address("127.0.0.1", control_port) != OK:
+		control.close()
+		return false
+	if control.put_packet(command.to_utf8_buffer()) != OK:
+		control.close()
+		return false
+	var deadline := Time.get_ticks_msec() + 1000
+	while control.get_available_packet_count() == 0 and Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
+	var response := ""
+	if control.get_available_packet_count() > 0:
+		response = control.get_packet().get_string_from_utf8()
+	control.close()
+	return response.contains('"ok": true')
 
 
 func _check_jittered_snapshot_delivery() -> void:
