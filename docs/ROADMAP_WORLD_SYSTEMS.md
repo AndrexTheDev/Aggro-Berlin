@@ -94,20 +94,20 @@ sequence/rate validation, snapshot correction and stale-snapshot rejection. See
 [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md) and
 [`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
 
-**Collision-aware horizontal host motion implemented:** each guest proxy is a host-owned
-`CharacterBody3D` with a capsule collider; accepted horizontal intent now goes through
-`move_and_slide()`. The Phase-94 Godot 4.7.2 headless CI slice passes its wall fixture,
-confirming the proxy stops instead of passing through geometry. Client-side `PlayerController` still predicts locally, and the host model does
-not yet simulate gravity, jump, sprint/crouch, acceleration or the full player state. Snapshots
+**Collision-aware host motion with gravity implemented:** each guest proxy is a host-owned
+`CharacterBody3D` with a capsule collider. Accepted horizontal intent and project-default gravity
+now go through `move_and_slide()`. The Phase-94 Godot 4.7.2 headless CI slice passes wall-blocking,
+airborne-fall and floor-landing checks. The local `PlayerController` still predicts locally;
+host jump, sprint/crouch, acceleration and the full player state are not replicated. Snapshots
 are not a late-join state package. HUD/`MissionSystem` integration and persistent guest progress
 remain absent.
 
 **Still not a playable/production co-op slice:** host and client movement models are not yet
-aligned for vertical actions, variable speeds or all world interactions. Next bounded increment:
-add host-side vertical/gravity state and align movement modes, then exercise simulated latency,
-packet loss and correction stability. Continue with late join, persistence, gameplay authority
-and CPU/bandwidth gates. Do not advertise online co-op as implemented until the end-to-end slice
-passes.
+aligned for jump actions, variable speeds or all world interactions. Next bounded increment:
+forward a bounded jump edge and validate it host-side against grounded/cooldown state; then align
+sprint/crouch speeds and exercise simulated latency, packet loss and correction stability.
+Continue with late join, persistence, gameplay authority and CPU/bandwidth gates. Do not
+advertise online co-op as implemented until the end-to-end slice passes.
 
 ### Phase 95 — spatial audio: workshop-first slice
 
