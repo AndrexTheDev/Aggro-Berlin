@@ -93,13 +93,15 @@ loopback, range and duplicate rejection, separate progress, spawn/reconnect clea
 sequence/rate validation, snapshot correction and stale-snapshot rejection. The deterministic
 snapshot schedule covers delayed delivery, a missing update, jittered delivery and late reordered
 packet rejection with bounded interpolation. A second test routes the live loopback ENet client
-through a bidirectional deterministic UDP relay in three 2.2-second profiles: mild (1-in-15
-loss, 8–120 ms scheduled delay), moderate (1-in-9, 8–140 ms), and heavy (1-in-7, 20–160 ms).
-Counters require observed loss, delay, reordering and bytes in both directions for every profile.
-The test checks snapshot progression, convergence within 2.2 seconds, bounded sampled steps and
-movement input, while recording correction-error/process-frame and relay-byte-rate diagnostics
-(GitHub Actions run 52392956660, Phase-94 job passed). This is not a production budget gate or a
-general Internet-path soak. See
+through a bidirectional deterministic UDP relay in three 10-second profiles: mild (1-in-15
+loss, 8–120 ms scheduled delay), moderate (1-in-9 loss, 8–140 ms), and heavy (1-in-7 loss,
+20–160 ms). Host targets change repeatedly within each profile. Counters require observed loss, delay,
+reordering and bytes in both directions for every profile. The test checks snapshot progression,
+at least five settled corrections per profile, p95 convergence ≤1.5 s, p95 steady-state error
+≤0.1 m, final error ≤0.15 m, bounded sampled steps and movement input; it emits transient-error,
+process-frame and per-direction relay-byte-rate diagnostics. GitHub Actions run 52398249731
+(Phase-94 job 162079824371) passed. These are localhost diagnostics, not production budget gates
+or general Internet-path results. See
 [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md) and
 [`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
 
@@ -117,10 +119,11 @@ absent.
 **Still not a playable/production co-op slice:** bidirectional impairment has been exercised
 only through a deterministic localhost relay; real-world network paths and sustained quality
 measurements remain open. Client prediction and movement modifiers/world interactions are not
-fully aligned. Next bounded increment: extend the profile sweep to a 30-second soak, aggregate
-p95 correction error/convergence and byte/frame-process rates, then establish budget gates from
-repeatable baselines. Continue with late join, persistence and gameplay authority. Do not advertise
-online co-op as implemented until the end-to-end slice passes.
+fully aligned. Next bounded increment: repeat the 30-second profile sweep across multiple CI
+runs/platforms, retain machine-readable metric artifacts, and establish byte/frame-process budget
+gates from repeatable baselines. Then extend the soak duration and continue with late join,
+persistence and gameplay authority. Do not advertise online co-op as implemented until the
+end-to-end slice passes.
 
 ### Phase 95 — spatial audio: workshop-first slice
 

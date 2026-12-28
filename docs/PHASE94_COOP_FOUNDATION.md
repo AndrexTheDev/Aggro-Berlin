@@ -20,14 +20,17 @@ interpolation, and rejection of a late reordered packet. Godot 4.7.2 CI passes t
 alongside wall-blocking, airborne gravity, floor landing, grounded-jump/airborne-repeat checks
 and walk/sprint/crouch acceleration and speed caps (run 52371489022; Phase-94 job passed).
 A separate GitHub Actions test routes the live loopback ENet client through a deterministic
-UDP relay in both directions across three 2.2-second profiles: mild (1-in-15 loss, 8–120 ms
-scheduled delay), moderate (1-in-9, 8–140 ms), and heavy (1-in-7, 20–160 ms). Relay counters
-require actual drops, delays, reordering and byte traffic per profile and direction. The test
-checks snapshot progress, correction convergence within each profile, maximum sampled correction
-step, and guest input movement. It records mean/max correction error and mean process-frame time;
-the relay records bytes/sec. GitHub Actions run 52392956660 passed, including Phase-94. These
-short localhost measurements are diagnostic—not production CPU/bandwidth gates or general
-Internet-path/soak results.
+UDP relay in both directions across three 10-second profiles: mild (1-in-15 loss, 8–120 ms
+scheduled delay), moderate (1-in-9, 8–140 ms), and heavy (1-in-7, 20–160 ms). Host targets
+change repeatedly during each profile, so convergence is sampled across multiple corrections.
+Relay counters require actual drops, delays, reordering and byte traffic per profile and direction.
+The test checks snapshot progress, at least five settled targets, p95 convergence (≤1.5 s),
+p95 steady-state error (≤0.1 m), final error (≤0.15 m), bounded maximum correction step, and
+guest input movement. It emits p95 transient error and mean/max process-frame time; the relay
+records bytes/sec per direction. GitHub Actions run 52398249731 passed, including Phase-94
+job 162079824371 (Godot 4.7.2). The preceding 2.2-second-profile run 52392956660 is superseded
+by this longer sweep. These localhost measurements are diagnostic—not production CPU/bandwidth
+gates or general Internet-path results; the p95 frame/byte values are not yet release budgets.
 Host jump is floor-validated and cooldown-limited; nominal speed
 and acceleration values follow `PlayerController`. Local stamina/injury modifiers, crouch shape,
 jump buffer/coyote/mantle parity and full player state are not replicated. HUD or
