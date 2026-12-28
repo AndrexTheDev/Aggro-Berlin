@@ -105,6 +105,7 @@ func _create_proxy(peer_id: int) -> Node3D:
 	proxy.add_to_group("coop_remote_player")
 	if proxy is CharacterBody3D:
 		var collision := CollisionShape3D.new()
+		collision.name = "CollisionShape3D"
 		var capsule_shape := CapsuleShape3D.new()
 		capsule_shape.radius = 0.35
 		capsule_shape.height = 1.8

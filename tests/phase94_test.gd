@@ -163,10 +163,13 @@ func _check_initial_peer_player_bindings(client_peer_id: int) -> void:
 		)
 	)
 	if guest_is_valid:
+		var guest_collision := (
+			_guest_player.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		)
 		_check(
-			"roster_guest_has_collision_shape",
-			_guest_player.get_node_or_null("CollisionShape3D") is CollisionShape3D,
-			"Host guest CharacterBody3D must carry its Capsule collider"
+			"roster_guest_has_capsule_collider",
+			guest_collision != null and guest_collision.shape is CapsuleShape3D,
+			"Host guest CharacterBody3D must carry its named Capsule collider"
 		)
 		_check(
 			"roster_guest_bound_to_peer",
