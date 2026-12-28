@@ -1,7 +1,7 @@
 class_name CoopPlayerRoster
 extends Node
 ## Host-side spawn/despawn registry for co-op peer avatars.
-## These lightweight placeholders are not PlayerController instances and do not move or replicate.
+## Placeholders are not PlayerController instances. Only host-position snapshots update them.
 
 var _session: CoopSessionService
 var _world_root: Node3D
@@ -21,6 +21,8 @@ func setup(session: CoopSessionService, world_root: Node3D, local_player: Node3D
 		_session.remote_peer_joined.connect(_on_remote_peer_joined)
 	if not _session.remote_peer_left.is_connected(_on_remote_peer_left):
 		_session.remote_peer_left.connect(_on_remote_peer_left)
+	if not _session.player_snapshot_received.is_connected(_on_player_snapshot_received):
+		_session.player_snapshot_received.connect(_on_player_snapshot_received)
 	_sync_roster()
 
 
@@ -29,20 +31,45 @@ func get_remote_player(peer_id: int) -> Node3D:
 
 
 func _sync_roster() -> void:
-	if _session == null or not _session.is_host():
+	if _session == null:
 		_clear_remote_players()
 		return
 	if not is_instance_valid(_local_player):
 		_local_player = get_tree().get_first_node_in_group("player") as Node3D
-	if is_instance_valid(_local_player):
-		_session.bind_peer_player(CoopSessionService.SERVER_PEER_ID, _local_player)
-	for peer_id in _session.get_remote_peer_ids():
-		_spawn_remote_player(peer_id)
+	if _session.is_host():
+		if is_instance_valid(_local_player):
+			_session.bind_peer_player(CoopSessionService.SERVER_PEER_ID, _local_player)
+		for peer_id in _session.get_remote_peer_ids():
+			_spawn_remote_player(peer_id)
+	elif _session.is_connected_to_host():
+		_ensure_host_proxy()
+	else:
+		_clear_remote_players()
 
 
 func _spawn_remote_player(peer_id: int) -> void:
-	if not _session.is_host() or _remote_players.has(peer_id) or not is_instance_valid(_world_root):
+	if not _session.is_host() or _remote_players.has(peer_id):
 		return
+	var proxy := _create_proxy(peer_id)
+	if proxy == null:
+		return
+	_remote_players[peer_id] = proxy
+	if not _session.bind_peer_player(peer_id, proxy):
+		_remote_players.erase(peer_id)
+		proxy.queue_free()
+
+
+func _ensure_host_proxy() -> void:
+	if _remote_players.has(CoopSessionService.SERVER_PEER_ID):
+		return
+	var host_proxy := _create_proxy(CoopSessionService.SERVER_PEER_ID)
+	if host_proxy != null:
+		_remote_players[CoopSessionService.SERVER_PEER_ID] = host_proxy
+
+
+func _create_proxy(peer_id: int) -> Node3D:
+	if not is_instance_valid(_world_root):
+		return null
 	var proxy := Node3D.new()
 	proxy.name = "CoopPeerAvatar_%d" % peer_id
 	proxy.set_meta("coop_peer_id", peer_id)
@@ -64,10 +91,7 @@ func _spawn_remote_player(peer_id: int) -> void:
 		_local_player.global_position if is_instance_valid(_local_player) else Vector3.ZERO
 	)
 	proxy.global_position = spawn_origin + Vector3(1.5, 0.0, 0.0)
-	_remote_players[peer_id] = proxy
-	if not _session.bind_peer_player(peer_id, proxy):
-		_remote_players.erase(peer_id)
-		proxy.queue_free()
+	return proxy
 
 
 func _remove_remote_player(peer_id: int) -> void:
@@ -92,3 +116,11 @@ func _on_remote_peer_joined(peer_id: int) -> void:
 
 func _on_remote_peer_left(peer_id: int) -> void:
 	_remove_remote_player(peer_id)
+
+
+func _on_player_snapshot_received(peer_id: int, position: Vector3, _sequence: int) -> void:
+	if _session.is_host():
+		return
+	var proxy := _remote_players.get(peer_id) as Node3D
+	if is_instance_valid(proxy):
+		proxy.global_position = position

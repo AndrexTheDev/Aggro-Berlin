@@ -102,10 +102,17 @@ replayed, large-jump and over-rate input; accepted input moves only the host-sid
 expires after a short timeout. This is not wired to `PlayerController`, has no collision-aware
 character simulation, and sends no state snapshots back to guests.
 
-**Still not a playable co-op slice:** guest proxies do not mirror the real client player. Next
-bounded increment: replicate host snapshots for these proxy nodes and test authority, ordering
-and stale-state handling; only then wire local controls into the intent API. HUD/`MissionSystem`
-integration, persistence identity, network impairment and CPU/bandwidth gates remain open. Do not advertise online co-op as implemented until
+**One-way snapshot increment implemented:** the host sends sequenced host-player positions to
+connected guests at 10 Hz over an unreliable-ordered RPC. The client roster applies snapshots to
+a host proxy and rejects stale sequence numbers; the headless harness checks delivery and stale
+state rejection. There is no interpolation, and the host does not yet send guest correction
+snapshots to the guest's local player.
+
+**Still not a playable co-op slice:** guest proxies do not mirror the real client player; local
+controls are not wired to the intent API. Next bounded increment: add host-authoritative guest
+position correction and interpolation tests, then connect sampled local input to the validated
+intent channel. HUD/`MissionSystem` integration, persistence identity, network impairment and
+CPU/bandwidth gates remain open. Do not advertise online co-op as implemented until
 those end-to-end gates pass.
 
 ### Phase 95 — spatial audio: workshop-first slice

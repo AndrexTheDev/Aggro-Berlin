@@ -10,6 +10,7 @@ signal join_failed
 signal host_lost
 signal mission_trigger_resolved(peer_id: int, trigger_id: String, accepted: bool)
 signal mission_trigger_result(peer_id: int, trigger_id: String, accepted: bool)
+signal player_snapshot_received(peer_id: int, position: Vector3, sequence: int)
 
 enum State { OFFLINE, HOSTING, CONNECTING, CONNECTED }
 
@@ -21,6 +22,7 @@ const MOVEMENT_INPUT_INTERVAL_MSEC := 50
 const MOVEMENT_INPUT_TIMEOUT_MSEC := 180
 const MAX_MOVEMENT_SEQUENCE_ADVANCE := 64
 const PLAYER_PROXY_SPEED := 4.2
+const POSITION_SNAPSHOT_INTERVAL_MSEC := 100
 
 var _state: State = State.OFFLINE
 var _peer: MultiplayerPeer
@@ -32,6 +34,9 @@ var _last_movement_sequence: Dictionary = {}
 var _last_movement_request_msec: Dictionary = {}
 var _last_movement_input_msec: Dictionary = {}
 var _peer_movement_inputs: Dictionary = {}
+var _last_received_snapshot_sequence: Dictionary = {}
+var _movement_snapshot_sequence := 0
+var _last_snapshot_send_msec := 0
 var _local_movement_sequence := 0
 var _last_local_movement_request_msec := -MOVEMENT_INPUT_INTERVAL_MSEC
 
@@ -163,6 +168,10 @@ func get_bound_player(peer_id: int) -> Node3D:
 	return _peer_players.get(peer_id) as Node3D
 
 
+func get_last_received_snapshot_sequence(peer_id: int) -> int:
+	return int(_last_received_snapshot_sequence.get(peer_id, 0))
+
+
 func request_movement_input(direction: Vector2) -> int:
 	if not is_connected_to_host() or not _is_valid_movement_input(direction):
 		return 0
@@ -183,6 +192,9 @@ func rpc_submit_movement_input(sequence: int, direction: Vector2) -> void:
 	if peer_id <= SERVER_PEER_ID or not multiplayer.get_peers().has(peer_id):
 		return
 	if not _peer_players.has(peer_id) or not _is_valid_movement_input(direction):
+		return
+	var target_player := _peer_players[peer_id] as Node3D
+	if not is_instance_valid(target_player) or not target_player.is_in_group("coop_remote_player"):
 		return
 	var previous_sequence := int(_last_movement_sequence.get(peer_id, 0))
 	if (
@@ -222,6 +234,31 @@ func _physics_process(delta: float) -> void:
 		var next_position := player.global_position + displacement
 		if _is_finite_position(next_position):
 			player.global_position = next_position
+	_send_host_position_snapshot(now_msec)
+
+
+func _send_host_position_snapshot(now_msec: int) -> void:
+	if now_msec - _last_snapshot_send_msec < POSITION_SNAPSHOT_INTERVAL_MSEC:
+		return
+	var host_player := get_bound_player(SERVER_PEER_ID)
+	if not is_instance_valid(host_player) or not _is_finite_position(host_player.global_position):
+		return
+	_last_snapshot_send_msec = now_msec
+	_movement_snapshot_sequence += 1
+	for peer_id in multiplayer.get_peers():
+		rpc_receive_player_snapshot.rpc_id(
+			peer_id, _movement_snapshot_sequence, SERVER_PEER_ID, host_player.global_position
+		)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered", 1)
+func rpc_receive_player_snapshot(sequence: int, peer_id: int, position: Vector3) -> void:
+	if not is_connected_to_host() or peer_id != SERVER_PEER_ID or not _is_finite_position(position):
+		return
+	if sequence <= get_last_received_snapshot_sequence(peer_id):
+		return
+	_last_received_snapshot_sequence[peer_id] = sequence
+	player_snapshot_received.emit(peer_id, position, sequence)
 
 
 func request_mission_trigger(trigger_id: String) -> bool:
@@ -353,6 +390,9 @@ func _clear_authority_state() -> void:
 	_last_movement_request_msec.clear()
 	_last_movement_input_msec.clear()
 	_peer_movement_inputs.clear()
+	_last_received_snapshot_sequence.clear()
+	_movement_snapshot_sequence = 0
+	_last_snapshot_send_msec = 0
 	_local_movement_sequence = 0
 	_last_local_movement_request_msec = -MOVEMENT_INPUT_INTERVAL_MSEC
 

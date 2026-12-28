@@ -6,8 +6,11 @@ var _session_autoload: CoopSessionService
 var _host: CoopSessionService
 var _client: CoopSessionService
 var _host_roster: CoopPlayerRoster
+var _client_roster: CoopPlayerRoster
 var _host_player: Node3D
+var _client_player: Node3D
 var _guest_player: Node3D
+var _client_host_proxy: Node3D
 var _host_joined_peer := 0
 var _client_host_lost := false
 var _client_trigger_results: Array[Dictionary] = []
@@ -79,6 +82,7 @@ func _ready() -> void:
 
 	if connected and host_registered_peer:
 		_check_initial_peer_player_bindings(client_peer_id)
+		await _check_host_position_snapshot()
 		await _check_authoritative_mission_trigger(client_peer_id)
 		await _check_host_authoritative_movement()
 		client_peer_id = await _check_guest_disconnect_cleanup(client_peer_id, port)
@@ -127,6 +131,14 @@ func _check_initial_peer_player_bindings(client_peer_id: int) -> void:
 	_host.get_parent().add_child(_host_roster)
 	_host_roster.setup(_host, _host.get_parent() as Node3D, _host_player)
 	_guest_player = _host_roster.get_remote_player(client_peer_id)
+	_client_player = _make_world_player(
+		_client.get_parent() as Node3D, "ClientPlayer", Vector3(-2.0, 0.0, 0.0)
+	)
+	_client_roster = CoopPlayerRoster.new()
+	_client_roster.name = "CoopPlayerRoster"
+	_client.get_parent().add_child(_client_roster)
+	_client_roster.setup(_client, _client.get_parent() as Node3D, _client_player)
+	_client_host_proxy = _client_roster.get_remote_player(CoopSessionService.SERVER_PEER_ID)
 	_check(
 		"roster_binds_host_player",
 		_host.get_bound_player(CoopSessionService.SERVER_PEER_ID) == _host_player,
@@ -142,6 +154,14 @@ func _check_initial_peer_player_bindings(client_peer_id: int) -> void:
 		"Guest join must spawn a host-owned proxy and bind it to the guest peer"
 	)
 	_check(
+		"client_roster_spawns_host_proxy",
+		(
+			is_instance_valid(_client_host_proxy)
+			and _client_host_proxy.is_in_group("coop_remote_player")
+		),
+		"Connected guest must have a remote host proxy for incoming snapshots"
+	)
+	_check(
 		"client_cannot_bind_players",
 		not _client.bind_peer_player(client_peer_id, _guest_player),
 		"Only the host may establish peer-to-player bindings"
@@ -149,11 +169,59 @@ func _check_initial_peer_player_bindings(client_peer_id: int) -> void:
 
 
 func _make_host_player(player_name: String, position: Vector3) -> Node3D:
+	return _make_world_player(_host.get_parent() as Node3D, player_name, position)
+
+
+func _make_world_player(world_root: Node3D, player_name: String, position: Vector3) -> Node3D:
 	var player := Node3D.new()
 	player.name = player_name
-	_host.get_parent().add_child(player)
+	world_root.add_child(player)
 	player.global_position = position
 	return player
+
+
+func _check_host_position_snapshot() -> void:
+	if not is_instance_valid(_client_host_proxy):
+		_check("host_snapshot_proxy_available", false, "Client roster must create the host proxy")
+		return
+	var expected_position := Vector3(3.0, 0.0, 0.0)
+	_host_player.global_position = expected_position
+	var snapshot_applied := await _wait_for_player_position(
+		_client_host_proxy, expected_position, 3000
+	)
+	_check(
+		"host_position_snapshot_applied",
+		(
+			snapshot_applied
+			and _client.get_last_received_snapshot_sequence(CoopSessionService.SERVER_PEER_ID) > 0
+		),
+		"Client roster must apply a sequenced host-authoritative position snapshot"
+	)
+	var last_sequence := _client.get_last_received_snapshot_sequence(
+		CoopSessionService.SERVER_PEER_ID
+	)
+	var position_before_stale_snapshot := _client_host_proxy.global_position
+	_client.rpc_receive_player_snapshot(
+		last_sequence, CoopSessionService.SERVER_PEER_ID, Vector3(99.0, 0.0, 0.0)
+	)
+	_check(
+		"client_discards_stale_snapshot",
+		_client_host_proxy.global_position == position_before_stale_snapshot,
+		"Client must ignore snapshots at or below the last applied sequence"
+	)
+	_host_player.global_position = Vector3.ZERO
+	await _wait_for_player_position(_client_host_proxy, Vector3.ZERO, 3000)
+
+
+func _wait_for_player_position(player: Node3D, expected: Vector3, timeout_msec: int) -> bool:
+	var deadline := Time.get_ticks_msec() + timeout_msec
+	while (
+		is_instance_valid(player)
+		and player.global_position.distance_to(expected) > 0.05
+		and Time.get_ticks_msec() < deadline
+	):
+		await get_tree().process_frame
+	return is_instance_valid(player) and player.global_position.distance_to(expected) <= 0.05
 
 
 func _check_authoritative_mission_trigger(client_peer_id: int) -> void:
