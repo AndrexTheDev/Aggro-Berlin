@@ -91,10 +91,26 @@ func _ensure_host_proxy() -> void:
 func _create_proxy(peer_id: int) -> Node3D:
 	if not is_instance_valid(_world_root):
 		return null
-	var proxy := Node3D.new()
+	var proxy: Node3D
+	if _session.is_host() and peer_id != CoopSessionService.SERVER_PEER_ID:
+		var host_body := CharacterBody3D.new()
+		host_body.collision_layer = 2
+		host_body.collision_mask = 1 | 4 | 8 | 16
+		host_body.floor_snap_length = 0.3
+		proxy = host_body
+	else:
+		proxy = Node3D.new()
 	proxy.name = "CoopPeerAvatar_%d" % peer_id
 	proxy.set_meta("coop_peer_id", peer_id)
 	proxy.add_to_group("coop_remote_player")
+	if proxy is CharacterBody3D:
+		var collision := CollisionShape3D.new()
+		var capsule_shape := CapsuleShape3D.new()
+		capsule_shape.radius = 0.35
+		capsule_shape.height = 1.8
+		collision.shape = capsule_shape
+		collision.position.y = 0.9
+		proxy.add_child(collision)
 	var mesh_instance := MeshInstance3D.new()
 	mesh_instance.name = "PlaceholderBody"
 	var capsule := CapsuleMesh.new()

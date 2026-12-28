@@ -93,6 +93,7 @@ func _ready() -> void:
 		await _check_host_position_snapshot()
 		await _check_authoritative_mission_trigger(client_peer_id)
 		await _check_host_authoritative_movement()
+		await _check_host_collision_limited_movement()
 		client_peer_id = await _check_guest_disconnect_cleanup(client_peer_id, port)
 	else:
 		_check("mission_trigger_skipped", false, "Requires a registered direct ENet guest")
@@ -156,6 +157,8 @@ func _check_initial_peer_player_bindings(client_peer_id: int) -> void:
 		"roster_spawns_and_binds_guest",
 		(
 			is_instance_valid(_guest_player)
+			and _guest_player is CharacterBody3D
+			and _guest_player.get_node_or_null("CollisionShape3D") is CollisionShape3D
 			and _host.get_bound_player(client_peer_id) == _guest_player
 			and _guest_player.is_in_group("coop_remote_player")
 		),
@@ -422,6 +425,46 @@ func _check_host_authoritative_movement() -> void:
 		_client_player.global_position.distance_to(_guest_player.global_position) < 0.75,
 		"Interpolated client correction should converge near the latest host-authoritative position"
 	)
+
+
+func _check_host_collision_limited_movement() -> void:
+	var body := _guest_player as CharacterBody3D
+	if not is_instance_valid(body):
+		_check("collision_test_guest_body", false, "Guest proxy must use a host CharacterBody3D")
+		return
+	body.global_position = Vector3.ZERO
+	body.velocity = Vector3.ZERO
+	var wall := StaticBody3D.new()
+	wall.name = "MovementTestWall"
+	wall.collision_layer = 1
+	wall.collision_mask = 0
+	wall.position = Vector3(1.0, 0.9, 0.0)
+	var wall_shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.2, 2.0, 4.0)
+	wall_shape.shape = box
+	wall.add_child(wall_shape)
+	(_host.get_parent() as Node3D).add_child(wall)
+	await get_tree().physics_frame
+
+	var first_sequence := 0
+	for index in range(18):
+		var sequence := PlayerController.submit_coop_movement_intent(_client, Vector3.RIGHT)
+		if index == 0:
+			first_sequence = sequence
+		await _wait_real_msec(CoopSessionService.MOVEMENT_INPUT_INTERVAL_MSEC + 5)
+	await _wait_real_msec(100)
+	_check(
+		"host_moves_character_body_into_wall",
+		first_sequence > 0 and body.global_position.x > 0.1,
+		"Accepted horizontal input should advance the collision-aware host proxy"
+	)
+	_check(
+		"host_character_body_respects_world_collision",
+		body.global_position.x < 0.8,
+		"Host CharacterBody3D must stop at the blocking test wall instead of tunneling through"
+	)
+	wall.queue_free()
 
 
 func _check_guest_disconnect_cleanup(previous_peer_id: int, port: int) -> int:

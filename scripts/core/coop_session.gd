@@ -193,7 +193,7 @@ func rpc_submit_movement_input(sequence: int, direction: Vector2) -> void:
 		return
 	if not _peer_players.has(peer_id) or not _is_valid_movement_input(direction):
 		return
-	var target_player := _peer_players[peer_id] as Node3D
+	var target_player := _peer_players[peer_id] as CharacterBody3D
 	if not is_instance_valid(target_player) or not target_player.is_in_group("coop_remote_player"):
 		return
 	var previous_sequence := int(_last_movement_sequence.get(peer_id, 0))
@@ -214,26 +214,21 @@ func rpc_submit_movement_input(sequence: int, direction: Vector2) -> void:
 	_peer_movement_inputs[peer_id] = direction
 
 
-func _physics_process(delta: float) -> void:
+func _physics_process(_delta: float) -> void:
 	if not is_host():
 		return
 	var now_msec := Time.get_ticks_msec()
-	var safe_delta := minf(delta, 0.1)
 	for peer_id in _peer_movement_inputs:
-		var player := _peer_players.get(peer_id) as Node3D
+		var player := _peer_players.get(peer_id) as CharacterBody3D
 		if not is_instance_valid(player) or player.is_queued_for_deletion():
 			continue
 		var input_msec := int(_last_movement_input_msec.get(peer_id, 0))
-		if now_msec - input_msec > MOVEMENT_INPUT_TIMEOUT_MSEC:
-			_peer_movement_inputs[peer_id] = Vector2.ZERO
-			continue
 		var direction: Vector2 = _peer_movement_inputs[peer_id]
-		if direction.is_zero_approx():
-			continue
-		var displacement := Vector3(direction.x, 0.0, direction.y) * PLAYER_PROXY_SPEED * safe_delta
-		var next_position := player.global_position + displacement
-		if _is_finite_position(next_position):
-			player.global_position = next_position
+		if now_msec - input_msec > MOVEMENT_INPUT_TIMEOUT_MSEC:
+			direction = Vector2.ZERO
+			_peer_movement_inputs[peer_id] = direction
+		player.velocity = Vector3(direction.x, 0.0, direction.y) * PLAYER_PROXY_SPEED
+		player.move_and_slide()
 	_send_host_position_snapshot(now_msec)
 
 

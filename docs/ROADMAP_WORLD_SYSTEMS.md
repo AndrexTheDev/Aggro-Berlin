@@ -84,8 +84,8 @@ Keep the clear-weather baseline free of weather overhead.
 (port forwarding acceptable), per-player progression in a shared world, reusable mission trigger
 and session termination on host loss. `CoopSessionService` handles ENet lifecycle, validated
 trigger requests, bounded movement intents and sequenced host/guest position snapshots.
-`CoopPlayerRoster` is integrated into `World`: it binds the host player, spawns static guest
-proxies and removes them on disconnect/session end. `PlayerController` forwards normalized,
+`CoopPlayerRoster` is integrated into `World`: it binds the host player, spawns host-side
+collision-aware guest proxies and removes them on disconnect/session end. `PlayerController` forwards normalized,
 horizontal movement intent only while connected; its offline path remains unchanged. The host
 moves the guest proxy at a capped rate and sends sequenced 10 Hz snapshots. The client
 interpolates host proxies and authoritative guest corrections. Phase-94 headless tests cover
@@ -94,14 +94,20 @@ sequence/rate validation, snapshot correction and stale-snapshot rejection. See
 [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md) and
 [`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
 
-**Still not a playable/production co-op slice:** host movement changes a non-colliding proxy,
-while the local `PlayerController` still predicts with client-side collision and physics. The
-movement model does not replicate sprint, jump, gravity, or collision response; snapshots are
-not a late-join state package. There is no HUD/`MissionSystem` integration or persistent guest
-progress. Next bounded increment: move host motion from proxy translation to a collision-aware
-server-owned character body and test rate/latency behavior without changing offline movement.
-Then continue with late join, persistence, gameplay authority and CPU/bandwidth gates. Do not
-advertise online co-op as implemented until the end-to-end slice passes.
+**Collision-aware horizontal host motion implemented:** each guest proxy is a host-owned
+`CharacterBody3D` with a capsule collider; accepted horizontal intent now goes through
+`move_and_slide()`. A headless wall fixture checks that the proxy stops instead of passing
+through geometry. Client-side `PlayerController` still predicts locally, and the host model does
+not yet simulate gravity, jump, sprint/crouch, acceleration or the full player state. Snapshots
+are not a late-join state package. HUD/`MissionSystem` integration and persistent guest progress
+remain absent.
+
+**Still not a playable/production co-op slice:** host and client movement models are not yet
+aligned for vertical actions, variable speeds or all world interactions. Next bounded increment:
+add host-side vertical/gravity state and align movement modes, then exercise simulated latency,
+packet loss and correction stability. Continue with late join, persistence, gameplay authority
+and CPU/bandwidth gates. Do not advertise online co-op as implemented until the end-to-end slice
+passes.
 
 ### Phase 95 — spatial audio: workshop-first slice
 

@@ -4,7 +4,7 @@
 
 The first two-player slice will use a **host-authoritative listen server**: one player hosts
 and plays locally; the other connects as a client. This fixes the topology, not every policy
-below. The project now has an ENet lifecycle service, a narrow mission-trigger RPC, a host-side placeholder roster, bounded horizontal intents forwarded by `PlayerController`, and sequenced host/guest position snapshots with client correction interpolation. Host movement is still proxy translation without collision-aware character simulation; mission/HUD and persistent co-op gameplay integration remain absent.
+below. The project now has an ENet lifecycle service, a narrow mission-trigger RPC, a host-side placeholder roster, bounded horizontal intents forwarded by `PlayerController`, and sequenced host/guest position snapshots with client correction interpolation. Host movement now uses a collision-aware horizontal `CharacterBody3D` proxy, but omits gravity, jump and other `PlayerController` states; mission/HUD and persistent co-op gameplay integration remain absent.
 
 ## Proposed first-slice authority matrix (review required)
 
