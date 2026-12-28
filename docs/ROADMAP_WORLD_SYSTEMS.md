@@ -81,39 +81,27 @@ Keep the clear-weather baseline free of weather overhead.
 ### Phase 94 — online co-op foundation and playable slice
 
 **Selected design and verified service slices:** host-authoritative listen server, direct ENet
-(port forwarding acceptable), per-player progression in one shared world, a reusable shared
-mission trigger, and session termination on host loss. `CoopSessionService` now covers direct
-host/client lifecycle plus host-validated trigger requests: guests send only a trigger ID, the
-host checks registered range against its service-owned peer position, and acceptance is tracked
-per peer. Headless CI tests loopback identity, range denial/acceptance, independent host/guest
-progress, duplicate rejection, guest disconnect cleanup/reconnect initialization and host-loss
-cleanup. See [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md) and
+(port forwarding acceptable), per-player progression in a shared world, reusable mission trigger
+and session termination on host loss. `CoopSessionService` handles ENet lifecycle, validated
+trigger requests, bounded movement intents and sequenced host/guest position snapshots.
+`CoopPlayerRoster` is integrated into `World`: it binds the host player, spawns static guest
+proxies and removes them on disconnect/session end. `PlayerController` forwards normalized,
+horizontal movement intent only while connected; its offline path remains unchanged. The host
+moves the guest proxy at a capped rate and sends sequenced 10 Hz snapshots. The client
+interpolates host proxies and authoritative guest corrections. Phase-94 headless tests cover
+loopback, range and duplicate rejection, separate progress, spawn/reconnect cleanup, movement
+sequence/rate validation, snapshot correction and stale-snapshot rejection. See
+[`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md) and
 [`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
 
-**Spawn/despawn increment implemented:** `CoopPlayerRoster` is integrated into `World`. The
-host binds its local player, spawns a lightweight static proxy for each connected guest, binds
-that proxy to the peer, and removes it on disconnect or session end. The proxy is intentionally
-not a `PlayerController`; there is no guest input or transform replication. CI phase 94 covers
-roster spawning and cleanup alongside the trigger tests.
-
-**Movement-command contract implemented as a service/test prototype:** guests can send only a
-bounded 2D direction plus monotonic sequence number. The host rejects non-finite/out-of-range,
-replayed, large-jump and over-rate input; accepted input moves only the host-side proxy and
-expires after a short timeout. This is not wired to `PlayerController`, has no collision-aware
-character simulation, and sends no state snapshots back to guests.
-
-**Snapshot/correction increment implemented:** at 10 Hz the host sends sequenced positions for
-its local player and for a guest proxy after accepted movement intent, using an unreliable-ordered
-RPC. The client applies host snapshots to a remote proxy and interpolates guest corrections
-smoothly toward the client-side local player node; stale sequence numbers are dropped. The
-headless harness checks correction convergence and stale-state rejection.
-
-**Still not a playable co-op slice:** the intent API is not connected to `PlayerController` input,
-and the host proxy movement is not collision-aware. No prediction, late-join snapshot contract,
-HUD/`MissionSystem` integration, persistence identity, network impairment or CPU/bandwidth gates
-are complete. Next bounded increment: sample local horizontal input at a controlled rate and
-forward it through the validated intent API, with tests proving offline behavior is unchanged. Do not advertise online co-op as implemented until
-those end-to-end gates pass.
+**Still not a playable/production co-op slice:** host movement changes a non-colliding proxy,
+while the local `PlayerController` still predicts with client-side collision and physics. The
+movement model does not replicate sprint, jump, gravity, or collision response; snapshots are
+not a late-join state package. There is no HUD/`MissionSystem` integration or persistent guest
+progress. Next bounded increment: move host motion from proxy translation to a collision-aware
+server-owned character body and test rate/latency behavior without changing offline movement.
+Then continue with late join, persistence, gameplay authority and CPU/bandwidth gates. Do not
+advertise online co-op as implemented until the end-to-end slice passes.
 
 ### Phase 95 — spatial audio: workshop-first slice
 

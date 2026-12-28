@@ -5,17 +5,18 @@
 This document records the original single-player baseline. The user selected a
 **host-authoritative listen server**, direct ENet connection with port-forwarding acceptable,
 per-player progression in a shared world, a shared mission trigger, and session termination
-on host loss. `CoopSessionService` provides the initial ENet lifecycle, host-owned peer-to-player bindings,
-a host-validated mission trigger, bounded movement-intent handling and sequenced position
-snapshots. The host publishes its own position and a guest proxy after that guest has submitted
-movement intent; the client interpolates the guest snapshot toward its local player node.
-`CoopPlayerRoster` is wired into `World` and spawns/removes lightweight static proxies; it does
-not instantiate a second `PlayerController`. The headless loopback test covers roster lifecycle,
-trigger authority, per-peer progression, input sequence/rate validation, host-side proxy motion,
-host/guest snapshots, correction convergence and stale-snapshot rejection. The service/test input
-path is not yet wired to local controls. HUD or `MissionSystem` integration and persistent co-op
-saves are also absent. The current authority proposal
-and remaining persistence/trigger questions are in
+on host loss. `CoopSessionService` provides the initial ENet lifecycle, host-owned peer-to-player
+bindings, a host-validated mission trigger, bounded movement-intent handling and sequenced position
+snapshots. `CoopPlayerRoster` is wired into `World` and spawns/removes lightweight static proxies;
+it does not instantiate a second `PlayerController`. When connected, the normal controller now
+forwards bounded horizontal intent, with the offline helper remaining a no-op. The host moves a
+simple proxy and publishes snapshots; the client interpolates those corrections toward its local
+player node. The headless loopback test covers roster lifecycle, trigger authority, per-peer
+progression, input sequence/rate validation, proxy motion, host/guest snapshots, correction
+convergence and stale-snapshot rejection. Client prediction/collision remains local, while the
+host proxy is not collision-aware; this is not authoritative character simulation. HUD or
+`MissionSystem` integration and persistent co-op saves are also absent. The current authority
+proposal and remaining persistence/trigger questions are in
 [`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
 
 ## Current architecture inventory
@@ -23,14 +24,14 @@ and remaining persistence/trigger questions are in
 | Area | Current single-player implementation | Co-op consequence |
 |---|---|---|
 | Boot/world ownership | `project.godot` starts `scenes/world/world.tscn`. The scene instantiates the Safehouse/player and a `WorldStreamer`; `scripts/world/world.gd` creates NPC, traffic, missions and other world systems as local nodes. | World services currently live in one local scene tree; a session/world lifecycle does not exist. |
-| Input and movement | `scripts/player/player_controller.gd` still handles local `_unhandled_input` and movement. `CoopSessionService` has a bounded intent API and host-side proxy simulation for tests. | Intent is not yet forwarded from local controls. Host/guest proxy snapshots and local correction interpolation exist, but not collision-aware player simulation or prediction. |
+| Input and movement | `scripts/player/player_controller.gd` handles local movement and forwards bounded horizontal intent while connected. | Offline behavior remains unchanged. Host simulates a non-colliding proxy and sends position snapshots; local PlayerController still predicts movement client-side. |
 | Global game state | `Game` is a project autoload (`scripts/core/game.gd`) and owns shared money, wanted state, settings and UI/context flags. `Missions` is another autoload with one `active_id`, completion set and route index. | Important state is singleton/global rather than scoped to a session, player identity or network authority. A second player could mutate or observe the same state. |
 | NPCs and traffic | `NpcPool` and `TrafficManager` are created by `World`; both acquire the first node in group `player`, manage local free lists and use local deterministic RNG seeds. NPC/vehicle AI ticks inside the local simulation. | No server-owned entity lifecycle, replicated spawn/despawn, per-entity network identity or reconciliation rules exist. |
 | Chunk streaming | `WorldStreamer` tracks one `_player`, selected via `get_first_node_in_group("player")`; it builds and unloads local chunks. `ChunkGenerator` uses deterministic map/layout seeds and a local `user://chunks` cache. | Deterministic generation is a useful foundation, but there is no shared world seed negotiation, interest-management policy, authoritative chunk state or streamed entity handoff. The chunk cache is not a network protocol. |
 | Vehicles | `SandboxVehicle` is a local `VehicleBody3D` simulation with a single `_driver` reference and local input/AI modes. `vehicle_id` supports local garage/save identification. | No per-peer input ownership, authoritative vehicle simulation, snapshot interpolation, transfer rules or protection against competing drivers exists. A stable local ID is not a network entity ID. |
 | Missions | `MissionSystem` stores one global active mission, completed IDs and route index; it spawns and ticks objective entities locally. `MissionCatalog` is static data. | Party ownership, shared/individual objectives, mission race conditions and authoritative reward resolution have not been defined. |
 | Save/persistence | `Game.save_game()` writes a single `user://save.bin` using `StreamPeerBuffer.put_var`; `SAVE_VERSION` is currently 1. It combines one player selected from group `player` with money/settings and many service snapshots. Load rejects a different schema version and applies state to that one local player. | There is one local writer and no session identity, host authority, save lock, merge policy, conflict recovery, transactional cloud/server store or per-player profile boundary. Concurrent writes would be unsafe. |
-| Networking/tests | `scripts/core/coop_session.gd` owns direct ENet lifecycle, host-only peer bindings, trigger RPC, bounded movement intents and sequenced host/guest position snapshots; `CoopPlayerRoster` spawns proxies and interpolates authoritative corrections. The headless fixture checks lifecycle, authority, rate limits, proxy motion and stale-snapshot rejection. | The intent path is not wired to local controls, and proxies are not collision-aware player instances. No movement prediction, HUD/`MissionSystem` integration, broader gameplay-state replication or persistence exists. |
+| Networking/tests | `scripts/core/coop_session.gd` owns direct ENet lifecycle, host-only peer bindings, trigger RPC, bounded movement intents and sequenced host/guest position snapshots; `CoopPlayerRoster` spawns proxies and interpolates corrections. | Local horizontal input is forwarded, but host simulation moves non-colliding proxies; client still predicts locally. No collision-aware host CharacterBody simulation, HUD/`MissionSystem` integration, broader gameplay-state replication or persistence exists. |
 
 ## Decisions required before the vertical slice
 

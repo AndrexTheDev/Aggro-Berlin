@@ -320,6 +320,23 @@ func _try_insult() -> bool:
 	return true
 
 
+static func submit_coop_movement_intent(
+	session: CoopSessionService, world_direction: Vector3
+) -> int:
+	if (
+		session == null
+		or not session.is_connected_to_host()
+		or not is_finite(world_direction.x)
+		or not is_finite(world_direction.y)
+		or not is_finite(world_direction.z)
+	):
+		return 0
+	var planar_direction := Vector2(world_direction.x, world_direction.z)
+	if planar_direction.length_squared() > 1.0:
+		planar_direction = planar_direction.normalized()
+	return session.request_movement_input(planar_direction)
+
+
 func _apply_controller_look(delta: float) -> void:
 	var look := Input.get_vector("look_left", "look_right", "look_up", "look_down")
 	if look.length_squared() < 0.0001:
@@ -456,6 +473,8 @@ func _physics_process(delta: float) -> void:
 			_jump_buffer = 0.0
 
 	move_and_slide()
+	# Only bounded world-horizontal intent is sent; offline movement stays unchanged.
+	submit_coop_movement_intent(CoopSession, wish_dir)
 
 	# --- Phase 38: Fußschritte (HL2: $surfaceprop → Material-Sound) ---
 	# Oberflächen-Tag vom Boden-Collider (WorldStreamer-Meta) bzw.

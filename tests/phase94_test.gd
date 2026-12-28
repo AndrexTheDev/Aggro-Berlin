@@ -25,6 +25,14 @@ func _ready() -> void:
 		"Production session autoload must not start networking by itself"
 	)
 	_check(
+		"offline_controller_movement_not_networked",
+		(
+			PlayerController.submit_coop_movement_intent(_session_autoload, Vector3(1.0, 0.0, 0.0))
+			== 0
+		),
+		"Controller movement helper must leave offline single-player networking untouched"
+	)
+	_check(
 		"invalid_host_port",
 		_session_autoload.start_host(0) == ERR_INVALID_PARAMETER,
 		"Host must reject invalid ports without leaving Offline"
@@ -332,7 +340,9 @@ func _check_authoritative_mission_trigger(client_peer_id: int) -> void:
 func _check_host_authoritative_movement() -> void:
 	var start_position := _guest_player.global_position
 	var local_start_distance := _client_player.global_position.distance_to(start_position)
-	var first_sequence := _client.request_movement_input(Vector2.RIGHT)
+	var first_sequence := PlayerController.submit_coop_movement_intent(
+		_client, Vector3(1.0, 0.0, 0.0)
+	)
 	_check(
 		"movement_intent_queued",
 		first_sequence > 0,
@@ -340,12 +350,12 @@ func _check_host_authoritative_movement() -> void:
 	)
 	_check(
 		"client_movement_rate_limited",
-		_client.request_movement_input(Vector2.LEFT) == 0,
+		PlayerController.submit_coop_movement_intent(_client, Vector3(-1.0, 0.0, 0.0)) == 0,
 		"Client API must pace movement inputs to its configured send interval"
 	)
 	_check(
 		"client_rejects_out_of_bounds_intent",
-		_client.request_movement_input(Vector2(INF, 0.0)) == 0,
+		PlayerController.submit_coop_movement_intent(_client, Vector3(INF, 0.0, 0.0)) == 0,
 		"Client API must reject non-finite movement intent values"
 	)
 
@@ -369,7 +379,9 @@ func _check_host_authoritative_movement() -> void:
 		"Client's local player fixture must smoothly correct toward the host guest snapshot"
 	)
 
-	var second_sequence := _client.request_movement_input(Vector2.LEFT)
+	var second_sequence := PlayerController.submit_coop_movement_intent(
+		_client, Vector3(-1.0, 0.0, 0.0)
+	)
 	_check(
 		"movement_sequence_increments",
 		second_sequence == first_sequence + 1,
@@ -390,8 +402,13 @@ func _check_host_authoritative_movement() -> void:
 	)
 
 	await _wait_real_msec(CoopSessionService.MOVEMENT_INPUT_INTERVAL_MSEC + 20)
-	_client.rpc_submit_movement_input.rpc_id(
-		CoopSessionService.SERVER_PEER_ID, second_sequence + 1, Vector2(0.0, -1.0)
+	var third_sequence := PlayerController.submit_coop_movement_intent(
+		_client, Vector3(0.0, 0.0, -1.0)
+	)
+	_check(
+		"controller_maps_world_forward_to_horizontal_intent",
+		third_sequence == second_sequence + 1,
+		"PlayerController should submit the sampled world-horizontal direction"
 	)
 	await _wait_real_msec(100)
 	_check(
