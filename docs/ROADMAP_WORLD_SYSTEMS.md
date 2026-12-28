@@ -94,21 +94,23 @@ sequence/rate validation, snapshot correction and stale-snapshot rejection. See
 [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md) and
 [`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
 
-**Collision-aware host motion, gravity and bounded jump implemented:** each guest proxy is a
-host-owned `CharacterBody3D` with a capsule collider. Horizontal intent and project-default
-gravity run through `move_and_slide()`; jump edges are accepted only while grounded and subject
-to a 300 ms host cooldown. The Phase-94 Godot 4.7.2 headless CI slice passes wall-blocking,
-airborne-fall, floor-landing, grounded-jump and airborne-repeat-rejection checks. Client-side
-prediction remains local. Jump buffering/coyote/mantle behavior, sprint/crouch, acceleration and
-full player state are not replicated. Snapshots are not a late-join state package. HUD/
-`MissionSystem` integration and persistent guest progress remain absent.
+**Collision-aware host motion, gravity, jump and nominal movement modes implemented:** each
+guest proxy is a host-owned `CharacterBody3D` with a capsule collider. Horizontal input and
+project-default gravity run through `move_and_slide()`; jump edges are accepted only while
+grounded and subject to a 300 ms host cooldown. Clients forward bounded walk/sprint/crouch
+modes; host ground/air acceleration and nominal speed caps match `PlayerController` (4.2/7/2
+m/s; 14/3.5 m/s²). The Phase-94 Godot 4.7.2 headless CI slice passes wall-blocking, gravity,
+landing, grounded/airborne jump and movement-mode ramp/cap checks. Local stamina/injury modifiers,
+crouch shape and jump buffer/coyote/mantle behavior remain local-only. Snapshots are not a
+late-join state package; HUD/`MissionSystem` integration and persistent guest progress remain
+absent.
 
-**Still not a playable/production co-op slice:** host and client models are not aligned for
-movement speeds, jump buffering and all world interactions. Next bounded increment: align
-sprint/crouch modes and acceleration with bounded host inputs, then exercise simulated latency,
-packet loss and correction stability. Continue with late join, persistence, gameplay authority
-and CPU/bandwidth gates. Do not advertise online co-op as implemented until the end-to-end slice
-passes.
+**Still not a playable/production co-op slice:** client prediction and host authority are not
+yet exercised under adverse network conditions, and movement modifiers/world interactions are
+not fully aligned. Next bounded increment: run deterministic latency, jitter and packet-loss
+conditions, measure correction stability and document limits. Continue with late join,
+persistence, gameplay authority and CPU/bandwidth gates. Do not advertise online co-op as
+implemented until the end-to-end slice passes.
 
 ### Phase 95 — spatial audio: workshop-first slice
 
