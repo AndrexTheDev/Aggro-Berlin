@@ -78,6 +78,7 @@ const LUNG_GAIN_PER_SEC := 0.02 / 60.0
 var gravity: float = 9.8
 var _coyote: float = 0.0
 var _jump_buffer: float = 0.0
+var _coop_jump_intent_pending := false
 var _kick_cooldown: float = 0.0
 var _kick_combo_index: int = 0
 var _pending_kick: Dictionary = {}
@@ -281,6 +282,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif Gamepad.joypad_action_just_pressed(event, &"jump"):
 		if not _in_water:
 			_jump_buffer = JUMP_BUFFER
+			_coop_jump_intent_pending = CoopSession.is_connected_to_host()
 	elif Gamepad.joypad_action_just_pressed(event, &"crouch"):
 		if not _in_water:
 			_toggle_crouch()
@@ -321,7 +323,7 @@ func _try_insult() -> bool:
 
 
 static func submit_coop_movement_intent(
-	session: CoopSessionService, world_direction: Vector3
+	session: CoopSessionService, world_direction: Vector3, jump_pressed := false
 ) -> int:
 	if (
 		session == null
@@ -334,7 +336,7 @@ static func submit_coop_movement_intent(
 	var planar_direction := Vector2(world_direction.x, world_direction.z)
 	if planar_direction.length_squared() > 1.0:
 		planar_direction = planar_direction.normalized()
-	return session.request_movement_input(planar_direction)
+	return session.request_movement_input(planar_direction, jump_pressed)
 
 
 func _apply_controller_look(delta: float) -> void:
@@ -473,8 +475,12 @@ func _physics_process(delta: float) -> void:
 			_jump_buffer = 0.0
 
 	move_and_slide()
-	# Only bounded world-horizontal intent is sent; offline movement stays unchanged.
-	submit_coop_movement_intent(CoopSession, wish_dir)
+	# Only bounded horizontal intent plus a one-shot jump edge is sent while connected.
+	if CoopSession.is_connected_to_host():
+		if submit_coop_movement_intent(CoopSession, wish_dir, _coop_jump_intent_pending) > 0:
+			_coop_jump_intent_pending = false
+	else:
+		_coop_jump_intent_pending = false
 
 	# --- Phase 38: Fußschritte (HL2: $surfaceprop → Material-Sound) ---
 	# Oberflächen-Tag vom Boden-Collider (WorldStreamer-Meta) bzw.

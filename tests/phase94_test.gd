@@ -95,6 +95,7 @@ func _ready() -> void:
 		await _check_host_authoritative_movement()
 		await _check_host_collision_limited_movement()
 		await _check_host_vertical_gravity()
+		await _check_host_authoritative_jump()
 		client_peer_id = await _check_guest_disconnect_cleanup(client_peer_id, port)
 	else:
 		_check("mission_trigger_skipped", false, "Requires a registered direct ENet guest")
@@ -397,7 +398,7 @@ func _check_host_authoritative_movement() -> void:
 
 	await _wait_real_msec(CoopSessionService.MOVEMENT_INPUT_INTERVAL_MSEC + 20)
 	_client.rpc_submit_movement_input.rpc_id(
-		CoopSessionService.SERVER_PEER_ID, first_sequence, Vector2.LEFT
+		CoopSessionService.SERVER_PEER_ID, first_sequence, Vector2.LEFT, false
 	)
 	await _wait_real_msec(120)
 	var after_replay := _guest_player.global_position
@@ -424,7 +425,7 @@ func _check_host_authoritative_movement() -> void:
 		"Client movement sequence should advance monotonically"
 	)
 	_client.rpc_submit_movement_input.rpc_id(
-		CoopSessionService.SERVER_PEER_ID, second_sequence + 1, Vector2(0.0, -1.0)
+		CoopSessionService.SERVER_PEER_ID, second_sequence + 1, Vector2(0.0, -1.0), false
 	)
 	await _wait_real_msec(100)
 	var after_rate_limited_packet := _guest_player.global_position
@@ -520,6 +521,36 @@ func _check_host_vertical_gravity() -> void:
 		"host_guest_proxy_lands_on_world_floor",
 		body.is_on_floor() and body.global_position.y >= -0.02,
 		"Host proxy should settle on the world collision floor without sinking"
+	)
+
+
+func _check_host_authoritative_jump() -> void:
+	var body := _guest_player as CharacterBody3D
+	if not is_instance_valid(body):
+		_check("jump_test_guest_body", false, "Guest proxy must remain a CharacterBody3D")
+		return
+	_check("jump_test_starts_grounded", body.is_on_floor(), "Jump fixture must start grounded")
+	var jump_sequence := PlayerController.submit_coop_movement_intent(_client, Vector3.ZERO, true)
+	await _wait_real_msec(100)
+	_check(
+		"host_accepts_grounded_jump_edge",
+		jump_sequence > 0 and body.global_position.y > 0.1 and body.velocity.y > 0.0,
+		"Host should convert one grounded jump edge into upward proxy velocity"
+	)
+	await _wait_real_msec(330)
+	var vertical_speed_before_airborne_repeat := body.velocity.y
+	var repeated_jump_sequence := PlayerController.submit_coop_movement_intent(
+		_client, Vector3.ZERO, true
+	)
+	await _wait_real_msec(80)
+	_check(
+		"host_rejects_airborne_jump_edge",
+		(
+			repeated_jump_sequence == jump_sequence + 1
+			and not body.is_on_floor()
+			and body.velocity.y < vertical_speed_before_airborne_repeat
+		),
+		"Host must not reset vertical velocity when a jump edge arrives while airborne"
 	)
 
 

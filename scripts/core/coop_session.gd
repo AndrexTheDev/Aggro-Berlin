@@ -1,7 +1,7 @@
 class_name CoopSessionService
 extends Node
-## Phase 94 — direct ENet session lifecycle and host-owned co-op trigger state.
-## Gameplay movement replication is deliberately a later increment.
+## Phase 94 — direct ENet lifecycle, host-owned trigger state, and bounded guest motion.
+## Full PlayerController state and prediction/reconciliation remain later increments.
 
 signal state_changed(state: int)
 signal remote_peer_joined(peer_id: int)
@@ -21,7 +21,9 @@ const MISSION_TRIGGER_REQUEST_COOLDOWN_MSEC := 200
 const MOVEMENT_INPUT_INTERVAL_MSEC := 50
 const MOVEMENT_INPUT_TIMEOUT_MSEC := 180
 const MAX_MOVEMENT_SEQUENCE_ADVANCE := 64
+const JUMP_REQUEST_COOLDOWN_MSEC := 300
 const PLAYER_PROXY_SPEED := 4.2
+const PLAYER_PROXY_JUMP_VELOCITY := 4.8
 const POSITION_SNAPSHOT_INTERVAL_MSEC := 100
 
 var _player_proxy_gravity := 9.8
@@ -36,6 +38,8 @@ var _last_movement_sequence: Dictionary = {}
 var _last_movement_request_msec: Dictionary = {}
 var _last_movement_input_msec: Dictionary = {}
 var _peer_movement_inputs: Dictionary = {}
+var _peer_jump_requests: Dictionary = {}
+var _last_jump_request_msec: Dictionary = {}
 var _last_received_snapshot_sequence: Dictionary = {}
 var _movement_snapshot_sequence := 0
 var _last_snapshot_send_msec := 0
@@ -175,7 +179,7 @@ func get_last_received_snapshot_sequence(peer_id: int) -> int:
 	return int(_last_received_snapshot_sequence.get(peer_id, 0))
 
 
-func request_movement_input(direction: Vector2) -> int:
+func request_movement_input(direction: Vector2, jump_pressed := false) -> int:
 	if not is_connected_to_host() or not _is_valid_movement_input(direction):
 		return 0
 	var now_msec := Time.get_ticks_msec()
@@ -183,12 +187,14 @@ func request_movement_input(direction: Vector2) -> int:
 		return 0
 	_last_local_movement_request_msec = now_msec
 	_local_movement_sequence += 1
-	rpc_submit_movement_input.rpc_id(SERVER_PEER_ID, _local_movement_sequence, direction)
+	rpc_submit_movement_input.rpc_id(
+		SERVER_PEER_ID, _local_movement_sequence, direction, jump_pressed
+	)
 	return _local_movement_sequence
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func rpc_submit_movement_input(sequence: int, direction: Vector2) -> void:
+func rpc_submit_movement_input(sequence: int, direction: Vector2, jump_pressed := false) -> void:
 	if not is_host():
 		return
 	var peer_id := multiplayer.get_remote_sender_id()
@@ -215,6 +221,16 @@ func rpc_submit_movement_input(sequence: int, direction: Vector2) -> void:
 	_last_movement_request_msec[peer_id] = now_msec
 	_last_movement_input_msec[peer_id] = now_msec
 	_peer_movement_inputs[peer_id] = direction
+	if jump_pressed:
+		var previous_jump_msec := int(
+			_last_jump_request_msec.get(peer_id, -JUMP_REQUEST_COOLDOWN_MSEC)
+		)
+		if (
+			target_player.is_on_floor()
+			and now_msec - previous_jump_msec >= JUMP_REQUEST_COOLDOWN_MSEC
+		):
+			_last_jump_request_msec[peer_id] = now_msec
+			_peer_jump_requests[peer_id] = true
 
 
 func _physics_process(delta: float) -> void:
@@ -234,7 +250,11 @@ func _physics_process(delta: float) -> void:
 		player.velocity.z = direction.y * PLAYER_PROXY_SPEED
 		if player.is_on_floor():
 			player.velocity.y = maxf(player.velocity.y, 0.0)
+			if _peer_jump_requests.has(peer_id):
+				player.velocity.y = PLAYER_PROXY_JUMP_VELOCITY
+				_peer_jump_requests.erase(peer_id)
 		else:
+			_peer_jump_requests.erase(peer_id)
 			player.velocity.y -= _player_proxy_gravity * delta
 		player.move_and_slide()
 	_send_host_position_snapshot(now_msec)
@@ -369,6 +389,8 @@ func _on_peer_disconnected(peer_id: int) -> void:
 		_last_movement_request_msec.erase(peer_id)
 		_last_movement_input_msec.erase(peer_id)
 		_peer_movement_inputs.erase(peer_id)
+		_peer_jump_requests.erase(peer_id)
+		_last_jump_request_msec.erase(peer_id)
 		remote_peer_left.emit(peer_id)
 
 
@@ -406,6 +428,8 @@ func _clear_authority_state() -> void:
 	_last_movement_request_msec.clear()
 	_last_movement_input_msec.clear()
 	_peer_movement_inputs.clear()
+	_peer_jump_requests.clear()
+	_last_jump_request_msec.clear()
 	_last_received_snapshot_sequence.clear()
 	_movement_snapshot_sequence = 0
 	_last_snapshot_send_msec = 0
