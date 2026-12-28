@@ -93,10 +93,11 @@ loopback, range and duplicate rejection, separate progress, spawn/reconnect clea
 sequence/rate validation, snapshot correction and stale-snapshot rejection. The deterministic
 snapshot schedule covers delayed delivery, a missing update, jittered delivery and late reordered
 packet rejection with bounded interpolation. A second test routes the live loopback ENet client
-through a deterministic UDP relay, applying 8–140 ms host-to-guest delay and one-in-nine datagram
-loss; the relay confirms delivery reordering, while the test checks sequence progress and correction
-convergence (GitHub Actions run 52375129052, Phase-94 job passed). Guest-to-host impairment and
-general Internet conditions remain untested. See
+through a bidirectional deterministic UDP relay, applying 8–140 ms delay and one-in-nine datagram
+loss in each direction; relay counters confirm delivery reordering. The Phase-94 test checks
+snapshot sequence progress, bounded correction convergence, and guest movement input reaching the
+host under impairment (GitHub Actions run 52378543050, Phase-94 job passed). This is not a general
+Internet-path or sustained quality benchmark. See
 [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md) and
 [`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
 
@@ -111,13 +112,13 @@ crouch shape and jump buffer/coyote/mantle behavior remain local-only. Snapshots
 late-join state package; HUD/`MissionSystem` integration and persistent guest progress remain
 absent.
 
-**Still not a playable/production co-op slice:** host-to-guest snapshot correction has only
-been exercised through a deterministic localhost relay; guest-to-host impairment, real-world
-network paths and sustained quality measurements remain open. Client prediction and movement
-modifiers/world interactions are not fully aligned. Next bounded increment: cover guest-to-host
-impairments and measure correction stability under longer runs. Continue with late join,
-persistence, gameplay authority and CPU/bandwidth gates. Do not advertise online co-op as
-implemented until the end-to-end slice passes.
+**Still not a playable/production co-op slice:** bidirectional impairment has been exercised
+only through a deterministic localhost relay; real-world network paths, broader impairment profiles
+and sustained quality measurements remain open. Client prediction and movement modifiers/world
+interactions are not fully aligned. Next bounded increment: sweep impairment levels and collect
+longer-run correction, bandwidth and host CPU measurements. Continue with late join, persistence
+and gameplay authority. Do not advertise online co-op as implemented until the end-to-end slice
+passes.
 
 ### Phase 95 — spatial audio: workshop-first slice
 
