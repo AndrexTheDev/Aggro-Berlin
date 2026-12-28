@@ -24,6 +24,8 @@ const MAX_MOVEMENT_SEQUENCE_ADVANCE := 64
 const PLAYER_PROXY_SPEED := 4.2
 const POSITION_SNAPSHOT_INTERVAL_MSEC := 100
 
+var _player_proxy_gravity := 9.8
+
 var _state: State = State.OFFLINE
 var _peer: MultiplayerPeer
 var _mission_triggers: Dictionary = {}
@@ -42,6 +44,7 @@ var _last_local_movement_request_msec := -MOVEMENT_INPUT_INTERVAL_MSEC
 
 
 func _ready() -> void:
+	_player_proxy_gravity = float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
 	if not multiplayer.peer_connected.is_connected(_on_peer_connected):
 		multiplayer.peer_connected.connect(_on_peer_connected)
 	if not multiplayer.peer_disconnected.is_connected(_on_peer_disconnected):
@@ -214,7 +217,7 @@ func rpc_submit_movement_input(sequence: int, direction: Vector2) -> void:
 	_peer_movement_inputs[peer_id] = direction
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if not is_host():
 		return
 	var now_msec := Time.get_ticks_msec()
@@ -227,7 +230,12 @@ func _physics_process(_delta: float) -> void:
 		if now_msec - input_msec > MOVEMENT_INPUT_TIMEOUT_MSEC:
 			direction = Vector2.ZERO
 			_peer_movement_inputs[peer_id] = direction
-		player.velocity = Vector3(direction.x, 0.0, direction.y) * PLAYER_PROXY_SPEED
+		player.velocity.x = direction.x * PLAYER_PROXY_SPEED
+		player.velocity.z = direction.y * PLAYER_PROXY_SPEED
+		if player.is_on_floor():
+			player.velocity.y = maxf(player.velocity.y, 0.0)
+		else:
+			player.velocity.y -= _player_proxy_gravity * delta
 		player.move_and_slide()
 	_send_host_position_snapshot(now_msec)
 

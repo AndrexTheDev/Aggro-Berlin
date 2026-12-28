@@ -94,6 +94,7 @@ func _ready() -> void:
 		await _check_authoritative_mission_trigger(client_peer_id)
 		await _check_host_authoritative_movement()
 		await _check_host_collision_limited_movement()
+		await _check_host_vertical_gravity()
 		client_peer_id = await _check_guest_disconnect_cleanup(client_peer_id, port)
 	else:
 		_check("mission_trigger_skipped", false, "Requires a registered direct ENet guest")
@@ -123,7 +124,22 @@ func _make_multiplayer_container(container_name: String) -> Node3D:
 	container.name = container_name
 	add_child(container)
 	get_tree().set_multiplayer(SceneMultiplayer.new(), container.get_path())
+	_add_test_floor(container)
 	return container
+
+
+func _add_test_floor(world_root: Node3D) -> void:
+	var floor := StaticBody3D.new()
+	floor.name = "TestFloor"
+	floor.collision_layer = 1
+	floor.collision_mask = 0
+	floor.position.y = -0.1
+	var floor_shape := CollisionShape3D.new()
+	var floor_box := BoxShape3D.new()
+	floor_box.size = Vector3(200.0, 0.2, 200.0)
+	floor_shape.shape = floor_box
+	floor.add_child(floor_shape)
+	world_root.add_child(floor)
 
 
 func _make_session_node(container: Node) -> CoopSessionService:
@@ -482,6 +498,29 @@ func _check_host_collision_limited_movement() -> void:
 		"Host CharacterBody3D must stop at the blocking test wall instead of tunneling through"
 	)
 	wall.queue_free()
+
+
+func _check_host_vertical_gravity() -> void:
+	var body := _guest_player as CharacterBody3D
+	if not is_instance_valid(body):
+		_check("gravity_test_guest_body", false, "Guest proxy must remain a CharacterBody3D")
+		return
+	body.global_position = Vector3(0.0, 4.0, 0.0)
+	body.velocity = Vector3.ZERO
+	await _wait_real_msec(250)
+	_check(
+		"host_guest_proxy_applies_gravity",
+		body.global_position.y < 3.8,
+		"Host simulation should accelerate an airborne guest proxy downward"
+	)
+	body.global_position = Vector3.ZERO
+	body.velocity = Vector3.ZERO
+	await _wait_real_msec(100)
+	_check(
+		"host_guest_proxy_lands_on_world_floor",
+		body.is_on_floor() and body.global_position.y >= -0.02,
+		"Host proxy should settle on the world collision floor without sinking"
+	)
 
 
 func _check_guest_disconnect_cleanup(previous_peer_id: int, port: int) -> int:
