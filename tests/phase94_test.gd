@@ -1,6 +1,8 @@
 extends Node
 ## Phase 94 — direct ENet connection and host-authoritative per-peer trigger test.
 
+const ImpairmentMetrics = preload("res://tests/support/phase94_impairment_metrics.gd")
+
 var _failures: Array[String] = []
 var _session_autoload: CoopSessionService
 var _host: CoopSessionService
@@ -657,106 +659,109 @@ func _check_udp_transport_impairments() -> void:
 	_check(
 		"udp_impairment_relay_enabled",
 		relay_enabled,
-		"The CI UDP relay must enable real loopback delay, loss, and reordering"
+		"The CI UDP relay must enable live bidirectional impairment profiles"
 	)
-	if not relay_enabled:
-		return
-	if not is_instance_valid(_client_host_proxy):
-		_check("udp_impairment_proxy", false, "Client host proxy must exist")
+	if not relay_enabled or not is_instance_valid(_client_host_proxy):
 		return
 
-	var peer_id := CoopSessionService.SERVER_PEER_ID
-	var proxy := _client_host_proxy
 	var guest_body := _guest_player as CharacterBody3D
-	if is_instance_valid(guest_body):
-		guest_body.global_position = Vector3.ZERO
-		guest_body.velocity = Vector3.ZERO
-		await get_tree().physics_frame
-		await get_tree().physics_frame
-	var guest_start_position := (
-		guest_body.global_position if is_instance_valid(guest_body) else Vector3.ZERO
-	)
-	var sequence_before_impairment := _client.get_last_received_snapshot_sequence(peer_id)
-	var target := _host_player.global_position + Vector3(4.0, 0.0, 0.0)
-	_host_player.global_position = target
-	var previous_position := proxy.global_position
-	var largest_sampled_step := 0.0
-	var impairment_min_end := Time.get_ticks_msec() + 1500
-	var next_movement_input_msec := Time.get_ticks_msec()
-	var movement_inputs_sent := 0
-	var deadline := Time.get_ticks_msec() + 4000
-	while (
-		Time.get_ticks_msec() < deadline
-		and (
-			Time.get_ticks_msec() < impairment_min_end
-			or _client.get_last_received_snapshot_sequence(peer_id) <= sequence_before_impairment
-			or proxy.global_position.distance_to(target) > 0.1
+	if not is_instance_valid(guest_body):
+		_check("udp_impairment_guest_body", false, "Host guest proxy must exist for input checks")
+		return
+	guest_body.global_position = Vector3.ZERO
+	guest_body.velocity = Vector3.ZERO
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var guest_start_position := guest_body.global_position
+	var host_start_position := _host_player.global_position
+	var profiles: Array[String] = ["mild", "moderate", "heavy"]
+	for profile_index in range(profiles.size()):
+		var profile := profiles[profile_index]
+		var profile_selected := await _send_udp_relay_command(control_port, "profile:" + profile)
+		_check(
+			"udp_profile_selected_" + profile,
+			profile_selected,
+			"Relay must activate the %s deterministic impairment profile" % profile
 		)
-	):
-		var now_msec := Time.get_ticks_msec()
-		if now_msec >= next_movement_input_msec:
-			var input_sequence := PlayerController.submit_coop_movement_intent(
-				_client, Vector3.RIGHT
+		if not profile_selected:
+			continue
+		var target := host_start_position + Vector3(3.0 + profile_index * 1.5, 0.0, 0.0)
+		_host_player.global_position = target
+		var profile_metrics: Dictionary = await ImpairmentMetrics.measure_profile(
+			self, _client, _client_host_proxy, target, 2200
+		)
+		var profile_label := "udp_profile_" + profile
+		_check(
+			profile_label + "_sequence_advances",
+			int(profile_metrics["sequence_after"]) > int(profile_metrics["sequence_before"]),
+			"Sequenced snapshots should advance throughout the %s profile" % profile
+		)
+		_check(
+			profile_label + "_correction_converges",
+			(
+				float(profile_metrics["convergence_msec"]) >= 0.0
+				and float(profile_metrics["convergence_msec"]) <= 2200.0
+				and float(profile_metrics["final_error"]) <= 0.1
+			),
+			(
+				"Correction should converge during %s; final error %.3f"
+				% [profile, float(profile_metrics["final_error"])]
+			),
+		)
+		_check(
+			profile_label + "_step_is_bounded",
+			float(profile_metrics["max_step"]) < 1.5,
+			(
+				"Proxy correction step exceeded bound during %s: %.3f"
+				% [profile, float(profile_metrics["max_step"])]
+			),
+		)
+		_check(
+			profile_label + "_movement_input_progresses",
+			int(profile_metrics["inputs_sent"]) >= 20,
+			(
+				"Expected sustained guest inputs under %s; sent %d"
+				% [profile, int(profile_metrics["inputs_sent"])]
+			),
+		)
+		print(
+			(
+				(
+					"[P94-METRIC] %s converge_ms=%.0f avg_error=%.3f max_error=%.3f "
+					+ "max_step=%.3f avg_process_ms=%.3f"
+				)
+				% [
+					profile,
+					float(profile_metrics["convergence_msec"]),
+					float(profile_metrics["average_error"]),
+					float(profile_metrics["max_error"]),
+					float(profile_metrics["max_step"]),
+					float(profile_metrics["average_process_msec"]),
+				]
 			)
-			if input_sequence > 0:
-				movement_inputs_sent += 1
-			next_movement_input_msec = (
-				now_msec + CoopSessionService.MOVEMENT_INPUT_INTERVAL_MSEC + 10
-			)
-		await _wait_real_msec(25)
-		var current_position := proxy.global_position
-		largest_sampled_step = maxf(
-			largest_sampled_step, current_position.distance_to(previous_position)
 		)
-		previous_position = current_position
-	var sequence_after_impairment := _client.get_last_received_snapshot_sequence(peer_id)
-	_check(
-		"snapshot_advances_over_impaired_udp",
-		sequence_after_impairment > sequence_before_impairment,
-		(
-			"Host snapshot sequence must advance through the UDP relay; %d -> %d"
-			% [sequence_before_impairment, sequence_after_impairment]
+
+	var guest_horizontal_travel := (
+		Vector2(
+			guest_body.global_position.x - guest_start_position.x,
+			guest_body.global_position.z - guest_start_position.z
 		)
+		. length()
 	)
 	_check(
-		"correction_converges_over_impaired_udp",
-		proxy.global_position.distance_to(target) <= 0.1,
+		"guest_movement_survives_all_udp_profiles",
+		guest_horizontal_travel > 1.0,
 		(
-			"Snapshot correction should converge after relay impairment; distance %.3f, sequence %d"
-			% [proxy.global_position.distance_to(target), sequence_after_impairment]
+			"Guest movement should reach the host over the full sweep; travel %.3f"
+			% guest_horizontal_travel
 		)
 	)
-	_check(
-		"impaired_snapshot_correction_remains_bounded",
-		largest_sampled_step < 1.5,
-		(
-			"Interpolated proxy should not make a large sampled correction step; max %.3f"
-			% largest_sampled_step
-		)
-	)
-	var guest_horizontal_travel := 0.0
-	if is_instance_valid(guest_body):
-		guest_horizontal_travel = (
-			Vector2(
-				guest_body.global_position.x - guest_start_position.x,
-				guest_body.global_position.z - guest_start_position.z
-			)
-			. length()
-		)
-	_check(
-		"guest_movement_intent_survives_impaired_udp",
-		movement_inputs_sent >= 10 and guest_horizontal_travel > 0.5,
-		(
-			"Guest movement should reach the host through impaired UDP; inputs=%d travel=%.3f"
-			% [movement_inputs_sent, guest_horizontal_travel]
-		)
-	)
-	_host_player.global_position -= Vector3(4.0, 0.0, 0.0)
+	_host_player.global_position = host_start_position
 	var relay_disabled := await _send_udp_relay_command(control_port, "disable")
 	_check(
 		"udp_impairment_relay_disabled",
 		relay_disabled,
-		"The UDP relay should return to transparent forwarding after the impairment slice"
+		"The UDP relay should return to transparent forwarding after the sweep"
 	)
 
 

@@ -15,6 +15,15 @@ import time
 from typing import Any
 
 
+PROFILES = {
+    "mild": {"drop_every": 15, "long_delay_msec": 120, "short_delays_msec": (8, 18, 28)},
+    "moderate": {"drop_every": 9, "long_delay_msec": 140, "short_delays_msec": (8, 23, 13)},
+    "heavy": {"drop_every": 7, "long_delay_msec": 160, "short_delays_msec": (20, 35, 45)},
+}
+DIRECTIONS = ("host_to_guest", "guest_to_host")
+METRICS = ("packets", "bytes", "delivered", "dropped", "delayed", "reordered")
+
+
 class UdpImpairmentRelay:
     def __init__(self, upstream_port: int, proxy_port: int, control_port: int) -> None:
         self.upstream = ("127.0.0.1", upstream_port)
@@ -27,10 +36,13 @@ class UdpImpairmentRelay:
         self.client: tuple[str, int] | None = None
         self.enabled = False
         self.stopping = False
-        self.queue: list[tuple[float, int, str, int, bytes, tuple[str, int]]] = []
+        self.queue: list[tuple[float, int, str, str, int, bytes, tuple[str, int]]] = []
         self.queue_order = 0
-        self.packet_index: dict[str, int] = {}
-        self.last_delivered_index: dict[str, int] = {}
+        self.profile = "moderate"
+        self.profile_started: dict[str, float] = {}
+        self.profile_elapsed_msec: dict[str, int] = {}
+        self.packet_index: dict[tuple[str, str], int] = {}
+        self.last_delivered_index: dict[tuple[str, str], int] = {}
         self.stats: dict[str, int] = {}
         self._reset_stats()
         self.thread = threading.Thread(target=self._run, name="phase94-udp-relay", daemon=True)
@@ -38,13 +50,36 @@ class UdpImpairmentRelay:
     def _reset_stats(self) -> None:
         self.queue.clear()
         self.queue_order = 0
-        self.packet_index = {"host_to_guest": 0, "guest_to_host": 0}
-        self.last_delivered_index = {"host_to_guest": 0, "guest_to_host": 0}
-        self.stats = {
-            f"{direction}_{metric}": 0
-            for direction in ("host_to_guest", "guest_to_host")
-            for metric in ("packets", "delivered", "dropped", "delayed", "reordered")
+        self.profile = "moderate"
+        self.profile_started = {}
+        self.profile_elapsed_msec = {}
+        self.packet_index = {
+            (profile, direction): 0
+            for profile in PROFILES
+            for direction in DIRECTIONS
         }
+        self.last_delivered_index = dict(self.packet_index)
+        self.stats = {
+            f"{profile}_{direction}_{metric}": 0
+            for profile in PROFILES
+            for direction in DIRECTIONS
+            for metric in METRICS
+        }
+
+    def _select_profile(self, profile: str) -> bool:
+        if profile not in PROFILES:
+            return False
+        now = time.monotonic()
+        if self.enabled and self.profile in self.profile_started:
+            self.profile_elapsed_msec[self.profile] = int(
+                (now - self.profile_started[self.profile]) * 1000
+            )
+        self.profile = profile
+        self.profile_started[profile] = now
+        for direction in DIRECTIONS:
+            self.packet_index[(profile, direction)] = 0
+            self.last_delivered_index[(profile, direction)] = 0
+        return True
 
     def start(self) -> None:
         self.thread.start()
@@ -63,31 +98,65 @@ class UdpImpairmentRelay:
         if command == "enable":
             self._reset_stats()
             self.enabled = True
+            self._select_profile("moderate")
             self._reply(address, {"ok": True, "state": "enabled"})
         elif command == "disable":
+            if self.profile in self.profile_started:
+                self.profile_elapsed_msec[self.profile] = int(
+                    (time.monotonic() - self.profile_started[self.profile]) * 1000
+                )
             self.enabled = False
             self._reply(address, {"ok": True, "state": "disabled"})
+        elif command.startswith("profile:"):
+            selected = self._select_profile(command.partition(":")[2])
+            self._reply(address, {"ok": selected, "profile": self.profile})
         elif command == "stats":
-            self._reply(address, {"ok": True, "enabled": self.enabled, **self.stats})
+            metrics: dict[str, Any] = dict(self.stats)
+            metrics.update(
+                {
+                    f"{profile}_duration_msec": duration
+                    for profile, duration in self.profile_elapsed_msec.items()
+                }
+            )
+            if self.enabled and self.profile in self.profile_started:
+                metrics[f"{self.profile}_duration_msec"] = int(
+                    (time.monotonic() - self.profile_started[self.profile]) * 1000
+                )
+            for profile in PROFILES:
+                duration_msec = max(int(metrics.get(f"{profile}_duration_msec", 0)), 1)
+                for direction in DIRECTIONS:
+                    key = f"{profile}_{direction}_"
+                    metrics[key + "bytes_per_sec"] = int(
+                        self.stats[key + "bytes"] * 1000 / duration_msec
+                    )
+            self._reply(
+                address,
+                {"ok": True, "enabled": self.enabled, "profile": self.profile, **metrics},
+            )
         else:
             self._reply(address, {"ok": False, "error": "unknown command"})
 
     def _schedule_impaired_packet(
         self, packet: bytes, destination: tuple[str, int], direction: str
     ) -> None:
-        self.packet_index[direction] += 1
-        index = self.packet_index[direction]
-        prefix = f"{direction}_"
+        profile = self.profile
+        config = PROFILES[profile]
+        packet_key = (profile, direction)
+        self.packet_index[packet_key] += 1
+        index = self.packet_index[packet_key]
+        prefix = f"{profile}_{direction}_"
         self.stats[prefix + "packets"] += 1
-        # Deterministic 1-in-9 datagram loss. Long and short deadlines cause
-        # actual ENet datagrams to overtake one another in each direction.
-        if index % 9 == 0:
+        self.stats[prefix + "bytes"] += len(packet)
+        # Each deterministic profile drops a fixed fraction. A periodic long
+        # delay followed by short delays creates out-of-order UDP arrivals.
+        if index % int(config["drop_every"]) == 0:
             self.stats[prefix + "dropped"] += 1
             return
         if index % 4 == 1:
-            delay_msec = 140
+            delay_msec = int(config["long_delay_msec"])
         else:
-            delay_msec = (8, 23, 13)[index % 3]
+            short_delays = config["short_delays_msec"]
+            delay_msec = int(short_delays[index % len(short_delays)])
         self.stats[prefix + "delayed"] += 1
         self.queue_order += 1
         heapq.heappush(
@@ -95,6 +164,7 @@ class UdpImpairmentRelay:
             (
                 time.monotonic() + delay_msec / 1000.0,
                 self.queue_order,
+                profile,
                 direction,
                 index,
                 packet,
@@ -121,16 +191,17 @@ class UdpImpairmentRelay:
     def _deliver_due(self) -> None:
         now = time.monotonic()
         while self.queue and self.queue[0][0] <= now:
-            _deadline, _order, direction, index, packet, destination = heapq.heappop(
-                self.queue
+            _deadline, _order, profile, direction, index, packet, destination = (
+                heapq.heappop(self.queue)
             )
             self.data_socket.sendto(packet, destination)
-            prefix = f"{direction}_"
+            prefix = f"{profile}_{direction}_"
+            packet_key = (profile, direction)
             self.stats[prefix + "delivered"] += 1
-            if index < self.last_delivered_index[direction]:
+            if index < self.last_delivered_index[packet_key]:
                 self.stats[prefix + "reordered"] += 1
-            self.last_delivered_index[direction] = max(
-                self.last_delivered_index[direction], index
+            self.last_delivered_index[packet_key] = max(
+                self.last_delivered_index[packet_key], index
             )
 
     def _run(self) -> None:
@@ -228,12 +299,16 @@ def main() -> int:
         relay.stop()
     print(f"[P94-RELAY] metrics: {json.dumps(stats, sort_keys=True)}")
     required = tuple(
-        f"{direction}_{metric}"
-        for direction in ("host_to_guest", "guest_to_host")
-        for metric in ("packets", "dropped", "delayed", "reordered")
+        f"{profile}_{direction}_{metric}"
+        for profile in PROFILES
+        for direction in DIRECTIONS
+        for metric in ("packets", "bytes", "dropped", "delayed", "reordered")
     )
-    if not all(int(stats.get(key, 0)) > 0 for key in required):
-        print("[P94-RELAY] bidirectional UDP loss, delay, and reordering were not observed")
+    durations_ok = all(
+        int(stats.get(f"{profile}_duration_msec", 0)) >= 2000 for profile in PROFILES
+    )
+    if not durations_ok or not all(int(stats.get(key, 0)) > 0 for key in required):
+        print("[P94-RELAY] impairment sweep missed a profile or required direction metric")
         return_code = return_code or 1
     return return_code
 
