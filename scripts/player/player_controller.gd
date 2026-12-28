@@ -323,7 +323,10 @@ func _try_insult() -> bool:
 
 
 static func submit_coop_movement_intent(
-	session: CoopSessionService, world_direction: Vector3, jump_pressed := false
+	session: CoopSessionService,
+	world_direction: Vector3,
+	jump_pressed := false,
+	movement_mode: int = CoopSessionService.MovementMode.WALK
 ) -> int:
 	if (
 		session == null
@@ -336,7 +339,7 @@ static func submit_coop_movement_intent(
 	var planar_direction := Vector2(world_direction.x, world_direction.z)
 	if planar_direction.length_squared() > 1.0:
 		planar_direction = planar_direction.normalized()
-	return session.request_movement_input(planar_direction, jump_pressed)
+	return session.request_movement_input(planar_direction, jump_pressed, movement_mode)
 
 
 func _apply_controller_look(delta: float) -> void:
@@ -475,9 +478,19 @@ func _physics_process(delta: float) -> void:
 			_jump_buffer = 0.0
 
 	move_and_slide()
-	# Only bounded horizontal intent plus a one-shot jump edge is sent while connected.
+	# Only bounded horizontal intent plus movement mode and one-shot jump edge are sent online.
 	if CoopSession.is_connected_to_host():
-		if submit_coop_movement_intent(CoopSession, wish_dir, _coop_jump_intent_pending) > 0:
+		var coop_movement_mode := CoopSessionService.MovementMode.WALK
+		if _crouching:
+			coop_movement_mode = CoopSessionService.MovementMode.CROUCH
+		elif _sprinting:
+			coop_movement_mode = CoopSessionService.MovementMode.SPRINT
+		if (
+			submit_coop_movement_intent(
+				CoopSession, wish_dir, _coop_jump_intent_pending, coop_movement_mode
+			)
+			> 0
+		):
 			_coop_jump_intent_pending = false
 	else:
 		_coop_jump_intent_pending = false

@@ -93,6 +93,7 @@ func _ready() -> void:
 		await _check_host_position_snapshot()
 		await _check_authoritative_mission_trigger(client_peer_id)
 		await _check_host_authoritative_movement()
+		await _check_host_movement_modes_and_acceleration()
 		await _check_host_collision_limited_movement()
 		await _check_host_vertical_gravity()
 		await _check_host_authoritative_jump()
@@ -398,7 +399,11 @@ func _check_host_authoritative_movement() -> void:
 
 	await _wait_real_msec(CoopSessionService.MOVEMENT_INPUT_INTERVAL_MSEC + 20)
 	_client.rpc_submit_movement_input.rpc_id(
-		CoopSessionService.SERVER_PEER_ID, first_sequence, Vector2.LEFT, false
+		CoopSessionService.SERVER_PEER_ID,
+		first_sequence,
+		Vector2.LEFT,
+		false,
+		CoopSessionService.MovementMode.WALK
 	)
 	await _wait_real_msec(120)
 	var after_replay := _guest_player.global_position
@@ -425,17 +430,31 @@ func _check_host_authoritative_movement() -> void:
 		"Client movement sequence should advance monotonically"
 	)
 	_client.rpc_submit_movement_input.rpc_id(
-		CoopSessionService.SERVER_PEER_ID, second_sequence + 1, Vector2(0.0, -1.0), false
+		CoopSessionService.SERVER_PEER_ID,
+		second_sequence + 1,
+		Vector2(0.0, -1.0),
+		false,
+		CoopSessionService.MovementMode.WALK
 	)
 	await _wait_real_msec(100)
 	var after_rate_limited_packet := _guest_player.global_position
 	_check(
 		"host_rate_limits_guest_input",
+		absf(after_rate_limited_packet.z - after_replay.z) < 0.05,
+		"Host should ignore the over-rate newer forward packet while applying left intent"
+	)
+
+	var accepted_left_sequence := second_sequence
+	for _input_index in range(6):
+		await _wait_real_msec(CoopSessionService.MOVEMENT_INPUT_INTERVAL_MSEC + 5)
+		accepted_left_sequence = PlayerController.submit_coop_movement_intent(_client, Vector3.LEFT)
+	_check(
+		"host_accelerates_into_accepted_direction",
 		(
-			after_rate_limited_packet.x < after_replay.x - 0.05
-			and absf(after_rate_limited_packet.z - after_replay.z) < 0.05
+			accepted_left_sequence == second_sequence + 6
+			and _guest_player.global_position.x < after_replay.x - 0.05
 		),
-		"Host should apply the accepted left intent and ignore an over-rate newer packet"
+		"Repeated accepted left intents should overcome ground acceleration and reverse motion"
 	)
 
 	await _wait_real_msec(CoopSessionService.MOVEMENT_INPUT_INTERVAL_MSEC + 20)
@@ -444,7 +463,7 @@ func _check_host_authoritative_movement() -> void:
 	)
 	_check(
 		"controller_maps_world_forward_to_horizontal_intent",
-		third_sequence == second_sequence + 1,
+		third_sequence == accepted_left_sequence + 1,
 		"PlayerController should submit the sampled world-horizontal direction"
 	)
 	await _wait_real_msec(100)
@@ -458,6 +477,66 @@ func _check_host_authoritative_movement() -> void:
 		"client_position_correction_converges",
 		_client_player.global_position.distance_to(_guest_player.global_position) < 0.75,
 		"Interpolated client correction should converge near the latest host-authoritative position"
+	)
+
+
+func _check_host_movement_modes_and_acceleration() -> void:
+	var body := _guest_player as CharacterBody3D
+	if not is_instance_valid(body):
+		_check("movement_modes_guest_body", false, "Guest proxy must remain a CharacterBody3D")
+		return
+	_check(
+		"client_rejects_invalid_movement_mode",
+		PlayerController.submit_coop_movement_intent(_client, Vector3.RIGHT, false, 99) == 0,
+		"Movement mode values outside the walk/sprint/crouch enum must be rejected"
+	)
+	body.global_position = Vector3.ZERO
+	body.velocity = Vector3.ZERO
+	var walk_sequence := PlayerController.submit_coop_movement_intent(
+		_client, Vector3.RIGHT, false, CoopSessionService.MovementMode.WALK
+	)
+	for _input_index in range(3):
+		await _wait_real_msec(CoopSessionService.MOVEMENT_INPUT_INTERVAL_MSEC + 5)
+		walk_sequence = PlayerController.submit_coop_movement_intent(
+			_client, Vector3.RIGHT, false, CoopSessionService.MovementMode.WALK
+		)
+	var walk_speed := Vector2(body.velocity.x, body.velocity.z).length()
+	_check(
+		"host_accelerates_walk_proxy",
+		walk_sequence > 0 and walk_speed > 2.4 and walk_speed < 3.8,
+		"Ground acceleration should ramp the host proxy toward the 4.2 m/s walk cap"
+	)
+
+	await _wait_real_msec(CoopSessionService.MOVEMENT_INPUT_INTERVAL_MSEC + 5)
+	var sprint_sequence := PlayerController.submit_coop_movement_intent(
+		_client, Vector3.RIGHT, false, CoopSessionService.MovementMode.SPRINT
+	)
+	for _input_index in range(7):
+		await _wait_real_msec(CoopSessionService.MOVEMENT_INPUT_INTERVAL_MSEC + 5)
+		sprint_sequence = PlayerController.submit_coop_movement_intent(
+			_client, Vector3.RIGHT, false, CoopSessionService.MovementMode.SPRINT
+		)
+	var sprint_speed := Vector2(body.velocity.x, body.velocity.z).length()
+	_check(
+		"host_caps_sprint_speed",
+		sprint_sequence > walk_sequence and sprint_speed > 6.8 and sprint_speed <= 7.05,
+		"Host sprint mode should accelerate above walk speed without exceeding its 7 m/s cap"
+	)
+
+	await _wait_real_msec(CoopSessionService.MOVEMENT_INPUT_INTERVAL_MSEC + 5)
+	var crouch_sequence := PlayerController.submit_coop_movement_intent(
+		_client, Vector3.RIGHT, false, CoopSessionService.MovementMode.CROUCH
+	)
+	for _input_index in range(7):
+		await _wait_real_msec(CoopSessionService.MOVEMENT_INPUT_INTERVAL_MSEC + 5)
+		crouch_sequence = PlayerController.submit_coop_movement_intent(
+			_client, Vector3.RIGHT, false, CoopSessionService.MovementMode.CROUCH
+		)
+	var crouch_speed := Vector2(body.velocity.x, body.velocity.z).length()
+	_check(
+		"host_caps_crouch_speed",
+		crouch_sequence > sprint_sequence and crouch_speed >= 1.8 and crouch_speed <= 2.2,
+		"Host crouch mode should settle near its 2 m/s speed cap"
 	)
 
 
@@ -480,6 +559,7 @@ func _check_host_collision_limited_movement() -> void:
 	wall.add_child(wall_shape)
 	(_host.get_parent() as Node3D).add_child(wall)
 	await get_tree().physics_frame
+	await _wait_real_msec(CoopSessionService.MOVEMENT_INPUT_INTERVAL_MSEC + 5)
 
 	var first_sequence := 0
 	for index in range(18):

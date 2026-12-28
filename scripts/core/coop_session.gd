@@ -13,6 +13,7 @@ signal mission_trigger_result(peer_id: int, trigger_id: String, accepted: bool)
 signal player_snapshot_received(peer_id: int, position: Vector3, sequence: int)
 
 enum State { OFFLINE, HOSTING, CONNECTING, CONNECTED }
+enum MovementMode { WALK, SPRINT, CROUCH }
 
 const MAX_REMOTE_PEERS := 1
 const SERVER_PEER_ID := 1
@@ -22,7 +23,12 @@ const MOVEMENT_INPUT_INTERVAL_MSEC := 50
 const MOVEMENT_INPUT_TIMEOUT_MSEC := 180
 const MAX_MOVEMENT_SEQUENCE_ADVANCE := 64
 const JUMP_REQUEST_COOLDOWN_MSEC := 300
-const PLAYER_PROXY_SPEED := 4.2
+const PLAYER_PROXY_WALK_SPEED := 4.2
+const PLAYER_PROXY_SPRINT_SPEED := 7.0
+const PLAYER_PROXY_CROUCH_SPEED := 2.0
+const PLAYER_PROXY_GROUND_ACCEL := 14.0
+const PLAYER_PROXY_AIR_ACCEL := 3.5
+const PLAYER_PROXY_GROUND_FRICTION := 10.0
 const PLAYER_PROXY_JUMP_VELOCITY := 4.8
 const POSITION_SNAPSHOT_INTERVAL_MSEC := 100
 
@@ -38,6 +44,7 @@ var _last_movement_sequence: Dictionary = {}
 var _last_movement_request_msec: Dictionary = {}
 var _last_movement_input_msec: Dictionary = {}
 var _peer_movement_inputs: Dictionary = {}
+var _peer_movement_modes: Dictionary = {}
 var _peer_jump_requests: Dictionary = {}
 var _last_jump_request_msec: Dictionary = {}
 var _last_received_snapshot_sequence: Dictionary = {}
@@ -179,8 +186,14 @@ func get_last_received_snapshot_sequence(peer_id: int) -> int:
 	return int(_last_received_snapshot_sequence.get(peer_id, 0))
 
 
-func request_movement_input(direction: Vector2, jump_pressed := false) -> int:
-	if not is_connected_to_host() or not _is_valid_movement_input(direction):
+func request_movement_input(
+	direction: Vector2, jump_pressed := false, movement_mode: int = MovementMode.WALK
+) -> int:
+	if (
+		not is_connected_to_host()
+		or not _is_valid_movement_input(direction)
+		or not _is_valid_movement_mode(movement_mode)
+	):
 		return 0
 	var now_msec := Time.get_ticks_msec()
 	if now_msec - _last_local_movement_request_msec < MOVEMENT_INPUT_INTERVAL_MSEC:
@@ -188,19 +201,25 @@ func request_movement_input(direction: Vector2, jump_pressed := false) -> int:
 	_last_local_movement_request_msec = now_msec
 	_local_movement_sequence += 1
 	rpc_submit_movement_input.rpc_id(
-		SERVER_PEER_ID, _local_movement_sequence, direction, jump_pressed
+		SERVER_PEER_ID, _local_movement_sequence, direction, jump_pressed, movement_mode
 	)
 	return _local_movement_sequence
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func rpc_submit_movement_input(sequence: int, direction: Vector2, jump_pressed := false) -> void:
+func rpc_submit_movement_input(
+	sequence: int, direction: Vector2, jump_pressed := false, movement_mode: int = MovementMode.WALK
+) -> void:
 	if not is_host():
 		return
 	var peer_id := multiplayer.get_remote_sender_id()
 	if peer_id <= SERVER_PEER_ID or not multiplayer.get_peers().has(peer_id):
 		return
-	if not _peer_players.has(peer_id) or not _is_valid_movement_input(direction):
+	if (
+		not _peer_players.has(peer_id)
+		or not _is_valid_movement_input(direction)
+		or not _is_valid_movement_mode(movement_mode)
+	):
 		return
 	var target_player := _peer_players[peer_id] as CharacterBody3D
 	if not is_instance_valid(target_player) or not target_player.is_in_group("coop_remote_player"):
@@ -221,6 +240,7 @@ func rpc_submit_movement_input(sequence: int, direction: Vector2, jump_pressed :
 	_last_movement_request_msec[peer_id] = now_msec
 	_last_movement_input_msec[peer_id] = now_msec
 	_peer_movement_inputs[peer_id] = direction
+	_peer_movement_modes[peer_id] = movement_mode
 	if jump_pressed:
 		var previous_jump_msec := int(
 			_last_jump_request_msec.get(peer_id, -JUMP_REQUEST_COOLDOWN_MSEC)
@@ -246,9 +266,27 @@ func _physics_process(delta: float) -> void:
 		if now_msec - input_msec > MOVEMENT_INPUT_TIMEOUT_MSEC:
 			direction = Vector2.ZERO
 			_peer_movement_inputs[peer_id] = direction
-		player.velocity.x = direction.x * PLAYER_PROXY_SPEED
-		player.velocity.z = direction.y * PLAYER_PROXY_SPEED
-		if player.is_on_floor():
+		var grounded := player.is_on_floor()
+		var target_speed := PLAYER_PROXY_WALK_SPEED
+		match int(_peer_movement_modes.get(peer_id, MovementMode.WALK)):
+			MovementMode.SPRINT:
+				target_speed = PLAYER_PROXY_SPRINT_SPEED
+			MovementMode.CROUCH:
+				target_speed = PLAYER_PROXY_CROUCH_SPEED
+		var horizontal_velocity := Vector3(player.velocity.x, 0.0, player.velocity.z)
+		if not direction.is_zero_approx():
+			var desired_velocity := Vector3(direction.x, 0.0, direction.y) * target_speed
+			var acceleration := PLAYER_PROXY_GROUND_ACCEL if grounded else PLAYER_PROXY_AIR_ACCEL
+			horizontal_velocity = horizontal_velocity.move_toward(
+				desired_velocity, acceleration * delta
+			)
+		elif grounded:
+			horizontal_velocity = horizontal_velocity.move_toward(
+				Vector3.ZERO, PLAYER_PROXY_GROUND_FRICTION * delta
+			)
+		player.velocity.x = horizontal_velocity.x
+		player.velocity.z = horizontal_velocity.z
+		if grounded:
 			player.velocity.y = maxf(player.velocity.y, 0.0)
 			if _peer_jump_requests.has(peer_id):
 				player.velocity.y = PLAYER_PROXY_JUMP_VELOCITY
@@ -389,6 +427,7 @@ func _on_peer_disconnected(peer_id: int) -> void:
 		_last_movement_request_msec.erase(peer_id)
 		_last_movement_input_msec.erase(peer_id)
 		_peer_movement_inputs.erase(peer_id)
+		_peer_movement_modes.erase(peer_id)
 		_peer_jump_requests.erase(peer_id)
 		_last_jump_request_msec.erase(peer_id)
 		remote_peer_left.emit(peer_id)
@@ -415,6 +454,10 @@ func _is_valid_movement_input(direction: Vector2) -> bool:
 	return is_finite(direction.x) and is_finite(direction.y) and direction.length_squared() <= 1.0
 
 
+func _is_valid_movement_mode(movement_mode: int) -> bool:
+	return movement_mode >= MovementMode.WALK and movement_mode <= MovementMode.CROUCH
+
+
 func _is_finite_position(position: Vector3) -> bool:
 	return is_finite(position.x) and is_finite(position.y) and is_finite(position.z)
 
@@ -428,6 +471,7 @@ func _clear_authority_state() -> void:
 	_last_movement_request_msec.clear()
 	_last_movement_input_msec.clear()
 	_peer_movement_inputs.clear()
+	_peer_movement_modes.clear()
 	_peer_jump_requests.clear()
 	_last_jump_request_msec.clear()
 	_last_received_snapshot_sequence.clear()
