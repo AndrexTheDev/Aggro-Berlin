@@ -467,11 +467,18 @@ func _check_host_authoritative_movement() -> void:
 		third_sequence == accepted_left_sequence + 1,
 		"PlayerController should submit the sampled world-horizontal direction"
 	)
-	await _wait_real_msec(100)
+	await _wait_real_msec(150)
 	_check(
 		"host_resumes_after_input_cooldown",
-		_guest_player.global_position.z < after_rate_limited_packet.z - 0.05,
-		"A valid next movement sequence should be accepted after host cooldown"
+		_guest_player.global_position.z < after_rate_limited_packet.z - 0.08,
+		(
+			"A valid next movement sequence should accelerate after host cooldown; z %.3f -> %.3f, seq=%d"
+			% [
+				after_rate_limited_packet.z,
+				_guest_player.global_position.z,
+				third_sequence,
+			]
+		)
 	)
 	await _wait_real_msec(250)
 	_check(
