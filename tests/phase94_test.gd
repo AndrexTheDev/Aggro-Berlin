@@ -690,6 +690,9 @@ func _check_udp_transport_impairments() -> void:
 		var profile_metrics: Dictionary = await ImpairmentMetrics.measure_profile(
 			self, _client, _host_player, _client_host_proxy, target, 10000
 		)
+		var profile_report := profile_metrics.duplicate()
+		profile_report["profile"] = profile
+		print("[P94-SOAK-JSON] " + JSON.stringify(profile_report))
 		var profile_label := "udp_profile_" + profile
 		_check(
 			profile_label + "_sequence_advances",

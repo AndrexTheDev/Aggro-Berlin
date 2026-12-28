@@ -12,6 +12,7 @@ on:
     branches: [main, "arena/**"]
     paths:
       - "**.gd"
+      - "**.py"
       - "**.tscn"
       - "project.godot"
       - ".github/workflows/headless-tests.yml"
@@ -153,7 +154,18 @@ jobs:
           for t in ${{ matrix.tests }}; do
             echo "================ $t"
             if [ "$t" = "phase94_test" ]; then
-              OUT=$(timeout 180 python3 tests/support/phase94_udp_impairment_runner.py "$GODOT_BIN" 2>&1); CODE=$?
+              CODE=0
+              OUT=""
+              for repetition in 1 2 3; do
+                echo "Phase-94 soak repetition $repetition/3"
+                export PHASE94_REPEAT_INDEX="$repetition"
+                export PHASE94_METRICS_PATH="$RUNNER_TEMP/phase94-soak-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${repetition}.json"
+                RUN_OUT=$(timeout 180 python3 tests/support/phase94_udp_impairment_runner.py "$GODOT_BIN" 2>&1)
+                RUN_CODE=$?
+                OUT="${OUT}${RUN_OUT}"$'\n'
+                if [ "$RUN_CODE" -ne 0 ]; then CODE=1; fi
+              done
+              unset PHASE94_REPEAT_INDEX PHASE94_METRICS_PATH
             else
               OUT=$(timeout 180 "$GODOT_BIN" --headless --path . "res://tests/$t.tscn" 2>&1); CODE=$?
             fi
@@ -205,6 +217,15 @@ jobs:
           name: failures-${{ matrix.slice }}
           path: failures/
           retention-days: 7
+
+      - name: Phase-94-Soak-Metriken hochladen
+        if: always() && matrix.slice == 'ao'
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase94-soak-metrics
+          path: ${{ runner.temp }}/phase94-soak-*.json
+          if-no-files-found: warn
+          retention-days: 30
 
   phase15_probe:
     runs-on: ubuntu-latest

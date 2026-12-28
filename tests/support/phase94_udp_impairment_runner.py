@@ -6,12 +6,15 @@ from __future__ import annotations
 import heapq
 import json
 import os
+import platform
 import select
 import socket
 import subprocess
 import sys
 import threading
 import time
+from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 
@@ -267,6 +270,7 @@ def main() -> int:
         }
     )
     command = [sys.argv[1], "--headless", "--path", ".", "res://tests/phase94_test.tscn"]
+    godot_output = ""
     try:
         result = subprocess.run(
             command,
@@ -277,12 +281,13 @@ def main() -> int:
             stderr=subprocess.STDOUT,
             text=True,
         )
-        print(result.stdout, end="")
+        godot_output = result.stdout
+        print(godot_output, end="")
     except subprocess.TimeoutExpired as error:
-        output = error.stdout or ""
-        if isinstance(output, bytes):
-            output = output.decode("utf-8", errors="replace")
-        print(output, end="")
+        godot_output = error.stdout or ""
+        if isinstance(godot_output, bytes):
+            godot_output = godot_output.decode("utf-8", errors="replace")
+        print(godot_output, end="")
         print("[P94-RELAY] Godot test timed out", file=sys.stderr)
         return_code = 124
     else:
@@ -310,6 +315,46 @@ def main() -> int:
     if not durations_ok or not all(int(stats.get(key, 0)) > 0 for key in required):
         print("[P94-RELAY] impairment sweep missed a profile or required direction metric")
         return_code = return_code or 1
+
+    profile_metrics: list[dict[str, Any]] = []
+    for line in godot_output.splitlines():
+        marker = "[P94-SOAK-JSON] "
+        if marker not in line:
+            continue
+        try:
+            profile_metrics.append(json.loads(line.partition(marker)[2]))
+        except json.JSONDecodeError as error:
+            print(f"[P94-RELAY] invalid structured profile metric: {error}", file=sys.stderr)
+            return_code = return_code or 1
+    if return_code == 0 and {item.get("profile") for item in profile_metrics} != set(PROFILES):
+        print("[P94-RELAY] successful Godot run did not emit metrics for all profiles")
+        return_code = 1
+
+    metrics_path = os.environ.get("PHASE94_METRICS_PATH")
+    if metrics_path:
+        report = {
+            "schema_version": 1,
+            "run": {
+                "github_run_id": os.environ.get("GITHUB_RUN_ID"),
+                "github_run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
+                "git_sha": os.environ.get("GITHUB_SHA"),
+                "runner_os": os.environ.get("RUNNER_OS", platform.system()),
+                "godot_version": os.environ.get("GODOT_VERSION"),
+                "repeat_index": int(os.environ.get("PHASE94_REPEAT_INDEX", "0")),
+                "captured_at_utc": datetime.now(timezone.utc).isoformat(),
+            },
+            "test_exit_code": return_code,
+            "godot_profiles": profile_metrics,
+            "relay": stats,
+        }
+        try:
+            path = Path(metrics_path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            print(f"[P94-RELAY] machine-readable metrics written: {path}")
+        except OSError as error:
+            print(f"[P94-RELAY] unable to write metrics artifact: {error}", file=sys.stderr)
+            return_code = return_code or 1
     return return_code
 
 
