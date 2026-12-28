@@ -93,11 +93,13 @@ loopback, range and duplicate rejection, separate progress, spawn/reconnect clea
 sequence/rate validation, snapshot correction and stale-snapshot rejection. The deterministic
 snapshot schedule covers delayed delivery, a missing update, jittered delivery and late reordered
 packet rejection with bounded interpolation. A second test routes the live loopback ENet client
-through a bidirectional deterministic UDP relay, applying 8–140 ms delay and one-in-nine datagram
-loss in each direction; relay counters confirm delivery reordering. The Phase-94 test checks
-snapshot sequence progress, bounded correction convergence, and guest movement input reaching the
-host under impairment (GitHub Actions run 52378543050, Phase-94 job passed). This is not a general
-Internet-path or sustained quality benchmark. See
+through a bidirectional deterministic UDP relay in three 2.2-second profiles: mild (1-in-15
+loss, 8–120 ms scheduled delay), moderate (1-in-9, 8–140 ms), and heavy (1-in-7, 20–160 ms).
+Counters require observed loss, delay, reordering and bytes in both directions for every profile.
+The test checks snapshot progression, convergence within 2.2 seconds, bounded sampled steps and
+movement input, while recording correction-error/process-frame and relay-byte-rate diagnostics
+(GitHub Actions run 52392956660, Phase-94 job passed). This is not a production budget gate or a
+general Internet-path soak. See
 [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md) and
 [`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
 
@@ -113,12 +115,12 @@ late-join state package; HUD/`MissionSystem` integration and persistent guest pr
 absent.
 
 **Still not a playable/production co-op slice:** bidirectional impairment has been exercised
-only through a deterministic localhost relay; real-world network paths, broader impairment profiles
-and sustained quality measurements remain open. Client prediction and movement modifiers/world
-interactions are not fully aligned. Next bounded increment: sweep impairment levels and collect
-longer-run correction, bandwidth and host CPU measurements. Continue with late join, persistence
-and gameplay authority. Do not advertise online co-op as implemented until the end-to-end slice
-passes.
+only through a deterministic localhost relay; real-world network paths and sustained quality
+measurements remain open. Client prediction and movement modifiers/world interactions are not
+fully aligned. Next bounded increment: extend the profile sweep to a 30-second soak, aggregate
+p95 correction error/convergence and byte/frame-process rates, then establish budget gates from
+repeatable baselines. Continue with late join, persistence and gameplay authority. Do not advertise
+online co-op as implemented until the end-to-end slice passes.
 
 ### Phase 95 — spatial audio: workshop-first slice
 
