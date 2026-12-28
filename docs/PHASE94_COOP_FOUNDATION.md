@@ -9,15 +9,15 @@ on host loss. `CoopSessionService` provides the initial ENet lifecycle, host-own
 bindings, a host-validated mission trigger, bounded movement-intent handling and sequenced position
 snapshots. `CoopPlayerRoster` is wired into `World` and spawns/removes lightweight peer proxies;
 it does not instantiate a second `PlayerController`. When connected, the normal controller now
-forwards bounded horizontal intent, with the offline helper remaining a no-op. The host moves
-the guest's collision-aware `CharacterBody3D` proxy and publishes snapshots; the client
-interpolates those corrections toward its local player node. The Phase-94 loopback test covers
-roster lifecycle, trigger authority, per-peer progression, input sequence/rate validation, proxy
-motion, host/guest snapshots, correction convergence and stale-snapshot rejection. The Godot
-4.7.2 Phase-94 CI slice passes wall-blocking, airborne gravity and landing-on-floor fixtures.
-Client prediction and collision still run locally, while host input remains horizontal through a
-capsule-equipped `CharacterBody3D`; host gravity uses the project default and floor collision.
-Jump, sprint/crouch and full `PlayerController` state are not replicated. HUD or
+forwards bounded horizontal intent and one-shot jump edges while connected; its offline path
+remains unchanged. The host moves the guest's collision-aware `CharacterBody3D` proxy and
+publishes snapshots; the client interpolates those corrections toward its local player node. The
+Phase-94 loopback test covers roster lifecycle, trigger authority, per-peer progression, input
+sequence/rate validation, proxy motion, host/guest snapshots, correction convergence and stale-
+snapshot rejection. Godot 4.7.2 CI passes wall-blocking, airborne gravity, floor landing, a
+grounded jump edge and rejection of a repeated airborne jump. Host jump is floor-validated and
+cooldown-limited; gravity uses the project default. The client still predicts locally, and jump
+buffer/coyote/mantle parity, sprint/crouch and full `PlayerController` state are not replicated. HUD or
 `MissionSystem` integration and persistent co-op saves are also absent. The current authority
 proposal and remaining persistence/trigger questions are in
 [`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
@@ -27,7 +27,7 @@ proposal and remaining persistence/trigger questions are in
 | Area | Current single-player implementation | Co-op consequence |
 |---|---|---|
 | Boot/world ownership | `project.godot` starts `scenes/world/world.tscn`. The scene instantiates the Safehouse/player and a `WorldStreamer`; `scripts/world/world.gd` creates NPC, traffic, missions and other world systems as local nodes. | World services currently live in one local scene tree; a session/world lifecycle does not exist. |
-| Input and movement | `scripts/player/player_controller.gd` handles local movement and forwards bounded horizontal intent while connected. | Offline behavior remains unchanged. Host simulates the guest in a colliding `CharacterBody3D` proxy, applies project-default gravity and sends position snapshots; jump/sprint/crouch modes remain unsimulated. |
+| Input and movement | `scripts/player/player_controller.gd` handles local movement and forwards bounded horizontal intent plus jump edges while connected. | Offline behavior remains unchanged. Host simulates the guest in a colliding `CharacterBody3D` proxy, applies project-default gravity, accepts grounded jump edges with cooldown and sends position snapshots; sprint/crouch and full local jump buffering remain unsimulated. |
 | Global game state | `Game` is a project autoload (`scripts/core/game.gd`) and owns shared money, wanted state, settings and UI/context flags. `Missions` is another autoload with one `active_id`, completion set and route index. | Important state is singleton/global rather than scoped to a session, player identity or network authority. A second player could mutate or observe the same state. |
 | NPCs and traffic | `NpcPool` and `TrafficManager` are created by `World`; both acquire the first node in group `player`, manage local free lists and use local deterministic RNG seeds. NPC/vehicle AI ticks inside the local simulation. | No server-owned entity lifecycle, replicated spawn/despawn, per-entity network identity or reconciliation rules exist. |
 | Chunk streaming | `WorldStreamer` tracks one `_player`, selected via `get_first_node_in_group("player")`; it builds and unloads local chunks. `ChunkGenerator` uses deterministic map/layout seeds and a local `user://chunks` cache. | Deterministic generation is a useful foundation, but there is no shared world seed negotiation, interest-management policy, authoritative chunk state or streamed entity handoff. The chunk cache is not a network protocol. |
