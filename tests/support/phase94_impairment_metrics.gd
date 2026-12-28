@@ -15,7 +15,8 @@ static func measure_profile(
 	var sequence_before := session.get_last_received_snapshot_sequence(peer_id)
 	var previous_position := proxy.global_position
 	var max_step := 0.0
-	var errors: Array[float] = []
+	var transient_errors: Array[float] = []
+	var steady_errors: Array[float] = []
 	var convergence_samples: Array[float] = []
 	var target_offsets: Array[Vector3] = [
 		Vector3.ZERO,
@@ -54,10 +55,12 @@ static func measure_profile(
 		var current_position := proxy.global_position
 		var correction_error := current_position.distance_to(current_target)
 		max_step = maxf(max_step, current_position.distance_to(previous_position))
-		errors.append(correction_error)
+		transient_errors.append(correction_error)
 		if correction_error <= 0.1 and not target_settled:
 			convergence_samples.append(float(Time.get_ticks_msec() - target_change_msec))
 			target_settled = true
+		if target_settled:
+			steady_errors.append(correction_error)
 		previous_position = current_position
 		var process_msec := Performance.get_monitor(Performance.TIME_PROCESS)
 		if is_finite(process_msec) and process_msec >= 0.0:
@@ -74,7 +77,8 @@ static func measure_profile(
 		"settled_targets": convergence_samples.size(),
 		"unsettled_targets": unsettled_targets,
 		"final_error": proxy.global_position.distance_to(current_target),
-		"p95_error": percentile95(errors),
+		"p95_steady_error": percentile95(steady_errors),
+		"p95_transient_error": percentile95(transient_errors),
 		"max_step": max_step,
 		"inputs_sent": inputs_sent,
 		"average_process_msec": average_process_msec,

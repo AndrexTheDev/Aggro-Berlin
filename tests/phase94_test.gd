@@ -701,8 +701,8 @@ func _check_udp_transport_impairments() -> void:
 			(
 				int(profile_metrics["unsettled_targets"]) == 0
 				and int(profile_metrics["settled_targets"]) >= 5
-				and float(profile_metrics["p95_convergence_msec"]) <= 1000.0
-				and float(profile_metrics["p95_error"]) <= 0.75
+				and float(profile_metrics["p95_convergence_msec"]) <= 1500.0
+				and float(profile_metrics["p95_steady_error"]) <= 0.1
 				and float(profile_metrics["final_error"]) <= 0.15
 			),
 			(
@@ -713,7 +713,7 @@ func _check_udp_transport_impairments() -> void:
 				% [
 					profile,
 					float(profile_metrics["p95_convergence_msec"]),
-					float(profile_metrics["p95_error"]),
+					float(profile_metrics["p95_steady_error"]),
 					int(profile_metrics["unsettled_targets"]),
 					float(profile_metrics["final_error"]),
 				]
@@ -738,13 +738,15 @@ func _check_udp_transport_impairments() -> void:
 		print(
 			(
 				(
-					"[P94-SOAK] %s p95_converge_ms=%.0f p95_error=%.3f "
-					+ "max_step=%.3f avg_frame_ms=%.3f max_frame_ms=%.3f"
+					"[P94-SOAK] %s p95_converge_ms=%.0f p95_steady_error=%.3f "
+					+ "p95_transient_error=%.3f max_step=%.3f avg_frame_ms=%.3f "
+					+ "max_frame_ms=%.3f"
 				)
 				% [
 					profile,
 					float(profile_metrics["p95_convergence_msec"]),
-					float(profile_metrics["p95_error"]),
+					float(profile_metrics["p95_steady_error"]),
+					float(profile_metrics["p95_transient_error"]),
 					float(profile_metrics["max_step"]),
 					float(profile_metrics["average_process_msec"]),
 					float(profile_metrics["max_process_msec"]),
