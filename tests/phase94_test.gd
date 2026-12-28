@@ -153,17 +153,31 @@ func _check_initial_peer_player_bindings(client_peer_id: int) -> void:
 		_host.get_bound_player(CoopSessionService.SERVER_PEER_ID) == _host_player,
 		"Host roster must bind its local session peer to its player node"
 	)
+	var guest_is_valid := is_instance_valid(_guest_player)
 	_check(
-		"roster_spawns_and_binds_guest",
+		"roster_spawns_guest_character_body",
+		guest_is_valid and _guest_player is CharacterBody3D,
 		(
-			is_instance_valid(_guest_player)
-			and _guest_player is CharacterBody3D
-			and _guest_player.get_node_or_null("CollisionShape3D") is CollisionShape3D
-			and _host.get_bound_player(client_peer_id) == _guest_player
-			and _guest_player.is_in_group("coop_remote_player")
-		),
-		"Guest join must spawn a host-owned proxy and bind it to the guest peer"
+			"Host guest proxy must be a CharacterBody3D; guest=%s peers=%s"
+			% [str(_guest_player), str(_host.get_remote_peer_ids())]
+		)
 	)
+	if guest_is_valid:
+		_check(
+			"roster_guest_has_collision_shape",
+			_guest_player.get_node_or_null("CollisionShape3D") is CollisionShape3D,
+			"Host guest CharacterBody3D must carry its Capsule collider"
+		)
+		_check(
+			"roster_guest_bound_to_peer",
+			_host.get_bound_player(client_peer_id) == _guest_player,
+			"Host session must bind the spawned guest proxy to peer %d" % client_peer_id
+		)
+		_check(
+			"roster_guest_in_remote_group",
+			_guest_player.is_in_group("coop_remote_player"),
+			"Host guest proxy must remain in the coop_remote_player group"
+		)
 	_check(
 		"client_roster_spawns_host_proxy",
 		(
