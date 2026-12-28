@@ -688,7 +688,7 @@ func _check_udp_transport_impairments() -> void:
 		var target := host_start_position + Vector3(3.0 + profile_index * 1.5, 0.0, 0.0)
 		_host_player.global_position = target
 		var profile_metrics: Dictionary = await ImpairmentMetrics.measure_profile(
-			self, _client, _client_host_proxy, target, 2200
+			self, _client, _host_player, _client_host_proxy, target, 10000
 		)
 		var profile_label := "udp_profile_" + profile
 		_check(
@@ -699,13 +699,24 @@ func _check_udp_transport_impairments() -> void:
 		_check(
 			profile_label + "_correction_converges",
 			(
-				float(profile_metrics["convergence_msec"]) >= 0.0
-				and float(profile_metrics["convergence_msec"]) <= 2200.0
-				and float(profile_metrics["final_error"]) <= 0.1
+				int(profile_metrics["unsettled_targets"]) == 0
+				and int(profile_metrics["settled_targets"]) >= 5
+				and float(profile_metrics["p95_convergence_msec"]) <= 1000.0
+				and float(profile_metrics["p95_error"]) <= 0.75
+				and float(profile_metrics["final_error"]) <= 0.15
 			),
 			(
-				"Correction should converge during %s; final error %.3f"
-				% [profile, float(profile_metrics["final_error"])]
+				(
+					"Correction p95/settle failed in %s; converge=%.0f ms, error=%.3f, "
+					+ "unsettled=%d, final=%.3f"
+				)
+				% [
+					profile,
+					float(profile_metrics["p95_convergence_msec"]),
+					float(profile_metrics["p95_error"]),
+					int(profile_metrics["unsettled_targets"]),
+					float(profile_metrics["final_error"]),
+				]
 			),
 		)
 		_check(
@@ -718,7 +729,7 @@ func _check_udp_transport_impairments() -> void:
 		)
 		_check(
 			profile_label + "_movement_input_progresses",
-			int(profile_metrics["inputs_sent"]) >= 20,
+			int(profile_metrics["inputs_sent"]) >= 100,
 			(
 				"Expected sustained guest inputs under %s; sent %d"
 				% [profile, int(profile_metrics["inputs_sent"])]
@@ -727,16 +738,16 @@ func _check_udp_transport_impairments() -> void:
 		print(
 			(
 				(
-					"[P94-METRIC] %s converge_ms=%.0f avg_error=%.3f max_error=%.3f "
-					+ "max_step=%.3f avg_process_ms=%.3f"
+					"[P94-SOAK] %s p95_converge_ms=%.0f p95_error=%.3f "
+					+ "max_step=%.3f avg_frame_ms=%.3f max_frame_ms=%.3f"
 				)
 				% [
 					profile,
-					float(profile_metrics["convergence_msec"]),
-					float(profile_metrics["average_error"]),
-					float(profile_metrics["max_error"]),
+					float(profile_metrics["p95_convergence_msec"]),
+					float(profile_metrics["p95_error"]),
 					float(profile_metrics["max_step"]),
 					float(profile_metrics["average_process_msec"]),
+					float(profile_metrics["max_process_msec"]),
 				]
 			)
 		)
