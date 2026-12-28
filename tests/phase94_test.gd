@@ -667,12 +667,23 @@ func _check_udp_transport_impairments() -> void:
 
 	var peer_id := CoopSessionService.SERVER_PEER_ID
 	var proxy := _client_host_proxy
+	var guest_body := _guest_player as CharacterBody3D
+	if is_instance_valid(guest_body):
+		guest_body.global_position = Vector3.ZERO
+		guest_body.velocity = Vector3.ZERO
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+	var guest_start_position := (
+		guest_body.global_position if is_instance_valid(guest_body) else Vector3.ZERO
+	)
 	var sequence_before_impairment := _client.get_last_received_snapshot_sequence(peer_id)
 	var target := _host_player.global_position + Vector3(4.0, 0.0, 0.0)
 	_host_player.global_position = target
 	var previous_position := proxy.global_position
 	var largest_sampled_step := 0.0
 	var impairment_min_end := Time.get_ticks_msec() + 1500
+	var next_movement_input_msec := Time.get_ticks_msec()
+	var movement_inputs_sent := 0
 	var deadline := Time.get_ticks_msec() + 4000
 	while (
 		Time.get_ticks_msec() < deadline
@@ -682,6 +693,16 @@ func _check_udp_transport_impairments() -> void:
 			or proxy.global_position.distance_to(target) > 0.1
 		)
 	):
+		var now_msec := Time.get_ticks_msec()
+		if now_msec >= next_movement_input_msec:
+			var input_sequence := PlayerController.submit_coop_movement_intent(
+				_client, Vector3.RIGHT
+			)
+			if input_sequence > 0:
+				movement_inputs_sent += 1
+			next_movement_input_msec = (
+				now_msec + CoopSessionService.MOVEMENT_INPUT_INTERVAL_MSEC + 10
+			)
 		await _wait_real_msec(25)
 		var current_position := proxy.global_position
 		largest_sampled_step = maxf(
@@ -711,6 +732,23 @@ func _check_udp_transport_impairments() -> void:
 		(
 			"Interpolated proxy should not make a large sampled correction step; max %.3f"
 			% largest_sampled_step
+		)
+	)
+	var guest_horizontal_travel := 0.0
+	if is_instance_valid(guest_body):
+		guest_horizontal_travel = (
+			Vector2(
+				guest_body.global_position.x - guest_start_position.x,
+				guest_body.global_position.z - guest_start_position.z
+			)
+			. length()
+		)
+	_check(
+		"guest_movement_intent_survives_impaired_udp",
+		movement_inputs_sent >= 10 and guest_horizontal_travel > 0.5,
+		(
+			"Guest movement should reach the host through impaired UDP; inputs=%d travel=%.3f"
+			% [movement_inputs_sent, guest_horizontal_travel]
 		)
 	)
 	_host_player.global_position -= Vector3(4.0, 0.0, 0.0)

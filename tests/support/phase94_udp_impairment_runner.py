@@ -27,22 +27,23 @@ class UdpImpairmentRelay:
         self.client: tuple[str, int] | None = None
         self.enabled = False
         self.stopping = False
-        self.queue: list[tuple[float, int, bytes, tuple[str, int]]] = []
-        self.packet_index = 0
-        self.last_delivered_index = 0
+        self.queue: list[tuple[float, int, str, int, bytes, tuple[str, int]]] = []
+        self.queue_order = 0
+        self.packet_index: dict[str, int] = {}
+        self.last_delivered_index: dict[str, int] = {}
         self.stats: dict[str, int] = {}
         self._reset_stats()
         self.thread = threading.Thread(target=self._run, name="phase94-udp-relay", daemon=True)
 
     def _reset_stats(self) -> None:
-        self.packet_index = 0
-        self.last_delivered_index = 0
+        self.queue.clear()
+        self.queue_order = 0
+        self.packet_index = {"host_to_guest": 0, "guest_to_host": 0}
+        self.last_delivered_index = {"host_to_guest": 0, "guest_to_host": 0}
         self.stats = {
-            "upstream_packets": 0,
-            "delivered_packets": 0,
-            "dropped_packets": 0,
-            "delayed_packets": 0,
-            "reordered_packets": 0,
+            f"{direction}_{metric}": 0
+            for direction in ("host_to_guest", "guest_to_host")
+            for metric in ("packets", "delivered", "dropped", "delayed", "reordered")
         }
 
     def start(self) -> None:
@@ -71,44 +72,66 @@ class UdpImpairmentRelay:
         else:
             self._reply(address, {"ok": False, "error": "unknown command"})
 
+    def _schedule_impaired_packet(
+        self, packet: bytes, destination: tuple[str, int], direction: str
+    ) -> None:
+        self.packet_index[direction] += 1
+        index = self.packet_index[direction]
+        prefix = f"{direction}_"
+        self.stats[prefix + "packets"] += 1
+        # Deterministic 1-in-9 datagram loss. Long and short deadlines cause
+        # actual ENet datagrams to overtake one another in each direction.
+        if index % 9 == 0:
+            self.stats[prefix + "dropped"] += 1
+            return
+        if index % 4 == 1:
+            delay_msec = 140
+        else:
+            delay_msec = (8, 23, 13)[index % 3]
+        self.stats[prefix + "delayed"] += 1
+        self.queue_order += 1
+        heapq.heappush(
+            self.queue,
+            (
+                time.monotonic() + delay_msec / 1000.0,
+                self.queue_order,
+                direction,
+                index,
+                packet,
+                destination,
+            ),
+        )
+
     def _handle_data(self, packet: bytes, address: tuple[str, int]) -> None:
         if address == self.upstream:
             if self.client is None:
                 return
-            if not self.enabled:
-                self.data_socket.sendto(packet, self.client)
-                return
-            self.packet_index += 1
-            index = self.packet_index
-            self.stats["upstream_packets"] += 1
-            # Deterministic 1-in-9 datagram loss. Delayed packets alternate long
-            # and short deadlines, so neighboring ENet datagrams can be reordered.
-            if index % 9 == 0:
-                self.stats["dropped_packets"] += 1
-                return
-            if index % 4 == 1:
-                delay_msec = 140
+            if self.enabled:
+                self._schedule_impaired_packet(packet, self.client, "host_to_guest")
             else:
-                delay_msec = (8, 23, 13)[index % 3]
-            self.stats["delayed_packets"] += 1
-            heapq.heappush(
-                self.queue,
-                (time.monotonic() + delay_msec / 1000.0, index, packet, self.client),
-            )
+                self.data_socket.sendto(packet, self.client)
             return
 
         self.client = address
-        self.data_socket.sendto(packet, self.upstream)
+        if self.enabled:
+            self._schedule_impaired_packet(packet, self.upstream, "guest_to_host")
+        else:
+            self.data_socket.sendto(packet, self.upstream)
 
     def _deliver_due(self) -> None:
         now = time.monotonic()
         while self.queue and self.queue[0][0] <= now:
-            _deadline, index, packet, destination = heapq.heappop(self.queue)
+            _deadline, _order, direction, index, packet, destination = heapq.heappop(
+                self.queue
+            )
             self.data_socket.sendto(packet, destination)
-            self.stats["delivered_packets"] += 1
-            if index < self.last_delivered_index:
-                self.stats["reordered_packets"] += 1
-            self.last_delivered_index = max(self.last_delivered_index, index)
+            prefix = f"{direction}_"
+            self.stats[prefix + "delivered"] += 1
+            if index < self.last_delivered_index[direction]:
+                self.stats[prefix + "reordered"] += 1
+            self.last_delivered_index[direction] = max(
+                self.last_delivered_index[direction], index
+            )
 
     def _run(self) -> None:
         while not self.stopping:
@@ -204,9 +227,13 @@ def main() -> int:
     finally:
         relay.stop()
     print(f"[P94-RELAY] metrics: {json.dumps(stats, sort_keys=True)}")
-    required = ("upstream_packets", "dropped_packets", "delayed_packets", "reordered_packets")
+    required = tuple(
+        f"{direction}_{metric}"
+        for direction in ("host_to_guest", "guest_to_host")
+        for metric in ("packets", "dropped", "delayed", "reordered")
+    )
     if not all(int(stats.get(key, 0)) > 0 for key in required):
-        print("[P94-RELAY] expected real UDP loss, delay, and reordering were not observed")
+        print("[P94-RELAY] bidirectional UDP loss, delay, and reordering were not observed")
         return_code = return_code or 1
     return return_code
 
