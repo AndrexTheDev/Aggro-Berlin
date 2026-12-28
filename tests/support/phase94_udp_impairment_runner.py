@@ -339,6 +339,8 @@ def main() -> int:
                 "github_run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT"),
                 "git_sha": os.environ.get("GITHUB_SHA"),
                 "runner_os": os.environ.get("RUNNER_OS", platform.system()),
+                "runner_image": os.environ.get("ImageOS", "unknown"),
+                "runner_image_version": os.environ.get("ImageVersion", "unknown"),
                 "godot_version": os.environ.get("GODOT_VERSION"),
                 "repeat_index": int(os.environ.get("PHASE94_REPEAT_INDEX", "0")),
                 "captured_at_utc": datetime.now(timezone.utc).isoformat(),

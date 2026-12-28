@@ -23,7 +23,7 @@ env:
 
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner || 'ubuntu-latest' }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -70,6 +70,7 @@ jobs:
           - { slice: "am", tests: "phase109_test" }
           - { slice: "an", tests: "phase110_test" }
           - { slice: "ao", tests: "phase94_test" }
+          - { slice: "ap", tests: "phase94_test", runner: "ubuntu-22.04" }
     steps:
       - uses: actions/checkout@v4
 
@@ -219,10 +220,10 @@ jobs:
           retention-days: 7
 
       - name: Phase-94-Soak-Metriken hochladen
-        if: always() && matrix.slice == 'ao'
+        if: always() && contains(matrix.tests, 'phase94_test')
         uses: actions/upload-artifact@v4
         with:
-          name: phase94-soak-metrics
+          name: phase94-soak-metrics-${{ matrix.slice }}
           path: ${{ runner.temp }}/phase94-soak-*.json
           if-no-files-found: warn
           retention-days: 30
