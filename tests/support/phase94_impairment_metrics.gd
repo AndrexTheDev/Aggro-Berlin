@@ -62,8 +62,9 @@ static func measure_profile(
 		if target_settled:
 			steady_errors.append(correction_error)
 		previous_position = current_position
-		var process_msec := Performance.get_monitor(Performance.TIME_PROCESS)
-		if is_finite(process_msec) and process_msec >= 0.0:
+		var process_seconds := Performance.get_monitor(Performance.TIME_PROCESS)
+		if is_finite(process_seconds) and process_seconds > 0.0:
+			var process_msec := process_seconds * 1000.0
 			process_time_sum += process_msec
 			max_process_msec = maxf(max_process_msec, process_msec)
 			process_sample_count += 1

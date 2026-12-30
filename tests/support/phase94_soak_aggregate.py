@@ -42,6 +42,17 @@ def _read_reports(root: Path) -> list[dict[str, Any]]:
         profiles = report.get("godot_profiles", [])
         if len(profiles) != len(PROFILES) or {item.get("profile") for item in profiles} != set(PROFILES):
             raise ValueError(f"{path}: expected one metric row for each impairment profile")
+        for profile_row in profiles:
+            average_frame = _number(
+                profile_row.get("average_process_msec"),
+                f"{path}/{profile_row.get('profile')}/average_process_msec",
+            )
+            maximum_frame = _number(
+                profile_row.get("max_process_msec"),
+                f"{path}/{profile_row.get('profile')}/max_process_msec",
+            )
+            if average_frame <= 0.0 or maximum_frame < average_frame:
+                raise ValueError(f"{path}: invalid process-frame time metrics for {profile_row.get('profile')}")
         relay = report.get("relay", {})
         for profile in PROFILES:
             if int(relay.get(f"{profile}_duration_msec", 0)) < 9500:
@@ -133,6 +144,7 @@ def build_summary(reports: list[dict[str, Any]]) -> tuple[dict[str, Any], str]:
             convergence = values["godot"]["p95_convergence_msec"]
             steady_error = values["godot"]["p95_steady_error"]
             average_frame = values["godot"]["average_process_msec"]
+            maximum_frame = values["godot"]["max_process_msec"]
             rates = values["relay"]
             print(
                 "::notice::[P94-AGGREGATE] "
@@ -142,6 +154,7 @@ def build_summary(reports: list[dict[str, Any]]) -> tuple[dict[str, Any], str]:
                 f"steady_error_p95_m={steady_error['median']:.4f} "
                 f"range_m=[{steady_error['min']:.4f},{steady_error['max']:.4f}] "
                 f"mean_frame_ms={average_frame['median']:.3f} "
+                f"max_frame_ms={maximum_frame['median']:.3f} "
                 f"host_to_guest_Bps={rates['host_to_guest_bytes_per_sec']['median']:.1f} "
                 f"guest_to_host_Bps={rates['guest_to_host_bytes_per_sec']['median']:.1f}"
             )
