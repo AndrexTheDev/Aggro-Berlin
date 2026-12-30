@@ -99,11 +99,13 @@ loss, 8–120 ms scheduled delay), moderate (1-in-9 loss, 8–140 ms), and heavy
 reordering and bytes in both directions for every profile. The test checks snapshot progression,
 at least five settled corrections per profile, p95 convergence ≤1.5 s, p95 steady-state error
 ≤0.1 m, final error ≤0.15 m, bounded sampled steps and movement input; it emits transient-error,
-process-frame and per-direction relay-byte-rate diagnostics. GitHub Actions run 52401862898
+process-frame and per-direction relay-byte-rate diagnostics. GitHub Actions run 52768045783
 passed three repeated sweeps on both `ubuntu-latest` and `ubuntu-22.04` (Phase-94 jobs
-162092065683 and 162092065670). It retained three structured JSON reports per runner in separate
-30-day artifacts. These are localhost diagnostics, not production budget gates or general
-Internet-path results. See
+163325378205 and 163325378194). Aggregation job 163328204975 validated all six reports and
+retained the combined summary plus per-runner input artifacts for 30 days. First observed p95
+convergence medians span 433–616 ms; process-frame medians span 0.282–0.500 ms, with ranges and
+profile detail in [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md). These are localhost
+diagnostics, not production budget gates or general Internet-path results. See
 [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md) and
 [`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
 
@@ -122,11 +124,12 @@ absent.
 only through a deterministic localhost relay; real-world network paths and sustained quality
 measurements remain open. Client prediction and movement modifiers/world interactions are not
 fully aligned. Three repeated sweeps per image now run on both `ubuntu-latest` and `ubuntu-22.04`,
-with machine-readable reports retained for 30 days. Next bounded increment: aggregate the
-cross-runner repetitions, inspect spread/outliers and establish byte/frame-process budget gates
-only where the baseline is stable. Then extend the soak duration and continue with late join,
-persistence and gameplay authority. Do not advertise online co-op as implemented until the
-end-to-end slice passes.
+with six machine-readable inputs and an aggregate summary retained for 30 days. The first baseline
+has broad convergence ranges (up to 283–833 ms) and image-dependent frame timings; it is not yet
+stable enough to set production budgets. Next bounded increment: collect another independent
+cross-runner sample and compare profile distributions before setting byte/frame-process gates.
+Then extend the soak duration and continue with late join, persistence and gameplay authority. Do
+not advertise online co-op as implemented until the end-to-end slice passes.
 
 ### Phase 95 — spatial audio: workshop-first slice
 

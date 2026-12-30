@@ -27,14 +27,20 @@ Relay counters require actual drops, delays, reordering and byte traffic per pro
 The test checks snapshot progress, at least five settled targets, p95 convergence (≤1.5 s),
 p95 steady-state error (≤0.1 m), final error (≤0.15 m), bounded maximum correction step, and
 guest input movement. It emits p95 transient error and mean/max process-frame time; the relay
-records bytes/sec per direction. GitHub Actions run 52401862898 passed three repeated 30-second
-sweeps on both `ubuntu-latest` and `ubuntu-22.04` (Phase-94 jobs 162092065683 and 162092065670,
-Godot 4.7.2). It retains three structured JSON reports per runner in `phase94-soak-metrics-ao`
-and `phase94-soak-metrics-ap` (30-day retention), including per-profile correction, frame-time,
-relay byte-rate, run, image and repetition metadata. This extends the single-runner repetitions
-from 52400533572; earlier 2.2-second-profile run 52392956660 is superseded. These localhost
-measurements are diagnostic—not production CPU/bandwidth gates or general Internet-path results;
-the p95 frame/byte values are not yet release budgets.
+records bytes/sec per direction. GitHub Actions run 52768045783 passed three repeated 30-second
+sweeps on both `ubuntu-latest` (`ubuntu26`) and `ubuntu-22.04` (`ubuntu22`), with Phase-94 jobs
+163325378205 and 163325378194. A dependent aggregation job (163328204975) validated all six
+reports, published `phase94-soak-summary`, and surfaced medians/ranges as Actions annotations.
+Across the three repetitions, p95 convergence medians/ranges (ms) were: mild 533 [467,717] /
+533 [433,717], moderate 516 [283,633] / 616 [334,633], and heavy 433 [333,499] / 550 [416,833]
+(ubuntu26 / ubuntu22). p95 settled error rounded to 0.0000 m in each profile/image group. Median
+mean process-frame time ranged 0.468–0.500 ms on ubuntu26 and 0.282–0.311 ms on ubuntu22; median
+maximum frame time ranged 0.513–0.617 ms and 0.337–0.388 ms respectively. Relay byte rates were
+also aggregated in both directions. The six input JSON reports are retained separately in
+`phase94-soak-metrics-ao` and `phase94-soak-metrics-ap`; the combined summary is retained in
+`phase94-soak-summary` (all 30 days). An earlier reporting bug treated Godot's process-time
+seconds as milliseconds; the timings above were captured after conversion to milliseconds. These
+localhost diagnostics are not production CPU/bandwidth budgets or general Internet-path results.
 Host jump is floor-validated and cooldown-limited; nominal speed
 and acceleration values follow `PlayerController`. Local stamina/injury modifiers, crouch shape,
 jump buffer/coyote/mantle parity and full player state are not replicated. HUD or
