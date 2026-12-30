@@ -310,10 +310,10 @@ def main() -> int:
         for metric in ("packets", "bytes", "bytes_per_sec", "dropped", "delayed", "reordered")
     )
     durations_ok = all(
-        int(stats.get(f"{profile}_duration_msec", 0)) >= 9500 for profile in PROFILES
+        int(stats.get(f"{profile}_duration_msec", 0)) >= 29500 for profile in PROFILES
     )
     if not durations_ok or not all(int(stats.get(key, 0)) > 0 for key in required):
-        print("[P94-RELAY] impairment sweep missed a profile or required direction metric")
+        print("[P94-RELAY] 30-second sweep missed a profile or required direction metric")
         return_code = return_code or 1
 
     profile_metrics: list[dict[str, Any]] = []

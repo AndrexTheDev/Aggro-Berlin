@@ -688,7 +688,7 @@ func _check_udp_transport_impairments() -> void:
 		var target := host_start_position + Vector3(3.0 + profile_index * 1.5, 0.0, 0.0)
 		_host_player.global_position = target
 		var profile_metrics: Dictionary = await ImpairmentMetrics.measure_profile(
-			self, _client, _host_player, _client_host_proxy, target, 10000
+			self, _client, _host_player, _client_host_proxy, target, 30000
 		)
 		var profile_report := profile_metrics.duplicate()
 		profile_report["profile"] = profile
@@ -703,7 +703,7 @@ func _check_udp_transport_impairments() -> void:
 			profile_label + "_correction_converges",
 			(
 				int(profile_metrics["unsettled_targets"]) == 0
-				and int(profile_metrics["settled_targets"]) >= 5
+				and int(profile_metrics["settled_targets"]) >= 12
 				and float(profile_metrics["p95_convergence_msec"]) <= 1500.0
 				and float(profile_metrics["p95_steady_error"]) <= 0.1
 				and float(profile_metrics["final_error"]) <= 0.15
@@ -743,7 +743,7 @@ func _check_udp_transport_impairments() -> void:
 				(
 					"[P94-SOAK] %s p95_converge_ms=%.0f p95_steady_error=%.3f "
 					+ "p95_transient_error=%.3f max_step=%.3f avg_frame_ms=%.3f "
-					+ "max_frame_ms=%.3f"
+					+ "p95_frame_ms=%.3f max_frame_ms=%.3f"
 				)
 				% [
 					profile,
@@ -752,6 +752,7 @@ func _check_udp_transport_impairments() -> void:
 					float(profile_metrics["p95_transient_error"]),
 					float(profile_metrics["max_step"]),
 					float(profile_metrics["average_process_msec"]),
+					float(profile_metrics["p95_process_msec"]),
 					float(profile_metrics["max_process_msec"]),
 				]
 			)
@@ -838,7 +839,6 @@ func _check_jittered_snapshot_delivery() -> void:
 			% [first_displacement, allowed_displacement, elapsed_seconds * 1000.0]
 		)
 	)
-	# Omit first_sequence + 1 to model a dropped update; the prior target must remain stable.
 	await _wait_real_msec(100)
 	var after_dropped_update := proxy.global_position
 	_check(

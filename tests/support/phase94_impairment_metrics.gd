@@ -23,7 +23,6 @@ static func measure_profile(
 		Vector3(1.0, 0.0, 0.0),
 		Vector3(-0.5, 0.0, 0.0),
 		Vector3(1.5, 0.0, 0.0),
-		Vector3.ZERO,
 	]
 	var target_index := 0
 	var current_target := base_target
@@ -34,19 +33,20 @@ static func measure_profile(
 	var next_input_msec := start_msec
 	var inputs_sent := 0
 	var process_time_sum := 0.0
+	var process_frame_samples: Array[float] = []
 	var max_process_msec := 0.0
 	var process_sample_count := 0
 	while Time.get_ticks_msec() < deadline:
 		var now_msec := Time.get_ticks_msec()
-		if now_msec >= next_target_change_msec and target_index < target_offsets.size() - 1:
+		if now_msec >= next_target_change_msec:
 			if not target_settled:
 				unsettled_targets += 1
-			target_index += 1
+			target_index = (target_index + 1) % target_offsets.size()
 			current_target = base_target + target_offsets[target_index]
 			host_player.global_position = current_target
 			target_change_msec = now_msec
 			target_settled = false
-			next_target_change_msec += 2000
+			next_target_change_msec = now_msec + 2000
 		if now_msec >= next_input_msec:
 			if PlayerController.submit_coop_movement_intent(session, Vector3.RIGHT) > 0:
 				inputs_sent += 1
@@ -66,12 +66,14 @@ static func measure_profile(
 		if is_finite(process_seconds) and process_seconds > 0.0:
 			var process_msec := process_seconds * 1000.0
 			process_time_sum += process_msec
+			process_frame_samples.append(process_msec)
 			max_process_msec = maxf(max_process_msec, process_msec)
 			process_sample_count += 1
 	if not target_settled:
 		unsettled_targets += 1
 	var average_process_msec := process_time_sum / maxf(float(process_sample_count), 1.0)
 	return {
+		"duration_msec": Time.get_ticks_msec() - start_msec,
 		"sequence_before": sequence_before,
 		"sequence_after": session.get_last_received_snapshot_sequence(peer_id),
 		"p95_convergence_msec": percentile95(convergence_samples),
@@ -83,6 +85,7 @@ static func measure_profile(
 		"max_step": max_step,
 		"inputs_sent": inputs_sent,
 		"average_process_msec": average_process_msec,
+		"p95_process_msec": percentile95(process_frame_samples),
 		"max_process_msec": max_process_msec,
 	}
 

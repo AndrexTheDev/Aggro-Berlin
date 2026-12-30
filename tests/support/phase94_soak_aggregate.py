@@ -18,6 +18,7 @@ METRICS = {
     "final_error": "final error m",
     "max_step": "maximum correction step m",
     "average_process_msec": "mean process frame ms",
+    "p95_process_msec": "p95 process frame ms",
     "max_process_msec": "maximum process frame ms",
 }
 RELAY_METRICS = (
@@ -51,12 +52,30 @@ def _read_reports(root: Path) -> list[dict[str, Any]]:
                 profile_row.get("max_process_msec"),
                 f"{path}/{profile_row.get('profile')}/max_process_msec",
             )
-            if average_frame <= 0.0 or maximum_frame < average_frame:
+            p95_frame = _number(
+                profile_row.get("p95_process_msec"),
+                f"{path}/{profile_row.get('profile')}/p95_process_msec",
+            )
+            if average_frame <= 0.0 or p95_frame <= 0.0 or maximum_frame < max(average_frame, p95_frame):
                 raise ValueError(f"{path}: invalid process-frame time metrics for {profile_row.get('profile')}")
+            if int(profile_row.get("unsettled_targets", 0)) != 0 or int(profile_row.get("settled_targets", 0)) < 12:
+                raise ValueError(f"{path}: insufficient settled correction targets for {profile_row.get('profile')}")
+            convergence = _number(profile_row.get("p95_convergence_msec"), "p95_convergence_msec")
+            steady_error = _number(profile_row.get("p95_steady_error"), "p95_steady_error")
+            final_error = _number(profile_row.get("final_error"), "final_error")
+            max_step = _number(profile_row.get("max_step"), "max_step")
+            if convergence < 0.0 or convergence > 1500.0:
+                raise ValueError(f"{path}: convergence p95 exceeds 1500 ms for {profile_row.get('profile')}")
+            if steady_error < 0.0 or steady_error > 0.1 or final_error < 0.0 or final_error > 0.15:
+                raise ValueError(f"{path}: correction error threshold exceeded for {profile_row.get('profile')}")
+            if max_step >= 1.5 or int(profile_row.get("inputs_sent", 0)) < 100:
+                raise ValueError(f"{path}: movement/correction guard failed for {profile_row.get('profile')}")
+            if int(profile_row.get("duration_msec", 0)) < 29500:
+                raise ValueError(f"{path}: soak duration is below 29500 ms for {profile_row.get('profile')}")
         relay = report.get("relay", {})
         for profile in PROFILES:
-            if int(relay.get(f"{profile}_duration_msec", 0)) < 9500:
-                raise ValueError(f"{path}: {profile} duration is below 9500 ms")
+            if int(relay.get(f"{profile}_duration_msec", 0)) < 29500:
+                raise ValueError(f"{path}: {profile} duration is below 29500 ms")
             for direction_metric in RELAY_METRICS:
                 if int(relay.get(f"{profile}_{direction_metric}", 0)) <= 0:
                     raise ValueError(f"{path}: missing relay rate {profile}_{direction_metric}")
@@ -144,6 +163,7 @@ def build_summary(reports: list[dict[str, Any]]) -> tuple[dict[str, Any], str]:
             convergence = values["godot"]["p95_convergence_msec"]
             steady_error = values["godot"]["p95_steady_error"]
             average_frame = values["godot"]["average_process_msec"]
+            p95_frame = values["godot"]["p95_process_msec"]
             maximum_frame = values["godot"]["max_process_msec"]
             rates = values["relay"]
             print(
@@ -154,6 +174,7 @@ def build_summary(reports: list[dict[str, Any]]) -> tuple[dict[str, Any], str]:
                 f"steady_error_p95_m={steady_error['median']:.4f} "
                 f"range_m=[{steady_error['min']:.4f},{steady_error['max']:.4f}] "
                 f"mean_frame_ms={average_frame['median']:.3f} "
+                f"p95_frame_ms={p95_frame['median']:.3f} "
                 f"max_frame_ms={maximum_frame['median']:.3f} "
                 f"host_to_guest_Bps={rates['host_to_guest_bytes_per_sec']['median']:.1f} "
                 f"guest_to_host_Bps={rates['guest_to_host_bytes_per_sec']['median']:.1f}"
