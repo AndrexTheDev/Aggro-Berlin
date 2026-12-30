@@ -52,6 +52,9 @@ static func measure_profile(
 				inputs_sent += 1
 			next_input_msec = now_msec + CoopSessionService.MOVEMENT_INPUT_INTERVAL_MSEC + 10
 		await owner.get_tree().process_frame
+		if not is_instance_valid(proxy) or not session.is_connected_to_host():
+			unsettled_targets += 1
+			break
 		var current_position := proxy.global_position
 		var correction_error := current_position.distance_to(current_target)
 		max_step = maxf(max_step, current_position.distance_to(previous_position))
@@ -72,6 +75,7 @@ static func measure_profile(
 	if not target_settled:
 		unsettled_targets += 1
 	var average_process_msec := process_time_sum / maxf(float(process_sample_count), 1.0)
+	var proxy_valid := is_instance_valid(proxy) and session.is_connected_to_host()
 	return {
 		"duration_msec": Time.get_ticks_msec() - start_msec,
 		"sequence_before": sequence_before,
@@ -79,7 +83,8 @@ static func measure_profile(
 		"p95_convergence_msec": percentile95(convergence_samples),
 		"settled_targets": convergence_samples.size(),
 		"unsettled_targets": unsettled_targets,
-		"final_error": proxy.global_position.distance_to(current_target),
+		"proxy_valid": proxy_valid,
+		"final_error": proxy.global_position.distance_to(current_target) if proxy_valid else -1.0,
 		"p95_steady_error": percentile95(steady_errors),
 		"p95_transient_error": percentile95(transient_errors),
 		"max_step": max_step,

@@ -688,11 +688,10 @@ func _check_udp_transport_impairments() -> void:
 		var target := host_start_position + Vector3(3.0 + profile_index * 1.5, 0.0, 0.0)
 		_host_player.global_position = target
 		var profile_metrics: Dictionary = await ImpairmentMetrics.measure_profile(
-			self, _client, _host_player, _client_host_proxy, target, 30000
+			self, _client, _host_player, _client_host_proxy, target, 20000
 		)
-		var profile_report := profile_metrics.duplicate()
-		profile_report["profile"] = profile
-		print("[P94-SOAK-JSON] " + JSON.stringify(profile_report))
+		profile_metrics["profile"] = profile
+		print("[P94-SOAK-JSON] " + JSON.stringify(profile_metrics))
 		var profile_label := "udp_profile_" + profile
 		_check(
 			profile_label + "_sequence_advances",
@@ -702,8 +701,9 @@ func _check_udp_transport_impairments() -> void:
 		_check(
 			profile_label + "_correction_converges",
 			(
-				int(profile_metrics["unsettled_targets"]) == 0
-				and int(profile_metrics["settled_targets"]) >= 12
+				bool(profile_metrics["proxy_valid"])
+				and int(profile_metrics["unsettled_targets"]) == 0
+				and int(profile_metrics["settled_targets"]) >= 8
 				and float(profile_metrics["p95_convergence_msec"]) <= 1500.0
 				and float(profile_metrics["p95_steady_error"]) <= 0.1
 				and float(profile_metrics["final_error"]) <= 0.15

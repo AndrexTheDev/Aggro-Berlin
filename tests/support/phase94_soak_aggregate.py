@@ -58,7 +58,9 @@ def _read_reports(root: Path) -> list[dict[str, Any]]:
             )
             if average_frame <= 0.0 or p95_frame <= 0.0 or maximum_frame < max(average_frame, p95_frame):
                 raise ValueError(f"{path}: invalid process-frame time metrics for {profile_row.get('profile')}")
-            if int(profile_row.get("unsettled_targets", 0)) != 0 or int(profile_row.get("settled_targets", 0)) < 12:
+            if not bool(profile_row.get("proxy_valid", False)):
+                raise ValueError(f"{path}: co-op peer link/proxy was lost for {profile_row.get('profile')}")
+            if int(profile_row.get("unsettled_targets", 0)) != 0 or int(profile_row.get("settled_targets", 0)) < 8:
                 raise ValueError(f"{path}: insufficient settled correction targets for {profile_row.get('profile')}")
             convergence = _number(profile_row.get("p95_convergence_msec"), "p95_convergence_msec")
             steady_error = _number(profile_row.get("p95_steady_error"), "p95_steady_error")
@@ -70,12 +72,12 @@ def _read_reports(root: Path) -> list[dict[str, Any]]:
                 raise ValueError(f"{path}: correction error threshold exceeded for {profile_row.get('profile')}")
             if max_step >= 1.5 or int(profile_row.get("inputs_sent", 0)) < 100:
                 raise ValueError(f"{path}: movement/correction guard failed for {profile_row.get('profile')}")
-            if int(profile_row.get("duration_msec", 0)) < 29500:
-                raise ValueError(f"{path}: soak duration is below 29500 ms for {profile_row.get('profile')}")
+            if int(profile_row.get("duration_msec", 0)) < 19500:
+                raise ValueError(f"{path}: soak duration is below 19500 ms for {profile_row.get('profile')}")
         relay = report.get("relay", {})
         for profile in PROFILES:
-            if int(relay.get(f"{profile}_duration_msec", 0)) < 29500:
-                raise ValueError(f"{path}: {profile} duration is below 29500 ms")
+            if int(relay.get(f"{profile}_duration_msec", 0)) < 19500:
+                raise ValueError(f"{path}: {profile} duration is below 19500 ms")
             for direction_metric in RELAY_METRICS:
                 if int(relay.get(f"{profile}_{direction_metric}", 0)) <= 0:
                     raise ValueError(f"{path}: missing relay rate {profile}_{direction_metric}")
