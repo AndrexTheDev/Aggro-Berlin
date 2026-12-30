@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Validate repeated Phase-94 reports and summarize cross-runner distributions."""
+
+from __future__ import annotations
+
+import json
+import math
+import statistics
+import sys
+from pathlib import Path
+from typing import Any
+
+PROFILES = ("mild", "moderate", "heavy")
+METRICS = {
+    "p95_convergence_msec": "p95 convergence ms",
+    "p95_steady_error": "p95 settled error m",
+    "p95_transient_error": "p95 transient error m",
+    "final_error": "final error m",
+    "max_step": "maximum correction step m",
+    "average_process_msec": "mean process frame ms",
+    "max_process_msec": "maximum process frame ms",
+}
+RELAY_METRICS = (
+    "host_to_guest_bytes_per_sec",
+    "guest_to_host_bytes_per_sec",
+)
+
+
+def _read_reports(root: Path) -> list[dict[str, Any]]:
+    reports: list[dict[str, Any]] = []
+    for path in sorted(root.rglob("*.json")):
+        report = json.loads(path.read_text(encoding="utf-8"))
+        if report.get("schema_version") != 1:
+            raise ValueError(f"{path}: unsupported schema_version")
+        if report.get("test_exit_code") != 0:
+            raise ValueError(f"{path}: Phase-94 exit code was {report.get('test_exit_code')}")
+        metadata = report.get("run", {})
+        if not metadata.get("runner_image") or metadata["runner_image"] == "unknown":
+            raise ValueError(f"{path}: missing runner image metadata")
+        if not isinstance(metadata.get("repeat_index"), int) or metadata["repeat_index"] < 1:
+            raise ValueError(f"{path}: invalid repetition index")
+        profiles = report.get("godot_profiles", [])
+        if {item.get("profile") for item in profiles} != set(PROFILES):
+            raise ValueError(f"{path}: expected one metric row for each impairment profile")
+        relay = report.get("relay", {})
+        for profile in PROFILES:
+            if int(relay.get(f"{profile}_duration_msec", 0)) < 9500:
+                raise ValueError(f"{path}: {profile} duration is below 9500 ms")
+            for direction_metric in RELAY_METRICS:
+                if int(relay.get(f"{profile}_{direction_metric}", 0)) <= 0:
+                    raise ValueError(f"{path}: missing relay rate {profile}_{direction_metric}")
+        report["_source"] = str(path)
+        reports.append(report)
+    if not reports:
+        raise ValueError(f"no JSON reports found under {root}")
+    return reports
+
+
+def _number(value: Any, label: str) -> float:
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError(f"non-finite metric {label}: {value}")
+    return number
+
+
+def _summarize(values: list[float]) -> tuple[float, float, float]:
+    return statistics.median(values), min(values), max(values)
+
+
+def build_summary(reports: list[dict[str, Any]]) -> tuple[dict[str, Any], str]:
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for report in reports:
+        grouped.setdefault(report["run"]["runner_image"], []).append(report)
+
+    expected_repetitions = {1, 2, 3}
+    for image, image_reports in grouped.items():
+        repeats = [report["run"]["repeat_index"] for report in image_reports]
+        if len(repeats) != len(expected_repetitions) or set(repeats) != expected_repetitions:
+            raise ValueError(f"runner image {image}: expected exactly repetitions 1, 2, 3; got {repeats}")
+    if len(grouped) != 2:
+        raise ValueError(f"expected exactly two runner images; found {sorted(grouped)}")
+
+    summary: dict[str, Any] = {
+        "schema_version": 1,
+        "report_count": len(reports),
+        "runner_images": {},
+    }
+    lines = [
+        "# Phase-94 co-op soak cross-runner summary",
+        "",
+        f"Validated {len(reports)} passing reports across {len(grouped)} runner images.",
+        "Values below show median [minimum, maximum] across three independent repetitions.",
+        "",
+        "| Runner image | Profile | Metric | Median [min, max] |",
+        "|---|---|---|---:|",
+    ]
+    for image in sorted(grouped):
+        image_reports = sorted(grouped[image], key=lambda report: report["run"]["repeat_index"])
+        image_summary: dict[str, Any] = {"repetitions": len(image_reports), "profiles": {}}
+        for profile in PROFILES:
+            rows = [
+                next(row for row in report["godot_profiles"] if row["profile"] == profile)
+                for report in image_reports
+            ]
+            profile_summary: dict[str, Any] = {}
+            for key, label in METRICS.items():
+                values = [_number(row[key], f"{image}/{profile}/{key}") for row in rows]
+                median, minimum, maximum = _summarize(values)
+                profile_summary[key] = {"median": median, "min": minimum, "max": maximum}
+                lines.append(f"| {image} | {profile} | {label} | {median:.3f} [{minimum:.3f}, {maximum:.3f}] |")
+            relay_summary: dict[str, Any] = {}
+            for direction_metric in RELAY_METRICS:
+                values = [
+                    _number(report["relay"][f"{profile}_{direction_metric}"], direction_metric)
+                    for report in image_reports
+                ]
+                median, minimum, maximum = _summarize(values)
+                relay_summary[direction_metric] = {"median": median, "min": minimum, "max": maximum}
+                label = direction_metric.replace("_", " ")
+                lines.append(f"| {image} | {profile} | {label} | {median:.1f} [{minimum:.1f}, {maximum:.1f}] |")
+            image_summary["profiles"][profile] = {"godot": profile_summary, "relay": relay_summary}
+        summary["runner_images"][image] = image_summary
+
+    lines.extend(
+        [
+            "",
+            "These localhost relay results are diagnostic. This report does not define production budgets or characterize public Internet paths.",
+        ]
+    )
+    return summary, "\n".join(lines) + "\n"
+
+
+def main() -> int:
+    if len(sys.argv) != 3:
+        print("usage: phase94_soak_aggregate.py REPORT_DIRECTORY OUTPUT_JSON", file=sys.stderr)
+        return 2
+    try:
+        reports = _read_reports(Path(sys.argv[1]))
+        summary, markdown = build_summary(reports)
+        output = Path(sys.argv[2])
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        summary_path = Path(__import__("os").environ.get("GITHUB_STEP_SUMMARY", ""))
+        if str(summary_path) not in ("", "."):
+            with summary_path.open("a", encoding="utf-8") as stream:
+                stream.write(markdown)
+        print(markdown, end="")
+        print(f"[P94-AGGREGATE] wrote {output}")
+    except (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError, StopIteration) as error:
+        print(f"[P94-AGGREGATE] FAIL: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

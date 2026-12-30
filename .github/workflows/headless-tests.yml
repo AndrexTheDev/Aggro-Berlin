@@ -228,6 +228,32 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  phase94_soak_aggregate:
+    name: Phase-94 soak summary (cross-runner)
+    needs: tests
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Phase-94-Metrikartefakte herunterladen
+        uses: actions/download-artifact@v4
+        with:
+          pattern: phase94-soak-metrics-*
+          path: phase94-metrics
+          merge-multiple: false
+
+      - name: Wiederholungen und Runner-Streuung aggregieren
+        run: python3 tests/support/phase94_soak_aggregate.py phase94-metrics phase94-soak-summary.json
+
+      - name: Aggregierte Metriken hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase94-soak-summary
+          path: phase94-soak-summary.json
+          retention-days: 30
+
   phase15_probe:
     runs-on: ubuntu-latest
     timeout-minutes: 15
