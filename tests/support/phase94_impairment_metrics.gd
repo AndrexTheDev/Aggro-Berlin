@@ -86,6 +86,15 @@ static func measure_profile(
 	}
 
 
+static func wait_for_proxy_settle(
+	owner: Node, proxy: Node3D, target: Vector3, timeout_msec: int
+) -> bool:
+	var deadline := Time.get_ticks_msec() + timeout_msec
+	while proxy.global_position.distance_to(target) > 0.1 and Time.get_ticks_msec() < deadline:
+		await owner.get_tree().process_frame
+	return proxy.global_position.distance_to(target) <= 0.1
+
+
 static func percentile95(samples: Array[float]) -> float:
 	if samples.is_empty():
 		return -1.0

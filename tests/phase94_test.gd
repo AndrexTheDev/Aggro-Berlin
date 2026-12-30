@@ -807,23 +807,37 @@ func _check_jittered_snapshot_delivery() -> void:
 		return
 	var peer_id := CoopSessionService.SERVER_PEER_ID
 	var proxy := _client_host_proxy
+	var baseline_settled := await ImpairmentMetrics.wait_for_proxy_settle(
+		self, proxy, _host_player.global_position, 1000
+	)
+	_check(
+		"snapshot_baseline_settled", baseline_settled, "Proxy must settle before synthetic jitter"
+	)
+	if not baseline_settled:
+		return
 	var start_position := proxy.global_position
 	var first_sequence := _client.get_last_received_snapshot_sequence(peer_id) + 10000
 	var first_target := start_position + Vector3(4.0, 0.0, 0.0)
 	await _wait_real_msec(120)  # deterministic delivery delay
+	var first_delivery_msec := Time.get_ticks_msec()
 	_client.rpc_receive_player_snapshot(first_sequence, peer_id, first_target)
 	await _wait_real_msec(80)
 	var after_first_delivery := proxy.global_position
+	var first_displacement := after_first_delivery.distance_to(start_position)
+	var elapsed_seconds := float(Time.get_ticks_msec() - first_delivery_msec) / 1000.0
+	var allowed_displacement := minf(3.8, 12.0 * elapsed_seconds + 0.15)
 	_check(
 		"delayed_snapshot_accepted_without_teleport",
 		(
 			_client.get_last_received_snapshot_sequence(peer_id) == first_sequence
-			and after_first_delivery.distance_to(start_position) > 0.05
-			and after_first_delivery.distance_to(start_position) < 2.0
+			and first_displacement > 0.05
+			and first_displacement < allowed_displacement
 		),
-		"Delayed snapshot should start bounded interpolation instead of snapping the proxy"
+		(
+			"Delayed snapshot moved %.3f m (budget %.3f m, %.1f ms)"
+			% [first_displacement, allowed_displacement, elapsed_seconds * 1000.0]
+		)
 	)
-
 	# Omit first_sequence + 1 to model a dropped update; the prior target must remain stable.
 	await _wait_real_msec(100)
 	var after_dropped_update := proxy.global_position
