@@ -40,7 +40,7 @@ def _read_reports(root: Path) -> list[dict[str, Any]]:
         if not isinstance(metadata.get("repeat_index"), int) or metadata["repeat_index"] < 1:
             raise ValueError(f"{path}: invalid repetition index")
         profiles = report.get("godot_profiles", [])
-        if {item.get("profile") for item in profiles} != set(PROFILES):
+        if len(profiles) != len(PROFILES) or {item.get("profile") for item in profiles} != set(PROFILES):
             raise ValueError(f"{path}: expected one metric row for each impairment profile")
         relay = report.get("relay", {})
         for profile in PROFILES:
@@ -127,6 +127,24 @@ def build_summary(reports: list[dict[str, Any]]) -> tuple[dict[str, Any], str]:
             "These localhost relay results are diagnostic. This report does not define production budgets or characterize public Internet paths.",
         ]
     )
+    for image in sorted(grouped):
+        for profile in PROFILES:
+            values = summary["runner_images"][image]["profiles"][profile]
+            convergence = values["godot"]["p95_convergence_msec"]
+            steady_error = values["godot"]["p95_steady_error"]
+            average_frame = values["godot"]["average_process_msec"]
+            rates = values["relay"]
+            print(
+                "::notice::[P94-AGGREGATE] "
+                f"image={image} profile={profile} "
+                f"convergence_p95_ms={convergence['median']:.1f} "
+                f"range_ms=[{convergence['min']:.1f},{convergence['max']:.1f}] "
+                f"steady_error_p95_m={steady_error['median']:.4f} "
+                f"range_m=[{steady_error['min']:.4f},{steady_error['max']:.4f}] "
+                f"mean_frame_ms={average_frame['median']:.3f} "
+                f"host_to_guest_Bps={rates['host_to_guest_bytes_per_sec']['median']:.1f} "
+                f"guest_to_host_Bps={rates['guest_to_host_bytes_per_sec']['median']:.1f}"
+            )
     return summary, "\n".join(lines) + "\n"
 
 
