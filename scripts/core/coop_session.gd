@@ -19,6 +19,7 @@ enum MovementMode { WALK, SPRINT, CROUCH }
 
 const MAX_REMOTE_PEERS := 1
 const SERVER_PEER_ID := 1
+const GUEST_PROFILE_SLOT_COUNT := 8
 const MAX_TRIGGER_ID_LENGTH := 64
 const MISSION_TRIGGER_REQUEST_COOLDOWN_MSEC := 200
 const MOVEMENT_INPUT_INTERVAL_MSEC := 50
@@ -430,6 +431,18 @@ func has_peer_accepted_mission(peer_id: int, trigger_id: String) -> bool:
 func get_peer_mission_progress(peer_id: int) -> Dictionary:
 	var progress: Dictionary = _peer_mission_progress.get(peer_id, {})
 	return progress.duplicate(true)
+
+
+func _assign_guest_profile_slot(
+	peer_id: int, slot_index: int, save_path: String = CoopProfileStore.SAVE_PATH
+) -> bool:
+	if slot_index < 1 or slot_index > GUEST_PROFILE_SLOT_COUNT:
+		return false
+	var profile_id := "guest-slot-%02d" % slot_index
+	for bound_peer_id in _peer_profile_ids:
+		if int(bound_peer_id) != peer_id and _peer_profile_ids[bound_peer_id] == profile_id:
+			return false
+	return _bind_peer_profile(peer_id, profile_id, save_path)
 
 
 func _bind_peer_profile(

@@ -117,6 +117,38 @@ static func invalid_payloads_are_rejected(session: CoopSessionService) -> Array[
 	return results
 
 
+static func profile_slot_assignment_checks(
+	host: CoopSessionService,
+	client: CoopSessionService,
+	peer_id: int,
+	slot_index: int,
+	path: String
+) -> Array[Dictionary]:
+	var assigned := host._assign_guest_profile_slot(peer_id, slot_index, path)
+	var invalid_slots_rejected := (
+		not host._assign_guest_profile_slot(peer_id, 0, path)
+		and not host._assign_guest_profile_slot(
+			peer_id, CoopSessionService.GUEST_PROFILE_SLOT_COUNT + 1, path
+		)
+	)
+	var same_session_reassignment_rejected := not host._assign_guest_profile_slot(
+		peer_id, slot_index + 1, path
+	)
+	return [
+		{
+			"label": "host_assigns_valid_guest_slot",
+			"passed": assigned and invalid_slots_rejected and same_session_reassignment_rejected,
+			"detail":
+			"Host accepts one valid slot and rejects invalid or same-session reassignment",
+		},
+		{
+			"label": "guest_cannot_assign_host_profile_slot",
+			"passed": not client._assign_guest_profile_slot(peer_id, slot_index, path),
+			"detail": "Clients must not select host-managed persistent profile slots",
+		},
+	]
+
+
 static func profile_storage_checks(path: String) -> Array[Dictionary]:
 	var absolute_path := ProjectSettings.globalize_path(path)
 	DirAccess.remove_absolute(absolute_path)
@@ -216,7 +248,7 @@ static func disconnect_and_reconnect(
 	host_roster: CoopPlayerRoster,
 	previous_peer_id: int,
 	port: int,
-	profile_id: String,
+	slot_index: int,
 	profile_path: String
 ) -> Dictionary:
 	client.leave_session()
@@ -237,7 +269,7 @@ static func disconnect_and_reconnect(
 	)
 	var new_peer_id := client.get_local_peer_id()
 	var host_registered := reconnected and await _wait_for_host_peer(host, new_peer_id, 6000)
-	var profile_bound := host._bind_peer_profile(new_peer_id, profile_id, profile_path)
+	var profile_bound := host._assign_guest_profile_slot(new_peer_id, slot_index, profile_path)
 	var initial_sync := await wait_for_initial_state(owner, client, 6000)
 	var reconnect_clean := (
 		host_registered

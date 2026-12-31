@@ -17,13 +17,12 @@ var _client_host_proxy: Node3D
 var _host_joined_peer := 0
 var _client_host_lost := false
 var _client_trigger_results: Array[Dictionary] = []
-var _test_profile_id := ""
+var _test_profile_slot := 1
 var _test_profile_path := ""
 
 
 func _ready() -> void:
 	await get_tree().process_frame
-	_test_profile_id = "phase94_guest_%d" % OS.get_process_id()
 	_test_profile_path = "user://phase94_coop_%d.bin" % OS.get_process_id()
 	for result in InitialStateChecks.profile_storage_checks(_test_profile_path):
 		_check(result["label"], bool(result["passed"]), result["detail"])
@@ -125,7 +124,7 @@ func _ready() -> void:
 			_host_roster,
 			client_peer_id,
 			port,
-			_test_profile_id,
+			_test_profile_slot,
 			_test_profile_path
 		)
 		_check(
@@ -310,16 +309,10 @@ func _check_authoritative_mission_trigger(client_peer_id: int) -> void:
 	var trigger_id := "phase94_shared_trigger"
 	var trigger_position := Vector3.ZERO
 	var trigger_radius := 4.0
-	_check(
-		"host_binds_stable_guest_profile",
-		_host._bind_peer_profile(client_peer_id, _test_profile_id, _test_profile_path),
-		"Only the host may attach a vetted stable profile ID to the guest peer"
-	)
-	_check(
-		"guest_cannot_bind_stable_profile",
-		not _client._bind_peer_profile(client_peer_id, _test_profile_id, _test_profile_path),
-		"Clients must not bind or select host-managed persistent profile IDs"
-	)
+	for result in InitialStateChecks.profile_slot_assignment_checks(
+		_host, _client, client_peer_id, _test_profile_slot, _test_profile_path
+	):
+		_check(result["label"], bool(result["passed"]), result["detail"])
 	_guest_player.global_position = Vector3(20.0, 0.0, 0.0)
 	_check(
 		"trigger_registration",
