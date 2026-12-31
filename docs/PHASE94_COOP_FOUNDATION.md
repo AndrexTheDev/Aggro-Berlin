@@ -19,10 +19,10 @@ the guest connects. A versioned reliable join snapshot carries the current two-p
 both positions; movement and mission requests wait until the joining client validates that state.
 The suite rejects stale sequences, unknown protocol versions, incomplete/duplicate rosters and
 non-finite positions; disconnect clears the cached state and reconnect must receive a fresh roster.
-Host-managed guest progress now has a separate versioned store at `user://coop_profiles_v1.bin`,
-with a stable profile key bound only by trusted host code. Accepted trigger IDs are persisted and
-reloaded on reconnect; the existing `user://save.bin` remains separate. Profile identity/authentication
-is not yet supplied by a lobby or account layer, and campaign-state replication remains absent. The deterministic snapshot-delivery test
+Host-managed guest progress now has a separate versioned store at `user://coop_profiles_v1.bin`.
+Trusted host code assigns one of eight named guest slots; accepted trigger IDs persist and reload
+on reconnect, while `user://save.bin` stays separate. Slot assignment is not authenticated and
+has no lobby UI yet; campaign-state replication remains absent. The deterministic snapshot-delivery test
 also exercises delayed delivery, a missing sequence, jittered follow-up delivery, bounded
 interpolation, and rejection of a late reordered packet. Godot 4.7.2 CI passes these checks
 alongside wall-blocking, airborne gravity, floor landing, grounded-jump/airborne-repeat checks
@@ -36,19 +36,19 @@ Relay counters require actual drops, delays, reordering and byte traffic per pro
 The test checks at least eight settled targets per profile, p95 convergence (≤1.5 s), p95
 steady-state error (≤0.1 m), final error (≤0.15 m), bounded maximum correction step, guest input
 movement and continued proxy/session validity. It emits transient-error and mean/p95/max process-
-frame times; the relay records bytes/sec per direction. Six Actions runs passed: 52828086510,
-52828110328, 53020135488, 53027519935, 53035060645 and 53036604599. The latest run also tested
-host-managed profile round-trip/isolation, corrupt-file preservation, host-only profile binding,
-and progress restoration on reconnect; Phase-94 jobs 164225684762 and 164225684677 plus
-aggregation job 164228444770 all passed. Each run has three repetitions per runner. Across all
-six samples, group-median p95 convergence spans 433–850 ms and within-group observations span
-367–1250 ms. Latest-run median p95 convergence [min,max] was mild 583 [583,750] / 466 [466,833],
-moderate 783 [633,1033] / 850 [533,1250], and heavy 683 [667,867] / 583 [533,833] ms (ubuntu26 /
-ubuntu22). P95 settled error rounded to 0.0000 m for every profile/image group. Latest-run median
-mean / p95 / maximum process-frame times ranged 0.329–0.392 / 0.373–0.437 / 0.387–0.647 ms.
-Median relay byte rates (Host→Guest / Guest→Host) were 860/582, 909/618 and 908/660 B/s on
-ubuntu26 and 855/571, 907/619 and 907/644 B/s on ubuntu22 (mild/moderate/heavy). Each run's six
-input reports and combined summary are in separate 30-day artifacts. A prior 30-second-per-profile attempt passed on ubuntu22 but lost the
+frame times; the relay records bytes/sec per direction. Seven Actions runs passed: 52828086510,
+52828110328, 53020135488, 53027519935, 53035060645, 53036604599 and 53038493871. The latest
+run tested host-selected slot bounds, host-only assignment, profile round-trip/isolation,
+corrupt-file preservation and progress restoration on reconnect; Phase-94 jobs 164231874052 and
+164231874102 plus aggregation job 164235347897 all passed. Each run has three repetitions per
+runner. Across all seven samples, group-median p95 convergence spans 400–850 ms and within-group
+observations span 366–1250 ms. Latest-run median p95 convergence [min,max] was mild 533 [417,666] /
+466 [433,466], moderate 433 [400,650] / 767 [750,900], and heavy 766 [550,767] / 400 [366,550] ms
+(ubuntu26 / ubuntu22). P95 settled error rounded to 0.0000 m for every profile/image group.
+Latest-run median mean / p95 / maximum process-frame times ranged 0.354–0.430 / 0.431–0.616 /
+0.445–0.798 ms. Median relay byte rates (Host→Guest / Guest→Host) were 872/566, 907/608 and
+912/649 B/s on ubuntu26 and 868/572, 908/621 and 905/635 B/s on ubuntu22 (mild/moderate/heavy).
+Each run's six input reports and combined summary are in separate 30-day artifacts. A prior 30-second-per-profile attempt passed on ubuntu22 but lost the
 live proxy during one ubuntu-latest repetition; it was not accepted as a verified 30-second
 profile baseline. The soak now reports link loss explicitly. All these localhost measurements
 are diagnostics, not production budgets or general Internet-path results.
@@ -70,8 +70,8 @@ authority proposal and remaining persistence/trigger questions are in
 | Chunk streaming | `WorldStreamer` tracks one `_player`, selected via `get_first_node_in_group("player")`; it builds and unloads local chunks. `ChunkGenerator` uses deterministic map/layout seeds and a local `user://chunks` cache. | Deterministic generation is a useful foundation, but there is no shared world seed negotiation, interest-management policy, authoritative chunk state or streamed entity handoff. The chunk cache is not a network protocol. |
 | Vehicles | `SandboxVehicle` is a local `VehicleBody3D` simulation with a single `_driver` reference and local input/AI modes. `vehicle_id` supports local garage/save identification. | No per-peer input ownership, authoritative vehicle simulation, snapshot interpolation, transfer rules or protection against competing drivers exists. A stable local ID is not a network entity ID. |
 | Missions | `MissionSystem` stores one global active mission, completed IDs and route index; it spawns and ticks objective entities locally. `MissionCatalog` is static data. | Party ownership, shared/individual objectives, mission race conditions and authoritative reward resolution have not been defined. |
-| Save/persistence | The existing `Game.save_game()` continues to write the single-player `user://save.bin` (`SAVE_VERSION` 1). `CoopProfileStore` separately writes version-1 accepted-trigger lists to `user://coop_profiles_v1.bin` via a temporary file and same-directory rename. | The host-only session binding API loads/saves by a trusted stable profile key and restores trigger progress on reconnect. No client can choose the key. Production identity binding, broader campaign state, cross-device recovery and non-Linux rename behavior remain unverified. |
-| Networking/tests | `scripts/core/coop_session.gd` owns direct ENet lifecycle, host-only peer bindings, trigger RPC, bounded movement intents and sequenced host/guest position snapshots; `CoopPlayerRoster` spawns proxies and interpolates corrections. | Local horizontal input is forwarded; the host moves guest proxies with collision-aware CharacterBody simulation while the client still predicts locally. No full gameplay-state replication, HUD/`MissionSystem` integration or persistence exists. |
+| Save/persistence | The existing `Game.save_game()` continues to write the single-player `user://save.bin` (`SAVE_VERSION` 1). `CoopProfileStore` separately writes version-1 accepted-trigger lists to `user://coop_profiles_v1.bin` via a temporary file and same-directory rename. | The host-only API assigns one of eight stable guest slots and restores trigger progress on reconnect. No client can choose the slot. Lobby UI, broader campaign state, cross-device recovery and non-Linux rename behavior remain unverified. |
+| Networking/tests | `scripts/core/coop_session.gd` owns direct ENet lifecycle, host-only peer bindings, trigger RPC, bounded movement intents and sequenced host/guest position snapshots; `CoopPlayerRoster` spawns proxies and interpolates corrections. | Local horizontal input is forwarded; the host moves guest proxies with collision-aware CharacterBody simulation while the client still predicts locally. Only accepted trigger IDs persist in host-selected guest slots; no full gameplay-state replication or HUD/`MissionSystem` integration exists. |
 
 ## Decisions required before the vertical slice
 

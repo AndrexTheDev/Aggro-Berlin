@@ -103,10 +103,10 @@ every profile; checks include at least eight settled targets, p95 convergence �
 steady-state error ≤0.1 m, final error ≤0.15 m, bounded sampled steps, movement input and
 peer/proxy continuity. Mean/p95/max process-frame and bidirectional relay-byte-rate metrics are
 emitted as JSON. Actions runs 52828086510, 52828110328, 53020135488, 53027519935,
-53035060645 and 53036604599 each passed three repetitions on both `ubuntu-latest` and
-`ubuntu-22.04`; the latest run also checked host-managed profile persistence and reconnect restore.
-Across six samples, group p95 convergence medians span 433–850 ms and within-group ranges span
-367–1250 ms. This confirms CI repeatability on both images, but convergence scatter is not a
+53035060645, 53036604599 and 53038493871 each passed three repetitions on both `ubuntu-latest`
+and `ubuntu-22.04`; the latest also checked host-selected slot bounds, persistence and reconnect
+restore. Across seven samples, group p95 convergence medians span 400–850 ms and within-group
+ranges span 366–1250 ms. This confirms CI repeatability on both images, but convergence scatter is not a
 production budget basis. The latest run's JSON metrics and the verified sample summaries are documented
 in [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md). These are localhost diagnostics,
 not production budget gates or general Internet-path results. See
@@ -134,11 +134,11 @@ fully aligned. Six repeated-sweep runs per runner (three repetitions each) now e
 for 30 days per run. Observed p95 convergence spans 367–1250 ms across individual repetition
 ranges; this is useful harness coverage, not enough to define production budgets. A versioned,
 reliable initial-state message carries the complete two-peer roster and positions. Guest trigger
-progress now has host-managed storage with isolated profile keys and reconnect restoration; no
-client can select its profile ID. The production identity source is still unresolved, so the
-binding API remains unwired to a lobby/account flow. Next bounded increment: decide or implement
-trusted profile assignment, then integrate the approved mission trigger into actual world/HUD
-systems and evaluate host-save recovery. Continue profiling under representative load before
+progress now has host-managed storage with isolated profile keys and reconnect restoration; the
+host selects one of eight stable slots, while clients cannot select a slot. The lobby UI for this
+manual, unauthenticated assignment is still absent. Next bounded increment: wire host slot
+selection into the join flow and cover concurrent-slot rejection, then integrate the approved
+mission trigger into actual world/HUD systems and evaluate host-save recovery. Continue profiling under representative load before
 considering byte/frame-process gates. Do not advertise online co-op as implemented until the
 end-to-end slice passes.
 
