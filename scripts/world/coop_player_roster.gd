@@ -28,7 +28,11 @@ func setup(session: CoopSessionService, world_root: Node3D, local_player: Node3D
 		_session.remote_peer_left.connect(_on_remote_peer_left)
 	if not _session.player_snapshot_received.is_connected(_on_player_snapshot_received):
 		_session.player_snapshot_received.connect(_on_player_snapshot_received)
+	if not _session.initial_session_state_received.is_connected(_on_initial_session_state_received):
+		_session.initial_session_state_received.connect(_on_initial_session_state_received)
 	_sync_roster()
+	if _session.initial_state_received:
+		_on_initial_session_state_received(_session.initial_session_players.duplicate(true))
 
 
 func get_remote_player(peer_id: int) -> Node3D:
@@ -157,6 +161,25 @@ func _on_remote_peer_joined(peer_id: int) -> void:
 
 func _on_remote_peer_left(peer_id: int) -> void:
 	_remove_remote_player(peer_id)
+
+
+func _on_initial_session_state_received(players: Array) -> void:
+	if _session.is_host():
+		return
+	for player_state in players:
+		var peer_id := int(player_state["peer_id"])
+		var position: Vector3 = player_state["position"]
+		if peer_id == _session.get_local_peer_id():
+			_local_authoritative_target = position
+			_has_local_authoritative_target = true
+			continue
+		var proxy := _remote_players.get(peer_id) as Node3D
+		if not is_instance_valid(proxy):
+			proxy = _create_proxy(peer_id)
+			if proxy == null:
+				continue
+			_remote_players[peer_id] = proxy
+		_remote_snapshot_targets[peer_id] = position
 
 
 func _on_player_snapshot_received(peer_id: int, position: Vector3, _sequence: int) -> void:

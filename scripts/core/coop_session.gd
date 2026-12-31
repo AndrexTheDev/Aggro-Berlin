@@ -11,6 +11,7 @@ signal host_lost
 signal mission_trigger_resolved(peer_id: int, trigger_id: String, accepted: bool)
 signal mission_trigger_result(peer_id: int, trigger_id: String, accepted: bool)
 signal player_snapshot_received(peer_id: int, position: Vector3, sequence: int)
+signal initial_session_state_received(players: Array)
 
 enum State { OFFLINE, HOSTING, CONNECTING, CONNECTED }
 enum MovementMode { WALK, SPRINT, CROUCH }
@@ -31,9 +32,12 @@ const PLAYER_PROXY_AIR_ACCEL := 3.5
 const PLAYER_PROXY_GROUND_FRICTION := 10.0
 const PLAYER_PROXY_JUMP_VELOCITY := 4.8
 const POSITION_SNAPSHOT_INTERVAL_MSEC := 100
+const SESSION_STATE_PROTOCOL_VERSION := 1
+
+var initial_session_players: Array[Dictionary] = []
+var initial_state_received := false
 
 var _player_proxy_gravity := 9.8
-
 var _state: State = State.OFFLINE
 var _peer: MultiplayerPeer
 var _mission_triggers: Dictionary = {}
@@ -48,6 +52,8 @@ var _peer_movement_modes: Dictionary = {}
 var _peer_jump_requests: Dictionary = {}
 var _last_jump_request_msec: Dictionary = {}
 var _last_received_snapshot_sequence: Dictionary = {}
+var _pending_initial_state_peers: Dictionary = {}
+var _initial_state_sequence := 0
 var _movement_snapshot_sequence := 0
 var _last_snapshot_send_msec := 0
 var _local_movement_sequence := 0
@@ -191,6 +197,7 @@ func request_movement_input(
 ) -> int:
 	if (
 		not is_connected_to_host()
+		or not initial_state_received
 		or not _is_valid_movement_input(direction)
 		or not _is_valid_movement_mode(movement_mode)
 	):
@@ -257,6 +264,8 @@ func _physics_process(delta: float) -> void:
 	if not is_host():
 		return
 	var now_msec := Time.get_ticks_msec()
+	for pending_peer_id in _pending_initial_state_peers.keys():
+		_send_initial_session_state(int(pending_peer_id))
 	for peer_id in _peer_movement_inputs:
 		var player := _peer_players.get(peer_id) as CharacterBody3D
 		if not is_instance_valid(player) or player.is_queued_for_deletion():
@@ -296,6 +305,63 @@ func _physics_process(delta: float) -> void:
 			player.velocity.y -= _player_proxy_gravity * delta
 		player.move_and_slide()
 	_send_host_position_snapshot(now_msec)
+
+
+func _send_initial_session_state(peer_id: int) -> void:
+	if not is_host() or not multiplayer.get_peers().has(peer_id):
+		_pending_initial_state_peers.erase(peer_id)
+		return
+	var roster_peer_ids := multiplayer.get_peers()
+	roster_peer_ids.append(SERVER_PEER_ID)
+	roster_peer_ids.sort()
+	if roster_peer_ids.size() > MAX_REMOTE_PEERS + 1:
+		return
+	var players: Array[Dictionary] = []
+	for roster_peer_id in roster_peer_ids:
+		var player := _peer_players.get(roster_peer_id) as Node3D
+		if not is_instance_valid(player) or not _is_finite_position(player.global_position):
+			return
+		players.append({"peer_id": roster_peer_id, "position": player.global_position})
+	if players.size() != MAX_REMOTE_PEERS + 1:
+		return
+	_initial_state_sequence += 1
+	_rpc_receive_initial_session_state.rpc_id(
+		peer_id, SESSION_STATE_PROTOCOL_VERSION, _initial_state_sequence, players
+	)
+	_pending_initial_state_peers.erase(peer_id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_receive_initial_session_state(
+	protocol_version: int, sequence: int, players: Array
+) -> void:
+	if (
+		not is_connected_to_host()
+		or protocol_version != SESSION_STATE_PROTOCOL_VERSION
+		or sequence <= _initial_state_sequence
+		or players.size() != MAX_REMOTE_PEERS + 1
+	):
+		return
+	var seen_peer_ids: Dictionary = {}
+	var validated_players: Array[Dictionary] = []
+	for player_state in players:
+		if not player_state is Dictionary:
+			return
+		var peer_id := int(player_state.get("peer_id", 0))
+		var position: Variant = player_state.get("position")
+		if not position is Vector3:
+			return
+		var player_position: Vector3 = position
+		if peer_id <= 0 or seen_peer_ids.has(peer_id) or not _is_finite_position(player_position):
+			return
+		seen_peer_ids[peer_id] = true
+		validated_players.append({"peer_id": peer_id, "position": player_position})
+	if not seen_peer_ids.has(SERVER_PEER_ID) or not seen_peer_ids.has(multiplayer.get_unique_id()):
+		return
+	_initial_state_sequence = sequence
+	initial_session_players = validated_players
+	initial_state_received = true
+	initial_session_state_received.emit(initial_session_players.duplicate(true))
 
 
 func _send_host_position_snapshot(now_msec: int) -> void:
@@ -345,7 +411,7 @@ func request_mission_trigger(trigger_id: String) -> bool:
 		mission_trigger_resolved.emit(peer_id, clean_id, accepted)
 		mission_trigger_result.emit(peer_id, clean_id, accepted)
 		return accepted
-	if not is_connected_to_host():
+	if not is_connected_to_host() or not initial_state_received:
 		return false
 	rpc_request_mission_trigger.rpc_id(SERVER_PEER_ID, clean_id)
 	return true
@@ -415,11 +481,13 @@ func _try_accept_mission_trigger(peer_id: int, trigger_id: String) -> bool:
 func _on_peer_connected(peer_id: int) -> void:
 	if _state == State.HOSTING:
 		_peer_mission_progress[peer_id] = {}
+		_pending_initial_state_peers[peer_id] = true
 		remote_peer_joined.emit(peer_id)
 
 
 func _on_peer_disconnected(peer_id: int) -> void:
 	if _state == State.HOSTING:
+		_pending_initial_state_peers.erase(peer_id)
 		_peer_players.erase(peer_id)
 		_peer_mission_progress.erase(peer_id)
 		_last_trigger_request_msec.erase(peer_id)
@@ -475,6 +543,10 @@ func _clear_authority_state() -> void:
 	_peer_jump_requests.clear()
 	_last_jump_request_msec.clear()
 	_last_received_snapshot_sequence.clear()
+	_pending_initial_state_peers.clear()
+	initial_session_players.clear()
+	initial_state_received = false
+	_initial_state_sequence = 0
 	_movement_snapshot_sequence = 0
 	_last_snapshot_send_msec = 0
 	_local_movement_sequence = 0

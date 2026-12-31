@@ -66,7 +66,8 @@ func _ready() -> void:
 	if host_result != OK:
 		_finish_and_quit()
 		return
-	_host_player = _make_host_player("HostPlayer", Vector3(3.0, 0.0, 0.0))
+	var host_world := _host.get_parent() as Node3D
+	_host_player = _make_world_player(host_world, "HostPlayer", Vector3(3.0, 0.0, 0.0))
 	_host_roster = CoopPlayerRoster.new()
 	_host.get_parent().add_child(_host_roster)
 	_host_roster.setup(_host, _host.get_parent() as Node3D, _host_player)
@@ -222,10 +223,6 @@ func _check_initial_peer_player_bindings(client_peer_id: int) -> void:
 	)
 
 
-func _make_host_player(player_name: String, position: Vector3) -> Node3D:
-	return _make_world_player(_host.get_parent() as Node3D, player_name, position)
-
-
 func _make_world_player(world_root: Node3D, player_name: String, position: Vector3) -> Node3D:
 	var player := Node3D.new()
 	player.name = player_name
@@ -239,17 +236,21 @@ func _check_host_position_snapshot() -> void:
 		_check("host_snapshot_proxy_available", false, "Client roster must create the host proxy")
 		return
 	var expected_position := Vector3(3.0, 0.0, 0.0)
-	_host_player.global_position = expected_position
 	var snapshot_applied := await _wait_for_player_position(
 		_client_host_proxy, expected_position, 3000
 	)
+	var initial_players: Array[Dictionary] = _client.initial_session_players.duplicate(true)
 	_check(
-		"late_join_receives_current_host_state",
+		"late_join_receives_complete_session_roster",
 		(
 			snapshot_applied
+			and _client.initial_state_received
+			and initial_players.size() == 2
+			and int(initial_players[0]["peer_id"]) == CoopSessionService.SERVER_PEER_ID
+			and int(initial_players[1]["peer_id"]) == _client.get_local_peer_id()
 			and _client.get_last_received_snapshot_sequence(CoopSessionService.SERVER_PEER_ID) > 0
 		),
-		"Guest joining after host setup must receive the current sequenced host position"
+		"Guest must receive the current host position and complete two-peer session roster"
 	)
 	var last_sequence := _client.get_last_received_snapshot_sequence(
 		CoopSessionService.SERVER_PEER_ID
