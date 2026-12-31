@@ -26,6 +26,8 @@ func _ready() -> void:
 	_test_profile_path = "user://phase94_coop_%d.bin" % OS.get_process_id()
 	for result in InitialStateChecks.profile_storage_checks(_test_profile_path):
 		_check(result["label"], bool(result["passed"]), result["detail"])
+	for result in InitialStateChecks.lobby_surface_checks(self):
+		_check(result["label"], bool(result["passed"]), result["detail"])
 	_session_autoload = get_node("/root/CoopSession") as CoopSessionService
 	_check(
 		"autoload_offline",

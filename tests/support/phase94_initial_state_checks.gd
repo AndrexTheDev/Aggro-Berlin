@@ -1,6 +1,45 @@
 extends RefCounted
 
 
+static func lobby_surface_checks(owner: Node) -> Array[Dictionary]:
+	var lobby := owner.get_node_or_null("/root/CoopLobby")
+	if not lobby is CanvasLayer:
+		return [
+			{
+				"label": "coop_lobby_autoload_available",
+				"passed": false,
+				"detail": "The in-game co-op lobby must be available as a UI autoload",
+			}
+		]
+	var panel := lobby.get("_root") as Control
+	if panel == null:
+		return [
+			{
+				"label": "coop_lobby_autoload_available",
+				"passed": false,
+				"detail": "The in-game co-op lobby must build its panel before the test runs",
+			}
+		]
+	lobby.call("_set_panel_visible", true)
+	var opens_and_blocks := panel.visible and Game.coop_lobby_active and Game.input_blocked()
+	lobby.call("_set_panel_visible", false)
+	var closes_and_unblocks := (
+		not panel.visible and not Game.coop_lobby_active and not Game.input_blocked()
+	)
+	return [
+		{
+			"label": "coop_lobby_autoload_available",
+			"passed": panel != null,
+			"detail": "The in-game co-op lobby must be available as a UI autoload",
+		},
+		{
+			"label": "coop_lobby_modal_input_lock",
+			"passed": opens_and_blocks and closes_and_unblocks,
+			"detail": "Opening the lobby must block gameplay; closing it restores gameplay input",
+		},
+	]
+
+
 static func wait_for_initial_state(
 	owner: Node, session: CoopSessionService, timeout_msec: int
 ) -> bool:
