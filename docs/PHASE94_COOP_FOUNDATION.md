@@ -17,6 +17,8 @@ per-peer progression, input sequence/rate validation, proxy motion, host/guest s
 correction convergence and stale-snapshot rejection. The host roster is initialized before
 the guest connects. A versioned reliable join snapshot carries the current two-peer roster and
 both positions; movement and mission requests wait until the joining client validates that state.
+The suite rejects stale sequences, unknown protocol versions, incomplete/duplicate rosters and
+non-finite positions; disconnect clears the cached state and reconnect must receive a fresh roster.
 This covers the current two-player session bootstrap, not later roster changes or campaign-state
 replication. The deterministic snapshot-delivery test
 also exercises delayed delivery, a missing sequence, jittered follow-up delivery, bounded
@@ -32,18 +34,18 @@ Relay counters require actual drops, delays, reordering and byte traffic per pro
 The test checks at least eight settled targets per profile, p95 convergence (≤1.5 s), p95
 steady-state error (≤0.1 m), final error (≤0.15 m), bounded maximum correction step, guest input
 movement and continued proxy/session validity. It emits transient-error and mean/p95/max process-
-frame times; the relay records bytes/sec per direction. Four Actions runs passed: 52828086510,
-52828110328, 53020135488 and 53027519935. The latest run added the versioned two-player join
-snapshot; Phase-94 jobs 164195604567 and 164195604343 and aggregation job 164198107517 all passed.
-Each run has three repetitions per runner. Across all four samples, group-median p95 convergence
-spans 450–850 ms and within-group observations span 367–1166 ms. Latest-run median p95 convergence
-[min,max] was mild 817 [600,850] / 583 [533,667], moderate 783 [550,783] / 800 [633,1166], and
-heavy 550 [499,767] / 683 [466,850] ms (ubuntu26 / ubuntu22). P95 settled error rounded to
-0.0000 m for every profile/image group. Latest-run median mean / p95 / maximum process-frame times
-ranged 0.346–0.451 / 0.388–0.533 / 0.424–0.755 ms. Median relay byte rates (Host→Guest /
-Guest→Host) were 859/569, 905/629 and 906/637 B/s on ubuntu26 and 859/564, 910/620 and 897/656
-B/s on ubuntu22 (mild/moderate/heavy). Each run's six input reports and combined summary are in
-separate 30-day artifacts. A prior 30-second-per-profile attempt passed on ubuntu22 but lost the
+frame times; the relay records bytes/sec per direction. Five Actions runs passed: 52828086510,
+52828110328, 53020135488, 53027519935 and 53035060645. The latest run added invalid-state,
+reset and reconnect resynchronization checks; Phase-94 jobs 164220571083 and 164220571081 and
+aggregation job 164222885190 all passed. Each run has three repetitions per runner. Across all
+five samples, group-median p95 convergence spans 433–850 ms and within-group observations span
+367–1166 ms. Latest-run median p95 convergence [min,max] was mild 533 [466,650] / 533 [467,667],
+moderate 617 [533,850] / 633 [433,1100], and heavy 433 [400,666] / 483 [383,517] ms (ubuntu26 /
+ubuntu22). P95 settled error rounded to 0.0000 m for every profile/image group. Latest-run median
+mean / p95 / maximum process-frame times ranged 0.378–0.465 / 0.447–0.537 / 0.474–0.800 ms.
+Median relay byte rates (Host→Guest / Guest→Host) were 869/576, 906/624 and 897/649 B/s on
+ubuntu26 and 868/571, 911/615 and 906/651 B/s on ubuntu22 (mild/moderate/heavy). Each run's six
+input reports and combined summary are in separate 30-day artifacts. A prior 30-second-per-profile attempt passed on ubuntu22 but lost the
 live proxy during one ubuntu-latest repetition; it was not accepted as a verified 30-second
 profile baseline. The soak now reports link loss explicitly. All these localhost measurements
 are diagnostics, not production budgets or general Internet-path results.

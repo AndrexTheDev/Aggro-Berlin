@@ -90,8 +90,9 @@ horizontal movement intent only while connected; its offline path remains unchan
 moves the guest proxy at a capped rate and sends sequenced 10 Hz snapshots. The client
 interpolates host proxies and authoritative guest corrections. Phase-94 headless tests cover
 loopback, range and duplicate rejection, separate progress, spawn/reconnect cleanup, movement
-sequence/rate validation, a versioned reliable initial two-peer roster/position snapshot, snapshot
-correction and stale-snapshot rejection. Client movement and mission requests remain gated until
+sequence/rate validation, a versioned reliable initial two-peer roster/position snapshot,
+rejection of stale/incompatible/malformed join payloads and fresh resynchronization after reconnect,
+snapshot correction and stale-snapshot rejection. Client movement and mission requests remain gated until
 that initial state validates. The deterministic
 snapshot schedule covers delayed delivery, a missing update, jittered delivery and late reordered
 packet rejection with bounded interpolation. A second test routes the live loopback ENet client through a bidirectional deterministic UDP
@@ -101,10 +102,10 @@ seconds. Counters require observed loss, delay, reordering and bytes in both dir
 every profile; checks include at least eight settled targets, p95 convergence ≤1.5 s, p95
 steady-state error ≤0.1 m, final error ≤0.15 m, bounded sampled steps, movement input and
 peer/proxy continuity. Mean/p95/max process-frame and bidirectional relay-byte-rate metrics are
-emitted as JSON. Actions runs 52828086510, 52828110328, 53020135488 and 53027519935 each passed
-three repetitions on both `ubuntu-latest` and `ubuntu-22.04`; the latest run also validated the
-versioned initial-state handshake. Across the four samples, group p95 convergence medians span
-450–850 ms and within-group ranges span 367–1166 ms. This confirms CI repeatability on both images, but convergence scatter is not
+emitted as JSON. Actions runs 52828086510, 52828110328, 53020135488, 53027519935 and
+53035060645 each passed three repetitions on both `ubuntu-latest` and `ubuntu-22.04`. The latest
+run tested malformed join-state rejection and reconnect resynchronization. Across five samples,
+group p95 convergence medians span 433–850 ms and within-group ranges span 367–1166 ms. This confirms CI repeatability on both images, but convergence scatter is not
 a production budget basis. The latest run's JSON metrics and the verified sample summaries are documented
 in [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md). These are localhost diagnostics,
 not production budget gates or general Internet-path results. See
@@ -126,7 +127,7 @@ absent.
 **Still not a playable/production co-op slice:** bidirectional impairment has been exercised
 only through a deterministic localhost relay; real-world network paths and sustained quality
 measurements remain open. Client prediction and movement modifiers/world interactions are not
-fully aligned. Four repeated-sweep runs per runner (three repetitions each) now exist on both
+fully aligned. Five repeated-sweep runs per runner (three repetitions each) now exist on both
 `ubuntu-latest` and `ubuntu-22.04`, with machine-readable inputs and an aggregate summary retained
 for 30 days per run. Observed p95 convergence spans 367–1166 ms across individual repetition
 ranges; this is useful harness coverage, not enough to define production budgets. A versioned,
