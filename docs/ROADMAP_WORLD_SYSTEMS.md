@@ -92,20 +92,22 @@ interpolates host proxies and authoritative guest corrections. Phase-94 headless
 loopback, range and duplicate rejection, separate progress, spawn/reconnect cleanup, movement
 sequence/rate validation, snapshot correction and stale-snapshot rejection. The deterministic
 snapshot schedule covers delayed delivery, a missing update, jittered delivery and late reordered
-packet rejection with bounded interpolation. A second test routes the live loopback ENet client
-through a bidirectional deterministic UDP relay in three 10-second profiles: mild (1-in-15
-loss, 8–120 ms scheduled delay), moderate (1-in-9 loss, 8–140 ms), and heavy (1-in-7 loss,
-20–160 ms). Host targets change repeatedly within each profile. Counters require observed loss, delay,
-reordering and bytes in both directions for every profile. The test checks snapshot progression,
-at least five settled corrections per profile, p95 convergence ≤1.5 s, p95 steady-state error
-≤0.1 m, final error ≤0.15 m, bounded sampled steps and movement input; it emits transient-error,
-process-frame and per-direction relay-byte-rate diagnostics. GitHub Actions run 52768045783
-passed three repeated sweeps on both `ubuntu-latest` and `ubuntu-22.04` (Phase-94 jobs
-163325378205 and 163325378194). Aggregation job 163328204975 validated all six reports and
-retained the combined summary plus per-runner input artifacts for 30 days. First observed p95
-convergence medians span 433–616 ms; process-frame medians span 0.282–0.500 ms, with ranges and
-profile detail in [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md). These are localhost
-diagnostics, not production budget gates or general Internet-path results. See
+packet rejection with bounded interpolation. A second test routes the live loopback ENet client through a bidirectional deterministic UDP
+relay in three 20-second profiles: mild (1-in-15 loss, 8–120 ms scheduled delay), moderate
+(1-in-9 loss, 8–140 ms), and heavy (1-in-7 loss, 20–160 ms). Host targets cycle every two
+seconds. Counters require observed loss, delay, reordering and bytes in both directions for
+every profile; checks include at least eight settled targets, p95 convergence ≤1.5 s, p95
+steady-state error ≤0.1 m, final error ≤0.15 m, bounded sampled steps, movement input and
+peer/proxy continuity. Mean/p95/max process-frame and bidirectional relay-byte-rate metrics are
+emitted as JSON. Actions run 52828086510 and independent dispatch 52828110328 each passed three
+repetitions on both `ubuntu-latest` and `ubuntu-22.04`; both cross-runner aggregation jobs
+validated all six reports and retained artifacts for 30 days. Across these two samples, per-run
+group p95 convergence medians were 450–850 ms; within-group ranges reached 400–1050 ms. The
+second sample's mean process-frame medians were 0.404–0.430 ms on ubuntu-latest and 0.341–0.362
+ms on ubuntu-22.04. This small sample confirms the harness runs on both images, but convergence
+scatter is not yet a production budget basis. Full first-run and second-run profile results are
+in [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md). These are localhost diagnostics,
+not production budget gates or general Internet-path results. See
 [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md) and
 [`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
 
@@ -124,12 +126,14 @@ absent.
 only through a deterministic localhost relay; real-world network paths and sustained quality
 measurements remain open. Client prediction and movement modifiers/world interactions are not
 fully aligned. Three repeated sweeps per image now run on both `ubuntu-latest` and `ubuntu-22.04`,
-with six machine-readable inputs and an aggregate summary retained for 30 days. The first baseline
-has broad convergence ranges (up to 283–833 ms) and image-dependent frame timings; it is not yet
-stable enough to set production budgets. Next bounded increment: collect another independent
-cross-runner sample and compare profile distributions before setting byte/frame-process gates.
-Then extend the soak duration and continue with late join, persistence and gameplay authority. Do
-not advertise online co-op as implemented until the end-to-end slice passes.
+with six machine-readable inputs and an aggregate summary retained for 30 days per run. Two
+independent cross-runner samples are now recorded, with observed p95 convergence spanning
+400–1050 ms and process-frame medians varying by runner and repetition. That is useful harness
+coverage, not enough to define production budgets. Next bounded increment: test a late joiner's
+initial authoritative state and explicitly cover roster/snapshot ordering; then proceed to
+persistence and gameplay authority. Continue profiling at representative load before considering
+byte/frame-process gates. Do not advertise online co-op as implemented until the end-to-end slice
+passes.
 
 ### Phase 95 — spatial audio: workshop-first slice
 

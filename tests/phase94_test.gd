@@ -66,6 +66,10 @@ func _ready() -> void:
 	if host_result != OK:
 		_finish_and_quit()
 		return
+	_host_player = _make_host_player("HostPlayer", Vector3(3.0, 0.0, 0.0))
+	_host_roster = CoopPlayerRoster.new()
+	_host.get_parent().add_child(_host_roster)
+	_host_roster.setup(_host, _host.get_parent() as Node3D, _host_player)
 
 	var proxy_port := int(OS.get_environment("COOP_TEST_PROXY_PORT"))
 	var client_port := proxy_port if proxy_port > 0 else port
@@ -161,11 +165,6 @@ func _make_session_node(container: Node) -> CoopSessionService:
 
 
 func _check_initial_peer_player_bindings(client_peer_id: int) -> void:
-	_host_player = _make_host_player("HostPlayer", Vector3.ZERO)
-	_host_roster = CoopPlayerRoster.new()
-	_host_roster.name = "CoopPlayerRoster"
-	_host.get_parent().add_child(_host_roster)
-	_host_roster.setup(_host, _host.get_parent() as Node3D, _host_player)
 	_guest_player = _host_roster.get_remote_player(client_peer_id)
 	_client_player = _make_world_player(
 		_client.get_parent() as Node3D, "ClientPlayer", Vector3(-2.0, 0.0, 0.0)
@@ -245,12 +244,12 @@ func _check_host_position_snapshot() -> void:
 		_client_host_proxy, expected_position, 3000
 	)
 	_check(
-		"host_position_snapshot_applied",
+		"late_join_receives_current_host_state",
 		(
 			snapshot_applied
 			and _client.get_last_received_snapshot_sequence(CoopSessionService.SERVER_PEER_ID) > 0
 		),
-		"Client roster must apply a sequenced host-authoritative position snapshot"
+		"Guest joining after host setup must receive the current sequenced host position"
 	)
 	var last_sequence := _client.get_last_received_snapshot_sequence(
 		CoopSessionService.SERVER_PEER_ID
