@@ -2,6 +2,7 @@ extends Node
 ## Phase 94 — direct ENet connection and host-authoritative per-peer trigger test.
 
 const ImpairmentMetrics = preload("res://tests/support/phase94_impairment_metrics.gd")
+const InitialStateChecks = preload("res://tests/support/phase94_initial_state_checks.gd")
 
 var _failures: Array[String] = []
 var _session_autoload: CoopSessionService
@@ -111,7 +112,20 @@ func _ready() -> void:
 		await _check_host_authoritative_jump()
 		await _check_udp_transport_impairments()
 		await _check_jittered_snapshot_delivery()
-		client_peer_id = await _check_guest_disconnect_cleanup(client_peer_id, port)
+		var lifecycle := await InitialStateChecks.disconnect_and_reconnect(
+			self, _host, _client, _host_roster, client_peer_id, port
+		)
+		_check(
+			"guest_disconnect_cleans_session_state",
+			bool(lifecycle["disconnect_clean"]),
+			"Disconnect must clear binding and initial-state cache"
+		)
+		_check(
+			"guest_reconnect_gets_fresh_initial_state",
+			bool(lifecycle["reconnect_clean"]),
+			"Reconnect must receive a fresh two-peer snapshot and binding"
+		)
+		client_peer_id = int(lifecycle["peer_id"])
 	else:
 		_check("mission_trigger_skipped", false, "Requires a registered direct ENet guest")
 
@@ -239,19 +253,19 @@ func _check_host_position_snapshot() -> void:
 	var snapshot_applied := await _wait_for_player_position(
 		_client_host_proxy, expected_position, 3000
 	)
-	var initial_players: Array[Dictionary] = _client.initial_session_players.duplicate(true)
 	_check(
 		"late_join_receives_complete_session_roster",
 		(
 			snapshot_applied
-			and _client.initial_state_received
-			and initial_players.size() == 2
-			and int(initial_players[0]["peer_id"]) == CoopSessionService.SERVER_PEER_ID
-			and int(initial_players[1]["peer_id"]) == _client.get_local_peer_id()
+			and InitialStateChecks.has_complete_two_peer_roster(
+				_client, _client.get_local_peer_id()
+			)
 			and _client.get_last_received_snapshot_sequence(CoopSessionService.SERVER_PEER_ID) > 0
 		),
 		"Guest must receive the current host position and complete two-peer session roster"
 	)
+	for result in InitialStateChecks.invalid_payloads_are_rejected(_client):
+		_check(result["label"], bool(result["passed"]), result["detail"])
 	var last_sequence := _client.get_last_received_snapshot_sequence(
 		CoopSessionService.SERVER_PEER_ID
 	)
@@ -895,49 +909,6 @@ func _check_jittered_snapshot_delivery() -> void:
 		),
 		"Late out-of-order packet must be rejected without a large correction or reversal"
 	)
-
-
-func _check_guest_disconnect_cleanup(previous_peer_id: int, port: int) -> int:
-	_client.leave_session()
-	var host_removed_peer := await _wait_for_host_peer_left(previous_peer_id, 4000)
-	_check(
-		"guest_disconnect_cleans_progress_and_binding",
-		(
-			host_removed_peer
-			and _host.get_peer_mission_progress(previous_peer_id).is_empty()
-			and _host.get_bound_player(previous_peer_id) == null
-			and _host_roster.get_remote_player(previous_peer_id) == null
-		),
-		"Host must remove the disconnected guest's progress and player binding"
-	)
-	await get_tree().process_frame
-
-	var reconnect_result := _client.join_direct("127.0.0.1", port)
-	var reconnected := (
-		reconnect_result == OK
-		and await _wait_for_client_state(CoopSessionService.State.CONNECTED, 6000)
-	)
-	var new_peer_id := _client.get_local_peer_id()
-	var host_registered_reconnect := reconnected and await _wait_for_host_peer(new_peer_id, 6000)
-	_guest_player = _host_roster.get_remote_player(new_peer_id)
-	_check(
-		"guest_reconnect_gets_fresh_session_progress_and_binding",
-		(
-			host_registered_reconnect
-			and is_instance_valid(_guest_player)
-			and _host.get_peer_mission_progress(new_peer_id).is_empty()
-			and _host.get_bound_player(new_peer_id) == _guest_player
-		),
-		"Reconnect must spawn a fresh peer proxy without inherited progress"
-	)
-	return new_peer_id
-
-
-func _wait_for_host_peer_left(peer_id: int, timeout_msec: int) -> bool:
-	var deadline := Time.get_ticks_msec() + timeout_msec
-	while _host.get_remote_peer_ids().has(peer_id) and Time.get_ticks_msec() < deadline:
-		await get_tree().process_frame
-	return not _host.get_remote_peer_ids().has(peer_id)
 
 
 func _wait_for_client_state(expected_state: int, timeout_msec: int) -> bool:
