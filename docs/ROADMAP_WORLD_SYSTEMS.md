@@ -102,11 +102,12 @@ seconds. Counters require observed loss, delay, reordering and bytes in both dir
 every profile; checks include at least eight settled targets, p95 convergence ≤1.5 s, p95
 steady-state error ≤0.1 m, final error ≤0.15 m, bounded sampled steps, movement input and
 peer/proxy continuity. Mean/p95/max process-frame and bidirectional relay-byte-rate metrics are
-emitted as JSON. Actions runs 52828086510, 52828110328, 53020135488, 53027519935 and
-53035060645 each passed three repetitions on both `ubuntu-latest` and `ubuntu-22.04`. The latest
-run tested malformed join-state rejection and reconnect resynchronization. Across five samples,
-group p95 convergence medians span 433–850 ms and within-group ranges span 367–1166 ms. This confirms CI repeatability on both images, but convergence scatter is not
-a production budget basis. The latest run's JSON metrics and the verified sample summaries are documented
+emitted as JSON. Actions runs 52828086510, 52828110328, 53020135488, 53027519935,
+53035060645 and 53036604599 each passed three repetitions on both `ubuntu-latest` and
+`ubuntu-22.04`; the latest run also checked host-managed profile persistence and reconnect restore.
+Across six samples, group p95 convergence medians span 433–850 ms and within-group ranges span
+367–1250 ms. This confirms CI repeatability on both images, but convergence scatter is not a
+production budget basis. The latest run's JSON metrics and the verified sample summaries are documented
 in [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md). These are localhost diagnostics,
 not production budget gates or general Internet-path results. See
 [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md) and
@@ -120,24 +121,26 @@ modes; host ground/air acceleration and nominal speed caps match `PlayerControll
 m/s; 14/3.5 m/s²). The Phase-94 Godot 4.7.2 headless CI slice passes wall-blocking, gravity,
 landing, grounded/airborne jump and movement-mode ramp/cap checks. Local stamina/injury modifiers,
 crouch shape and jump buffer/coyote/mantle behavior remain local-only. A reliable initial
-player-roster/position snapshot is now validated at join; it does not carry campaign state or
-subsequent roster changes. HUD/`MissionSystem` integration and persistent guest progress remain
-absent.
+player-roster/position snapshot is validated at join; it does not carry campaign state or later
+roster changes. Host-managed guest trigger progress now uses a separate versioned co-op file and
+restores on reconnect; stable identity assignment, HUD/`MissionSystem` integration and save
+recovery across host devices remain open.
 
 **Still not a playable/production co-op slice:** bidirectional impairment has been exercised
 only through a deterministic localhost relay; real-world network paths and sustained quality
 measurements remain open. Client prediction and movement modifiers/world interactions are not
-fully aligned. Five repeated-sweep runs per runner (three repetitions each) now exist on both
-`ubuntu-latest` and `ubuntu-22.04`, with machine-readable inputs and an aggregate summary retained
-for 30 days per run. Observed p95 convergence spans 367–1166 ms across individual repetition
+fully aligned. Six repeated-sweep runs per runner (three repetitions each) now exist on both
+`ubuntu-latest` and `ubuntu-22.04`, with machine-readable inputs and aggregate summaries retained
+for 30 days per run. Observed p95 convergence spans 367–1250 ms across individual repetition
 ranges; this is useful harness coverage, not enough to define production budgets. A versioned,
-reliable initial-state message now sends the complete two-peer roster and positions; both movement
-and mission requests are gated until the client validates it. Campaign state and subsequent roster
-changes are not included. Next bounded increment: settle persistence identity/scope and the
-host-save contract before writing guest progression, then integrate the approved mission trigger
-with actual world/HUD systems. Continue profiling under representative load before considering
-byte/frame-process gates. Do not advertise online co-op as implemented until the end-to-end slice
-passes.
+reliable initial-state message carries the complete two-peer roster and positions. Guest trigger
+progress now has host-managed storage with isolated profile keys and reconnect restoration; no
+client can select its profile ID. The production identity source is still unresolved, so the
+binding API remains unwired to a lobby/account flow. Next bounded increment: decide or implement
+trusted profile assignment, then integrate the approved mission trigger into actual world/HUD
+systems and evaluate host-save recovery. Continue profiling under representative load before
+considering byte/frame-process gates. Do not advertise online co-op as implemented until the
+end-to-end slice passes.
 
 ### Phase 95 — spatial audio: workshop-first slice
 
