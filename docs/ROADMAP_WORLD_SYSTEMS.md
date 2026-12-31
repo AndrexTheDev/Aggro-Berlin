@@ -138,8 +138,10 @@ progress now has host-managed storage with isolated profile keys and reconnect r
 host selects one of eight stable slots, while clients cannot select or inspect slot state. The
 host API now exposes assignment, available slots, and an assignment signal for future UI;
 occupied-slot collision rejection is covered by a simulated contention check, while live ENet
-still admits only one guest. The lobby UI for this manual, unauthenticated assignment is still
-absent. Next bounded increment: wire host slot selection into a lobby/join surface and expand
+still admits only one guest. Full Actions run `53039921216` passed after adding the slot facade
+and signal/contention checks, including Phase-94 jobs `164236610439` and `164236610465`. The lobby
+UI for this manual, unauthenticated assignment is still absent. Next bounded increment: wire host
+slot selection into a lobby/join surface and expand
 multi-peer capacity only with matching roster/bootstrap coverage, then integrate the approved
 mission trigger into actual world/HUD systems and evaluate host-save recovery. Continue profiling under representative load before
 considering byte/frame-process gates. Do not advertise online co-op as implemented until the

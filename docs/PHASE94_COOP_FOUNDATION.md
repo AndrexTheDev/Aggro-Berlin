@@ -51,7 +51,10 @@ observations span 366–1250 ms. Latest-run median p95 convergence [min,max] was
 Latest-run median mean / p95 / maximum process-frame times ranged 0.354–0.430 / 0.431–0.616 /
 0.445–0.798 ms. Median relay byte rates (Host→Guest / Guest→Host) were 872/566, 907/608 and
 912/649 B/s on ubuntu26 and 868/572, 908/621 and 905/635 B/s on ubuntu22 (mild/moderate/heavy).
-Each run's six input reports and combined summary are in separate 30-day artifacts. A prior 30-second-per-profile attempt passed on ubuntu22 but lost the
+A subsequent full run, 53039921216, passed the slot-facade assignment/availability checks,
+assignment-signal behavior, duplicate-slot rejection, and both Phase-94 runner jobs
+(164236610439 and 164236610465). Each soak run's six input reports and combined summary are in
+separate 30-day artifacts. A prior 30-second-per-profile attempt passed on ubuntu22 but lost the
 live proxy during one ubuntu-latest repetition; it was not accepted as a verified 30-second
 profile baseline. The soak now reports link loss explicitly. All these localhost measurements
 are diagnostics, not production budgets or general Internet-path results.
