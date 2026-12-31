@@ -14,10 +14,11 @@ connected; its offline path remains unchanged. The host moves the guest's collis
 `CharacterBody3D` proxy and publishes snapshots; the client interpolates those corrections toward
 its local player node. The Phase-94 loopback test covers roster lifecycle, trigger authority,
 per-peer progression, input sequence/rate validation, proxy motion, host/guest snapshots,
-correction convergence and stale-snapshot rejection. The host roster is now initialized before
-the guest connects; a targeted bootstrap assertion verifies the joining guest receives the
-host's current sequenced position. This tests initial late-join ordering, not a complete dynamic
-roster or campaign-state snapshot. The deterministic snapshot-delivery test
+correction convergence and stale-snapshot rejection. The host roster is initialized before
+the guest connects. A versioned reliable join snapshot carries the current two-peer roster and
+both positions; movement and mission requests wait until the joining client validates that state.
+This covers the current two-player session bootstrap, not later roster changes or campaign-state
+replication. The deterministic snapshot-delivery test
 also exercises delayed delivery, a missing sequence, jittered follow-up delivery, bounded
 interpolation, and rejection of a late reordered packet. Godot 4.7.2 CI passes these checks
 alongside wall-blocking, airborne gravity, floor landing, grounded-jump/airborne-repeat checks
@@ -31,18 +32,17 @@ Relay counters require actual drops, delays, reordering and byte traffic per pro
 The test checks at least eight settled targets per profile, p95 convergence (≤1.5 s), p95
 steady-state error (≤0.1 m), final error (≤0.15 m), bounded maximum correction step, guest input
 movement and continued proxy/session validity. It emits transient-error and mean/p95/max process-
-frame times; the relay records bytes/sec per direction. Three Actions runs passed: 52828086510
-(soak on both runners), 52828110328 (independent dispatch), and 53020135488 (also contains the
-late-join bootstrap assertion); the latest Phase-94 jobs are 164171030631 and 164171030649, and
-cross-runner aggregation 164174702094 validated all six reports. Each run has three repetitions
-per runner. Across the three samples, group-median p95 convergence spans 450–850 ms and the
-within-group observed ranges span 367–1050 ms. In the latest run, median p95 convergence [min,max]
-was mild 534 [467,583] / 633 [450,666], moderate 566 [500,716] / 549 [533,884], and heavy
-667 [533,800] / 450 [367,799] ms (ubuntu26 / ubuntu22). P95 settled error rounded to 0.0000 m
-for every profile/image group. Latest-run median mean / p95 / maximum process-frame times ranged
-0.360–0.439 / 0.438–0.620 / 0.511–0.657 ms. Median relay byte rates (Host→Guest / Guest→Host)
-were 846/566, 904/625 and 899/643 B/s on ubuntu26 and 864/570, 908/621 and 897/643 B/s on
-ubuntu22 (mild/moderate/heavy). Each run's six input reports and combined summary are in
+frame times; the relay records bytes/sec per direction. Four Actions runs passed: 52828086510,
+52828110328, 53020135488 and 53027519935. The latest run added the versioned two-player join
+snapshot; Phase-94 jobs 164195604567 and 164195604343 and aggregation job 164198107517 all passed.
+Each run has three repetitions per runner. Across all four samples, group-median p95 convergence
+spans 450–850 ms and within-group observations span 367–1166 ms. Latest-run median p95 convergence
+[min,max] was mild 817 [600,850] / 583 [533,667], moderate 783 [550,783] / 800 [633,1166], and
+heavy 550 [499,767] / 683 [466,850] ms (ubuntu26 / ubuntu22). P95 settled error rounded to
+0.0000 m for every profile/image group. Latest-run median mean / p95 / maximum process-frame times
+ranged 0.346–0.451 / 0.388–0.533 / 0.424–0.755 ms. Median relay byte rates (Host→Guest /
+Guest→Host) were 859/569, 905/629 and 906/637 B/s on ubuntu26 and 859/564, 910/620 and 897/656
+B/s on ubuntu22 (mild/moderate/heavy). Each run's six input reports and combined summary are in
 separate 30-day artifacts. A prior 30-second-per-profile attempt passed on ubuntu22 but lost the
 live proxy during one ubuntu-latest repetition; it was not accepted as a verified 30-second
 profile baseline. The soak now reports link loss explicitly. All these localhost measurements
