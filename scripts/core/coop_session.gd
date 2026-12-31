@@ -12,6 +12,7 @@ signal mission_trigger_resolved(peer_id: int, trigger_id: String, accepted: bool
 signal mission_trigger_result(peer_id: int, trigger_id: String, accepted: bool)
 signal player_snapshot_received(peer_id: int, position: Vector3, sequence: int)
 signal initial_session_state_received(players: Array)
+signal peer_profile_persist_failed(peer_id: int)
 
 enum State { OFFLINE, HOSTING, CONNECTING, CONNECTED }
 enum MovementMode { WALK, SPRINT, CROUCH }
@@ -43,6 +44,8 @@ var _peer: MultiplayerPeer
 var _mission_triggers: Dictionary = {}
 var _peer_players: Dictionary = {}
 var _peer_mission_progress: Dictionary = {}
+var _peer_profile_ids: Dictionary = {}
+var _peer_profile_paths: Dictionary = {}
 var _last_trigger_request_msec: Dictionary = {}
 var _last_movement_sequence: Dictionary = {}
 var _last_movement_request_msec: Dictionary = {}
@@ -112,6 +115,8 @@ func join_direct(address: String, port: int) -> Error:
 func leave_session() -> void:
 	if _state == State.OFFLINE and _peer == null:
 		return
+	if is_host():
+		_persist_all_peer_profiles()
 	var previous_peer := _peer
 	_peer = null
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
@@ -427,6 +432,38 @@ func get_peer_mission_progress(peer_id: int) -> Dictionary:
 	return progress.duplicate(true)
 
 
+func _bind_peer_profile(
+	peer_id: int, profile_id: String, save_path: String = CoopProfileStore.SAVE_PATH
+) -> bool:
+	if (
+		not is_host()
+		or peer_id <= SERVER_PEER_ID
+		or not multiplayer.get_peers().has(peer_id)
+		or not CoopProfileStore.is_valid_profile_id(profile_id)
+	):
+		return false
+	if _peer_profile_ids.has(peer_id):
+		return (
+			_peer_profile_ids[peer_id] == profile_id and _peer_profile_paths[peer_id] == save_path
+		)
+	var loaded := CoopProfileStore.load_profiles(save_path)
+	if not bool(loaded.get("ok", false)):
+		return false
+	var profiles: Dictionary = loaded["profiles"]
+	var profile: Dictionary = profiles.get(profile_id, {})
+	var accepted: Variant = profile.get("accepted_triggers", [])
+	if not accepted is Array:
+		return false
+	var progress: Dictionary = _peer_mission_progress.get(peer_id, {}).duplicate(true)
+	for trigger_id in accepted:
+		if trigger_id is String:
+			progress[trigger_id] = true
+	_peer_mission_progress[peer_id] = progress
+	_peer_profile_ids[peer_id] = profile_id
+	_peer_profile_paths[peer_id] = save_path
+	return true
+
+
 @rpc("any_peer", "call_remote", "reliable")
 func rpc_request_mission_trigger(trigger_id: String) -> void:
 	if not is_host():
@@ -475,7 +512,29 @@ func _try_accept_mission_trigger(peer_id: int, trigger_id: String) -> bool:
 	):
 		return false
 	_peer_mission_progress[peer_id][trigger_id] = true
+	if _peer_profile_ids.has(peer_id) and not _persist_peer_profile(peer_id):
+		peer_profile_persist_failed.emit(peer_id)
 	return true
+
+
+func _persist_peer_profile(peer_id: int) -> bool:
+	if not is_host() or not _peer_profile_ids.has(peer_id):
+		return false
+	var accepted: Array[String] = []
+	var progress: Dictionary = _peer_mission_progress.get(peer_id, {})
+	for trigger_id in progress:
+		if trigger_id is String and bool(progress[trigger_id]):
+			accepted.append(trigger_id)
+	accepted.sort()
+	return CoopProfileStore.save_peer_progress(
+		str(_peer_profile_ids[peer_id]), accepted, str(_peer_profile_paths[peer_id])
+	)
+
+
+func _persist_all_peer_profiles() -> void:
+	for peer_id in _peer_profile_ids:
+		if not _persist_peer_profile(int(peer_id)):
+			peer_profile_persist_failed.emit(int(peer_id))
 
 
 func _on_peer_connected(peer_id: int) -> void:
@@ -487,7 +546,11 @@ func _on_peer_connected(peer_id: int) -> void:
 
 func _on_peer_disconnected(peer_id: int) -> void:
 	if _state == State.HOSTING:
+		if _peer_profile_ids.has(peer_id) and not _persist_peer_profile(peer_id):
+			peer_profile_persist_failed.emit(peer_id)
 		_pending_initial_state_peers.erase(peer_id)
+		_peer_profile_ids.erase(peer_id)
+		_peer_profile_paths.erase(peer_id)
 		_peer_players.erase(peer_id)
 		_peer_mission_progress.erase(peer_id)
 		_last_trigger_request_msec.erase(peer_id)
@@ -534,6 +597,8 @@ func _clear_authority_state() -> void:
 	_mission_triggers.clear()
 	_peer_players.clear()
 	_peer_mission_progress.clear()
+	_peer_profile_ids.clear()
+	_peer_profile_paths.clear()
 	_last_trigger_request_msec.clear()
 	_last_movement_sequence.clear()
 	_last_movement_request_msec.clear()

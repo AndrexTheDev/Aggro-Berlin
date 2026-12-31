@@ -117,13 +117,107 @@ static func invalid_payloads_are_rejected(session: CoopSessionService) -> Array[
 	return results
 
 
+static func profile_storage_checks(path: String) -> Array[Dictionary]:
+	var absolute_path := ProjectSettings.globalize_path(path)
+	DirAccess.remove_absolute(absolute_path)
+	DirAccess.remove_absolute(absolute_path + ".tmp")
+	var results: Array[Dictionary] = []
+	var first_saved := CoopProfileStore.save_peer_progress("guest-slot-a", ["trigger_one"], path)
+	var second_saved := CoopProfileStore.save_peer_progress(
+		"guest-slot-b", ["trigger_two", "trigger_three"], path
+	)
+	var loaded := CoopProfileStore.load_profiles(path)
+	var profiles: Dictionary = loaded.get("profiles", {})
+	(
+		results
+		. append(
+			{
+				"label": "coop_save_round_trip_and_profile_isolation",
+				"passed":
+				(
+					first_saved
+					and second_saved
+					and bool(loaded.get("ok", false))
+					and (
+						profiles.get("guest-slot-a", {}).get("accepted_triggers", [])
+						== ["trigger_one"]
+					)
+					and (
+						profiles.get("guest-slot-b", {}).get("accepted_triggers", [])
+						== ["trigger_two", "trigger_three"]
+					)
+				),
+				"detail":
+				"Host co-op profiles must persist independently in the separate versioned file",
+			}
+		)
+	)
+	(
+		results
+		. append(
+			{
+				"label": "coop_save_rejects_invalid_ids_and_duplicate_triggers",
+				"passed":
+				(
+					not CoopProfileStore.save_peer_progress("guest slot", ["trigger_one"], path)
+					and not CoopProfileStore.save_peer_progress(
+						"guest-slot-a", ["trigger_one", "trigger_one"], path
+					)
+				),
+				"detail": "Invalid profile IDs and duplicate accepted trigger IDs must be rejected",
+			}
+		)
+	)
+	var corrupt_path := path + ".corrupt"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(corrupt_path))
+	var corrupt_file := FileAccess.open(corrupt_path, FileAccess.WRITE)
+	if corrupt_file != null:
+		corrupt_file.store_string("not-a-coop-save")
+		corrupt_file.close()
+	var corrupt_bytes := FileAccess.get_file_as_bytes(corrupt_path)
+	var corrupt_save_rejected := not CoopProfileStore.save_peer_progress(
+		"guest-slot-c", ["trigger_four"], corrupt_path
+	)
+	(
+		results
+		. append(
+			{
+				"label": "coop_save_preserves_corrupt_existing_file",
+				"passed":
+				(
+					corrupt_save_rejected
+					and FileAccess.get_file_as_bytes(corrupt_path) == corrupt_bytes
+				),
+				"detail":
+				"Invalid prior data must not be silently overwritten by a new profile save",
+			}
+		)
+	)
+	(
+		results
+		. append(
+			{
+				"label": "coop_save_is_separate_from_single_player_save",
+				"passed": CoopProfileStore.SAVE_PATH != "user://save.bin",
+				"detail": "Co-op progress must never overwrite the existing single-player save",
+			}
+		)
+	)
+	DirAccess.remove_absolute(absolute_path)
+	DirAccess.remove_absolute(absolute_path + ".tmp")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(corrupt_path))
+	return results
+
+
 static func disconnect_and_reconnect(
 	owner: Node,
 	host: CoopSessionService,
 	client: CoopSessionService,
 	host_roster: CoopPlayerRoster,
 	previous_peer_id: int,
-	port: int
+	port: int,
+	profile_id: String,
+	profile_path: String
 ) -> Dictionary:
 	client.leave_session()
 	var host_removed_peer := await _wait_for_host_peer_left(owner, host, previous_peer_id, 4000)
@@ -143,13 +237,15 @@ static func disconnect_and_reconnect(
 	)
 	var new_peer_id := client.get_local_peer_id()
 	var host_registered := reconnected and await _wait_for_host_peer(host, new_peer_id, 6000)
+	var profile_bound := host._bind_peer_profile(new_peer_id, profile_id, profile_path)
 	var initial_sync := await wait_for_initial_state(owner, client, 6000)
 	var reconnect_clean := (
 		host_registered
+		and profile_bound
 		and initial_sync
 		and has_complete_two_peer_roster(client, new_peer_id)
 		and is_instance_valid(host_roster.get_remote_player(new_peer_id))
-		and host.get_peer_mission_progress(new_peer_id).is_empty()
+		and host.has_peer_accepted_mission(new_peer_id, "phase94_shared_trigger")
 		and host.get_bound_player(new_peer_id) == host_roster.get_remote_player(new_peer_id)
 	)
 	return {
