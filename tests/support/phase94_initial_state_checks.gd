@@ -124,27 +124,59 @@ static func profile_slot_assignment_checks(
 	slot_index: int,
 	path: String
 ) -> Array[Dictionary]:
-	var assigned := host._assign_guest_profile_slot(peer_id, slot_index, path)
+	var assignment_events: Array[Vector2i] = []
+	var assignment_callback := func(assigned_peer_id: int, assigned_slot: int) -> void:
+		assignment_events.append(Vector2i(assigned_peer_id, assigned_slot))
+	host.guest_profile_slot_assigned.connect(assignment_callback)
+	var assigned := host.guest_profile_slots.assign(peer_id, slot_index, path)
+	var same_slot_is_idempotent := host.guest_profile_slots.assign(peer_id, slot_index, path)
+	host.guest_profile_slot_assigned.disconnect(assignment_callback)
+	var assignment_signal_once := assignment_events == [Vector2i(peer_id, slot_index)]
 	var invalid_slots_rejected := (
-		not host._assign_guest_profile_slot(peer_id, 0, path)
-		and not host._assign_guest_profile_slot(
+		not host.guest_profile_slots.assign(peer_id, 0, path)
+		and not host.guest_profile_slots.assign(
 			peer_id, CoopSessionService.GUEST_PROFILE_SLOT_COUNT + 1, path
 		)
 	)
-	var same_session_reassignment_rejected := not host._assign_guest_profile_slot(
+	var same_session_reassignment_rejected := not host.guest_profile_slots.assign(
 		peer_id, slot_index + 1, path
 	)
+	var occupied_peer_id := peer_id + 1000
+	var assigned_profile_id := "guest-slot-%02d" % slot_index
+	host._peer_profile_ids[occupied_peer_id] = assigned_profile_id
+	var duplicate_slot_rejected := not host.guest_profile_slots.assign(
+		occupied_peer_id, slot_index, path
+	)
+	host._peer_profile_ids.erase(occupied_peer_id)
+	var available_slots: Array[int] = host.guest_profile_slots.get_available_slots()
+	var slot_is_available := not available_slots.has(slot_index)
 	return [
 		{
 			"label": "host_assigns_valid_guest_slot",
-			"passed": assigned and invalid_slots_rejected and same_session_reassignment_rejected,
+			"passed":
+			(
+				assigned
+				and same_slot_is_idempotent
+				and assignment_signal_once
+				and invalid_slots_rejected
+				and same_session_reassignment_rejected
+			),
 			"detail":
 			"Host accepts one valid slot and rejects invalid or same-session reassignment",
 		},
 		{
+			"label": "occupied_guest_slot_cannot_be_assigned_twice",
+			"passed": duplicate_slot_rejected and slot_is_available,
+			"detail": "Host availability reflects occupancy and rejects a second active binding",
+		},
+		{
 			"label": "guest_cannot_assign_host_profile_slot",
-			"passed": not client._assign_guest_profile_slot(peer_id, slot_index, path),
-			"detail": "Clients must not select host-managed persistent profile slots",
+			"passed":
+			(
+				not client.guest_profile_slots.assign(peer_id, slot_index, path)
+				and client.guest_profile_slots.get_available_slots().is_empty()
+			),
+			"detail": "Clients must not select or inspect host-managed persistent profile slots",
 		},
 	]
 
@@ -269,7 +301,7 @@ static func disconnect_and_reconnect(
 	)
 	var new_peer_id := client.get_local_peer_id()
 	var host_registered := reconnected and await _wait_for_host_peer(host, new_peer_id, 6000)
-	var profile_bound := host._assign_guest_profile_slot(new_peer_id, slot_index, profile_path)
+	var profile_bound := host.guest_profile_slots.assign(new_peer_id, slot_index, profile_path)
 	var initial_sync := await wait_for_initial_state(owner, client, 6000)
 	var reconnect_clean := (
 		host_registered

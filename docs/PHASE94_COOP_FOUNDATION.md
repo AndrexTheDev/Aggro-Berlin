@@ -21,8 +21,11 @@ The suite rejects stale sequences, unknown protocol versions, incomplete/duplica
 non-finite positions; disconnect clears the cached state and reconnect must receive a fresh roster.
 Host-managed guest progress now has a separate versioned store at `user://coop_profiles_v1.bin`.
 Trusted host code assigns one of eight named guest slots; accepted trigger IDs persist and reload
-on reconnect, while `user://save.bin` stays separate. Slot assignment is not authenticated and
-has no lobby UI yet; campaign-state replication remains absent. The deterministic snapshot-delivery test
+on reconnect, while `user://save.bin` stays separate. The host session exposes a slot facade for
+assignment, available-slot queries, and an assignment signal for a future lobby UI; occupied-slot
+collision rejection is covered even though live ENet tests still allow only one guest. Slot
+assignment is not authenticated and has no lobby UI yet; campaign-state replication remains absent.
+The deterministic snapshot-delivery test
 also exercises delayed delivery, a missing sequence, jittered follow-up delivery, bounded
 interpolation, and rejection of a late reordered packet. Godot 4.7.2 CI passes these checks
 alongside wall-blocking, airborne gravity, floor landing, grounded-jump/airborne-repeat checks

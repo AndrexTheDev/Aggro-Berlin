@@ -13,6 +13,7 @@ signal mission_trigger_result(peer_id: int, trigger_id: String, accepted: bool)
 signal player_snapshot_received(peer_id: int, position: Vector3, sequence: int)
 signal initial_session_state_received(players: Array)
 signal peer_profile_persist_failed(peer_id: int)
+signal guest_profile_slot_assigned(peer_id: int, slot_index: int)
 
 enum State { OFFLINE, HOSTING, CONNECTING, CONNECTED }
 enum MovementMode { WALK, SPRINT, CROUCH }
@@ -36,6 +37,7 @@ const PLAYER_PROXY_JUMP_VELOCITY := 4.8
 const POSITION_SNAPSHOT_INTERVAL_MSEC := 100
 const SESSION_STATE_PROTOCOL_VERSION := 1
 
+var guest_profile_slots: CoopGuestProfileSlots
 var initial_session_players: Array[Dictionary] = []
 var initial_state_received := false
 
@@ -65,6 +67,7 @@ var _last_local_movement_request_msec := -MOVEMENT_INPUT_INTERVAL_MSEC
 
 
 func _ready() -> void:
+	guest_profile_slots = CoopGuestProfileSlots.new(self)
 	_player_proxy_gravity = float(ProjectSettings.get_setting("physics/3d/default_gravity", 9.8))
 	if not multiplayer.peer_connected.is_connected(_on_peer_connected):
 		multiplayer.peer_connected.connect(_on_peer_connected)
@@ -431,18 +434,6 @@ func has_peer_accepted_mission(peer_id: int, trigger_id: String) -> bool:
 func get_peer_mission_progress(peer_id: int) -> Dictionary:
 	var progress: Dictionary = _peer_mission_progress.get(peer_id, {})
 	return progress.duplicate(true)
-
-
-func _assign_guest_profile_slot(
-	peer_id: int, slot_index: int, save_path: String = CoopProfileStore.SAVE_PATH
-) -> bool:
-	if slot_index < 1 or slot_index > GUEST_PROFILE_SLOT_COUNT:
-		return false
-	var profile_id := "guest-slot-%02d" % slot_index
-	for bound_peer_id in _peer_profile_ids:
-		if int(bound_peer_id) != peer_id and _peer_profile_ids[bound_peer_id] == profile_id:
-			return false
-	return _bind_peer_profile(peer_id, profile_id, save_path)
 
 
 func _bind_peer_profile(

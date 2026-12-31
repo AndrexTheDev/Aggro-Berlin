@@ -135,9 +135,12 @@ for 30 days per run. Observed p95 convergence spans 367–1250 ms across individ
 ranges; this is useful harness coverage, not enough to define production budgets. A versioned,
 reliable initial-state message carries the complete two-peer roster and positions. Guest trigger
 progress now has host-managed storage with isolated profile keys and reconnect restoration; the
-host selects one of eight stable slots, while clients cannot select a slot. The lobby UI for this
-manual, unauthenticated assignment is still absent. Next bounded increment: wire host slot
-selection into the join flow and cover concurrent-slot rejection, then integrate the approved
+host selects one of eight stable slots, while clients cannot select or inspect slot state. The
+host API now exposes assignment, available slots, and an assignment signal for future UI;
+occupied-slot collision rejection is covered by a simulated contention check, while live ENet
+still admits only one guest. The lobby UI for this manual, unauthenticated assignment is still
+absent. Next bounded increment: wire host slot selection into a lobby/join surface and expand
+multi-peer capacity only with matching roster/bootstrap coverage, then integrate the approved
 mission trigger into actual world/HUD systems and evaluate host-save recovery. Continue profiling under representative load before
 considering byte/frame-process gates. Do not advertise online co-op as implemented until the
 end-to-end slice passes.
