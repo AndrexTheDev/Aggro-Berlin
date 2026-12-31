@@ -21,10 +21,11 @@ The suite rejects stale sequences, unknown protocol versions, incomplete/duplica
 non-finite positions; disconnect clears the cached state and reconnect must receive a fresh roster.
 Host-managed guest progress now has a separate versioned store at `user://coop_profiles_v1.bin`.
 Trusted host code assigns one of eight named guest slots; accepted trigger IDs persist and reload
-on reconnect, while `user://save.bin` stays separate. The host session exposes a slot facade for
-assignment, available-slot queries, and an assignment signal for a future lobby UI; occupied-slot
-collision rejection is covered even though live ENet tests still allow only one guest. Slot
-assignment is not authenticated and has no lobby UI yet; campaign-state replication remains absent.
+on reconnect, while `user://save.bin` stays separate. The F8 co-op panel now exposes direct host/join
+controls and, on the host, connected-guest selection plus available persistent slots. Opening the
+panel blocks local gameplay input. The host session's slot facade remains the authority, and the UI
+is explicitly an experimental, unauthenticated two-peer surface; campaigns and more than one guest
+remain unsupported. The new Phase-94 UI smoke check covers panel availability and input blocking.
 The deterministic snapshot-delivery test
 also exercises delayed delivery, a missing sequence, jittered follow-up delivery, bounded
 interpolation, and rejection of a late reordered packet. Godot 4.7.2 CI passes these checks
@@ -54,7 +55,9 @@ Latest-run median mean / p95 / maximum process-frame times ranged 0.354–0.430 
 A subsequent full run, 53039921216, passed the slot-facade assignment/availability checks,
 assignment-signal behavior, duplicate-slot rejection, and both Phase-94 runner jobs
 (164236610439 and 164236610465). Each soak run's six input reports and combined summary are in
-separate 30-day artifacts. A prior 30-second-per-profile attempt passed on ubuntu22 but lost the
+separate 30-day artifacts. Full run `53044473593` passed after the lobby UI and modal-input smoke
+check were added; Phase-94 jobs `164251613941` (ubuntu22) and `164251614035` (ubuntu26) passed.
+A prior 30-second-per-profile attempt passed on ubuntu22 but lost the
 live proxy during one ubuntu-latest repetition; it was not accepted as a verified 30-second
 profile baseline. The soak now reports link loss explicitly. All these localhost measurements
 are diagnostics, not production budgets or general Internet-path results.
@@ -76,7 +79,7 @@ authority proposal and remaining persistence/trigger questions are in
 | Chunk streaming | `WorldStreamer` tracks one `_player`, selected via `get_first_node_in_group("player")`; it builds and unloads local chunks. `ChunkGenerator` uses deterministic map/layout seeds and a local `user://chunks` cache. | Deterministic generation is a useful foundation, but there is no shared world seed negotiation, interest-management policy, authoritative chunk state or streamed entity handoff. The chunk cache is not a network protocol. |
 | Vehicles | `SandboxVehicle` is a local `VehicleBody3D` simulation with a single `_driver` reference and local input/AI modes. `vehicle_id` supports local garage/save identification. | No per-peer input ownership, authoritative vehicle simulation, snapshot interpolation, transfer rules or protection against competing drivers exists. A stable local ID is not a network entity ID. |
 | Missions | `MissionSystem` stores one global active mission, completed IDs and route index; it spawns and ticks objective entities locally. `MissionCatalog` is static data. | Party ownership, shared/individual objectives, mission race conditions and authoritative reward resolution have not been defined. |
-| Save/persistence | The existing `Game.save_game()` continues to write the single-player `user://save.bin` (`SAVE_VERSION` 1). `CoopProfileStore` separately writes version-1 accepted-trigger lists to `user://coop_profiles_v1.bin` via a temporary file and same-directory rename. | The host-only API assigns one of eight stable guest slots and restores trigger progress on reconnect. No client can choose the slot. Lobby UI, broader campaign state, cross-device recovery and non-Linux rename behavior remain unverified. |
+| Save/persistence | The existing `Game.save_game()` continues to write the single-player `user://save.bin` (`SAVE_VERSION` 1). `CoopProfileStore` separately writes version-1 accepted-trigger lists to `user://coop_profiles_v1.bin` via a temporary file and same-directory rename. | The host-only API and F8 lobby panel assign one of eight stable guest slots and restore trigger progress on reconnect. No client can choose a slot. Broader campaign state, cross-device recovery and non-Linux rename behavior remain unverified. |
 | Networking/tests | `scripts/core/coop_session.gd` owns direct ENet lifecycle, host-only peer bindings, trigger RPC, bounded movement intents and sequenced host/guest position snapshots; `CoopPlayerRoster` spawns proxies and interpolates corrections. | Local horizontal input is forwarded; the host moves guest proxies with collision-aware CharacterBody simulation while the client still predicts locally. Only accepted trigger IDs persist in host-selected guest slots; no full gameplay-state replication or HUD/`MissionSystem` integration exists. |
 
 ## Decisions required before the vertical slice

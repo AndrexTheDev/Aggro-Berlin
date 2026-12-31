@@ -136,13 +136,13 @@ ranges; this is useful harness coverage, not enough to define production budgets
 reliable initial-state message carries the complete two-peer roster and positions. Guest trigger
 progress now has host-managed storage with isolated profile keys and reconnect restoration; the
 host selects one of eight stable slots, while clients cannot select or inspect slot state. The
-host API now exposes assignment, available slots, and an assignment signal for future UI;
-occupied-slot collision rejection is covered by a simulated contention check, while live ENet
-still admits only one guest. Full Actions run `53039921216` passed after adding the slot facade
-and signal/contention checks, including Phase-94 jobs `164236610439` and `164236610465`. The lobby
-UI for this manual, unauthenticated assignment is still absent. Next bounded increment: wire host
-slot selection into a lobby/join surface and expand
-multi-peer capacity only with matching roster/bootstrap coverage, then integrate the approved
+host API exposes assignment, available slots, and an assignment signal. An experimental F8 lobby
+panel provides direct host/join, host-side guest selection and slot assignment, and blocks gameplay
+input while open. Full Actions run `53044473593` passed, including Phase-94 jobs `164251613941`
+and `164251614035`; it covers a lobby smoke check plus the existing profile and contention checks.
+The UI remains unauthenticated and live ENet still admits only one guest. Next bounded increment:
+raise peer capacity only alongside full roster/bootstrap and true simultaneous-slot tests, then
+integrate the approved
 mission trigger into actual world/HUD systems and evaluate host-save recovery. Continue profiling under representative load before
 considering byte/frame-process gates. Do not advertise online co-op as implemented until the
 end-to-end slice passes.
