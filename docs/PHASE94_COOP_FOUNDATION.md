@@ -14,7 +14,10 @@ connected; its offline path remains unchanged. The host moves the guest's collis
 `CharacterBody3D` proxy and publishes snapshots; the client interpolates those corrections toward
 its local player node. The Phase-94 loopback test covers roster lifecycle, trigger authority,
 per-peer progression, input sequence/rate validation, proxy motion, host/guest snapshots,
-correction convergence and stale-snapshot rejection. The deterministic snapshot-delivery test
+correction convergence and stale-snapshot rejection. The host roster is now initialized before
+the guest connects; a targeted bootstrap assertion verifies the joining guest receives the
+host's current sequenced position. This tests initial late-join ordering, not a complete dynamic
+roster or campaign-state snapshot. The deterministic snapshot-delivery test
 also exercises delayed delivery, a missing sequence, jittered follow-up delivery, bounded
 interpolation, and rejection of a late reordered packet. Godot 4.7.2 CI passes these checks
 alongside wall-blocking, airborne gravity, floor landing, grounded-jump/airborne-repeat checks
@@ -28,21 +31,22 @@ Relay counters require actual drops, delays, reordering and byte traffic per pro
 The test checks at least eight settled targets per profile, p95 convergence (≤1.5 s), p95
 steady-state error (≤0.1 m), final error (≤0.15 m), bounded maximum correction step, guest input
 movement and continued proxy/session validity. It emits transient-error and mean/p95/max process-
-frame times; the relay records bytes/sec per direction. GitHub Actions run 52828086510 passed
-three repeated 60-second sweeps (three 20-second profiles) on both `ubuntu-latest` (`ubuntu26`)
-and `ubuntu-22.04` (`ubuntu22`), Phase-94 jobs 163530501268 and 163530501555. Aggregation job
-163535359235 validated all six reports, retained `phase94-soak-summary`, and surfaced the
-per-profile medians/ranges below. P95 convergence median [min,max] in ms was: mild 566 [533,700] /
-517 [467,717], moderate 683 [566,1050] / 700 [650,733], and heavy 583 [550,700] / 666 [533,866]
-(ubuntu26 / ubuntu22). P95 settled error rounded to 0.0000 m for every profile/image group. Median
-mean / p95 / maximum process-frame times ranged 0.421–0.438 / 0.485–0.518 / 0.531–0.692 ms on
-ubuntu26 and 0.205–0.244 / 0.275–0.356 / 0.291–0.369 ms on ubuntu22. Median relay byte rates
-(Host→Gast / Gast→Host) were 846/578, 909/617 and 907/650 B/s on ubuntu26 and 852/571, 906/619
-and 909/644 B/s on ubuntu22 (mild/moderate/heavy). The six input reports and combined summary
-remain available in separate 30-day artifacts. A prior 30-second-per-profile attempt passed on
-ubuntu22 but lost the live proxy during one ubuntu-latest repetition; it was not accepted as a
-verified 30-second profile baseline. The soak now reports link loss explicitly. All these
-localhost measurements are diagnostics, not production budgets or general Internet-path results.
+frame times; the relay records bytes/sec per direction. Three Actions runs passed: 52828086510
+(soak on both runners), 52828110328 (independent dispatch), and 53020135488 (also contains the
+late-join bootstrap assertion); the latest Phase-94 jobs are 164171030631 and 164171030649, and
+cross-runner aggregation 164174702094 validated all six reports. Each run has three repetitions
+per runner. Across the three samples, group-median p95 convergence spans 450–850 ms and the
+within-group observed ranges span 367–1050 ms. In the latest run, median p95 convergence [min,max]
+was mild 534 [467,583] / 633 [450,666], moderate 566 [500,716] / 549 [533,884], and heavy
+667 [533,800] / 450 [367,799] ms (ubuntu26 / ubuntu22). P95 settled error rounded to 0.0000 m
+for every profile/image group. Latest-run median mean / p95 / maximum process-frame times ranged
+0.360–0.439 / 0.438–0.620 / 0.511–0.657 ms. Median relay byte rates (Host→Guest / Guest→Host)
+were 846/566, 904/625 and 899/643 B/s on ubuntu26 and 864/570, 908/621 and 897/643 B/s on
+ubuntu22 (mild/moderate/heavy). Each run's six input reports and combined summary are in
+separate 30-day artifacts. A prior 30-second-per-profile attempt passed on ubuntu22 but lost the
+live proxy during one ubuntu-latest repetition; it was not accepted as a verified 30-second
+profile baseline. The soak now reports link loss explicitly. All these localhost measurements
+are diagnostics, not production budgets or general Internet-path results.
 Host jump is floor-validated and cooldown-limited; nominal speed
 and acceleration values follow `PlayerController`. Local stamina/injury modifiers, crouch shape,
 jump buffer/coyote/mantle parity and full player state are not replicated. HUD or

@@ -90,7 +90,7 @@ horizontal movement intent only while connected; its offline path remains unchan
 moves the guest proxy at a capped rate and sends sequenced 10 Hz snapshots. The client
 interpolates host proxies and authoritative guest corrections. Phase-94 headless tests cover
 loopback, range and duplicate rejection, separate progress, spawn/reconnect cleanup, movement
-sequence/rate validation, snapshot correction and stale-snapshot rejection. The deterministic
+sequence/rate validation, late-join host-state bootstrap, snapshot correction and stale-snapshot rejection. The deterministic
 snapshot schedule covers delayed delivery, a missing update, jittered delivery and late reordered
 packet rejection with bounded interpolation. A second test routes the live loopback ENet client through a bidirectional deterministic UDP
 relay in three 20-second profiles: mild (1-in-15 loss, 8–120 ms scheduled delay), moderate
@@ -99,13 +99,12 @@ seconds. Counters require observed loss, delay, reordering and bytes in both dir
 every profile; checks include at least eight settled targets, p95 convergence ≤1.5 s, p95
 steady-state error ≤0.1 m, final error ≤0.15 m, bounded sampled steps, movement input and
 peer/proxy continuity. Mean/p95/max process-frame and bidirectional relay-byte-rate metrics are
-emitted as JSON. Actions run 52828086510 and independent dispatch 52828110328 each passed three
-repetitions on both `ubuntu-latest` and `ubuntu-22.04`; both cross-runner aggregation jobs
-validated all six reports and retained artifacts for 30 days. Across these two samples, per-run
-group p95 convergence medians were 450–850 ms; within-group ranges reached 400–1050 ms. The
-second sample's mean process-frame medians were 0.404–0.430 ms on ubuntu-latest and 0.341–0.362
-ms on ubuntu-22.04. This small sample confirms the harness runs on both images, but convergence
-scatter is not yet a production budget basis. Full first-run and second-run profile results are
+emitted as JSON. Actions runs 52828086510 and 52828110328 each passed three repetitions on both
+`ubuntu-latest` and `ubuntu-22.04`. Run 53020135488 also passed after adding an initial
+late-join bootstrap assertion; both Phase-94 runner jobs and the cross-runner aggregator passed.
+Across the three samples, group p95 convergence medians span 450–850 ms and within-group ranges
+span 367–1050 ms. This confirms CI repeatability on both images, but convergence scatter is not
+a production budget basis. The latest run's JSON metrics and the verified sample summaries are documented
 in [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md). These are localhost diagnostics,
 not production budget gates or general Internet-path results. See
 [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md) and
@@ -126,14 +125,15 @@ absent.
 only through a deterministic localhost relay; real-world network paths and sustained quality
 measurements remain open. Client prediction and movement modifiers/world interactions are not
 fully aligned. Three repeated sweeps per image now run on both `ubuntu-latest` and `ubuntu-22.04`,
-with six machine-readable inputs and an aggregate summary retained for 30 days per run. Two
-independent cross-runner samples are now recorded, with observed p95 convergence spanning
-400–1050 ms and process-frame medians varying by runner and repetition. That is useful harness
-coverage, not enough to define production budgets. Next bounded increment: test a late joiner's
-initial authoritative state and explicitly cover roster/snapshot ordering; then proceed to
-persistence and gameplay authority. Continue profiling at representative load before considering
-byte/frame-process gates. Do not advertise online co-op as implemented until the end-to-end slice
-passes.
+with six machine-readable inputs and an aggregate summary retained for 30 days per run. Three independent cross-runner samples are now recorded, with observed p95 convergence spanning
+367–1050 ms across individual repetition ranges and process-frame medians varying by runner and
+repetition. That is useful harness coverage, not enough to define production budgets. A focused
+late-join bootstrap check now verifies the host's current position reaches a guest that connects
+after host roster setup. It does not yet send a complete existing-player roster or campaign state
+to a new peer. Next bounded increment: define and test that complete snapshot/roster contract,
+then proceed to persistence and gameplay authority. Continue profiling at representative load
+before considering byte/frame-process gates. Do not advertise online co-op as implemented until
+the end-to-end slice passes.
 
 ### Phase 95 — spatial audio: workshop-first slice
 
