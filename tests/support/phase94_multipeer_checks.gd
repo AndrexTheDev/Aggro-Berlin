@@ -93,6 +93,90 @@ static func run_checks(
 	]
 
 
+static func mission_bound_trigger_checks(
+	owner: Node, host: CoopSessionService, client: CoopSessionService
+) -> Array[Dictionary]:
+	var mission_system := owner.get_node("/root/Missions") as MissionSystem
+	var mission_id := MissionSystem.COOP_MISSION_BOARD_MISSION_ID
+	var trigger_id := "phase94_mission_bound_trigger"
+	var trigger_position := Vector3.ZERO
+	var trigger_radius := 4.0
+	var trigger_results: Array[Dictionary] = []
+	var result_callback := func(_peer_id: int, received_id: String, accepted: bool) -> void:
+		trigger_results.append({"trigger_id": received_id, "accepted": accepted})
+	client.mission_trigger_result.connect(result_callback)
+	var registered := host.register_mission_trigger(
+		trigger_id, trigger_position, trigger_radius, mission_id
+	)
+	var mission_started := mission_system.start_coop_mission(mission_id)
+	var host_busy := not mission_system.can_accept_mission(mission_id)
+	await _wait_real_msec(CoopSessionService.MISSION_TRIGGER_REQUEST_COOLDOWN_MSEC + 50)
+	var busy_request_queued := client.request_mission_trigger(trigger_id)
+	var busy_result_received := await _wait_for_trigger_result(owner, trigger_results, 1, 4000)
+	var busy_result_rejected := (
+		trigger_results.size() >= 1
+		and str(trigger_results[0].get("trigger_id", "")) == trigger_id
+		and not bool(trigger_results[0].get("accepted", true))
+		and not host.has_peer_accepted_mission(client.get_local_peer_id(), trigger_id)
+	)
+	mission_system.abort_mission()
+	await _wait_real_msec(CoopSessionService.MISSION_TRIGGER_REQUEST_COOLDOWN_MSEC + 50)
+	var available_request_queued := client.request_mission_trigger(trigger_id)
+	var available_result_received := await _wait_for_trigger_result(owner, trigger_results, 2, 4000)
+	var available_result_accepted := (
+		trigger_results.size() >= 2
+		and str(trigger_results[1].get("trigger_id", "")) == trigger_id
+		and bool(trigger_results[1].get("accepted", false))
+		and host.has_peer_accepted_mission(client.get_local_peer_id(), trigger_id)
+	)
+	client.mission_trigger_result.disconnect(result_callback)
+	return [
+		{
+			"label": "mission_bound_trigger_registered",
+			"passed": registered,
+			"detail": "The host may bind a shared trigger to a known catalog mission",
+		},
+		{
+			"label": "host_rejects_mission_start_while_busy",
+			"passed":
+			(
+				mission_started
+				and host_busy
+				and busy_request_queued
+				and busy_result_received
+				and busy_result_rejected
+			),
+			"detail": "Busy host rejects without consuming guest trigger progress",
+		},
+		{
+			"label": "host_accepts_available_mission_start",
+			"passed":
+			(
+				mission_system.can_accept_mission(mission_id)
+				and available_request_queued
+				and available_result_received
+				and available_result_accepted
+			),
+			"detail": "Trigger is accepted after the host catalog mission becomes available",
+		},
+	]
+
+
+static func _wait_for_trigger_result(
+	owner: Node, results: Array[Dictionary], expected_count: int, timeout_msec: int
+) -> bool:
+	var deadline := Time.get_ticks_msec() + timeout_msec
+	while results.size() < expected_count and Time.get_ticks_msec() < deadline:
+		await owner.get_tree().process_frame
+	return results.size() >= expected_count
+
+
+static func _wait_real_msec(duration_msec: int) -> void:
+	var deadline := Time.get_ticks_msec() + duration_msec
+	while Time.get_ticks_msec() < deadline:
+		await Engine.get_main_loop().process_frame
+
+
 static func _make_client_container(owner: Node) -> Node3D:
 	var container := Node3D.new()
 	container.name = "SecondGuestClientWorld"

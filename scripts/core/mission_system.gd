@@ -26,6 +26,7 @@ const ESCAPE_HEAT := 60.0
 const TICK_INTERVAL := 0.25
 const ENTITY_ACTIVE_DIST := 70.0   # Entities erst in LOD0-Nähe physikalisch aktiv
 const COOP_MISSION_BOARD_TRIGGER_ID := "coop_mission_board_safehouse"
+const COOP_MISSION_BOARD_MISSION_ID := "delivery_berlin_route"
 const COOP_MISSION_BOARD_RADIUS := 14.0
 
 
@@ -90,11 +91,17 @@ func _register_coop_mission_board() -> void:
 	if property_system != null:
 		trigger_position = property_system.get_safehouse_position()
 	CoopSession.register_mission_trigger(
-		COOP_MISSION_BOARD_TRIGGER_ID, trigger_position, COOP_MISSION_BOARD_RADIUS
+		COOP_MISSION_BOARD_TRIGGER_ID,
+		trigger_position,
+		COOP_MISSION_BOARD_RADIUS,
+		COOP_MISSION_BOARD_MISSION_ID
 	)
 
 
 func _request_coop_mission_board() -> void:
+	if not can_accept_mission(COOP_MISSION_BOARD_MISSION_ID):
+		Game.show_hint("Beende zuerst den aktuellen Auftrag", 2.0)
+		return
 	_coop_board_status = "Anfrage an den Host läuft …"
 	_update_hud()
 	_rebuild_menu()
@@ -119,11 +126,12 @@ func _on_coop_trigger_result(_peer_id: int, trigger_id: String, accepted: bool) 
 
 
 func _set_coop_board_result(accepted: bool, actor: String) -> void:
-	_coop_board_status = (
-		"Auftragstafel bestätigt (%s)" % actor
-		if accepted
-		else "Auftragstafel abgelehnt (%s)" % actor
-	)
+	if accepted and start_coop_mission(COOP_MISSION_BOARD_MISSION_ID):
+		_coop_board_status = "Auftrag gestartet: Berliner Kurierfahrt (%s)" % actor
+	elif accepted:
+		_coop_board_status = "Host bestätigt, Auftrag hier bereits aktiv (%s)" % actor
+	else:
+		_coop_board_status = "Auftragstafel abgelehnt (%s)" % actor
 	Game.show_hint("Co-op: %s" % _coop_board_status, 2.0)
 	_update_hud()
 	_rebuild_menu()
@@ -168,6 +176,18 @@ func _process(delta: float) -> void:
 # ------------------------------------------------------------
 # Öffentliche API (auch für Tests/Save)
 # ------------------------------------------------------------
+
+func can_accept_mission(id: String) -> bool:
+	var m := _find_mission(id)
+	return not m.is_empty() and active_id == "" and is_available(m)
+
+
+func start_coop_mission(id: String) -> bool:
+	if not can_accept_mission(id):
+		return false
+	accept_mission(id)
+	return active_id == id
+
 
 func accept_mission(id: String) -> void:
 	var m := _find_mission(id)
@@ -581,7 +601,7 @@ func _rebuild_menu() -> void:
 	_menu_list.add_child(done)
 	if CoopSession.is_host() or CoopSession.is_connected_to_host():
 		var board := Button.new()
-		board.text = "Co-op-Auftragstafel: Anfrage senden"
+		board.text = "Co-op-Auftrag: Berliner Kurierfahrt annehmen"
 		board.pressed.connect(_request_coop_mission_board)
 		_menu_list.add_child(board)
 	if not _coop_board_status.is_empty():

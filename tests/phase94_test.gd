@@ -339,7 +339,6 @@ func _check_authoritative_mission_trigger(client_peer_id: int) -> void:
 		_guest_player.global_position.distance_to(trigger_position) > trigger_radius,
 		"Bound host-side guest player must start outside the trigger range"
 	)
-
 	_guest_player.global_position = Vector3(INF, 0.0, 0.0)
 	_check(
 		"guest_request_queued_with_invalid_position",
@@ -352,7 +351,6 @@ func _check_authoritative_mission_trigger(client_peer_id: int) -> void:
 		_client_trigger_results.size() >= 1 and not bool(_client_trigger_results[0]["accepted"]),
 		"Host must reject a bound player node with a non-finite position"
 	)
-
 	await _wait_real_msec(CoopSessionService.MISSION_TRIGGER_REQUEST_COOLDOWN_MSEC + 50)
 	_guest_player.global_position = Vector3(20.0, 0.0, 0.0)
 	_check(
@@ -370,7 +368,6 @@ func _check_authoritative_mission_trigger(client_peer_id: int) -> void:
 		),
 		"Host must reject guest while its trusted position is outside trigger range"
 	)
-
 	await _wait_real_msec(CoopSessionService.MISSION_TRIGGER_REQUEST_COOLDOWN_MSEC + 50)
 	_guest_player.global_position = Vector3(1.0, 0.0, 0.0)
 	_check(
@@ -405,7 +402,6 @@ func _check_authoritative_mission_trigger(client_peer_id: int) -> void:
 		),
 		"The same shared-world trigger must remain available independently to the host"
 	)
-
 	await _wait_real_msec(CoopSessionService.MISSION_TRIGGER_REQUEST_COOLDOWN_MSEC + 50)
 	_check(
 		"duplicate_request_queued",
@@ -422,6 +418,9 @@ func _check_authoritative_mission_trigger(client_peer_id: int) -> void:
 		),
 		"Host must reject duplicate acceptance without mutating per-player progress"
 	)
+
+	for result in await MultiPeerChecks.mission_bound_trigger_checks(self, _host, _client):
+		_check(result["label"], bool(result["passed"]), result["detail"])
 
 
 func _check_host_authoritative_movement() -> void:

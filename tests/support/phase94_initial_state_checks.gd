@@ -58,19 +58,44 @@ static func mission_board_hud_checks(owner: Node) -> Array[Dictionary]:
 				"detail": "The production MissionSystem autoload must host the co-op board display",
 			}
 		]
+	var mission_id := MissionSystem.COOP_MISSION_BOARD_MISSION_ID
+	var idle_at_test_start := mission_system.get_active_id().is_empty()
+	if not idle_at_test_start:
+		return [
+			{
+				"label": "coop_mission_board_starts_catalog_mission",
+				"passed": false,
+				"detail":
+				"The mission board check requires the production mission system to start idle",
+			}
+		]
 	mission_system._on_coop_trigger_result(2, "coop_mission_board_safehouse", true)
+	var guest_started_mission := mission_system.get_active_id() == mission_id
 	var status := mission_system.get_coop_board_status()
 	var objective_label := mission_system.get("_objective_label") as Label
 	var guest_result_reaches_hud := (
-		status == "Auftragstafel bestätigt (Host)"
+		status == "Auftrag gestartet: Berliner Kurierfahrt (Host)"
 		and objective_label != null
 		and objective_label.text.contains(status)
 	)
-	mission_system._on_coop_trigger_resolved(2, "coop_mission_board_safehouse", false)
+	if guest_started_mission:
+		mission_system.abort_mission()
+	mission_system._on_coop_trigger_resolved(2, "coop_mission_board_safehouse", true)
+	var host_started_mission := mission_system.get_active_id() == mission_id
 	var host_result_reaches_hud := (
-		mission_system.get_coop_board_status() == "Auftragstafel abgelehnt (Gastpeer 2)"
+		(
+			mission_system.get_coop_board_status()
+			== "Auftrag gestartet: Berliner Kurierfahrt (Gastpeer 2)"
+		)
 		and objective_label != null
 		and objective_label.text.contains(mission_system.get_coop_board_status())
+	)
+	if host_started_mission:
+		mission_system.abort_mission()
+	mission_system._on_coop_trigger_resolved(2, "coop_mission_board_safehouse", false)
+	var rejected_without_start := (
+		mission_system.get_active_id().is_empty()
+		and mission_system.get_coop_board_status() == "Auftragstafel abgelehnt (Gastpeer 2)"
 	)
 	mission_system._on_coop_trigger_result(2, "not_the_mission_board", false)
 	var unrelated_trigger_ignored := (
@@ -78,6 +103,12 @@ static func mission_board_hud_checks(owner: Node) -> Array[Dictionary]:
 	)
 	mission_system._on_coop_session_state_changed(CoopSessionService.State.OFFLINE)
 	return [
+		{
+			"label": "coop_mission_board_starts_catalog_mission",
+			"passed": guest_started_mission and host_started_mission and rejected_without_start,
+			"detail":
+			"Host and guest accepted results start the selected catalog mission; rejection starts none",
+		},
 		{
 			"label": "coop_mission_board_hud_available",
 			"passed":

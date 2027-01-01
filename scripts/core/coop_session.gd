@@ -159,18 +159,24 @@ func get_remote_peer_ids() -> PackedInt32Array:
 	return peers
 
 
-func register_mission_trigger(trigger_id: String, position: Vector3, radius: float) -> bool:
+func register_mission_trigger(
+	trigger_id: String, position: Vector3, radius: float, mission_id: String = ""
+) -> bool:
 	var clean_id := trigger_id.strip_edges()
+	var clean_mission_id := mission_id.strip_edges()
 	if (
 		not is_host()
 		or clean_id.is_empty()
 		or clean_id.length() > MAX_TRIGGER_ID_LENGTH
+		or clean_mission_id.length() > MAX_TRIGGER_ID_LENGTH
 		or not is_finite(radius)
 		or radius <= 0.0
 		or not _is_finite_position(position)
 	):
 		return false
-	_mission_triggers[clean_id] = {"position": position, "radius": radius}
+	_mission_triggers[clean_id] = {
+		"position": position, "radius": radius, "mission_id": clean_mission_id
+	}
 	return true
 
 
@@ -523,10 +529,22 @@ func _try_accept_mission_trigger(peer_id: int, trigger_id: String) -> bool:
 		or player_position.distance_squared_to(trigger_position) > radius * radius
 	):
 		return false
+	var mission_id := str(trigger.get("mission_id", ""))
+	if not mission_id.is_empty() and not _is_mission_start_available(mission_id):
+		return false
 	_peer_mission_progress[peer_id][trigger_id] = true
 	if _peer_profile_ids.has(peer_id) and not _persist_peer_profile(peer_id):
 		peer_profile_persist_failed.emit(peer_id)
 	return true
+
+
+func _is_mission_start_available(mission_id: String) -> bool:
+	var mission_system := get_tree().get_first_node_in_group("mission_system")
+	return (
+		mission_system != null
+		and mission_system.has_method("can_accept_mission")
+		and bool(mission_system.call("can_accept_mission", mission_id))
+	)
 
 
 func _persist_peer_profile(peer_id: int) -> bool:
