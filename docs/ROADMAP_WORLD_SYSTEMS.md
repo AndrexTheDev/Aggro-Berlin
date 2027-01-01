@@ -138,12 +138,11 @@ three peers; joins and disconnects refresh already connected guests. Host-manage
 profiles persist accepted triggers across reconnects, and the F8 lobby panel provides direct
 host/join and host-side assignment among eight stable slots. Clients cannot pick slots. The host
 now accepts two simultaneous guests, with live CI covering three-peer bootstrap, existing-guest
-roster refresh, unique slot assignment and removal after disconnect. Full run `53060972402`
-passed both Phase-94 runner jobs (`164305619748`, `164305619764`) and aggregate `164308631925`.
-Assignment remains manual and unauthenticated; full campaign-state replication and online-play
-hardening are still absent. Next
-bounded increment: integrate the approved
-mission trigger into actual world/HUD systems and evaluate host-save recovery. Continue profiling under representative load before
+roster refresh, unique slot assignment and removal after disconnect. Repeat Actions run
+`53062345284` passed both Phase-94 jobs (`164310128988`, `164310128747`) and aggregate
+`164313406252`. Assignment remains manual and unauthenticated; full campaign-state replication and
+online-play hardening are still absent. Next bounded increment: integrate the approved mission
+trigger into actual world/HUD systems and evaluate host-save recovery. Continue profiling under representative load before
 considering byte/frame-process gates. Do not advertise online co-op as implemented until the
 end-to-end slice passes.
 
