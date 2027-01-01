@@ -142,14 +142,16 @@ roster refresh, unique slot assignment and removal after disconnect. Repeat Acti
 `53062345284` passed both Phase-94 jobs (`164310128988`, `164310128747`) and aggregate
 `164313406252`. The safehouse mission-board request is now connected to `MissionSystem`: hosts
 register the trigger, both peers see accepted/rejected status in HUD/menu, and unrelated trigger
-IDs are ignored. Full run `53125052888` passed the Phase-94 jobs on `ubuntu-latest`
-(`164508708061`) and `ubuntu-22.04` (`164508707931`) with aggregate `164510139462`.
-Assignment remains manual and unauthenticated; trigger acceptance does not launch or replicate a
-catalog mission, and full campaign-state replication/online-play hardening remain absent. Next
-bounded increment: define a host-save recovery contract for the separate guest-progress file,
-without adding cloud identity or authentication. Then profile under representative load before
-considering byte/frame-process gates. Do not advertise online co-op as implemented until the
-end-to-end slice passes.
+IDs are ignored. The host binds the board trigger to `delivery_berlin_route`, checks that its
+mission system can accept it, and the confirmed result starts that mission locally on both peers.
+Full run `53126182472` passed Phase-94 jobs `164512221660` (`ubuntu-latest`) and
+`164512221702` (`ubuntu-22.04`) with aggregate `164514005978`. Assignment remains manual and
+unauthenticated; objective progress and rewards are not host-validated or replicated, and full
+campaign-state replication/online-play hardening remain absent. Next bounded increment: make
+completion and reward resolution for this one mission host-authoritative and per-peer, without
+expanding into full campaign replication. Then define host-save recovery and profile identity
+before broader persistence. Do not advertise online co-op as implemented until the end-to-end
+slice passes.
 
 ### Phase 95 — spatial audio: workshop-first slice
 

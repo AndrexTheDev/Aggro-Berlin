@@ -65,7 +65,10 @@ collision, refreshed guest roster and disconnect cleanup on both runners; Phase-
 run `53062345284` passed the same checks on both runners (jobs `164310128988`, `164310128747`;
 aggregate `164313406252`). Full run `53125052888` passed after safehouse MissionSystem/HUD wiring;
 Phase-94 jobs `164508708061` (`ubuntu-latest`) and `164508707931` (`ubuntu-22.04`) plus aggregate
-`164510139462` succeeded. A prior 30-second-per-profile attempt passed on ubuntu22 but lost the
+`164510139462` succeeded. Run `53126182472` passed after binding the board to the catalog mission
+`delivery_berlin_route` and adding host-side busy/available validation; Phase-94 jobs
+`164512221660` (`ubuntu-latest`) and `164512221702` (`ubuntu-22.04`) plus aggregate
+`164514005978` succeeded. A prior 30-second-per-profile attempt passed on ubuntu22 but lost the
 live proxy during one ubuntu-latest
 repetition; it was not accepted as a verified 30-second
 profile baseline. The soak now reports link loss explicitly. All these localhost measurements
@@ -75,10 +78,11 @@ and acceleration values follow `PlayerController`. Local stamina/injury modifier
 jump buffer/coyote/mantle parity and full player state are not replicated. The production
 `MissionSystem` now registers the host-owned safehouse board trigger, offers a request button in
 the mission menu while connected, and presents accepted/rejected results in HUD and menu for host
-and guest. The trigger acceptance is still only a reusable per-peer interaction; it does not start
-or replicate a campaign mission or reward. Stable cross-device profile identity and host-save
-recovery remain unresolved. The current authority proposal and remaining persistence/trigger
-questions are in
+and guest. An accepted board request now starts the fixed catalog mission `delivery_berlin_route`
+on both peers; before consuming the trigger, the host checks that its mission system can start it.
+Objective completion and rewards are still simulated locally and are not host-validated or
+replicated. Stable cross-device profile identity and host-save recovery remain unresolved. The
+current authority proposal and remaining persistence/trigger questions are in
 [`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
 
 ## Current architecture inventory
@@ -91,9 +95,9 @@ questions are in
 | NPCs and traffic | `NpcPool` and `TrafficManager` are created by `World`; both acquire the first node in group `player`, manage local free lists and use local deterministic RNG seeds. NPC/vehicle AI ticks inside the local simulation. | No server-owned entity lifecycle, replicated spawn/despawn, per-entity network identity or reconciliation rules exist. |
 | Chunk streaming | `WorldStreamer` tracks one `_player`, selected via `get_first_node_in_group("player")`; it builds and unloads local chunks. `ChunkGenerator` uses deterministic map/layout seeds and a local `user://chunks` cache. | Deterministic generation is a useful foundation, but there is no shared world seed negotiation, interest-management policy, authoritative chunk state or streamed entity handoff. The chunk cache is not a network protocol. |
 | Vehicles | `SandboxVehicle` is a local `VehicleBody3D` simulation with a single `_driver` reference and local input/AI modes. `vehicle_id` supports local garage/save identification. | No per-peer input ownership, authoritative vehicle simulation, snapshot interpolation, transfer rules or protection against competing drivers exists. A stable local ID is not a network entity ID. |
-| Missions | `MissionSystem` stores one global active mission, completed IDs and route index; it spawns and ticks objective entities locally. `MissionCatalog` is static data. | The safehouse board now submits the registered host-validated trigger and displays per-peer results. It does not start or replicate catalog missions; party ownership, mission races and authoritative reward resolution remain undefined. |
+| Missions | `MissionSystem` stores one global active mission, completed IDs and route index; it spawns and ticks objective entities locally. `MissionCatalog` is static data. | The safehouse trigger is host-validated and bound to `delivery_berlin_route`; an accepted result starts it locally on both peers. Objective completion/rewards remain local and unauthoritative; mission races and shared reward policy remain open. |
 | Save/persistence | The existing `Game.save_game()` continues to write the single-player `user://save.bin` (`SAVE_VERSION` 1). `CoopProfileStore` separately writes version-1 accepted-trigger lists to `user://coop_profiles_v1.bin` via a temporary file and same-directory rename. | The host-only API and F8 lobby panel assign one of eight stable guest slots and restore trigger progress on reconnect. No client can choose a slot. Broader campaign state, cross-device recovery and non-Linux rename behavior remain unverified. |
-| Networking/tests | `scripts/core/coop_session.gd` owns direct ENet lifecycle, host-only peer bindings, trigger RPC, bounded movement intents and sequenced host/guest position snapshots; `CoopPlayerRoster` spawns proxies and interpolates corrections. | Local horizontal input is forwarded; the host moves guest proxies with collision-aware CharacterBody simulation while the client still predicts locally. Accepted trigger IDs persist in host-selected guest slots, and the safehouse board shows per-peer trigger results; full gameplay-state replication remains absent. |
+| Networking/tests | `scripts/core/coop_session.gd` owns direct ENet lifecycle, host-only peer bindings, trigger RPC, bounded movement intents and sequenced host/guest position snapshots; `CoopPlayerRoster` spawns proxies and interpolates corrections. | Local horizontal input is forwarded; the host moves guest proxies with collision-aware CharacterBody simulation while the client still predicts locally. A host-approved trigger starts one fixed catalog mission on both peers and accepted trigger IDs persist in host-selected guest slots; mission state/rewards are not replicated. |
 
 ## Decisions required before the vertical slice
 
