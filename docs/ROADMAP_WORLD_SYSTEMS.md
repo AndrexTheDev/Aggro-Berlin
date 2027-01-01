@@ -90,8 +90,8 @@ horizontal movement intent only while connected; its offline path remains unchan
 moves the guest proxy at a capped rate and sends sequenced 10 Hz snapshots. The client
 interpolates host proxies and authoritative guest corrections. Phase-94 headless tests cover
 loopback, range and duplicate rejection, separate progress, spawn/reconnect cleanup, movement
-sequence/rate validation, a versioned reliable initial two-peer roster/position snapshot,
-rejection of stale/incompatible/malformed join payloads and fresh resynchronization after reconnect,
+sequence/rate validation, a versioned reliable roster/position snapshot for up to three peers,
+join/disconnect roster refresh, rejection of stale/incompatible/malformed payloads and fresh resynchronization after reconnect,
 snapshot correction and stale-snapshot rejection. Client movement and mission requests remain gated until
 that initial state validates. The deterministic
 snapshot schedule covers delayed delivery, a missing update, jittered delivery and late reordered
@@ -138,8 +138,10 @@ three peers; joins and disconnects refresh already connected guests. Host-manage
 profiles persist accepted triggers across reconnects, and the F8 lobby panel provides direct
 host/join and host-side assignment among eight stable slots. Clients cannot pick slots. The host
 now accepts two simultaneous guests, with live CI covering three-peer bootstrap, existing-guest
-roster refresh, unique slot assignment and removal after disconnect. Assignment remains manual and
-unauthenticated; full campaign-state replication and online-play hardening are still absent. Next
+roster refresh, unique slot assignment and removal after disconnect. Full run `53060972402`
+passed both Phase-94 runner jobs (`164305619748`, `164305619764`) and aggregate `164308631925`.
+Assignment remains manual and unauthenticated; full campaign-state replication and online-play
+hardening are still absent. Next
 bounded increment: integrate the approved
 mission trigger into actual world/HUD systems and evaluate host-save recovery. Continue profiling under representative load before
 considering byte/frame-process gates. Do not advertise online co-op as implemented until the

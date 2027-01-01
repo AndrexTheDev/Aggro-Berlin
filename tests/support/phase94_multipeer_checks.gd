@@ -29,8 +29,9 @@ static func run_checks(
 	var peer_ids: Array[int] = [CoopSessionService.SERVER_PEER_ID, existing_peer_id, second_peer_id]
 	var new_client_has_roster := await _wait_for_roster(owner, client, peer_ids, 6000)
 	var existing_client_has_roster := await _wait_for_roster(owner, existing_client, peer_ids, 6000)
+	var connected_peer_ids := host.get_remote_peer_ids()
 	var host_had_two_guests := (
-		joined and host.get_remote_peer_ids().size() == 2 and second_peer_id != existing_peer_id
+		joined and connected_peer_ids.size() == 2 and second_peer_id != existing_peer_id
 	)
 	var proxies_created := (
 		is_instance_valid(host_roster.get_remote_player(second_peer_id))
@@ -59,7 +60,7 @@ static func run_checks(
 			"detail":
 			(
 				"joined=%s host_peers=%s second_peer=%d first_peer=%d"
-				% [str(joined), str(host.get_remote_peer_ids()), second_peer_id, existing_peer_id]
+				% [str(joined), str(connected_peer_ids), second_peer_id, existing_peer_id]
 			),
 		},
 		{

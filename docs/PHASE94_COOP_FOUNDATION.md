@@ -59,8 +59,11 @@ assignment-signal behavior, duplicate-slot rejection, and both Phase-94 runner j
 (164236610439 and 164236610465). Each soak run's six input reports and combined summary are in
 separate 30-day artifacts. Full run `53044473593` passed after the lobby UI and modal-input smoke
 check were added; Phase-94 jobs `164251613941` (ubuntu22) and `164251614035` (ubuntu26) passed.
-A prior 30-second-per-profile attempt passed on ubuntu22 but lost the
-live proxy during one ubuntu-latest repetition; it was not accepted as a verified 30-second
+Full Actions run `53060972402` passed the expanded three-peer lifecycle, simultaneous slot
+collision, refreshed guest roster and disconnect cleanup on both runners; Phase-94 jobs
+`164305619748` and `164305619764` and cross-runner aggregation `164308631925` succeeded. A prior
+30-second-per-profile attempt passed on ubuntu22 but lost the live proxy during one ubuntu-latest
+repetition; it was not accepted as a verified 30-second
 profile baseline. The soak now reports link loss explicitly. All these localhost measurements
 are diagnostics, not production budgets or general Internet-path results.
 Host jump is floor-validated and cooldown-limited; nominal speed
