@@ -80,20 +80,70 @@ Keep the clear-weather baseline free of weather overhead.
 
 ### Phase 94 — online co-op foundation and playable slice
 
-**Pre-implementation inventory completed:** the current player, world systems, NPCs,
-traffic, vehicles, missions and persistence are single-player/local-authority; there is no
-network transport/RPC or multiplayer test harness. One local `Game` singleton and one
-`user://save.bin` writer are shared foundations that need explicit session/player ownership
-before replication. See [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md).
+**Selected design and verified service slices:** host-authoritative listen server, direct ENet
+(port forwarding acceptable), per-player progression in a shared world, reusable mission trigger
+and session termination on host loss. `CoopSessionService` handles ENet lifecycle, validated
+trigger requests, bounded movement intents and sequenced host/guest position snapshots.
+`CoopPlayerRoster` is integrated into `World`: it binds the host player, spawns host-side
+collision-aware guest proxies and removes them on disconnect/session end. `PlayerController` forwards normalized,
+horizontal movement intent only while connected; its offline path remains unchanged. The host
+moves the guest proxy at a capped rate and sends sequenced 10 Hz snapshots. The client
+interpolates host proxies and authoritative guest corrections. Phase-94 headless tests cover
+loopback, range and duplicate rejection, separate progress, spawn/reconnect cleanup, movement
+sequence/rate validation, a versioned reliable initial two-peer roster/position snapshot,
+rejection of stale/incompatible/malformed join payloads and fresh resynchronization after reconnect,
+snapshot correction and stale-snapshot rejection. Client movement and mission requests remain gated until
+that initial state validates. The deterministic
+snapshot schedule covers delayed delivery, a missing update, jittered delivery and late reordered
+packet rejection with bounded interpolation. A second test routes the live loopback ENet client through a bidirectional deterministic UDP
+relay in three 20-second profiles: mild (1-in-15 loss, 8–120 ms scheduled delay), moderate
+(1-in-9 loss, 8–140 ms), and heavy (1-in-7 loss, 20–160 ms). Host targets cycle every two
+seconds. Counters require observed loss, delay, reordering and bytes in both directions for
+every profile; checks include at least eight settled targets, p95 convergence ≤1.5 s, p95
+steady-state error ≤0.1 m, final error ≤0.15 m, bounded sampled steps, movement input and
+peer/proxy continuity. Mean/p95/max process-frame and bidirectional relay-byte-rate metrics are
+emitted as JSON. Actions runs 52828086510, 52828110328, 53020135488, 53027519935,
+53035060645, 53036604599 and 53038493871 each passed three repetitions on both `ubuntu-latest`
+and `ubuntu-22.04`; the latest also checked host-selected slot bounds, persistence and reconnect
+restore. Across seven samples, group p95 convergence medians span 400–850 ms and within-group
+ranges span 366–1250 ms. This confirms CI repeatability on both images, but convergence scatter is not a
+production budget basis. The latest run's JSON metrics and the verified sample summaries are documented
+in [`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md). These are localhost diagnostics,
+not production budget gates or general Internet-path results. See
+[`PHASE94_COOP_FOUNDATION.md`](PHASE94_COOP_FOUNDATION.md) and
+[`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
 
-**Topology selected; design proposal in progress:** the first slice will use a
-host-authoritative listen server. A proposed domain authority matrix, direct-ENet candidate,
-reachability caveat, session/save policy and acceptance gates are recorded in
-[`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md); internet reachability,
-shared-versus-per-player progress and host-loss behavior still need approval. No network code
-has been added. After the design gate, build a two-client vertical slice and headless tests for
-join/leave, late join, latency/loss, authorization and save conflicts. Do not advertise online
-co-op as implemented until these gates pass.
+**Collision-aware host motion, gravity, jump and nominal movement modes implemented:** each
+guest proxy is a host-owned `CharacterBody3D` with a capsule collider. Horizontal input and
+project-default gravity run through `move_and_slide()`; jump edges are accepted only while
+grounded and subject to a 300 ms host cooldown. Clients forward bounded walk/sprint/crouch
+modes; host ground/air acceleration and nominal speed caps match `PlayerController` (4.2/7/2
+m/s; 14/3.5 m/s²). The Phase-94 Godot 4.7.2 headless CI slice passes wall-blocking, gravity,
+landing, grounded/airborne jump and movement-mode ramp/cap checks. Local stamina/injury modifiers,
+crouch shape and jump buffer/coyote/mantle behavior remain local-only. A reliable initial
+player-roster/position snapshot is validated at join; it does not carry campaign state or later
+roster changes. Host-managed guest trigger progress now uses a separate versioned co-op file and
+restores on reconnect; stable identity assignment, HUD/`MissionSystem` integration and save
+recovery across host devices remain open.
+
+**Still not a playable/production co-op slice:** bidirectional impairment has been exercised
+only through a deterministic localhost relay; real-world network paths and sustained quality
+measurements remain open. Client prediction and movement modifiers/world interactions are not
+fully aligned. Six repeated-sweep runs per runner (three repetitions each) now exist on both
+`ubuntu-latest` and `ubuntu-22.04`, with machine-readable inputs and aggregate summaries retained
+for 30 days per run. Observed p95 convergence spans 367–1250 ms across individual repetition
+ranges; this is useful harness coverage, not enough to define production budgets. A versioned,
+reliable initial-state message now carries the complete current roster and positions for up to
+three peers; joins and disconnects refresh already connected guests. Host-managed isolated guest
+profiles persist accepted triggers across reconnects, and the F8 lobby panel provides direct
+host/join and host-side assignment among eight stable slots. Clients cannot pick slots. The host
+now accepts two simultaneous guests, with live CI covering three-peer bootstrap, existing-guest
+roster refresh, unique slot assignment and removal after disconnect. Assignment remains manual and
+unauthenticated; full campaign-state replication and online-play hardening are still absent. Next
+bounded increment: integrate the approved
+mission trigger into actual world/HUD systems and evaluate host-save recovery. Continue profiling under representative load before
+considering byte/frame-process gates. Do not advertise online co-op as implemented until the
+end-to-end slice passes.
 
 ### Phase 95 — spatial audio: workshop-first slice
 
