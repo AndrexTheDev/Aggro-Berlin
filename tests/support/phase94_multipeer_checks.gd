@@ -137,11 +137,10 @@ static func mission_bound_trigger_checks(
 			)
 	host.mission_trigger_resolved.connect(completion_authority_callback)
 	var host_completion_callback := func(
-		peer_id: int, received_mission_id: String, cash: int, reward: Dictionary
+		_peer_id: int, received_mission_id: String, _cash: int, _reward: Dictionary
 	) -> void:
-		mission_system._on_coop_mission_completion_result(
-			peer_id, received_mission_id, cash, reward
-		)
+		if mission_system.get_active_id() == received_mission_id:
+			mission_system._discard_coop_mission()
 	host.mission_completion_result.connect(host_completion_callback)
 	var route_triggers_registered := not route.is_empty()
 	var previous_trigger_id := trigger_id
