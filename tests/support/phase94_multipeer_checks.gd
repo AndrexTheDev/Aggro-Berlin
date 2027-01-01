@@ -288,6 +288,14 @@ static func mission_bound_trigger_checks(
 		and completion_results[0].get("reward", {}) == mission_data.get("reward", {})
 		and host_clears_without_guest_reward
 	)
+	var invalid_cash_rejected := not host._resolve_mission_completion(peer_id, mission_id, -1, {})
+	var invalid_reward_rejected := not host._resolve_mission_completion(
+		peer_id, mission_id, 100, {"scrap_metal": 10001}
+	)
+	client.rpc_mission_trigger_result(
+		completion_trigger_id, true, mission_id, 100, {"scrap_metal": 10001}
+	)
+	var guest_rejected_malformed_reward := completion_results.size() == 1
 	host_player.global_position = original_host_position
 	guest_player.global_position = original_guest_position
 	mission_system._discard_coop_mission()
@@ -341,6 +349,13 @@ static func mission_bound_trigger_checks(
 			"label": "host_sends_peer_scoped_reward_payload",
 			"passed": inside_completion_accepted and host_reward_payload_is_peer_scoped,
 			"detail": "Host sends catalog reward values only to the peer whose route was validated",
+		},
+		{
+			"label": "malformed_mission_reward_payloads_are_rejected",
+			"passed":
+			invalid_cash_rejected and invalid_reward_rejected and guest_rejected_malformed_reward,
+			"detail":
+			"Host and guest reject out-of-range completion rewards without emitting a payout",
 		},
 		{
 			"label": "host_validates_ordered_route_and_completion",
