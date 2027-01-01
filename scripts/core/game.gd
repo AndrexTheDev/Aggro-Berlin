@@ -38,6 +38,8 @@ var workbench_active: bool = false
 var mission_menu_active: bool = false
 # Phase 9: Schnellreise-Menü (Bahnhof/Metro/Flughafen) blockiert wie Werkbank.
 var travel_menu_active: bool = false
+# Phase 94: experimental co-op lobby overlay blocks local gameplay input.
+var coop_lobby_active: bool = false
 # Phase 10: Bahn-Fahrt (Spieler im Zug) + Waffenrad blockieren wie Menüs.
 var transit_riding: bool = false
 var weapon_wheel_active: bool = false
@@ -182,7 +184,7 @@ func _set_heat(value: float) -> void:
 ## ohne dass die eigene Sperre den Toggle verschluckt.
 func input_blocked(ignore_mission_menu: bool = false) -> bool:
 	var mission_block := mission_menu_active and not ignore_mission_menu
-	return paused or workbench_active or mission_block or travel_menu_active \
+	return paused or workbench_active or mission_block or travel_menu_active or coop_lobby_active \
 		or weapon_wheel_active or utility_radial_active or transit_riding or phone_active or map_active \
 		or tuning_active or cutscene_active
 

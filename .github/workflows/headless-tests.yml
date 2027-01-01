@@ -12,6 +12,7 @@ on:
     branches: [main, "arena/**"]
     paths:
       - "**.gd"
+      - "**.py"
       - "**.tscn"
       - "project.godot"
       - ".github/workflows/headless-tests.yml"
@@ -22,7 +23,7 @@ env:
 
 jobs:
   tests:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner || 'ubuntu-latest' }}
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -68,6 +69,8 @@ jobs:
           - { slice: "al", tests: "phase108_test" }
           - { slice: "am", tests: "phase109_test" }
           - { slice: "an", tests: "phase110_test" }
+          - { slice: "ao", tests: "phase94_test" }
+          - { slice: "ap", tests: "phase94_test", runner: "ubuntu-22.04" }
     steps:
       - uses: actions/checkout@v4
 
@@ -151,8 +154,23 @@ jobs:
           FAILED=()
           for t in ${{ matrix.tests }}; do
             echo "================ $t"
-            OUT=$(timeout 180 "$GODOT_BIN" --headless --path . "res://tests/$t.tscn" 2>&1); CODE=$?
-            echo "$OUT" | tail -5
+            if [ "$t" = "phase94_test" ]; then
+              CODE=0
+              OUT=""
+              for repetition in 1 2 3; do
+                echo "Phase-94 soak repetition $repetition/3"
+                export PHASE94_REPEAT_INDEX="$repetition"
+                export PHASE94_METRICS_PATH="$RUNNER_TEMP/phase94-soak-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${repetition}.json"
+                RUN_OUT=$(timeout 180 python3 tests/support/phase94_udp_impairment_runner.py "$GODOT_BIN" 2>&1)
+                RUN_CODE=$?
+                OUT="${OUT}${RUN_OUT}"$'\n'
+                if [ "$RUN_CODE" -ne 0 ]; then CODE=1; fi
+              done
+              unset PHASE94_REPEAT_INDEX PHASE94_METRICS_PATH
+            else
+              OUT=$(timeout 180 "$GODOT_BIN" --headless --path . "res://tests/$t.tscn" 2>&1); CODE=$?
+            fi
+            echo "$OUT" | tail -12
             if [ $CODE -eq 0 ]; then
               # Erfolgs-Annotation: PASS-Zeile des Tests (Logs für Außenstehende nicht lesbar).
               PASSMSG=$(printf '%s' "$OUT" | grep -E "PASS|BESTANDEN" | tail -1 | sed -e 's/%/%25/g' -e 's/\r//g' | tr '\n' ' ')
@@ -200,6 +218,41 @@ jobs:
           name: failures-${{ matrix.slice }}
           path: failures/
           retention-days: 7
+
+      - name: Phase-94-Soak-Metriken hochladen
+        if: always() && contains(matrix.tests, 'phase94_test')
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase94-soak-metrics-${{ matrix.slice }}
+          path: ${{ runner.temp }}/phase94-soak-*.json
+          if-no-files-found: warn
+          retention-days: 30
+
+  phase94_soak_aggregate:
+    name: Phase-94 soak summary (cross-runner)
+    needs: tests
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Phase-94-Metrikartefakte herunterladen
+        uses: actions/download-artifact@v4
+        with:
+          pattern: phase94-soak-metrics-*
+          path: phase94-metrics
+          merge-multiple: false
+
+      - name: Wiederholungen und Runner-Streuung aggregieren
+        run: python3 tests/support/phase94_soak_aggregate.py phase94-metrics phase94-soak-summary.json
+
+      - name: Aggregierte Metriken hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase94-soak-summary
+          path: phase94-soak-summary.json
+          retention-days: 30
 
   phase15_probe:
     runs-on: ubuntu-latest

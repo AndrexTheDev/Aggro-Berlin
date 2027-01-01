@@ -25,6 +25,11 @@ const SABOTAGE_COUNT := 3
 const ESCAPE_HEAT := 60.0
 const TICK_INTERVAL := 0.25
 const ENTITY_ACTIVE_DIST := 70.0   # Entities erst in LOD0-Nähe physikalisch aktiv
+const COOP_MISSION_BOARD_TRIGGER_ID := "coop_mission_board_safehouse"
+const COOP_MISSION_BOARD_MISSION_ID := "delivery_berlin_route"
+const COOP_MISSION_COMPLETION_TRIGGER_ID := CoopSessionService.COOP_MISSION_COMPLETION_TRIGGER_ID
+const COOP_MISSION_ROUTE_TRIGGER_PREFIX := "coop_berlin_route_stop_"
+const COOP_MISSION_BOARD_RADIUS := 14.0
 
 
 var active_id: String = ""
@@ -42,11 +47,27 @@ var _menu_list: VBoxContainer
 var _menu_hint: Label
 var _minimap: BerlinMinimap
 var _timer: float = 0.0
+var _coop_board_status := ""
+var _coop_mission_active := false
+var _coop_mission_owner_peer_id := 0
+var _coop_completion_pending := false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("mission_system")
+	if not CoopSession.state_changed.is_connected(_on_coop_session_state_changed):
+		CoopSession.state_changed.connect(_on_coop_session_state_changed)
+	if not CoopSession.mission_trigger_resolved.is_connected(_on_coop_trigger_resolved):
+		CoopSession.mission_trigger_resolved.connect(_on_coop_trigger_resolved)
+	if not CoopSession.mission_trigger_result.is_connected(_on_coop_trigger_result):
+		CoopSession.mission_trigger_result.connect(_on_coop_trigger_result)
+	if not CoopSession.mission_completion_result.is_connected(_on_coop_mission_completion_result):
+		CoopSession.mission_completion_result.connect(_on_coop_mission_completion_result)
+	if not CoopSession.initial_session_state_received.is_connected(_on_coop_initial_state_received):
+		CoopSession.initial_session_state_received.connect(_on_coop_initial_state_received)
+	if not CoopSession.remote_peer_left.is_connected(_on_coop_remote_peer_left):
+		CoopSession.remote_peer_left.connect(_on_coop_remote_peer_left)
 	_entities = Node3D.new()
 	_entities.name = "MissionEntities"
 	add_child(_entities)
@@ -56,6 +77,210 @@ func _ready() -> void:
 		Gamepad.joypad_binding_changed.connect(_on_joypad_binding_changed)
 	_rebuild_menu()
 	_update_hud()
+	_register_coop_mission_board()
+
+
+func _on_coop_session_state_changed(_state: int) -> void:
+	if CoopSession.get_state() == CoopSessionService.State.OFFLINE:
+		if _coop_mission_active:
+			_discard_coop_mission()
+		_coop_board_status = ""
+	_register_coop_mission_board()
+	_rebuild_menu()
+	_update_hud()
+
+
+func _on_coop_remote_peer_left(peer_id: int) -> void:
+	if _coop_mission_active and _coop_mission_owner_peer_id == peer_id:
+		_discard_coop_mission()
+
+
+func _discard_coop_mission() -> void:
+	_cleanup_entities()
+	active_id = ""
+	_active = {}
+	_route_index = 0
+	_coop_mission_active = false
+	_coop_mission_owner_peer_id = 0
+	_coop_completion_pending = false
+	_rebuild_menu()
+	_update_hud()
+
+
+func _on_coop_initial_state_received(_players: Array) -> void:
+	_rebuild_menu()
+
+
+func _register_coop_mission_board() -> void:
+	if not CoopSession.is_host():
+		return
+	var trigger_position := Vector3.ZERO
+	var property_system := get_tree().get_first_node_in_group("property_system") as PropertySystem
+	if property_system != null:
+		trigger_position = property_system.get_safehouse_position()
+	CoopSession.register_mission_trigger(
+		COOP_MISSION_BOARD_TRIGGER_ID,
+		trigger_position,
+		COOP_MISSION_BOARD_RADIUS,
+		COOP_MISSION_BOARD_MISSION_ID,
+		"",
+		false
+	)
+	var mission := _find_mission(COOP_MISSION_BOARD_MISSION_ID)
+	if mission.is_empty():
+		return
+	var route: Array = mission.get("route", [])
+	var previous_trigger_id := COOP_MISSION_BOARD_TRIGGER_ID
+	for index in route.size():
+		var trigger_id := _coop_route_trigger_id(index + 1)
+		if index == route.size() - 1:
+			trigger_id = COOP_MISSION_COMPLETION_TRIGGER_ID
+		var route_position: Vector3 = route[index]
+		if not CoopSession.register_mission_trigger(
+			trigger_id,
+			route_position,
+			float(mission["radius"]),
+			COOP_MISSION_BOARD_MISSION_ID,
+			previous_trigger_id,
+			false
+		):
+			return
+		previous_trigger_id = trigger_id
+
+
+func _coop_route_trigger_id(step: int) -> String:
+	return "%s%d" % [COOP_MISSION_ROUTE_TRIGGER_PREFIX, step]
+
+
+func _request_coop_mission_board() -> void:
+	if not can_accept_mission(COOP_MISSION_BOARD_MISSION_ID):
+		Game.show_hint("Beende zuerst den aktuellen Auftrag", 2.0)
+		return
+	_coop_board_status = "Anfrage an den Host läuft …"
+	_update_hud()
+	_rebuild_menu()
+	if not CoopSession.request_mission_trigger(COOP_MISSION_BOARD_TRIGGER_ID):
+		_coop_board_status = "Keine validierte Co-op-Verbindung"
+		_update_hud()
+		_rebuild_menu()
+		Game.show_hint(_coop_board_status, 2.0)
+
+
+func _on_coop_trigger_resolved(peer_id: int, trigger_id: String, accepted: bool) -> void:
+	var actor := "Host" if peer_id == CoopSessionService.SERVER_PEER_ID else "Gastpeer %d" % peer_id
+	if trigger_id == COOP_MISSION_BOARD_TRIGGER_ID:
+		_set_coop_board_result(accepted, actor, peer_id)
+	elif trigger_id == COOP_MISSION_COMPLETION_TRIGGER_ID:
+		_set_coop_mission_completion_result(accepted, actor, peer_id)
+	elif trigger_id.begins_with(COOP_MISSION_ROUTE_TRIGGER_PREFIX):
+		_set_coop_route_step_result(accepted, actor, peer_id, trigger_id)
+
+
+func _on_coop_trigger_result(peer_id: int, trigger_id: String, accepted: bool) -> void:
+	if CoopSession.is_host():
+		return
+	if trigger_id == COOP_MISSION_BOARD_TRIGGER_ID:
+		_set_coop_board_result(accepted, "Host", peer_id)
+	elif trigger_id == COOP_MISSION_COMPLETION_TRIGGER_ID:
+		if not accepted:
+			_set_coop_mission_completion_result(false, "Host", peer_id)
+	elif trigger_id.begins_with(COOP_MISSION_ROUTE_TRIGGER_PREFIX):
+		_set_coop_route_step_result(accepted, "Host", peer_id, trigger_id)
+
+
+func _set_coop_board_result(accepted: bool, actor: String, peer_id: int) -> void:
+	if accepted and start_coop_mission(COOP_MISSION_BOARD_MISSION_ID, peer_id):
+		var mission := _find_mission(COOP_MISSION_BOARD_MISSION_ID)
+		_coop_board_status = "Auftrag gestartet: %s (%s)" % [mission["title"], actor]
+	elif accepted:
+		_coop_board_status = "Host bestätigt, Auftrag hier bereits aktiv (%s)" % actor
+	else:
+		_coop_board_status = "Auftragstafel abgelehnt (%s)" % actor
+	Game.show_hint("Co-op: %s" % _coop_board_status, 2.0)
+	_update_hud()
+	_rebuild_menu()
+
+
+func _set_coop_mission_completion_result(accepted: bool, actor: String, peer_id: int) -> void:
+	if not _coop_mission_active or peer_id != _coop_mission_owner_peer_id:
+		return
+	_coop_completion_pending = false
+	if not accepted:
+		_coop_board_status = "Abschluss vom Host abgelehnt (%s)" % actor
+		_update_hud()
+		_rebuild_menu()
+		return
+	if not CoopSession.is_host():
+		return
+	var mission := _find_mission(active_id)
+	if mission.is_empty():
+		return
+	var cash := int(mission.get("cash", 200))
+	var reward: Dictionary = mission.get("reward", {})
+	if not CoopSession._resolve_mission_completion(peer_id, active_id, cash, reward):
+		_coop_board_status = "Host konnte den Abschluss nicht auflösen"
+		_update_hud()
+		_rebuild_menu()
+
+
+func _on_coop_mission_completion_result(
+	peer_id: int, mission_id: String, cash: int, reward: Dictionary
+) -> void:
+	if (
+		not _coop_mission_active
+		or peer_id != _coop_mission_owner_peer_id
+		or mission_id != active_id
+	):
+		return
+	_coop_board_status = "Co-op-Abschluss vom Host bestätigt"
+	var award_local_player := not CoopSession.is_host() or peer_id == CoopSessionService.SERVER_PEER_ID
+	if not award_local_player:
+		Game.show_hint("Co-op: %s" % _coop_board_status, 2.0)
+	_complete_mission(false, award_local_player, cash, reward)
+	_update_hud()
+	_rebuild_menu()
+
+
+func _set_coop_route_step_result(
+	accepted: bool, actor: String, peer_id: int, trigger_id: String
+) -> void:
+	if not _coop_mission_active or peer_id != _coop_mission_owner_peer_id:
+		return
+	_coop_completion_pending = false
+	var expected_trigger_id := _coop_route_trigger_id(_route_index + 1)
+	if trigger_id != expected_trigger_id:
+		return
+	if not accepted:
+		_coop_board_status = "Routenstopp vom Host abgelehnt (%s)" % actor
+		_update_hud()
+		_rebuild_menu()
+		return
+	_route_index += 1
+	_coop_board_status = "Routenstopp %d vom Host bestätigt (%s)" % [_route_index, actor]
+	var route: Array = _active.get("route", [])
+	if _route_index < route.size():
+		_marker.global_position = _mission_target_position() + Vector3(0, 30, 0)
+	_update_hud()
+	_rebuild_menu()
+
+
+func _request_coop_route_step(step: int) -> void:
+	if not _coop_mission_active or _coop_completion_pending:
+		return
+	if CoopSession.is_host() and _coop_mission_owner_peer_id != CoopSessionService.SERVER_PEER_ID:
+		return
+	var trigger_id := (
+		COOP_MISSION_COMPLETION_TRIGGER_ID
+		if step == int(_active.get("route", []).size())
+		else _coop_route_trigger_id(step)
+	)
+	_coop_completion_pending = true
+	if not CoopSession.request_mission_trigger(trigger_id):
+		_coop_completion_pending = false
+
+
+func get_coop_board_status() -> String:
+	return _coop_board_status
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -93,6 +318,25 @@ func _process(delta: float) -> void:
 # ------------------------------------------------------------
 # Öffentliche API (auch für Tests/Save)
 # ------------------------------------------------------------
+
+func can_accept_mission(id: String) -> bool:
+	var m := _find_mission(id)
+	return not m.is_empty() and active_id == "" and is_available(m)
+
+
+func start_coop_mission(id: String, owner_peer_id: int = 0) -> bool:
+	if not can_accept_mission(id):
+		return false
+	_coop_mission_active = true
+	_coop_mission_owner_peer_id = owner_peer_id
+	_coop_completion_pending = false
+	accept_mission(id)
+	if active_id != id:
+		_coop_mission_active = false
+		_coop_mission_owner_peer_id = 0
+		return false
+	return true
+
 
 func accept_mission(id: String) -> void:
 	var m := _find_mission(id)
@@ -283,7 +527,7 @@ func _tick_objectives() -> void:
 	var player := get_tree().get_first_node_in_group("player") as PlayerController
 	if player == null:
 		return
-	if player.is_dead():
+	if player.is_dead() and not _coop_mission_active:
 		_fail_mission("Auftrag fehlgeschlagen — ausgeschaltet")
 		return
 	var pos: Vector3 = _active["pos"]
@@ -299,6 +543,8 @@ func _tick_objectives() -> void:
 					if sv.is_driven() and sv.global_position.distance_to(target_pos) <= radius:
 						if route.is_empty():
 							_complete_mission()
+						elif _coop_mission_active:
+							_request_coop_route_step(_route_index + 1)
 						else:
 							_route_index += 1
 							if _route_index >= route.size():
@@ -330,29 +576,42 @@ func _tick_objectives() -> void:
 				_complete_mission()
 
 
-func _complete_mission() -> void:
+func _complete_mission(
+	persist_single_player_save := true,
+	award_local_player := true,
+	authoritative_cash := -1,
+	authoritative_reward: Dictionary = {}
+) -> void:
 	var m := _active
 	var id := str(m["id"])
 	var reward: Dictionary = m["reward"]
-	for cid in reward:
-		Game.add_component(str(cid), int(reward[cid]))
-	# Phase 9: GTA5-orientierte Cash-Auszahlung pro Auftrag.
 	var cash := int(m.get("cash", 200))
-	Game.add_money(cash)
-	completed[id] = true
-	# Phase 71: Fraktions-Auftrag erfüllt -> Ruf (+ Spillover auf Rivalen).
-	var fid := str(m.get("faction", ""))
-	if fid != "":
-		_call_faction("on_mission_done", fid)
-	Game.show_hint("Auftrag abgeschlossen: %s  (+€ %d)" % [str(m["title"]), cash], 2.5)
-	# Phase 10: GTA5-"Mission Passed"-Screen mit Belohnungs-Zusammenfassung.
-	Game.show_mission_passed(str(m["title"]), "+€ %d  +  %s" % [cash, _reward_text(reward)])
+	if authoritative_cash >= 0:
+		cash = authoritative_cash
+		reward = authoritative_reward.duplicate(true)
+	if award_local_player:
+		for cid in reward:
+			Game.add_component(str(cid), int(reward[cid]))
+		Game.add_money(cash)
+		completed[id] = true
+		# Phase 71: Fraktions-Auftrag erfüllt -> Ruf (+ Spillover auf Rivalen).
+		var fid := str(m.get("faction", ""))
+		if fid != "":
+			_call_faction("on_mission_done", fid)
+		Game.show_hint("Auftrag abgeschlossen: %s  (+€ %d)" % [str(m["title"]), cash], 2.5)
+		# Phase 10: GTA5-"Mission Passed"-Screen mit Belohnungs-Zusammenfassung.
+		Game.show_mission_passed(str(m["title"]), "+€ %d  +  %s" % [cash, _reward_text(reward)])
 	_cleanup_entities()
 	active_id = ""
 	_active = {}
 	_route_index = 0
-	mission_completed.emit(id)
-	Game.save_game()
+	_coop_mission_active = false
+	_coop_mission_owner_peer_id = 0
+	_coop_completion_pending = false
+	if award_local_player:
+		mission_completed.emit(id)
+	if persist_single_player_save and award_local_player:
+		Game.save_game()
 	_rebuild_menu()
 	_update_hud()
 
@@ -364,6 +623,9 @@ func _fail_mission(reason: String) -> void:
 	active_id = ""
 	_active = {}
 	_route_index = 0
+	_coop_mission_active = false
+	_coop_mission_owner_peer_id = 0
+	_coop_completion_pending = false
 	mission_failed.emit(id)
 	_rebuild_menu()
 	_update_hud()
@@ -377,6 +639,8 @@ func _update_hud() -> void:
 	var player := get_tree().get_first_node_in_group("player") as PlayerController
 	if active_id == "" or _active.is_empty():
 		_objective_label.text = "Kein Auftrag — [M] Aufträge"
+		if not _coop_board_status.is_empty():
+			_objective_label.text += "\nCo-op: " + _coop_board_status
 		_minimap.set_data(player, Vector3.ZERO, false)
 		return
 	var pos: Vector3 = _mission_target_position()
@@ -399,6 +663,8 @@ func _update_hud() -> void:
 	if player != null:
 		dist = player.global_position.distance_to(pos)
 	_objective_label.text = "%s — %s\n%s  (%.0f m)" % [str(_active["title"]), str(_active["district"]), objective, dist]
+	if not _coop_board_status.is_empty():
+		_objective_label.text += "\nCo-op: " + _coop_board_status
 	_minimap.set_data(player, pos, true)
 
 
@@ -460,8 +726,8 @@ func _build_hud() -> void:
 	_objective_label = Label.new()
 	# GTA5: Auftragsziel unten links, direkt über der Minimap.
 	_objective_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_objective_label.position = Vector2(12, -268)
-	_objective_label.size = Vector2(420, 64)
+	_objective_label.position = Vector2(12, -286)
+	_objective_label.size = Vector2(420, 82)
 	_objective_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_objective_label.add_theme_color_override("font_color", Color(0.9, 0.95, 1.0))
 	_objective_label.add_theme_color_override("font_outline_color", Color(0, 0, 0))
@@ -500,13 +766,26 @@ func _rebuild_menu() -> void:
 	var done := Label.new()
 	done.text = "Abgeschlossen: %d / %d" % [completed.size(), get_available_catalog().size()]
 	_menu_list.add_child(done)
+	var coop_request_pending := _coop_board_status == "Anfrage an den Host läuft …"
+	if CoopSession.is_host() or CoopSession.is_connected_to_host():
+		var board := Button.new()
+		var coop_mission := _find_mission(COOP_MISSION_BOARD_MISSION_ID)
+		board.text = "Co-op-Auftrag: %s annehmen" % str(coop_mission.get("title", "Auftrag"))
+		board.disabled = coop_request_pending
+		board.pressed.connect(_request_coop_mission_board)
+		_menu_list.add_child(board)
+	if not _coop_board_status.is_empty():
+		var coop_status := Label.new()
+		coop_status.text = "Co-op: " + _coop_board_status
+		coop_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_menu_list.add_child(coop_status)
 	for m in get_available_catalog():
 		var btn := Button.new()
 		var mark := "✓ " if completed.has(str(m["id"])) else ""
 		if active_id == str(m["id"]):
 			mark = "▶ "
 		btn.text = "%s%s — %s\n%s · € %d + %s" % [mark, str(m["title"]), str(m["district"]), _type_name(int(m["type"])), int(m.get("cash", 200)), _reward_text(m["reward"])]
-		btn.disabled = active_id != ""
+		btn.disabled = active_id != "" or coop_request_pending
 		if str(m.get("faction", "")) != "":
 			btn.text += " · " + FactionLib.short_of(str(m["faction"]))
 		btn.custom_minimum_size = Vector2(0, 48)
@@ -514,7 +793,12 @@ func _rebuild_menu() -> void:
 		_menu_list.add_child(btn)
 	if active_id != "":
 		var abort := Button.new()
-		abort.text = "Aktuellen Auftrag abbrechen"
+		abort.text = (
+			"Co-op-Abschluss nur durch den Host"
+			if _coop_mission_active
+			else "Aktuellen Auftrag abbrechen"
+		)
+		abort.disabled = _coop_mission_active
 		abort.pressed.connect(abort_mission)
 		_menu_list.add_child(abort)
 	var close := Button.new()
