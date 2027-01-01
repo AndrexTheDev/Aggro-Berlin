@@ -123,8 +123,8 @@ landing, grounded/airborne jump and movement-mode ramp/cap checks. Local stamina
 crouch shape and jump buffer/coyote/mantle behavior remain local-only. A reliable initial
 player-roster/position snapshot is validated at join; it does not carry campaign state or later
 roster changes. Host-managed guest trigger progress now uses a separate versioned co-op file and
-restores on reconnect; stable identity assignment, HUD/`MissionSystem` integration and save
-recovery across host devices remain open.
+restores on reconnect. The safehouse board is wired into the HUD/menu, but stable cross-device
+identity, catalog-mission replication and host-save recovery remain open.
 
 **Still not a playable/production co-op slice:** bidirectional impairment has been exercised
 only through a deterministic localhost relay; real-world network paths and sustained quality
@@ -140,9 +140,14 @@ host/join and host-side assignment among eight stable slots. Clients cannot pick
 now accepts two simultaneous guests, with live CI covering three-peer bootstrap, existing-guest
 roster refresh, unique slot assignment and removal after disconnect. Repeat Actions run
 `53062345284` passed both Phase-94 jobs (`164310128988`, `164310128747`) and aggregate
-`164313406252`. Assignment remains manual and unauthenticated; full campaign-state replication and
-online-play hardening are still absent. Next bounded increment: integrate the approved mission
-trigger into actual world/HUD systems and evaluate host-save recovery. Continue profiling under representative load before
+`164313406252`. The safehouse mission-board request is now connected to `MissionSystem`: hosts
+register the trigger, both peers see accepted/rejected status in HUD/menu, and unrelated trigger
+IDs are ignored. Full run `53125052888` passed the Phase-94 jobs on `ubuntu-latest`
+(`164508708061`) and `ubuntu-22.04` (`164508707931`) with aggregate `164510139462`.
+Assignment remains manual and unauthenticated; trigger acceptance does not launch or replicate a
+catalog mission, and full campaign-state replication/online-play hardening remain absent. Next
+bounded increment: define a host-save recovery contract for the separate guest-progress file,
+without adding cloud identity or authentication. Then profile under representative load before
 considering byte/frame-process gates. Do not advertise online co-op as implemented until the
 end-to-end slice passes.
 
