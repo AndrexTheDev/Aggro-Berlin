@@ -86,9 +86,11 @@ catalog cash/component payload and sends it only to the activating peer; that pe
 own local reward and completion state. The route-trigger chain is session-scoped, not written as
 permanent profile progress. The vehicle-driving condition is still detected locally, and vehicle
 state is not replicated, so this is not full authoritative vehicle/mission simulation. GitHub
-Actions run `53206850237` passed the full headless matrix, including Phase-94 soak jobs
-`164766433903` (`ubuntu-latest`) and `164766433773` (`ubuntu-22.04`) plus cross-runner aggregate
-`164772440319`. Stable cross-device profile identity and host-save recovery remain unresolved. The
+Actions run `53212060978` passed the full headless matrix, including Phase-94 soak jobs
+`164782987816` (`ubuntu-latest`) and `164782987787` (`ubuntu-22.04`) plus cross-runner aggregate
+`164785973318`. The Phase-94 lifecycle checks also verify that an owner disconnect clears the
+host's mission and that the reconnected peer can retry without restoring ephemeral route triggers.
+Stable cross-device profile identity and host-save recovery remain unresolved. The
 current authority proposal and remaining persistence/trigger questions are in
 [`PHASE94_COOP_AUTHORITY_PROPOSAL.md`](PHASE94_COOP_AUTHORITY_PROPOSAL.md).
 
