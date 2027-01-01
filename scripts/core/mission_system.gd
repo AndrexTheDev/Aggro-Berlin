@@ -25,6 +25,8 @@ const SABOTAGE_COUNT := 3
 const ESCAPE_HEAT := 60.0
 const TICK_INTERVAL := 0.25
 const ENTITY_ACTIVE_DIST := 70.0   # Entities erst in LOD0-Nähe physikalisch aktiv
+const COOP_MISSION_BOARD_TRIGGER_ID := "coop_mission_board_safehouse"
+const COOP_MISSION_BOARD_RADIUS := 14.0
 
 
 var active_id: String = ""
@@ -42,11 +44,20 @@ var _menu_list: VBoxContainer
 var _menu_hint: Label
 var _minimap: BerlinMinimap
 var _timer: float = 0.0
+var _coop_board_status := ""
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	add_to_group("mission_system")
+	if not CoopSession.state_changed.is_connected(_on_coop_session_state_changed):
+		CoopSession.state_changed.connect(_on_coop_session_state_changed)
+	if not CoopSession.mission_trigger_resolved.is_connected(_on_coop_trigger_resolved):
+		CoopSession.mission_trigger_resolved.connect(_on_coop_trigger_resolved)
+	if not CoopSession.mission_trigger_result.is_connected(_on_coop_trigger_result):
+		CoopSession.mission_trigger_result.connect(_on_coop_trigger_result)
+	if not CoopSession.initial_session_state_received.is_connected(_on_coop_initial_state_received):
+		CoopSession.initial_session_state_received.connect(_on_coop_initial_state_received)
 	_entities = Node3D.new()
 	_entities.name = "MissionEntities"
 	add_child(_entities)
@@ -56,6 +67,70 @@ func _ready() -> void:
 		Gamepad.joypad_binding_changed.connect(_on_joypad_binding_changed)
 	_rebuild_menu()
 	_update_hud()
+	_register_coop_mission_board()
+
+
+func _on_coop_session_state_changed(_state: int) -> void:
+	if CoopSession.get_state() == CoopSessionService.State.OFFLINE:
+		_coop_board_status = ""
+	_register_coop_mission_board()
+	_rebuild_menu()
+	_update_hud()
+
+
+func _on_coop_initial_state_received(_players: Array) -> void:
+	_rebuild_menu()
+
+
+func _register_coop_mission_board() -> void:
+	if not CoopSession.is_host():
+		return
+	var trigger_position := Vector3.ZERO
+	var property_system := get_tree().get_first_node_in_group("property_system") as PropertySystem
+	if property_system != null:
+		trigger_position = property_system.get_safehouse_position()
+	CoopSession.register_mission_trigger(
+		COOP_MISSION_BOARD_TRIGGER_ID, trigger_position, COOP_MISSION_BOARD_RADIUS
+	)
+
+
+func _request_coop_mission_board() -> void:
+	_coop_board_status = "Anfrage an den Host läuft …"
+	_update_hud()
+	_rebuild_menu()
+	if not CoopSession.request_mission_trigger(COOP_MISSION_BOARD_TRIGGER_ID):
+		_coop_board_status = "Keine validierte Co-op-Verbindung"
+		_update_hud()
+		_rebuild_menu()
+		Game.show_hint(_coop_board_status, 2.0)
+
+
+func _on_coop_trigger_resolved(peer_id: int, trigger_id: String, accepted: bool) -> void:
+	if trigger_id != COOP_MISSION_BOARD_TRIGGER_ID:
+		return
+	var actor := "Host" if peer_id == CoopSessionService.SERVER_PEER_ID else "Gastpeer %d" % peer_id
+	_set_coop_board_result(accepted, actor)
+
+
+func _on_coop_trigger_result(_peer_id: int, trigger_id: String, accepted: bool) -> void:
+	if CoopSession.is_host() or trigger_id != COOP_MISSION_BOARD_TRIGGER_ID:
+		return
+	_set_coop_board_result(accepted, "Host")
+
+
+func _set_coop_board_result(accepted: bool, actor: String) -> void:
+	_coop_board_status = (
+		"Auftragstafel bestätigt (%s)" % actor
+		if accepted
+		else "Auftragstafel abgelehnt (%s)" % actor
+	)
+	Game.show_hint("Co-op: %s" % _coop_board_status, 2.0)
+	_update_hud()
+	_rebuild_menu()
+
+
+func get_coop_board_status() -> String:
+	return _coop_board_status
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -377,6 +452,8 @@ func _update_hud() -> void:
 	var player := get_tree().get_first_node_in_group("player") as PlayerController
 	if active_id == "" or _active.is_empty():
 		_objective_label.text = "Kein Auftrag — [M] Aufträge"
+		if not _coop_board_status.is_empty():
+			_objective_label.text += "\nCo-op: " + _coop_board_status
 		_minimap.set_data(player, Vector3.ZERO, false)
 		return
 	var pos: Vector3 = _mission_target_position()
@@ -399,6 +476,8 @@ func _update_hud() -> void:
 	if player != null:
 		dist = player.global_position.distance_to(pos)
 	_objective_label.text = "%s — %s\n%s  (%.0f m)" % [str(_active["title"]), str(_active["district"]), objective, dist]
+	if not _coop_board_status.is_empty():
+		_objective_label.text += "\nCo-op: " + _coop_board_status
 	_minimap.set_data(player, pos, true)
 
 
@@ -460,8 +539,8 @@ func _build_hud() -> void:
 	_objective_label = Label.new()
 	# GTA5: Auftragsziel unten links, direkt über der Minimap.
 	_objective_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_objective_label.position = Vector2(12, -268)
-	_objective_label.size = Vector2(420, 64)
+	_objective_label.position = Vector2(12, -286)
+	_objective_label.size = Vector2(420, 82)
 	_objective_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_objective_label.add_theme_color_override("font_color", Color(0.9, 0.95, 1.0))
 	_objective_label.add_theme_color_override("font_outline_color", Color(0, 0, 0))
@@ -500,6 +579,16 @@ func _rebuild_menu() -> void:
 	var done := Label.new()
 	done.text = "Abgeschlossen: %d / %d" % [completed.size(), get_available_catalog().size()]
 	_menu_list.add_child(done)
+	if CoopSession.is_host() or CoopSession.is_connected_to_host():
+		var board := Button.new()
+		board.text = "Co-op-Auftragstafel: Anfrage senden"
+		board.pressed.connect(_request_coop_mission_board)
+		_menu_list.add_child(board)
+	if not _coop_board_status.is_empty():
+		var coop_status := Label.new()
+		coop_status.text = "Co-op: " + _coop_board_status
+		coop_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_menu_list.add_child(coop_status)
 	for m in get_available_catalog():
 		var btn := Button.new()
 		var mark := "✓ " if completed.has(str(m["id"])) else ""
