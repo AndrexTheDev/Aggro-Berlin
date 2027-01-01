@@ -259,7 +259,7 @@ static func mission_bound_trigger_checks(
 		and bool(trigger_results[6].get("accepted", false))
 		and host.has_peer_accepted_mission(peer_id, completion_trigger_id)
 	)
-	var host_reward_payload_is_peer_scoped := (
+	var host_reward_payload_is_peer_scoped: bool = (
 		completion_payload_received
 		and completion_results.size() == 1
 		and int(completion_results[0].get("peer_id", 0)) == peer_id
