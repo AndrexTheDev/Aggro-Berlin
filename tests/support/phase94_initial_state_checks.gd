@@ -425,8 +425,20 @@ static func disconnect_and_reconnect(
 	slot_index: int,
 	profile_path: String
 ) -> Dictionary:
+	var mission_system := owner.get_node_or_null("/root/Missions") as MissionSystem
+	var mission_id := MissionSystem.COOP_MISSION_BOARD_MISSION_ID
+	var mission_started_before_disconnect := (
+		mission_system != null and mission_system.start_coop_mission(mission_id, previous_peer_id)
+	)
+	var mission_left_callback := func(left_peer_id: int) -> void:
+		if mission_system != null:
+			mission_system._on_coop_remote_peer_left(left_peer_id)
+	host.remote_peer_left.connect(mission_left_callback)
 	client.leave_session()
 	var host_removed_peer := await _wait_for_host_peer_left(owner, host, previous_peer_id, 4000)
+	var mission_cleared_on_disconnect := (
+		mission_system != null and mission_system.get_active_id().is_empty()
+	)
 	var disconnect_clean := (
 		host_removed_peer
 		and not client.initial_state_received
@@ -445,6 +457,20 @@ static func disconnect_and_reconnect(
 	var host_registered := reconnected and await _wait_for_host_peer(host, new_peer_id, 6000)
 	var profile_bound := host.guest_profile_slots.assign(new_peer_id, slot_index, profile_path)
 	var initial_sync := await wait_for_initial_state(owner, client, 6000)
+	var mission_start_trigger := MissionSystem.COOP_MISSION_BOARD_TRIGGER_ID
+	var route_trigger_one := (
+		mission_system._coop_route_trigger_id(1) if mission_system != null else ""
+	)
+	var route_trigger_two := (
+		mission_system._coop_route_trigger_id(2) if mission_system != null else ""
+	)
+	var completion_trigger := MissionSystem.COOP_MISSION_COMPLETION_TRIGGER_ID
+	var ephemeral_progress_was_cleared := (
+		not host.has_peer_accepted_mission(new_peer_id, mission_start_trigger)
+		and not host.has_peer_accepted_mission(new_peer_id, route_trigger_one)
+		and not host.has_peer_accepted_mission(new_peer_id, route_trigger_two)
+		and not host.has_peer_accepted_mission(new_peer_id, completion_trigger)
+	)
 	var reconnect_clean := (
 		host_registered
 		and profile_bound
@@ -453,11 +479,49 @@ static func disconnect_and_reconnect(
 		and is_instance_valid(host_roster.get_remote_player(new_peer_id))
 		and host.has_peer_accepted_mission(new_peer_id, "phase94_shared_trigger")
 		and host.get_bound_player(new_peer_id) == host_roster.get_remote_player(new_peer_id)
+		and ephemeral_progress_was_cleared
 	)
+	var retry_results: Array[Dictionary] = []
+	var retry_callback := func(_peer_id: int, trigger_id: String, accepted: bool) -> void:
+		retry_results.append({"trigger_id": trigger_id, "accepted": accepted})
+	client.mission_trigger_result.connect(retry_callback)
+	var retry_trigger_registered := host.register_mission_trigger(
+		"phase94_mission_bound_trigger", Vector3.ZERO, 4.0, mission_id, "", false
+	)
+	var retry_player := host.get_bound_player(new_peer_id)
+	if is_instance_valid(retry_player):
+		retry_player.global_position = Vector3.ZERO
+	var retry_request_queued := (
+		host_registered
+		and retry_trigger_registered
+		and is_instance_valid(retry_player)
+		and client.request_mission_trigger("phase94_mission_bound_trigger")
+	)
+	var retry_deadline := Time.get_ticks_msec() + 4000
+	while retry_results.is_empty() and Time.get_ticks_msec() < retry_deadline:
+		await owner.get_tree().process_frame
+	var retry_trigger_accepted := (
+		not retry_results.is_empty()
+		and str(retry_results[0].get("trigger_id", "")) == "phase94_mission_bound_trigger"
+		and bool(retry_results[0].get("accepted", false))
+		and host.has_peer_accepted_mission(new_peer_id, "phase94_mission_bound_trigger")
+	)
+	var mission_retry_started := (
+		retry_trigger_accepted
+		and mission_system != null
+		and mission_system.start_coop_mission(mission_id, new_peer_id)
+	)
+	if mission_retry_started and mission_system != null:
+		mission_system._discard_coop_mission()
+	client.mission_trigger_result.disconnect(retry_callback)
+	host.remote_peer_left.disconnect(mission_left_callback)
 	return {
 		"peer_id": new_peer_id,
 		"disconnect_clean": disconnect_clean,
-		"reconnect_clean": reconnect_clean
+		"reconnect_clean": reconnect_clean,
+		"mission_disconnect_clean":
+		mission_started_before_disconnect and mission_cleared_on_disconnect,
+		"mission_retry_clean": retry_request_queued and mission_retry_started,
 	}
 
 

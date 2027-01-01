@@ -472,6 +472,7 @@ func _resolve_mission_completion(
 		_pending_mission_completions[peer_id] = {
 			"mission_id": mission_id, "cash": cash, "reward": reward.duplicate(true)
 		}
+		mission_completion_result.emit(peer_id, mission_id, cash, reward.duplicate(true))
 	return true
 
 

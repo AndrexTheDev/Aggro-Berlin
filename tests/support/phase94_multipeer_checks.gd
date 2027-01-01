@@ -136,6 +136,13 @@ static func mission_bound_trigger_checks(
 				peer_id, mission_id, int(mission_data.get("cash", 200)), authoritative_reward
 			)
 	host.mission_trigger_resolved.connect(completion_authority_callback)
+	var host_completion_callback := func(
+		peer_id: int, received_mission_id: String, cash: int, reward: Dictionary
+	) -> void:
+		mission_system._on_coop_mission_completion_result(
+			peer_id, received_mission_id, cash, reward
+		)
+	host.mission_completion_result.connect(host_completion_callback)
 	var route_triggers_registered := not route.is_empty()
 	var previous_trigger_id := trigger_id
 	for index in route.size():
@@ -257,6 +264,7 @@ static func mission_bound_trigger_checks(
 	)
 	await _wait_real_msec(CoopSessionService.MISSION_TRIGGER_REQUEST_COOLDOWN_MSEC + 50)
 	guest_player.global_position = completion_position
+	var host_money_before_guest_completion := Game.money
 	var inside_completion_queued := client.request_mission_trigger(completion_trigger_id)
 	var inside_result_received := await _wait_for_trigger_result(owner, trigger_results, 7, 4000)
 	var completion_payload_received := await _wait_for_completion_result(
@@ -268,6 +276,10 @@ static func mission_bound_trigger_checks(
 		and bool(trigger_results[6].get("accepted", false))
 		and host.has_peer_accepted_mission(peer_id, completion_trigger_id)
 	)
+	var host_clears_without_guest_reward := (
+		mission_system.get_active_id().is_empty()
+		and Game.money == host_money_before_guest_completion
+	)
 	var host_reward_payload_is_peer_scoped: bool = (
 		completion_payload_received
 		and completion_results.size() == 1
@@ -275,6 +287,7 @@ static func mission_bound_trigger_checks(
 		and str(completion_results[0].get("mission_id", "")) == mission_id
 		and int(completion_results[0].get("cash", -1)) == int(mission_data.get("cash", 200))
 		and completion_results[0].get("reward", {}) == mission_data.get("reward", {})
+		and host_clears_without_guest_reward
 	)
 	host_player.global_position = original_host_position
 	guest_player.global_position = original_guest_position
@@ -282,6 +295,7 @@ static func mission_bound_trigger_checks(
 	client.mission_trigger_result.disconnect(result_callback)
 	client.mission_completion_result.disconnect(completion_callback)
 	host.mission_trigger_resolved.disconnect(completion_authority_callback)
+	host.mission_completion_result.disconnect(host_completion_callback)
 	return [
 		{
 			"label": "mission_bound_trigger_registered",

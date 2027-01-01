@@ -155,6 +155,16 @@ func _ready() -> void:
 			bool(lifecycle["reconnect_clean"]),
 			"Reconnect must receive a fresh two-peer snapshot and binding"
 		)
+		_check(
+			"mission_owner_disconnect_clears_active_mission",
+			bool(lifecycle["mission_disconnect_clean"]),
+			"Host-side peer loss must discard only the co-op mission owned by that peer"
+		)
+		_check(
+			"mission_owner_can_retry_after_reconnect",
+			bool(lifecycle["mission_retry_clean"]),
+			"Session-scoped mission triggers must allow a fresh start after reconnect"
+		)
 		client_peer_id = int(lifecycle["peer_id"])
 	else:
 		_check("mission_trigger_skipped", false, "Requires a registered direct ENet guest")
