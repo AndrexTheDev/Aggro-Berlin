@@ -149,12 +149,13 @@ Full run `53126182472` passed Phase-94 jobs `164512221660` (`ubuntu-latest`) and
 hardening remain absent. The pending follow-up keeps this same mission and adds ordered,
 per-peer host validation for the route stops plus a host-resolved cash/component payload sent only
 to the activating peer. The guest applies the confirmed reward locally. Vehicle state is still
-not replicated. Full Actions run `53212060978` passed, including Phase-94 soak jobs `164782987816`
-(`ubuntu-latest`) and `164782987787` (`ubuntu-22.04`) plus aggregate `164785973318`. The Phase-94
-regression now checks owner disconnect cleanup and retry after reconnect. Next, decide whether
-vehicle-driving evidence should become host-authoritative before expanding the mission boundary;
-keep host-save recovery/profile identity bounded before broader persistence. Do not advertise
-online co-op as implemented until the end-to-end slice passes.
+not replicated. Full Actions run `53214635958` passed, including Phase-94 soak jobs `164791140384`
+(`ubuntu-latest`) and `164791140413` (`ubuntu-22.04`) plus aggregate `164793965289`. The Phase-94
+regression checks owner disconnect cleanup, retry after reconnect and rejection of malformed
+mission reward payloads. Next, decide whether vehicle-driving evidence should become
+host-authoritative before expanding the mission boundary; keep host-save recovery/profile identity
+bounded before broader persistence. Do not advertise online co-op as implemented until the
+end-to-end slice passes.
 
 ### Phase 95 — spatial audio: workshop-first slice
 
