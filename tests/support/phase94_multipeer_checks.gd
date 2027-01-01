@@ -127,6 +127,15 @@ static func mission_bound_trigger_checks(
 		route.back() if not route.is_empty() else mission_data.get("pos", Vector3.ZERO)
 	)
 	var completion_radius := float(mission_data.get("radius", 0.0))
+	var completion_authority_callback := func(
+		peer_id: int, received_trigger_id: String, accepted: bool
+	) -> void:
+		if accepted and received_trigger_id == completion_trigger_id:
+			var authoritative_reward: Dictionary = mission_data.get("reward", {})
+			host._resolve_mission_completion(
+				peer_id, mission_id, int(mission_data.get("cash", 200)), authoritative_reward
+			)
+	host.mission_trigger_resolved.connect(completion_authority_callback)
 	var route_triggers_registered := not route.is_empty()
 	var previous_trigger_id := trigger_id
 	for index in route.size():
@@ -272,6 +281,7 @@ static func mission_bound_trigger_checks(
 	mission_system._discard_coop_mission()
 	client.mission_trigger_result.disconnect(result_callback)
 	client.mission_completion_result.disconnect(completion_callback)
+	host.mission_trigger_resolved.disconnect(completion_authority_callback)
 	return [
 		{
 			"label": "mission_bound_trigger_registered",
