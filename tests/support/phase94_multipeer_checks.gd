@@ -13,7 +13,7 @@ static func run_checks(
 ) -> Array[Dictionary]:
 	var container := _make_client_container(owner)
 	var client := CoopSessionService.new()
-	client.name = "SecondGuestSession"
+	client.name = "CoopSession"
 	container.add_child(client)
 	var local_player := Node3D.new()
 	local_player.name = "SecondGuestPlayer"
@@ -29,6 +29,9 @@ static func run_checks(
 	var peer_ids: Array[int] = [CoopSessionService.SERVER_PEER_ID, existing_peer_id, second_peer_id]
 	var new_client_has_roster := await _wait_for_roster(owner, client, peer_ids, 6000)
 	var existing_client_has_roster := await _wait_for_roster(owner, existing_client, peer_ids, 6000)
+	var host_had_two_guests := (
+		joined and host.get_remote_peer_ids().size() == 2 and second_peer_id != existing_peer_id
+	)
 	var proxies_created := (
 		is_instance_valid(host_roster.get_remote_player(second_peer_id))
 		and is_instance_valid(existing_client_roster.get_remote_player(second_peer_id))
@@ -52,19 +55,27 @@ static func run_checks(
 	return [
 		{
 			"label": "host_accepts_two_simultaneous_guest_connections",
-			"passed":
+			"passed": host_had_two_guests,
+			"detail":
 			(
-				joined
-				and host.get_remote_peer_ids().size() == 2
-				and second_peer_id != existing_peer_id
+				"joined=%s host_peers=%s second_peer=%d first_peer=%d"
+				% [str(joined), str(host.get_remote_peer_ids()), second_peer_id, existing_peer_id]
 			),
-			"detail": "The host admits the second guest without disturbing the first peer",
 		},
 		{
 			"label": "third_peer_join_refreshes_all_complete_rosters",
 			"passed": new_client_has_roster and existing_client_has_roster and proxies_created,
 			"detail":
-			"Both guests must hold the current three-peer roster and render every remote proxy",
+			(
+				"new=%s existing=%s proxies=%s roster_new=%s roster_existing=%s"
+				% [
+					str(new_client_has_roster),
+					str(existing_client_has_roster),
+					str(proxies_created),
+					str(client.initial_session_players),
+					str(existing_client.initial_session_players),
+				]
+			),
 		},
 		{
 			"label": "simultaneous_guests_get_distinct_host_selected_slots",
