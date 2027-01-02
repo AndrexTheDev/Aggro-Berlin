@@ -125,7 +125,7 @@ func _capture_view(view: String) -> void:
 		_failures.append("%s: image file missing or unexpectedly small" % view)
 		return
 	var thumbnail := image.duplicate()
-	thumbnail.resize(320, 180, Image.INTERPOLATE_LANCZOS)
+	thumbnail.resize(640, 360, Image.INTERPOLATE_LANCZOS)
 	_preview_images.append(thumbnail)
 	print(
 		(
@@ -139,13 +139,13 @@ func _emit_preview_contact_sheet() -> void:
 	if _preview_images.size() != 3:
 		_failures.append("Contact sheet requires three valid review views")
 		return
-	var contact_sheet := Image.create(960, 180, false, Image.FORMAT_RGBA8)
+	var contact_sheet := Image.create(640, 1080, false, Image.FORMAT_RGBA8)
 	for index in range(_preview_images.size()):
 		contact_sheet.blit_rect(
-			_preview_images[index], Rect2i(0, 0, 320, 180), Vector2i(index * 320, 0)
+			_preview_images[index], Rect2i(0, 0, 640, 360), Vector2i(0, index * 360)
 		)
 	var path := _capture_dir.path_join("street_bench_contact.jpg")
-	var save_error := contact_sheet.save_jpg(path, 0.58)
+	var save_error := contact_sheet.save_jpg(path, 0.72)
 	if save_error != OK:
 		_failures.append("Contact sheet save error %d" % save_error)
 		return
