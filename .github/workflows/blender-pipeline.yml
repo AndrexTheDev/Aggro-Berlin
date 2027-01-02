@@ -143,15 +143,20 @@ jobs:
           timeout 180 xvfb-run -a -s "-screen 0 1280x720x24" \
             "$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64" \
             --path . --rendering-method gl_compatibility \
-            --audio-driver Dummy --fixed-fps 60 res://tests/street_bench_capture.tscn
+            --audio-driver Dummy --fixed-fps 60 res://tests/street_bench_capture.tscn \
+            2>&1 | tee "$RUNNER_TEMP/street-bench-capture.log"
           count=$(find "$STREET_BENCH_CAPTURE_DIR" -maxdepth 1 -name 'street_bench_*.png' | wc -l)
           test "$count" -eq 3
+          preview_chunks=$(grep -c 'BENCH_PREVIEW_CHUNK:' "$RUNNER_TEMP/street-bench-capture.log")
+          test "$preview_chunks" -gt 0
       - name: Upload street bench visual review captures
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: street-bench-visual-review
-          path: ${{ runner.temp }}/street-bench-captures/*.png
+          path: |
+            ${{ runner.temp }}/street-bench-captures/*.png
+            ${{ runner.temp }}/street-bench-captures/*.jpg
           if-no-files-found: warn
           retention-days: 7
       - name: Upload generated Blender asset batches for review

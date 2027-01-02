@@ -8,6 +8,7 @@ const VIEWPORT_HEIGHT := 720
 
 var _capture_dir := ""
 var _camera: Camera3D
+var _preview_images: Array[Image] = []
 var _failures: Array[String] = []
 
 
@@ -43,6 +44,8 @@ func _ready() -> void:
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		_capture_view(view)
+	if _failures.is_empty():
+		_emit_preview_contact_sheet()
 
 	if _failures.is_empty():
 		print(
@@ -121,12 +124,46 @@ func _capture_view(view: String) -> void:
 	if file == null or file.get_length() < 1024:
 		_failures.append("%s: image file missing or unexpectedly small" % view)
 		return
+	var thumbnail := image.duplicate()
+	thumbnail.resize(320, 180, Image.INTERPOLATE_LANCZOS)
+	_preview_images.append(thumbnail)
 	print(
 		(
 			"[BENCH_CAPTURE] %s %dx%d bytes=%d"
 			% [view, image.get_width(), image.get_height(), file.get_length()]
 		)
 	)
+
+
+func _emit_preview_contact_sheet() -> void:
+	if _preview_images.size() != 3:
+		_failures.append("Contact sheet requires three valid review views")
+		return
+	var contact_sheet := Image.create(960, 180, false, Image.FORMAT_RGBA8)
+	for index in range(_preview_images.size()):
+		contact_sheet.blit_rect(
+			_preview_images[index], Rect2i(0, 0, 320, 180), Vector2i(index * 320, 0)
+		)
+	var path := _capture_dir.path_join("street_bench_contact.jpg")
+	var save_error := contact_sheet.save_jpg(path, 0.58)
+	if save_error != OK:
+		_failures.append("Contact sheet save error %d" % save_error)
+		return
+	var encoded := Marshalls.raw_to_base64(FileAccess.get_file_as_bytes(path))
+	if encoded.is_empty():
+		_failures.append("Contact sheet could not be encoded")
+		return
+	const CHUNK_SIZE := 3000
+	var chunk_count := ceili(float(encoded.length()) / CHUNK_SIZE)
+	for chunk_index in range(chunk_count):
+		var offset := chunk_index * CHUNK_SIZE
+		var chunk := encoded.substr(offset, CHUNK_SIZE)
+		print(
+			(
+				"::notice title=Bench preview %d of %d::BENCH_PREVIEW_CHUNK:%d/%d:%s"
+				% [chunk_index + 1, chunk_count, chunk_index + 1, chunk_count, chunk]
+			)
+		)
 
 
 func _wait_frames(count: int) -> void:
